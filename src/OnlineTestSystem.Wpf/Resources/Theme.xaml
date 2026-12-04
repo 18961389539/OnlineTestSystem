@@ -25,7 +25,7 @@
     <SolidColorBrush x:Key="Brush.TextOnDark" Color="#FFFFFFFF" />
 
     <!-- 数值与输入 -->
-    <SolidColorBrush x:Key="Brush.ValueText" Color="#FF0000FF" />
+    <SolidColorBrush x:Key="Brush.ValueText" Color="#FF1E40AF" />
     <SolidColorBrush x:Key="Brush.EditableSurface" Color="#FFFFFFC0" />
     <SolidColorBrush x:Key="Brush.ElectricSurface" Color="#FFFFC0C0" />
     <SolidColorBrush x:Key="Brush.Required" Color="#FFFF0000" />
@@ -39,6 +39,9 @@
     <SolidColorBrush x:Key="Brush.InfoOutline" Color="#FFBFDBFE" />
     <SolidColorBrush x:Key="Brush.InfoOutlineAlt" Color="#FF0284C7" />
     <SolidColorBrush x:Key="Brush.InfoTextAlt" Color="#FF0369A1" />
+    <SolidColorBrush x:Key="Brush.ControlHover" Color="#FFEFF6FF" />
+    <SolidColorBrush x:Key="Brush.ControlPressed" Color="#FFDBEAFE" />
+    <SolidColorBrush x:Key="Brush.FocusOutline" Color="#FF1D4ED8" />
 
     <!-- 合格（Okabe-Ito 蓝） -->
     <SolidColorBrush x:Key="Brush.Pass" Color="#FF0072B2" />
@@ -69,6 +72,160 @@
     <!-- 管理员权限 -->
     <SolidColorBrush x:Key="Brush.AdminAccent" Color="#FF6D28D9" />
     <SolidColorBrush x:Key="Brush.AdminTint" Color="#FFC0C0FF" />
+
+    <Style x:Key="ControlFocusVisual" TargetType="{x:Type Control}">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Control}">
+                    <Rectangle Margin="2" Stroke="{DynamicResource Brush.FocusOutline}" StrokeThickness="2"
+                               StrokeDashArray="1 2" IsHitTestVisible="False" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type Button}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="10,4" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusVisual}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.ControlHover}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.InfoOutlineAlt}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.ControlPressed}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Info}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.FocusOutline}" />
+                <Setter Property="BorderThickness" Value="2" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextDisabled}" />
+                <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="{x:Type TextBox}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="6,3" />
+        <Setter Property="MinHeight" Value="30" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.InfoOutlineAlt}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.FocusOutline}" />
+                <Setter Property="BorderThickness" Value="2" />
+            </Trigger>
+            <Trigger Property="IsReadOnly" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextDisabled}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="{x:Type PasswordBox}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="6,3" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.InfoOutlineAlt}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.FocusOutline}" />
+                <Setter Property="BorderThickness" Value="2" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextDisabled}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="{x:Type ComboBox}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="6,3" />
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusVisual}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.InfoOutlineAlt}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.FocusOutline}" />
+                <Setter Property="BorderThickness" Value="2" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextDisabled}" />
+                <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="{x:Type DatePicker}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusVisual}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.InfoOutlineAlt}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.FocusOutline}" />
+                <Setter Property="BorderThickness" Value="2" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextDisabled}" />
+                <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="{x:Type CheckBox}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusVisual}" />
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextDisabled}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="{x:Type RadioButton}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusVisual}" />
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextDisabled}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
 
     <!-- 字体：UI 用微软雅黑（英文 Segoe UI 兜底），数值用等宽便于对齐与远距读取 -->
     <FontFamily x:Key="FontFamily.Ui">Microsoft YaHei UI, Segoe UI, SimSun</FontFamily>

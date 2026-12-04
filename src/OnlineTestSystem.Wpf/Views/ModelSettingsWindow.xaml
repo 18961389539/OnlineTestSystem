@@ -21,14 +21,15 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="AdminActionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{DynamicResource Brush.AdminTint}" />
+        </Style>
     </Window.Resources>
     <Grid Margin="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="3*" />
+            <RowDefinition Height="2*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
@@ -36,19 +37,19 @@
         <Grid Grid.Row="0" Margin="0,0,0,8">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                 <Button Content="{DynamicResource BtnQuery}" Width="121" Height="49" Command="{Binding QueryModelsCommand}" Margin="0,0,18,0" />
-                <Button Width="121" Height="49" Background="{DynamicResource Brush.AdminTint}" Click="OnAddClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
+                <Button Width="121" Height="49" Style="{StaticResource AdminActionButton}" Click="OnAddClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
                     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnAdd}" /></StackPanel>
                 </Button>
-                <Button Width="121" Height="49" Background="{DynamicResource Brush.AdminTint}" Click="OnDeleteClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
+                <Button Width="121" Height="49" Style="{StaticResource AdminActionButton}" Click="OnDeleteClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
                     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnDelete}" /></StackPanel>
                 </Button>
                 <Button Width="121" Height="49" Click="OnSelectClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
                     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnSelect}" /></StackPanel>
                 </Button>
-                <Button Width="168" Height="49" Background="{DynamicResource Brush.AdminTint}" Click="OnCalibrationClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
+                <Button Width="168" Height="49" Style="{StaticResource AdminActionButton}" Click="OnCalibrationClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
                     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnCalibrationCoeff}" /></StackPanel>
                 </Button>
-                <Button Width="121" Height="49" Background="{DynamicResource Brush.AdminTint}" Click="OnDebugClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
+                <Button Width="121" Height="49" Style="{StaticResource AdminActionButton}" Click="OnDebugClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
                     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnDebug}" /></StackPanel>
                 </Button>
                 <Button Width="120" Height="49" Click="OnImportLegacyClick" ToolTip="{DynamicResource AdminRequiredTip}">
@@ -58,12 +59,11 @@
             <Button Content="{DynamicResource BtnReturn}" Width="121" Height="49" HorizontalAlignment="Right" IsCancel="True" Click="OnReturnClick" />
         </Grid>
 
-        <!-- 第一行与第二行：左中占 958px，右侧 Test Combination 跨两行 -->
-        <Grid Grid.Row="1" Grid.RowSpan="2" Margin="0,0,0,6">
+        <TabControl Grid.Row="1" Margin="0,0,0,8">
+            <TabItem Header="{DynamicResource TabModelParameters}">
+        <Grid Margin="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="300" />
-                <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="650" />
                 <ColumnDefinition Width="8" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
@@ -200,28 +200,34 @@
                 </Grid>
             </GroupBox>
 
-            <!-- 右侧跨两行：Test Combination + Flow Unit -->
-            <StackPanel Grid.Row="0" Grid.RowSpan="2" Grid.Column="4">
-                <GroupBox Header="{DynamicResource GrpTestCombination}" Height="260">
-                    <StackPanel Margin="8,4">
-                        <CheckBox Content="{DynamicResource ChkFullOpenTest}" IsChecked="{Binding EnableOpenTest}" Margin="0,8,0,16" />
-                        <CheckBox Content="{DynamicResource ChkEffTest1}" IsChecked="{Binding EnableEta1Test}" Margin="0,0,0,16" />
-                        <CheckBox Content="{DynamicResource ChkFullClosedVac}" IsChecked="{Binding EnableVacTest}" Margin="0,0,0,28" />
-                        <Button Content="{DynamicResource BtnConfirmCombination}" Height="48" Click="OnConfirmCombinationClick" />
-                    </StackPanel>
-                </GroupBox>
-                <StackPanel Margin="8,10,0,0">
-                    <TextBlock Text="{DynamicResource LblFlowUnit}" FontWeight="SemiBold" Margin="0,0,0,4" />
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton Content="L/s" IsChecked="{Binding UnitIsLiterPerSec}" Margin="0,0,22,0" />
-                        <RadioButton Content="m3/min" IsChecked="{Binding UnitIsM3PerMin}" />
-                    </StackPanel>
-                </StackPanel>
-            </StackPanel>
         </Grid>
+            </TabItem>
 
-        <!-- 现代串口与运行模式配置条 -->
-        <Border Grid.Row="3" Background="{DynamicResource Brush.InfoSurface}" BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1" Padding="8,6" Margin="0,0,0,6">
+            <TabItem Header="{DynamicResource TabTestSetup}">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <GroupBox Header="{DynamicResource GrpTestCombination}" Width="420" HorizontalAlignment="Left">
+                        <StackPanel Margin="12">
+                            <CheckBox Content="{DynamicResource ChkFullOpenTest}" IsChecked="{Binding EnableOpenTest}" Margin="0,8,0,16" />
+                            <CheckBox Content="{DynamicResource ChkEffTest1}" IsChecked="{Binding EnableEta1Test}" Margin="0,0,0,16" />
+                            <CheckBox Content="{DynamicResource ChkFullClosedVac}" IsChecked="{Binding EnableVacTest}" Margin="0,0,0,20" />
+                            <Button Content="{DynamicResource BtnConfirmCombination}" Height="42" Click="OnConfirmCombinationClick" />
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Grid.Row="1" Header="{DynamicResource LblFlowUnit}" Width="420" HorizontalAlignment="Left" Margin="0,10,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="12">
+                            <RadioButton Content="L/s" IsChecked="{Binding UnitIsLiterPerSec}" Margin="0,0,22,0" />
+                            <RadioButton Content="m3/min" IsChecked="{Binding UnitIsM3PerMin}" />
+                        </StackPanel>
+                    </GroupBox>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="{DynamicResource TabDeviceSystem}">
+        <Border Background="{DynamicResource Brush.InfoSurface}" BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1" Padding="8,6" Margin="8">
             <StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,6">
                     <CheckBox Content="{DynamicResource ChkUseMock}" IsChecked="{Binding UseMockHardware}" Margin="0,0,22,0" VerticalAlignment="Center" FontWeight="SemiBold" />
@@ -285,9 +291,11 @@
                 </StackPanel>
             </StackPanel>
         </Border>
+            </TabItem>
+        </TabControl>
 
         <!-- 底部全宽机型列表 + 搜索 -->
-        <Grid Grid.Row="4">
+        <Grid Grid.Row="2">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -327,6 +335,6 @@
             </DataGrid>
         </Grid>
 
-        <TextBlock Grid.Row="5" Text="{Binding StatusNotice}" Foreground="{DynamicResource Brush.Success}" Margin="2,4,0,0" FontSize="12" />
+        <TextBlock Grid.Row="3" Text="{Binding StatusNotice}" Foreground="{Binding StatusNoticeBrush}" Margin="2,4,0,0" FontSize="12" />
     </Grid>
 </Window>

@@ -2,11 +2,26 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource WinDebugTitle}"
-        Width="785" Height="560"
-        MinWidth="760" MinHeight="520"
+        Width="785" Height="660"
+        MinWidth="760" MinHeight="600"
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResize"
         Background="{DynamicResource Brush.WindowBackground}">
+    <Window.Resources>
+        <Style x:Key="DeviceConnectionBadge" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.DangerOutline}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.DangerText}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.SuccessSurface}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.SuccessOutline}" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Success}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
     <Grid Margin="10">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="375" />
@@ -16,13 +31,29 @@
 
         <!-- 左列：负压表 + 温湿度 + 电参表 -->
         <StackPanel Grid.Column="0">
-            <GroupBox Header="{DynamicResource GrpVacuumGauge}" Height="130" Margin="0,0,0,8">
+            <GroupBox Header="{DynamicResource GrpVacuumGauge}" Height="140" Margin="0,0,0,8">
                 <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="125" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0">
+                    <Border Grid.Row="0" Grid.ColumnSpan="2" Style="{StaticResource DeviceConnectionBadge}"
+                            Tag="{Binding IsPressureConnected}" CornerRadius="4" Padding="6,3" Margin="0,0,0,5">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding PressureConnectionText}" FontSize="12" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="1" Text="{Binding PressureLastReadText}" FontSize="11"
+                                       HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Row="1" Grid.Column="0">
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
                             <RadioButton Content="kPa" IsChecked="{Binding IsKpaUnit}" Margin="0,0,18,0" />
                             <RadioButton Content="In.H2O" IsChecked="{Binding IsInH2OUnit}" />
@@ -32,20 +63,36 @@
                             <TextBlock Text="{Binding PressureUnitLabel}" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <Button Content="{DynamicResource BtnSwitchVacuumUnit}" Height="38" Command="{Binding SwitchUnitCommand}" Margin="0,0,0,8" />
-                        <Button Content="{DynamicResource BtnReadVacuum}" Height="38" Command="{Binding ReadPressureCommand}" />
+                    <StackPanel Grid.Row="1" Grid.Column="1" VerticalAlignment="Center">
+                        <Button Content="{DynamicResource BtnSwitchVacuumUnit}" Height="34" Command="{Binding SwitchUnitCommand}" Margin="0,0,0,6" />
+                        <Button Content="{DynamicResource BtnReadVacuum}" Height="34" Command="{Binding ReadPressureCommand}" />
                     </StackPanel>
                 </Grid>
             </GroupBox>
 
-            <GroupBox Header="{DynamicResource GrpThermohygrometer}" Height="180" Margin="0,0,0,8">
+            <GroupBox Header="{DynamicResource GrpThermohygrometer}" Height="190" Margin="0,0,0,8">
                 <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="210" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0">
+                    <Border Grid.Row="0" Grid.ColumnSpan="2" Style="{StaticResource DeviceConnectionBadge}"
+                            Tag="{Binding IsEnvironmentConnected}" CornerRadius="4" Padding="6,3" Margin="0,0,0,5">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding EnvironmentConnectionText}" FontSize="12" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="1" Text="{Binding EnvironmentLastReadText}" FontSize="11"
+                                       HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Row="1" Grid.Column="0">
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,10">
                             <TextBox Text="{Binding Temperature}" Width="135" Height="30" IsReadOnly="True" VerticalContentAlignment="Center" />
                             <TextBlock Text="oC" Margin="10,0,0,0" VerticalAlignment="Center" />
@@ -59,18 +106,34 @@
                             <TextBlock Text="kPa" Margin="10,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </StackPanel>
-                    <Button Grid.Column="1" Content="{DynamicResource BtnReadTempHumi}" Height="44" VerticalAlignment="Top" Margin="6,4,0,0"
+                    <Button Grid.Row="1" Grid.Column="1" Content="{DynamicResource BtnReadTempHumi}" Height="44" VerticalAlignment="Top" Margin="6,4,0,0"
                             Command="{Binding ReadTempHumiCommand}" />
                 </Grid>
             </GroupBox>
 
-            <GroupBox Header="{DynamicResource GrpElectricMeter}" Height="200">
+            <GroupBox Header="{DynamicResource GrpElectricMeter}" Height="215">
                 <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="210" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0">
+                    <Border Grid.Row="0" Grid.ColumnSpan="2" Style="{StaticResource DeviceConnectionBadge}"
+                            Tag="{Binding IsElectricConnected}" CornerRadius="4" Padding="6,3" Margin="0,0,0,5">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding ElectricConnectionText}" FontSize="12" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="1" Text="{Binding ElectricLastReadText}" FontSize="11"
+                                       HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Row="1" Grid.Column="0">
                         <StackPanel Orientation="Horizontal" Margin="0,2,0,8">
                             <TextBox Text="{Binding Voltage}" Width="135" Height="28" IsReadOnly="True" VerticalContentAlignment="Center" />
                             <TextBlock Text="V" Margin="10,0,0,0" VerticalAlignment="Center" />
@@ -88,7 +151,7 @@
                             <TextBlock Text="PF" Margin="10,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </StackPanel>
-                    <Button Grid.Column="1" Content="{DynamicResource BtnReadElectric}" Height="44" VerticalAlignment="Top" Margin="6,2,0,0"
+                    <Button Grid.Row="1" Grid.Column="1" Content="{DynamicResource BtnReadElectric}" Height="44" VerticalAlignment="Top" Margin="6,2,0,0"
                             Command="{Binding ReadElectricCommand}" />
                 </Grid>
             </GroupBox>
@@ -101,12 +164,20 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <GroupBox Grid.Row="0" Header="{DynamicResource GrpDigitalIo}" Height="300">
+            <GroupBox Grid.Row="0" Header="{DynamicResource GrpDigitalIo}" Height="325">
                 <StackPanel Margin="8">
-                    <Border Background="{DynamicResource Brush.WarningSurface}" BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1" CornerRadius="4"
-                            Padding="6,4" Margin="0,0,0,10">
-                        <TextBlock Text="{DynamicResource MsgDebugWarning}" Foreground="{DynamicResource Brush.WarningText}"
-                                   FontSize="12" TextWrapping="Wrap" />
+                    <Border Background="{DynamicResource Brush.DangerSurface}" BorderBrush="{DynamicResource Brush.DangerOutline}" BorderThickness="1" CornerRadius="4"
+                            Padding="8,6" Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="26" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="!" Foreground="{DynamicResource Brush.DangerText}" FontSize="18" FontWeight="Bold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{DynamicResource MsgDebugWarning}" Foreground="{DynamicResource Brush.DangerText}"
+                                       FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </Grid>
                     </Border>
                     <DockPanel Margin="0,0,0,12">
                         <Button Content="{DynamicResource BtnLinkCard}" Width="115" Height="36" DockPanel.Dock="Right" Command="{Binding LinkCardCommand}" />
@@ -160,8 +231,11 @@
                 </StackPanel>
             </GroupBox>
 
-            <TextBlock Grid.Row="1" Text="{Binding DebugNotice}" Foreground="{DynamicResource Brush.Info}" FontSize="12" TextWrapping="Wrap"
-                       VerticalAlignment="Top" Margin="4,12,4,0" />
+            <Border Grid.Row="1" Background="{DynamicResource Brush.InfoSurface}" BorderBrush="{DynamicResource Brush.InfoOutline}"
+                    BorderThickness="1" CornerRadius="4" Padding="8,6" VerticalAlignment="Top" Margin="4,12,4,0"
+                    AutomationProperties.Name="{Binding DebugNotice}">
+                <TextBlock Text="{Binding DebugNotice}" Foreground="{DynamicResource Brush.InfoDeep}" FontSize="12" TextWrapping="Wrap" />
+            </Border>
 
             <Button Grid.Row="1" Content="{DynamicResource BtnReturn}" Width="115" Height="42"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom"

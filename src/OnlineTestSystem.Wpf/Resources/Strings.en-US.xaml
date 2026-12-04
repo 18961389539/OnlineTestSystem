@@ -14,6 +14,8 @@
     <sys:String x:Key="LblUnqualified">Unqualified：</sys:String>
     <sys:String x:Key="LblPassRate">Pass Rate：</sys:String>
     <sys:String x:Key="LblBarcode">Barcode：</sys:String>
+    <sys:String x:Key="LblLastBarcode">Last barcode：</sys:String>
+    <sys:String x:Key="LblTestWorkflow">Scan or enter a barcode, then power on to start testing automatically; power off when prompted.</sys:String>
     <sys:String x:Key="BtnReset">Reset</sys:String>
     <sys:String x:Key="LblBlastAirVolume">BlastAirVolume</sys:String>
     <sys:String x:Key="LblInputPower">Input Power</sys:String>
@@ -53,6 +55,8 @@
     <sys:String x:Key="StepTestNg">Test NG,Please Retest</sys:String>
     <sys:String x:Key="StepTestFinish">Test Finish</sys:String>
     <sys:String x:Key="ErrCylinderInit">Cylinder Init Error - Test Fail</sys:String>
+    <sys:String x:Key="ErrNoTestSteps">No test steps are enabled - Test Aborted</sys:String>
+    <sys:String x:Key="ErrTestCancelled">Test cancelled - outputs reset</sys:String>
     <sys:String x:Key="ErrCylinderSwitch">Cylinder Switch Error - Test Fail</sys:String>
     <sys:String x:Key="ErrPowerOff">Power Off - Test Fail</sys:String>
     <sys:String x:Key="ErrSample">Sample Error - Test Fail</sys:String>
@@ -86,6 +90,9 @@
 
     <!-- ModelSettingsWindow -->
     <sys:String x:Key="WinModelSettingsTitle">Electric shock model parameter settings</sys:String>
+    <sys:String x:Key="TabModelParameters">Model Parameters</sys:String>
+    <sys:String x:Key="TabTestSetup">Test Setup</sys:String>
+    <sys:String x:Key="TabDeviceSystem">Devices &amp; System</sys:String>
     <sys:String x:Key="BtnQuery">Query</sys:String>
     <sys:String x:Key="BtnAdd">Add</sys:String>
     <sys:String x:Key="BtnDelete">Delete</sys:String>
@@ -140,6 +147,8 @@
     <sys:String x:Key="MsgExportFolderMissing">Export folder does not exist:
 {0}</sys:String>
     <sys:String x:Key="GrpQueryParameters">Query Parameters</sys:String>
+    <sys:String x:Key="MsgHistoryVisibleCount">Visible rows: {0}</sys:String>
+    <sys:String x:Key="MsgHistoryNoMatches">No matching records. Adjust the query conditions or search text.</sys:String>
     <sys:String x:Key="OptRecordNumber">Record Number</sys:String>
     <sys:String x:Key="OptBarcode">Barcode</sys:String>
     <sys:String x:Key="OptModelName">Model Name</sys:String>
@@ -149,6 +158,10 @@
 
     <!-- DeviceDebugWindow -->
     <sys:String x:Key="WinDebugTitle">Device Debug</sys:String>
+    <sys:String x:Key="LblDeviceConnected">Connected</sys:String>
+    <sys:String x:Key="LblDeviceDisconnected">Disconnected</sys:String>
+    <sys:String x:Key="MsgDebugNeverRead">Not read successfully yet</sys:String>
+    <sys:String x:Key="MsgDebugLastRead">Last successful read: {0}</sys:String>
     <sys:String x:Key="GrpVacuumGauge">Vacuum Gauge</sys:String>
     <sys:String x:Key="BtnSwitchVacuumUnit">Switch Vacuum Unit</sys:String>
     <sys:String x:Key="BtnReadVacuum">Read Vacuum Value</sys:String>
@@ -179,6 +192,7 @@
     <sys:String x:Key="ValRatedVoltage">Rated Voltage must be greater than 0.</sys:String>
     <sys:String x:Key="ValAperture">Open Aperture and Efficiency1 Hole must be greater than 0.</sys:String>
     <sys:String x:Key="ValTestTimes">Test times must be &gt;= 1s and Alarm Duration &gt;= 0s.</sys:String>
+    <sys:String x:Key="ValNoTestSteps">Enable at least one test step.</sys:String>
     <sys:String x:Key="ValLimits">Lower limit (Lo) cannot exceed upper limit (Hi).</sys:String>
     <sys:String x:Key="BtnRefreshPorts">Refresh Ports</sys:String>
     <sys:String x:Key="LblConnectionStatus">Connection:</sys:String>
@@ -319,6 +333,11 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <!-- Misc labels -->
     <sys:String x:Key="TxtMockTooltip">Mock hardware is active. Test results are NOT written to the database or shift statistics.</sys:String>
     <sys:String x:Key="TxtMockBanner">MOCK HARDWARE · NOT SAVED</sys:String>
+    <sys:String x:Key="TxtHardwarePortsOpen">Serial ports open · meter responding</sys:String>
+    <sys:String x:Key="TxtHardwarePortsMissing">Serial port unavailable</sys:String>
+    <sys:String x:Key="TxtMeterNoResponse">Meter not responding</sys:String>
+    <sys:String x:Key="TxtLastMeterUpdate">Meter updated {0}</sys:String>
+    <sys:String x:Key="TxtMeterWaiting">Waiting for meter data</sys:String>
     <sys:String x:Key="BtnMockPowerOn">Simulate Power ON</sys:String>
     <sys:String x:Key="BtnMockPowerOff">Simulate Power OFF</sys:String>
     <sys:String x:Key="ChkAmend3a">Amend3a (>150V)</sys:String>
@@ -343,6 +362,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="LblKeyword">Keyword:</sys:String>
     <sys:String x:Key="OptAllRecords">All records</sys:String>
     <sys:String x:Key="MsgQueryNeedCondition">Enter a keyword or enable the time range.</sys:String>
+    <sys:String x:Key="MsgHistoryInvalidDateRange">The start date must be on or before the end date.</sys:String>
 
     <!-- Admin badge -->
     <sys:String x:Key="AdminBadgeText">[管]</sys:String>

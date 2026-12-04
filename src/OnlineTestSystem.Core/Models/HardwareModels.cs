@@ -71,6 +71,8 @@ public sealed record TestSnapshot
     public TestPhase Phase { get; init; } = TestPhase.Idle;
     public string StepMessage { get; init; } = "Waiting Test ……";
     public int ElapsedSeconds { get; init; }
+    public DateTimeOffset? LiveElectricUpdatedAt { get; init; }
+    public bool? IsLiveElectricAvailable { get; init; }
 
     /// <summary>当前测试步骤序号（1-based，0 表示未进入步骤）。</summary>
     public int StepIndex { get; init; }

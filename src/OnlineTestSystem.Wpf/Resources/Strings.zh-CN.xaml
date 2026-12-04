@@ -14,6 +14,8 @@
     <sys:String x:Key="LblUnqualified">不合格数：</sys:String>
     <sys:String x:Key="LblPassRate">合格率：</sys:String>
     <sys:String x:Key="LblBarcode">条码：</sys:String>
+    <sys:String x:Key="LblLastBarcode">上次条码：</sys:String>
+    <sys:String x:Key="LblTestWorkflow">扫码/录入条码后设备上电，系统自动开始测试；按流程提示断电。</sys:String>
     <sys:String x:Key="BtnReset">清零</sys:String>
     <sys:String x:Key="LblBlastAirVolume">全开风量</sys:String>
     <sys:String x:Key="LblInputPower">全开功率</sys:String>
@@ -53,6 +55,8 @@
     <sys:String x:Key="StepTestNg">测试不合格，请重测</sys:String>
     <sys:String x:Key="StepTestFinish">测试完成</sys:String>
     <sys:String x:Key="ErrCylinderInit">气缸初始化失败 - 测试中止</sys:String>
+    <sys:String x:Key="ErrNoTestSteps">未启用任何测试项目 - 测试已中止</sys:String>
+    <sys:String x:Key="ErrTestCancelled">测试已取消 - 输出已复位</sys:String>
     <sys:String x:Key="ErrCylinderSwitch">气缸切换失败 - 测试中止</sys:String>
     <sys:String x:Key="ErrPowerOff">产品断电 - 测试中止</sys:String>
     <sys:String x:Key="ErrSample">采样失败 - 测试中止</sys:String>
@@ -86,6 +90,9 @@
 
     <!-- ModelSettingsWindow -->
     <sys:String x:Key="WinModelSettingsTitle">机种参数与系统设置</sys:String>
+    <sys:String x:Key="TabModelParameters">机种参数</sys:String>
+    <sys:String x:Key="TabTestSetup">测试项目</sys:String>
+    <sys:String x:Key="TabDeviceSystem">设备与系统</sys:String>
     <sys:String x:Key="BtnQuery">查询</sys:String>
     <sys:String x:Key="BtnAdd">添加/保存</sys:String>
     <sys:String x:Key="BtnDelete">删除</sys:String>
@@ -140,6 +147,8 @@
     <sys:String x:Key="MsgExportFolderMissing">导出目录不存在：
 {0}</sys:String>
     <sys:String x:Key="GrpQueryParameters">查询条件</sys:String>
+    <sys:String x:Key="MsgHistoryVisibleCount">当前显示：{0} 条</sys:String>
+    <sys:String x:Key="MsgHistoryNoMatches">没有匹配的记录。请调整查询条件或搜索词。</sys:String>
     <sys:String x:Key="OptRecordNumber">记录编号</sys:String>
     <sys:String x:Key="OptBarcode">产品条码</sys:String>
     <sys:String x:Key="OptModelName">机种名</sys:String>
@@ -149,6 +158,10 @@
 
     <!-- DeviceDebugWindow -->
     <sys:String x:Key="WinDebugTitle">硬件设备调试</sys:String>
+    <sys:String x:Key="LblDeviceConnected">已连接</sys:String>
+    <sys:String x:Key="LblDeviceDisconnected">未连接</sys:String>
+    <sys:String x:Key="MsgDebugNeverRead">尚未成功读取</sys:String>
+    <sys:String x:Key="MsgDebugLastRead">最近成功读取：{0}</sys:String>
     <sys:String x:Key="GrpVacuumGauge">负压表</sys:String>
     <sys:String x:Key="BtnSwitchVacuumUnit">切换负压单位</sys:String>
     <sys:String x:Key="BtnReadVacuum">读取负压值</sys:String>
@@ -179,6 +192,7 @@
     <sys:String x:Key="ValRatedVoltage">额定电压必须大于 0。</sys:String>
     <sys:String x:Key="ValAperture">全开孔径和效率1孔径必须大于 0。</sys:String>
     <sys:String x:Key="ValTestTimes">测试时间必须 ≥ 1 秒，报警持续时间必须 ≥ 0 秒。</sys:String>
+    <sys:String x:Key="ValNoTestSteps">请至少启用一个测试项目。</sys:String>
     <sys:String x:Key="ValLimits">下限（Lo）不能大于上限（Hi）。</sys:String>
     <sys:String x:Key="BtnRefreshPorts">刷新串口</sys:String>
     <sys:String x:Key="LblConnectionStatus">连接状态：</sys:String>
@@ -319,6 +333,11 @@
     <!-- 其他标签 -->
     <sys:String x:Key="TxtMockTooltip">模拟硬件已启用。测试结果不会写入数据库或产量统计。</sys:String>
     <sys:String x:Key="TxtMockBanner">模拟硬件 · 结果不保存</sys:String>
+    <sys:String x:Key="TxtHardwarePortsOpen">设备串口已连接 · 电表有读数</sys:String>
+    <sys:String x:Key="TxtHardwarePortsMissing">部分设备串口未连接</sys:String>
+    <sys:String x:Key="TxtMeterNoResponse">电表无响应</sys:String>
+    <sys:String x:Key="TxtLastMeterUpdate">电表数据更新于 {0}</sys:String>
+    <sys:String x:Key="TxtMeterWaiting">等待电表数据</sys:String>
     <sys:String x:Key="BtnMockPowerOn">模拟上电</sys:String>
     <sys:String x:Key="BtnMockPowerOff">模拟断电</sys:String>
     <sys:String x:Key="ChkAmend3a">校正3a（>150V）</sys:String>
@@ -343,6 +362,7 @@
     <sys:String x:Key="LblKeyword">关键字：</sys:String>
     <sys:String x:Key="OptAllRecords">全部记录</sys:String>
     <sys:String x:Key="MsgQueryNeedCondition">请输入关键字或勾选时间范围。</sys:String>
+    <sys:String x:Key="MsgHistoryInvalidDateRange">开始日期不能晚于结束日期。</sys:String>
 
     <!-- 权限标识 -->
     <sys:String x:Key="AdminBadgeText">[管]</sys:String>

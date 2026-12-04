@@ -26,15 +26,24 @@ public partial class DeviceDebugViewModel : ObservableObject
     [ObservableProperty] private bool _isInH2OUnit;
     [ObservableProperty] private string _pressureValue = string.Empty;
     [ObservableProperty] private string _pressureUnitLabel = "kPa";
+    [ObservableProperty] private bool _isPressureConnected;
+    [ObservableProperty] private string _pressureConnectionText = string.Empty;
+    [ObservableProperty] private string _pressureLastReadText = string.Empty;
 
     [ObservableProperty] private string _temperature = string.Empty;
     [ObservableProperty] private string _humidity = string.Empty;
     [ObservableProperty] private string _atmosphericPressure = string.Empty;
+    [ObservableProperty] private bool _isEnvironmentConnected;
+    [ObservableProperty] private string _environmentConnectionText = string.Empty;
+    [ObservableProperty] private string _environmentLastReadText = string.Empty;
 
     [ObservableProperty] private string _voltage = string.Empty;
     [ObservableProperty] private string _current = string.Empty;
     [ObservableProperty] private string _power = string.Empty;
     [ObservableProperty] private string _powerFactor = string.Empty;
+    [ObservableProperty] private bool _isElectricConnected;
+    [ObservableProperty] private string _electricConnectionText = string.Empty;
+    [ObservableProperty] private string _electricLastReadText = string.Empty;
 
     [ObservableProperty] private string _ioStatus = "Disconnected";
     [ObservableProperty] private int _selectedChannel = 1;
@@ -52,6 +61,11 @@ public partial class DeviceDebugViewModel : ObservableObject
     {
         _hw = hw;
         _repo = repo;
+        var neverRead = Loc.T("MsgDebugNeverRead", "Not read yet");
+        PressureLastReadText = neverRead;
+        EnvironmentLastReadText = neverRead;
+        ElectricLastReadText = neverRead;
+        RefreshStatus();
     }
 
     private readonly OnlineTestRepository _repo;
@@ -72,12 +86,29 @@ public partial class DeviceDebugViewModel : ObservableObject
     {
         ResetChannelStates();
         await _hw.DisconnectAllAsync();
+        RefreshStatus();
     }
 
     public void RefreshStatus()
     {
         IoStatus = Loc.T(_hw.IO.IsConnected ? (_hw.UseMock ? "IoMockConnected" : "IoConnected") : "IoDisconnected", _hw.IO.IsConnected ? (_hw.UseMock ? "Mock Connected" : "Connected") : "Disconnected");
+        RefreshDeviceConnectionStatuses();
     }
+
+    private void RefreshDeviceConnectionStatuses()
+    {
+        IsPressureConnected = _hw.Pressure.IsConnected;
+        PressureConnectionText = Loc.T(IsPressureConnected ? "LblDeviceConnected" : "LblDeviceDisconnected", IsPressureConnected ? "Connected" : "Disconnected");
+
+        IsEnvironmentConnected = _hw.TempHumi.IsConnected;
+        EnvironmentConnectionText = Loc.T(IsEnvironmentConnected ? "LblDeviceConnected" : "LblDeviceDisconnected", IsEnvironmentConnected ? "Connected" : "Disconnected");
+
+        IsElectricConnected = _hw.Electric.IsConnected;
+        ElectricConnectionText = Loc.T(IsElectricConnected ? "LblDeviceConnected" : "LblDeviceDisconnected", IsElectricConnected ? "Connected" : "Disconnected");
+    }
+
+    private static string FormatLastReadText()
+        => Loc.F("MsgDebugLastRead", "Last successful read: {0}", DateTime.Now.ToString("HH:mm:ss"));
 
     private void ResetChannelStates()
     {
@@ -122,6 +153,10 @@ public partial class DeviceDebugViewModel : ObservableObject
             IoStatus = Loc.T("IoConnectFailed", "Connect Failed");
             DebugNotice = Loc.F("MsgCardError", "4I4D connect error: {0}", ex.Message);
         }
+        finally
+        {
+            RefreshDeviceConnectionStatuses();
+        }
     }
 
     [RelayCommand]
@@ -143,6 +178,10 @@ public partial class DeviceDebugViewModel : ObservableObject
         {
             DebugNotice = Loc.F("MsgUnitSwitchError", "218A switch unit error: {0}", ex.Message);
         }
+        finally
+        {
+            RefreshDeviceConnectionStatuses();
+        }
     }
 
     [RelayCommand]
@@ -157,12 +196,17 @@ public partial class DeviceDebugViewModel : ObservableObject
             }
             var val = await _hw.Pressure.ReadPressureAsync();
             PressureValue = val.HasValue ? val.Value.ToString("0.000") : "ERR";
+            if (val.HasValue) PressureLastReadText = FormatLastReadText();
             DebugNotice = Loc.T(val.HasValue ? "Msg218AReadOk" : "Msg218AReadFail", val.HasValue ? "218A read OK." : "218A read failed or timed out.");
         }
         catch (Exception ex)
         {
             PressureValue = "ERR";
             DebugNotice = Loc.F("Msg218AReadError", "218A read error: {0}", ex.Message);
+        }
+        finally
+        {
+            RefreshDeviceConnectionStatuses();
         }
     }
 
@@ -182,6 +226,7 @@ public partial class DeviceDebugViewModel : ObservableObject
                 Temperature = val.Value.Temperature.ToString("0.0");
                 Humidity = val.Value.Humidity.ToString("0.0");
                 AtmosphericPressure = val.Value.AtmosphericPressure.ToString("0.00");
+                EnvironmentLastReadText = FormatLastReadText();
                 DebugNotice = Loc.T("MsgBdsReadOk", "BDSWL read OK.");
             }
             else
@@ -192,6 +237,10 @@ public partial class DeviceDebugViewModel : ObservableObject
         catch (Exception ex)
         {
             DebugNotice = Loc.F("MsgBdsReadError", "BDSWL read error: {0}", ex.Message);
+        }
+        finally
+        {
+            RefreshDeviceConnectionStatuses();
         }
     }
 
@@ -212,6 +261,7 @@ public partial class DeviceDebugViewModel : ObservableObject
                 Current = val.Value.Current.ToString("0.00");
                 Power = val.Value.Power.ToString("0.00");
                 PowerFactor = val.Value.Frequency.ToString("0");
+                ElectricLastReadText = FormatLastReadText();
                 DebugNotice = Loc.T("MsgMeterReadOk", "871XC/ZWD415 read OK.");
             }
             else
@@ -222,6 +272,10 @@ public partial class DeviceDebugViewModel : ObservableObject
         catch (Exception ex)
         {
             DebugNotice = Loc.F("MsgMeterReadError", "871XC/ZWD415 read error: {0}", ex.Message);
+        }
+        finally
+        {
+            RefreshDeviceConnectionStatuses();
         }
     }
 
@@ -238,12 +292,14 @@ public partial class DeviceDebugViewModel : ObservableObject
         if (!int.TryParse(channelStr, out int ch)) return;
         if (!_hw.IO.IsConnected)
         {
+            RefreshStatus();
             DebugNotice = Loc.T("MsgLinkCardFirst", "Please link 4I4D card first.");
             return;
         }
         if (!await ConfirmChannelChangeAsync(ch, on)) return;
 
         bool ok = await _hw.IO.SetChannelAsync(ch, on);
+        RefreshStatus();
         if (ok)
         {
             SetChannelState(ch, on);

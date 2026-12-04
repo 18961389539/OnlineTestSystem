@@ -47,10 +47,7 @@ public partial class ModelSettingsWindow : Window
     private async void OnAddClick(object sender, RoutedEventArgs e)
     {
         if (!EnsureAdminLoggedIn()) return;
-        if (!await _vm.SaveModelAsync())
-        {
-            MessageBox.Show(_vm.StatusNotice, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+        await _vm.SaveModelAsync();
     }
 
     private async void OnDeleteClick(object sender, RoutedEventArgs e)
@@ -67,19 +64,13 @@ public partial class ModelSettingsWindow : Window
     private async void OnSelectClick(object sender, RoutedEventArgs e)
     {
         if (!EnsureAdminLoggedIn()) return;
-        if (!await _vm.SelectModelAsync())
-        {
-            MessageBox.Show(_vm.StatusNotice, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+        await _vm.SelectModelAsync();
     }
 
     private async void OnConfirmCombinationClick(object sender, RoutedEventArgs e)
     {
         if (!EnsureAdminLoggedIn()) return;
-        if (!await _vm.ConfirmCombinationAsync())
-        {
-            MessageBox.Show(_vm.StatusNotice, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+        await _vm.ConfirmCombinationAsync();
     }
 
     private void OnCalibrationClick(object sender, RoutedEventArgs e)
@@ -96,7 +87,7 @@ public partial class ModelSettingsWindow : Window
         if (!EnsureAdminLoggedIn()) return;
         if (!_vm.ValidateModelFields(out var error))
         {
-            MessageBox.Show(error, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            _vm.ShowValidationNotice(error);
             return;
         }
         await _vm.PersistActiveRuntimeAsync();
@@ -129,10 +120,7 @@ public partial class ModelSettingsWindow : Window
         if (_vm.SelectedModelRow != null)
         {
             if (!EnsureAdminLoggedIn()) return;
-            if (!await _vm.SelectModelAsync())
-            {
-                MessageBox.Show(_vm.StatusNotice, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
+            await _vm.SelectModelAsync();
         }
     }
 
@@ -168,7 +156,7 @@ public partial class ModelSettingsWindow : Window
 
         if (!_vm.ValidateModelFields(out var error))
         {
-            MessageBox.Show(error, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            _vm.ShowValidationNotice(error);
             e.Cancel = true;
             return;
         }

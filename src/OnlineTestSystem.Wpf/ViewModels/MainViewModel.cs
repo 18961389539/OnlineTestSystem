@@ -82,6 +82,12 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isMockPoweredOn;
     [ObservableProperty] private string _hardwareWarning = string.Empty;
     [ObservableProperty] private bool _hasHardwareWarning;
+    [ObservableProperty] private bool _areHardwarePortsConnected;
+    [ObservableProperty] private bool _hardwareStatusHealthy;
+    [ObservableProperty] private bool? _isLiveElectricAvailable;
+    [ObservableProperty] private string _hardwareConnectionStatus = string.Empty;
+    [ObservableProperty] private string _hardwareConnectionDetails = string.Empty;
+    [ObservableProperty] private string _lastMeterUpdateText = string.Empty;
 
     public Func<double, Task<bool>>? ConfirmVoltageMismatchHandler { get; set; }
     public Func<Task<string?>>? RequestBarcodeHandler { get; set; }
@@ -113,6 +119,8 @@ public partial class MainViewModel : ObservableObject
 
         report?.Invoke(Loc.T("SplashConnectHardware", "Connecting hardware..."), 0.65);
         var errors = await _hw.ApplySettingsAsync(RuntimeSettings, ActiveModel.RotateVol);
+        IsLiveElectricAvailable = null;
+        LastMeterUpdateText = Loc.T("TxtMeterWaiting", "Waiting for meter data");
         UpdateHardwareWarning(errors);
         _engine.StartMonitor();
 
@@ -159,6 +167,8 @@ public partial class MainViewModel : ObservableObject
     {
         await ReloadConfigurationAsync();
         var errors = await _hw.ApplySettingsAsync(RuntimeSettings, ActiveModel.RotateVol);
+        IsLiveElectricAvailable = null;
+        LastMeterUpdateText = Loc.T("TxtMeterWaiting", "Waiting for meter data");
         UpdateHardwareWarning(errors);
         _engine.StartMonitor();
     }
@@ -176,6 +186,60 @@ public partial class MainViewModel : ObservableObject
             string prefix = Loc.T("MsgHardwareOfflinePrefix", "Serial offline: ");
             HardwareWarning = prefix + string.Join(" | ", errors);
         }
+
+        UpdateHardwareConnectionStatus();
+    }
+
+    private void UpdateHardwareConnectionStatus()
+    {
+        if (_hw.UseMock)
+        {
+            AreHardwarePortsConnected = false;
+            HardwareStatusHealthy = false;
+            HardwareConnectionStatus = string.Empty;
+            HardwareConnectionDetails = string.Empty;
+            return;
+        }
+
+        var ports = new (string Name, bool Connected, bool Enabled)[]
+        {
+            ("4I4D", _hw.IO.IsConnected, true),
+            ("218A", _hw.Pressure.IsConnected, true),
+            ("871XC", _hw.Electric.IsConnected, true),
+            ("BDSWL", _hw.TempHumi.IsConnected, RuntimeSettings.EnableTempHumiSensor)
+        };
+
+        AreHardwarePortsConnected = ports
+            .Where(port => port.Enabled)
+            .All(port => port.Connected);
+        HardwareStatusHealthy = AreHardwarePortsConnected && IsLiveElectricAvailable == true;
+
+        string Mark(bool connected, bool enabled) => !enabled
+            ? Loc.T("PortDisabledMark", "— disabled")
+            : connected
+                ? Loc.T("PortOnlineMark", "● online")
+                : Loc.T("PortOfflineMark", "○ offline");
+
+        HardwareConnectionStatus = Loc.T(
+            !AreHardwarePortsConnected
+                ? "TxtHardwarePortsMissing"
+                : IsLiveElectricAvailable switch
+                {
+                    true => "TxtHardwarePortsOpen",
+                    false => "TxtMeterNoResponse",
+                    _ => "TxtMeterWaiting"
+                },
+            !AreHardwarePortsConnected
+                ? "Serial port unavailable"
+                : IsLiveElectricAvailable switch
+                {
+                    true => "Serial ports open · meter responding",
+                    false => "Meter not responding",
+                    _ => "Waiting for meter data"
+                });
+        HardwareConnectionDetails = string.Join(
+            Environment.NewLine,
+            ports.Select(port => $"{port.Name}: {Mark(port.Connected, port.Enabled)}"));
     }
 
     private void ApplyStats(ShiftStatistics stats)
@@ -201,6 +265,15 @@ public partial class MainViewModel : ObservableObject
             RtCurrent = snap.LiveElectric.Current.ToString("0.00");
             RtPower = snap.LiveElectric.Power.ToString("0.00");
             RtFrequency = snap.LiveElectric.Frequency.ToString("0");
+            IsLiveElectricAvailable = snap.IsLiveElectricAvailable;
+            if (snap.LiveElectricUpdatedAt is DateTimeOffset updatedAt)
+            {
+                LastMeterUpdateText = Loc.F(
+                    "TxtLastMeterUpdate",
+                    "Meter updated {0}",
+                    updatedAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture));
+            }
+            UpdateHardwareConnectionStatus();
 
             OpenFlow = snap.OpenFlow;
             OpenPower = snap.OpenPower;

@@ -65,20 +65,34 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <DockPanel Grid.Row="0" Margin="0,0,0,4">
-                <TextBlock DockPanel.Dock="Left" Text="{DynamicResource LblSearch}" VerticalAlignment="Center"
+            <Grid Grid.Row="0" Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{DynamicResource LblSearch}" VerticalAlignment="Center"
                            FontSize="13" Margin="0,0,8,0" />
-                <TextBox Text="{Binding RecordFilter, UpdateSourceTrigger=PropertyChanged}"
+                <TextBox Grid.Column="1" Text="{Binding RecordFilter, UpdateSourceTrigger=PropertyChanged}"
                          Height="28" FontSize="13" VerticalContentAlignment="Center" />
-            </DockPanel>
+                <Border Grid.Column="2" Background="{DynamicResource Brush.InfoSurface}" BorderBrush="{DynamicResource Brush.InfoOutline}"
+                        BorderThickness="1" CornerRadius="4" Padding="10,3" Margin="10,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ResultCountText}" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource Brush.InfoDeep}" />
+                </Border>
+            </Grid>
             <DataGrid Grid.Row="1" ItemsSource="{Binding RecordView}" AutoGenerateColumns="False" IsReadOnly="True"
-                  CanUserAddRows="False" AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}" GridLinesVisibility="All"
-                  FrozenColumnCount="2" HorizontalScrollBarVisibility="Auto"
+                  CanUserAddRows="False" CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True"
+                  SelectionMode="Single" SelectionUnit="FullRow"
+                  AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}" GridLinesVisibility="Horizontal"
+                  FrozenColumnCount="3" HorizontalScrollBarVisibility="Auto"
                   ColumnHeaderHeight="32" RowHeight="28">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="{DynamicResource ColRecID}" Binding="{Binding RecId}" Width="130" />
                 <DataGridTextColumn Header="{DynamicResource ColSN}" Binding="{Binding Sn}" Width="120" />
                 <DataGridTextColumn Header="{DynamicResource ColModelName}" Binding="{Binding ModelName}" MinWidth="100" Width="*" />
+                <DataGridTextColumn Header="{DynamicResource ColResult}" Binding="{Binding TestValue}" MinWidth="75" Width="*" />
+                <DataGridTextColumn Header="{DynamicResource ColAddTime}" Binding="{Binding AddTime, StringFormat=yyyy-MM-dd HH:mm:ss}" MinWidth="145" Width="*" />
                 <DataGridTextColumn Header="{DynamicResource ColLineNum}" Binding="{Binding LineNum}" MinWidth="65" Width="*" />
                 <DataGridTextColumn Header="{DynamicResource ColOpenPower}" Binding="{Binding TestOpenPower}" MinWidth="85" Width="*" />
                 <DataGridTextColumn Header="{DynamicResource ColOpenCurrent}" Binding="{Binding TestOpenCurrent}" MinWidth="90" Width="*" />
@@ -90,13 +104,26 @@
                 <DataGridTextColumn Header="{DynamicResource ColPow1}" Binding="{Binding TestPow1}" MinWidth="65" Width="*" />
                 <DataGridTextColumn Header="{DynamicResource ColQ1}" Binding="{Binding TestQ1}" MinWidth="65" Width="*" />
                 <DataGridTextColumn Header="{DynamicResource ColVac1}" Binding="{Binding TestVacuum1}" MinWidth="65" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColResult}" Binding="{Binding TestValue}" MinWidth="65" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColAddTime}" Binding="{Binding AddTime, StringFormat=yyyy-MM-dd HH:mm:ss}" MinWidth="145" Width="*" />
                 <DataGridTextColumn Header="{DynamicResource ColUnit}" Binding="{Binding Unit}" MinWidth="70" Width="*" />
             </DataGrid.Columns>
             </DataGrid>
+            <Border Grid.Row="1" Background="{DynamicResource Brush.Surface}" Visibility="{Binding HasEmptyResults, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock Text="{DynamicResource MsgHistoryNoMatches}" Foreground="{DynamicResource Brush.TextSecondary}"
+                           FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24" />
+            </Border>
         </Grid>
 
-        <TextBlock Grid.Row="3" Text="{Binding StatusText}" Margin="2,6,0,0" Foreground="{DynamicResource Brush.Info}" FontSize="12" />
+        <TextBlock Grid.Row="3" Text="{Binding StatusText}" Margin="2,6,0,0" FontSize="12">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasStatusError}" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
     </Grid>
 </Window>

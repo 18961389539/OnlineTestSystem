@@ -8,6 +8,100 @@ namespace OnlineTestSystem.Tests;
 public class TestEngineMockTests
 {
     [Fact]
+    public async Task MonitorLoopAsync_WhenElectricReadingSucceeds_PublishesReadTimestamp()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        await hw.ApplySettingsAsync(settings, 220);
+
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        engine.UpdateConfiguration(new VacuumModelSetting { RotateVol = 220 }, settings, new CalibrationProfile(), new CalibrationProfile());
+
+        var snapshotReady = new TaskCompletionSource<TestSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.SnapshotUpdated += snapshot =>
+        {
+            if (snapshot.LiveElectricUpdatedAt is not null)
+                snapshotReady.TrySetResult(snapshot);
+        };
+
+        var startedAt = DateTimeOffset.UtcNow;
+        engine.StartMonitor();
+        TestSnapshot snapshot;
+        try
+        {
+            snapshot = await snapshotReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            await engine.StopMonitorAsync();
+        }
+
+        Assert.NotNull(snapshot.LiveElectricUpdatedAt);
+        Assert.True(snapshot.IsLiveElectricAvailable);
+        Assert.InRange(snapshot.LiveElectricUpdatedAt.Value, startedAt, DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public async Task MonitorLoopAsync_WhenElectricReadingFails_PublishesUnavailableStatus()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        await hw.ApplySettingsAsync(settings, 220);
+
+        var engine = new TestEngine(hw.IO, hw.Pressure, new UnavailableElectricMeter(), hw.TempHumi);
+        engine.UpdateConfiguration(new VacuumModelSetting { RotateVol = 220 }, settings, new CalibrationProfile(), new CalibrationProfile());
+
+        var snapshotReady = new TaskCompletionSource<TestSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.SnapshotUpdated += snapshot =>
+        {
+            if (snapshot.IsLiveElectricAvailable == false)
+                snapshotReady.TrySetResult(snapshot);
+        };
+
+        engine.StartMonitor();
+        try
+        {
+            var snapshot = await snapshotReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(snapshot.IsLiveElectricAvailable);
+            Assert.Null(snapshot.LiveElectricUpdatedAt);
+        }
+        finally
+        {
+            await engine.StopMonitorAsync();
+        }
+    }
+
+    [Fact]
+    public async Task MonitorLoopAsync_WhenElectricReadThrows_PublishesUnavailableStatus()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        await hw.ApplySettingsAsync(settings, 220);
+
+        var engine = new TestEngine(hw.IO, hw.Pressure, new ThrowingElectricMeter(), hw.TempHumi);
+        engine.UpdateConfiguration(new VacuumModelSetting { RotateVol = 220 }, settings, new CalibrationProfile(), new CalibrationProfile());
+
+        var snapshotReady = new TaskCompletionSource<TestSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.SnapshotUpdated += snapshot =>
+        {
+            if (snapshot.IsLiveElectricAvailable == false)
+                snapshotReady.TrySetResult(snapshot);
+        };
+
+        engine.StartMonitor();
+        try
+        {
+            var snapshot = await snapshotReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(snapshot.IsLiveElectricAvailable);
+            Assert.Null(snapshot.LiveElectricUpdatedAt);
+        }
+        finally
+        {
+            await engine.StopMonitorAsync();
+        }
+    }
+
+    [Fact]
     public async Task RunSingleTestSequenceAsync_WithMockHardware_CompletesOkAndLightsGreen()
     {
         await using var hw = new HardwareManager();
@@ -71,6 +165,55 @@ public class TestEngineMockTests
         Assert.InRange(record.TestVacuum, 5.2, 6.1);
         Assert.True(hw.MockState.GreenLightOn);
         Assert.False(hw.MockState.RedLightOn);
+    }
+
+    [Fact]
+    public async Task RunSingleTestSequenceAsync_WithNoEnabledSteps_FailsWithoutTurningOnGreenLight()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings
+        {
+            UseMockHardware = true,
+            EnableOpenTest = false,
+            EnableEta1Test = false,
+            EnableEta2Test = false,
+            EnableEta3Test = false,
+            EnableVacTest = false
+        };
+        await hw.ApplySettingsAsync(settings, 220);
+
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        engine.UpdateConfiguration(new VacuumModelSetting(), settings, new CalibrationProfile(), new CalibrationProfile());
+
+        var record = await engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+
+        Assert.Null(record);
+        Assert.Equal(TestPhase.Failed, engine.CurrentSnapshot.Phase);
+        Assert.Equal(JudgementStatus.NotTested, engine.CurrentSnapshot.OverallStatus);
+        Assert.Contains("No test steps", engine.CurrentSnapshot.StepMessage);
+        Assert.False(hw.MockState.GreenLightOn);
+    }
+
+    private sealed class UnavailableElectricMeter : IElectricMeter
+    {
+        public bool IsConnected => false;
+        public Task ConnectAsync(string portName, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DisconnectAsync() => Task.CompletedTask;
+        public Task<ElectricReading?> ReadAsync(CancellationToken ct = default) => Task.FromResult<ElectricReading?>(null);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class ThrowingElectricMeter : IElectricMeter
+    {
+        public bool IsConnected => false;
+        public Task ConnectAsync(string portName, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DisconnectAsync() => Task.CompletedTask;
+        public Task<ElectricReading?> ReadAsync(CancellationToken ct = default)
+            => Task.FromException<ElectricReading?>(new InvalidOperationException("Read failed."));
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     [Fact]
@@ -203,6 +346,45 @@ public class TestEngineMockTests
 
         Assert.Null(record);
         Assert.Equal(TestPhase.Failed, engine.CurrentSnapshot.Phase);
+    }
+
+    [Fact]
+    public async Task RunSingleTestSequenceAsync_WhenCancelledDuringWait_ResetsOutputsAndFails()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableOpenTest = true, EnableVacTest = false };
+        var model = new VacuumModelSetting { QTime = 4, OpenHosize = 50, RotateVol = 220 };
+
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
+        var stabilizing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.SnapshotUpdated += snapshot =>
+        {
+            if (snapshot.Phase == TestPhase.WaitingStabilize)
+                stabilizing.TrySetResult();
+        };
+
+        using var cts = new CancellationTokenSource();
+        var run = engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            cts.Token);
+        await stabilizing.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cts.Cancel();
+
+        var record = await run;
+
+        Assert.Null(record);
+        Assert.Equal(TestPhase.Failed, engine.CurrentSnapshot.Phase);
+        Assert.Equal(JudgementStatus.NotTested, engine.CurrentSnapshot.OverallStatus);
+        Assert.Contains("cancel", engine.CurrentSnapshot.StepMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.True(hw.MockState.Channel1Closed);
+        Assert.False(hw.MockState.Channel2Closed);
+        Assert.False(hw.MockState.RedLightOn);
+        Assert.False(hw.MockState.GreenLightOn);
     }
 
     [Fact]

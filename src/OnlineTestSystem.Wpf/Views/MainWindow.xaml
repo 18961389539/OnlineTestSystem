@@ -8,57 +8,43 @@
     <!-- Grid 自适应布局（替代原 Canvas 1920×1073 + Viewbox 固定缩放） -->
     <Grid Margin="16,8">
         <Grid.RowDefinitions>
-            <RowDefinition Height="96" />
-            <RowDefinition Height="48" />
-            <RowDefinition Height="*" MinHeight="540" />
-            <RowDefinition Height="56" />
-            <RowDefinition Height="56" />
-            <RowDefinition Height="88" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="44" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="40" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="72" />
         </Grid.RowDefinitions>
 
         <!-- ===== Row 0: 标题 / 告警 / Mock 控制 ===== -->
         <Grid Grid.Row="0">
-            <TextBlock Text="{DynamicResource AppTitle}" FontFamily="{DynamicResource FontFamily.Ui}" FontSize="56" FontWeight="Bold"
+            <Grid.RowDefinitions>
+                <RowDefinition Height="58" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Text="{DynamicResource AppTitle}" FontFamily="{DynamicResource FontFamily.Ui}" FontSize="42" FontWeight="Bold"
                        TextAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextInk}" />
 
-            <!-- 串口告警条：红底白字 + 呼吸闪烁，覆盖标题左侧 -->
-            <Border Width="600" MinHeight="56" MaxHeight="78" Panel.ZIndex="1"
-                    HorizontalAlignment="Left" VerticalAlignment="Center"
-                    Background="{DynamicResource Brush.Danger}" BorderBrush="{DynamicResource Brush.DangerOutline}" BorderThickness="2" CornerRadius="8" Padding="8"
+            <!-- 告警独立占行，不覆盖标题；颜色保持静态，告警文案清楚说明状态。 -->
+            <Border Grid.Row="1" MinHeight="38" Margin="0,2,0,0"
+                    Background="{DynamicResource Brush.DangerSurface}" BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1" CornerRadius="6" Padding="8,4"
                     Visibility="{Binding HasHardwareWarning, Converter={StaticResource BoolToVisibilityConverter}}">
-                <Border.Style>
-                    <Style TargetType="Border">
-                        <Style.Triggers>
-                            <EventTrigger RoutedEvent="Border.Loaded">
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetProperty="Opacity"
-                                                         From="1.0" To="0.72" Duration="0:0:0.9"
-                                                         AutoReverse="True" RepeatBehavior="Forever" />
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </EventTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="42" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Width="38" Height="38" HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Background="{DynamicResource Brush.Surface}" CornerRadius="19">
-                        <TextBlock Text="!" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource Brush.Danger}"
+                    <TextBlock Grid.Column="0" Text="!" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.DangerText}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Grid.Column="1" Text="{Binding HardwareWarning}" Foreground="{DynamicResource Brush.TextOnDark}"
-                               FontWeight="Bold" FontSize="20" Margin="12,0,0,0" VerticalAlignment="Center"
-                               TextWrapping="Wrap" ToolTip="{Binding HardwareWarning}" />
+                    <TextBlock Grid.Column="1" Text="{Binding HardwareWarning}" Foreground="{DynamicResource Brush.DangerText}"
+                               FontWeight="SemiBold" FontSize="16" Margin="8,0,0,0" VerticalAlignment="Center"
+                               TextWrapping="Wrap" ToolTip="{Binding HardwareWarning}"
+                               AutomationProperties.Name="{Binding HardwareWarning}" />
                 </Grid>
             </Border>
 
             <!-- Mock 模式快捷控制条 -->
-            <StackPanel Orientation="Horizontal" Panel.ZIndex="2"
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Panel.ZIndex="2"
                         HorizontalAlignment="Right" VerticalAlignment="Center"
                         Visibility="{Binding IsMockMode, Converter={StaticResource BoolToVisibilityConverter}}">
                 <Border Background="{DynamicResource Brush.InfoSurfaceAlt}" BorderBrush="{DynamicResource Brush.InfoOutlineAlt}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,8,0"
@@ -68,7 +54,7 @@
                 </Border>
                 <Button Command="{Binding ToggleMockPowerCommand}" Height="32" Padding="12,0" FontSize="13" FontWeight="Bold">
                     <Button.Style>
-                        <Style TargetType="Button">
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                             <Setter Property="Content" Value="{DynamicResource BtnMockPowerOn}" />
                             <Setter Property="Background" Value="{DynamicResource Brush.SuccessSurface}" />
                             <Setter Property="BorderBrush" Value="{DynamicResource Brush.SuccessOutline}" />
@@ -83,69 +69,112 @@
                     </Button.Style>
                 </Button>
             </StackPanel>
+
+            <Border Grid.Row="0" Panel.ZIndex="2" HorizontalAlignment="Right" VerticalAlignment="Center"
+                    Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Outline}"
+                    BorderThickness="1" CornerRadius="6" Padding="10,5"
+                    ToolTip="{Binding HardwareConnectionDetails}"
+                    Visibility="{Binding IsMockMode, Converter={StaticResource InverseBoolConverter}}">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse Width="10" Height="10" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="{DynamicResource Brush.Warning}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HardwareStatusHealthy}" Value="True">
+                                        <Setter Property="Fill" Value="{DynamicResource Brush.Success}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding AreHardwarePortsConnected}" Value="False">
+                                        <Setter Property="Fill" Value="{DynamicResource Brush.Danger}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsLiveElectricAvailable}" Value="False">
+                                        <Setter Property="Fill" Value="{DynamicResource Brush.Danger}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                    <StackPanel>
+                        <TextBlock Text="{Binding HardwareConnectionStatus}" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <TextBlock Text="{Binding LastMeterUpdateText}" FontSize="11"
+                                   Foreground="{DynamicResource Brush.TextSecondary}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </Grid>
 
         <!-- ===== Row 1: 环境与机型栏 ===== -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="340" />
-                <ColumnDefinition Width="330" />
-                <ColumnDefinition Width="440" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="240" />
+                <ColumnDefinition Width="1.2*" />
+                <ColumnDefinition Width="1.2*" />
+                <ColumnDefinition Width="1.5*" />
+                <ColumnDefinition Width="2*" />
+                <ColumnDefinition Width="1.1*" />
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="{DynamicResource LblTemperature}" FontSize="29" />
-                <TextBlock Text="{Binding TemperatureText}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="29" Foreground="{DynamicResource Brush.ValueText}" Margin="16,0,0,0" />
-                <TextBlock Text="°C" FontSize="29" Margin="2,0,0,0" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="{DynamicResource LblHumidity}" FontSize="29" />
-                <TextBlock Text="{Binding HumidityText}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="29" Foreground="{DynamicResource Brush.ValueText}" Margin="16,0,0,0" />
-                <TextBlock Text="%RH" FontSize="29" Margin="2,0,0,0" />
-            </StackPanel>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="{DynamicResource LblAtmPressure}" FontSize="29" />
-                <TextBlock Text="{Binding PressureText}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="29" Foreground="{DynamicResource Brush.ValueText}" Margin="16,0,0,0" />
-                <TextBlock Text="kPa" FontSize="29" Margin="2,0,0,0" />
-            </StackPanel>
-            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="{DynamicResource LblModelName}" FontSize="29" />
-                <TextBlock Text="{Binding ModelNameText}" FontSize="29" Foreground="{DynamicResource Brush.ValueText}" Margin="16,0,0,0" />
-            </StackPanel>
-            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-                <TextBlock Text="{DynamicResource LblTestTime}" FontSize="29" />
-                <TextBlock Text="{Binding TestTimeText}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="29" Foreground="{DynamicResource Brush.ValueText}" Margin="8,0,0,0" />
-                <TextBlock Text="s" FontSize="29" />
-            </StackPanel>
+            <Grid Grid.Column="0" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Text="{DynamicResource LblTemperature}" FontSize="20" />
+                <TextBlock Grid.Column="1" Text="{Binding TemperatureText}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="20" Foreground="{DynamicResource Brush.ValueText}" Margin="8,0,0,0" />
+                <TextBlock Grid.Column="2" Text="°C" FontSize="20" Margin="2,0,0,0" />
+            </Grid>
+            <Grid Grid.Column="1" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Text="{DynamicResource LblHumidity}" FontSize="20" />
+                <TextBlock Grid.Column="1" Text="{Binding HumidityText}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="20" Foreground="{DynamicResource Brush.ValueText}" Margin="8,0,0,0" />
+                <TextBlock Grid.Column="2" Text="%RH" FontSize="20" Margin="2,0,0,0" />
+            </Grid>
+            <Grid Grid.Column="2" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Text="{DynamicResource LblAtmPressure}" FontSize="20" />
+                <TextBlock Grid.Column="1" Text="{Binding PressureText}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="20" Foreground="{DynamicResource Brush.ValueText}" Margin="8,0,0,0" />
+                <TextBlock Grid.Column="2" Text="kPa" FontSize="20" Margin="2,0,0,0" />
+            </Grid>
+            <Grid Grid.Column="3" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <TextBlock Text="{DynamicResource LblModelName}" FontSize="20" />
+                <TextBlock Grid.Column="1" Text="{Binding ModelNameText}" FontSize="20" Foreground="{DynamicResource Brush.ValueText}" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" />
+            </Grid>
+            <Grid Grid.Column="4" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Text="{DynamicResource LblTestTime}" FontSize="20" />
+                <TextBlock Grid.Column="1" Text="{Binding TestTimeText}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="20" Foreground="{DynamicResource Brush.ValueText}" Margin="6,0,0,0" />
+                <TextBlock Grid.Column="2" Text="s" FontSize="20" />
+            </Grid>
         </Grid>
         <Border Grid.Row="1" Height="2" VerticalAlignment="Bottom" Background="{DynamicResource Brush.DividerStrong}" />
 
         <!-- ===== Row 2: 主体（左统计 / 中测量 / 右判定） ===== -->
-        <Grid Grid.Row="2" Margin="0,8,0,0">
+        <ScrollViewer x:Name="MainContentScrollViewer" Grid.Row="2" Margin="0,8,0,0"
+                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                      CanContentScroll="False">
+        <Grid Width="{Binding ViewportWidth, ElementName=MainContentScrollViewer}"
+              Height="{Binding ViewportHeight, ElementName=MainContentScrollViewer}"
+              MinWidth="1024" MinHeight="380">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="430" />
+                <ColumnDefinition Width="1.2*" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="360" />
+                <ColumnDefinition Width="1*" />
             </Grid.ColumnDefinitions>
 
             <!-- 左：产量统计 -->
             <GroupBox Grid.Column="0" Header="{DynamicResource GrpProductStats}" FontSize="15" FontWeight="SemiBold" Margin="0,0,16,0">
                 <Grid Margin="8">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="40" />
-                        <RowDefinition Height="40" />
-                        <RowDefinition Height="40" />
-                        <RowDefinition Height="40" />
-                        <RowDefinition Height="40" />
-                        <RowDefinition Height="56" />
-                        <RowDefinition Height="40" />
-                        <RowDefinition Height="40" />
-                        <RowDefinition Height="70" />
+                        <RowDefinition Height="1*" />
+                        <RowDefinition Height="1*" />
+                        <RowDefinition Height="1*" />
+                        <RowDefinition Height="1*" />
+                        <RowDefinition Height="1.4*" />
+                        <RowDefinition Height="1*" />
+                        <RowDefinition Height="1*" />
+                        <RowDefinition Height="1*" />
+                        <RowDefinition Height="1.6*" />
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="212" />
+                        <ColumnDefinition Width="1.1*" />
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblSerialNumber}" FontSize="16" VerticalAlignment="Center" />
@@ -194,12 +223,15 @@
                     <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource LblBarcode}" FontSize="16" VerticalAlignment="Center" />
                     <TextBox x:Name="TxtSn" Grid.Row="6" Grid.Column="1" Height="34"
                              Text="{Binding BarcodeInput, UpdateSourceTrigger=PropertyChanged}"
-                             Background="{DynamicResource Brush.EditableSurface}" FontSize="16" TextAlignment="Center" VerticalContentAlignment="Center" />
+                             Background="{DynamicResource Brush.EditableSurface}" FontSize="16" TextAlignment="Center" VerticalContentAlignment="Center"
+                             ToolTip="{DynamicResource LblTestWorkflow}"
+                             AutomationProperties.HelpText="{DynamicResource LblTestWorkflow}" />
+                    <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource LblLastBarcode}" FontSize="14" Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center" />
                     <TextBox Grid.Row="7" Grid.Column="1" Height="34" IsReadOnly="True"
-                             Text="{Binding LastBarcode}" Background="{DynamicResource Brush.Surface}" FontSize="16" TextAlignment="Center" VerticalContentAlignment="Center" />
+                             Text="{Binding LastBarcode}" Background="{DynamicResource Brush.SurfaceMuted}" FontSize="14" TextAlignment="Center" VerticalContentAlignment="Center" />
 
-                    <Button Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="2" Width="161" Height="57"
-                            Content="{DynamicResource BtnReset}" FontSize="18" FontWeight="Bold"
+                    <Button Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="2" Width="130" Height="42"
+                            Content="{DynamicResource BtnReset}" FontSize="15"
                             Command="{Binding ResetStatsCommand}" />
                 </Grid>
             </GroupBox>
@@ -207,20 +239,20 @@
             <!-- 中：测量项与上下限 -->
             <Grid Grid.Column="1" Margin="16,0">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="36" />
-                    <RowDefinition Height="64" />
-                    <RowDefinition Height="64" />
-                    <RowDefinition Height="64" />
-                    <RowDefinition Height="96" />
-                    <RowDefinition Height="64" />
-                    <RowDefinition Height="64" />
-                    <RowDefinition Height="64" />
+                    <RowDefinition Height="32" />
+                    <RowDefinition Height="1*" />
+                    <RowDefinition Height="1*" />
+                    <RowDefinition Height="1*" />
+                    <RowDefinition Height="1.4*" />
+                    <RowDefinition Height="1*" />
+                    <RowDefinition Height="1*" />
+                    <RowDefinition Height="1*" />
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="193" />
+                    <ColumnDefinition Width="1*" />
                     <ColumnDefinition Width="16" />
-                    <ColumnDefinition Width="193" />
+                    <ColumnDefinition Width="1*" />
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Grid.Row="0" Grid.Column="3" Text="{DynamicResource LblUp}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}"
@@ -358,22 +390,22 @@
             <!-- 右：实时电参 + 总判定 -->
             <Grid Grid.Column="2">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="181" />
-                    <RowDefinition Height="285" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="1.4*" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
                 <GroupBox Grid.Row="0" Header="" Margin="0,0,0,8">
                     <Grid Margin="8">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="40" />
-                            <RowDefinition Height="40" />
-                            <RowDefinition Height="40" />
-                            <RowDefinition Height="40" />
+                            <RowDefinition Height="34" />
+                            <RowDefinition Height="34" />
+                            <RowDefinition Height="34" />
+                            <RowDefinition Height="34" />
                         </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="1.2*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblVoltage}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <Border Grid.Row="0" Grid.Column="1" Height="33" Background="{DynamicResource Brush.EditableSurface}" BorderBrush="{DynamicResource Brush.OutlineStrong}" BorderThickness="1">
@@ -438,6 +470,7 @@
                 </Border>
             </Grid>
         </Grid>
+        </ScrollViewer>
 
         <!-- ===== Row 3: 测试进度条 ===== -->
         <Grid Grid.Row="3" Margin="0,0,0,4"
@@ -454,26 +487,57 @@
         </Grid>
 
         <!-- ===== Row 4: 流程提示 ===== -->
-        <TextBlock Grid.Row="4" Text="{Binding StepMessage}" FontSize="28" FontWeight="Bold"
-                   Foreground="{DynamicResource Brush.ValueText}" TextAlignment="Center" VerticalAlignment="Center" />
+        <Border Grid.Row="4" Margin="0,0,0,4" Padding="12,5"
+                Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Outline}" BorderThickness="1" CornerRadius="6"
+                AutomationProperties.Name="{Binding StepMessage}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="●" FontSize="20" FontWeight="Bold" Margin="0,0,10,0"
+                           VerticalAlignment="Center">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextDisabled}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsTesting}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <Grid Grid.Column="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="{Binding StepMessage}" FontSize="20" FontWeight="Bold"
+                               Foreground="{DynamicResource Brush.TextPrimary}" TextAlignment="Center" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="1" Text="{DynamicResource LblTestWorkflow}" FontSize="12"
+                               Foreground="{DynamicResource Brush.TextSecondary}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </Grid>
+            </Grid>
+        </Border>
 
         <!-- ===== Row 5: 操作按钮 ===== -->
         <Grid Grid.Row="5">
-            <!-- 三个操作按钮统一 300×68、字号 24、垂直居中，视觉基线一致 -->
+            <!-- 按钮列随可用宽度伸缩，并限制最大宽度，避免小屏上挤压相邻按钮。 -->
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Button Grid.Column="0" Width="300" Height="68" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Content="{DynamicResource BtnParameterSetting}" FontSize="24" FontWeight="Bold"
+            <Button Grid.Column="0" MaxWidth="300" Height="58" Margin="8,0" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                    Content="{DynamicResource BtnParameterSetting}" FontSize="20" FontWeight="Bold"
                     IsEnabled="{Binding IsTesting, Converter={StaticResource InverseBoolConverter}}"
                     Click="OnParameterSettingClick" />
-            <Button Grid.Column="1" Width="300" Height="68" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Content="{DynamicResource BtnHistoryRecord}" FontSize="24" FontWeight="Bold"
+            <Button Grid.Column="1" MaxWidth="300" Height="58" Margin="8,0" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                    Content="{DynamicResource BtnHistoryRecord}" FontSize="20" FontWeight="Bold"
                     Click="OnHistoryRecordClick" />
-            <Button Grid.Column="2" Width="300" Height="68" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Content="{DynamicResource BtnExit}" FontSize="24" FontWeight="Bold"
+            <Button Grid.Column="2" MaxWidth="300" Height="58" Margin="8,0" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                    Content="{DynamicResource BtnExit}" FontSize="20" FontWeight="Bold"
                     Click="OnExitClick" />
         </Grid>
     </Grid>

@@ -101,6 +101,7 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private bool _legacyDivideMaxHBy3 = true;
     [ObservableProperty] private string _selectedLanguage = "en-US";
     [ObservableProperty] private string _statusNotice = string.Empty;
+    [ObservableProperty] private Brush _statusNoticeBrush = Brushes.Gray;
 
     // 串口诊断（只读展示，不参与 Dirty 判定）
     [ObservableProperty] private PortStatus _com4I4DStatus = new(string.Empty, Brushes.Gray);
@@ -140,7 +141,7 @@ public partial class ModelSettingsViewModel : ObservableObject
             }
 
             if (!_isLoading && e.PropertyName is not (
-                nameof(SelectedModelRow) or nameof(IsAdminLoggedIn) or nameof(StatusNotice) or
+                nameof(SelectedModelRow) or nameof(IsAdminLoggedIn) or nameof(StatusNotice) or nameof(StatusNoticeBrush) or
                 nameof(FlowUnitLabel) or nameof(UnitIsM3PerMin) or nameof(PortValidationMessage) or
                 nameof(PortValidationBrush) or nameof(ConnectionSummary) or nameof(ConnectionErrorTip) or nameof(ConnectionSummaryBrush) or
                 nameof(Com4I4DStatus) or nameof(Com871XCStatus) or nameof(Com218AStatus) or nameof(ComDwspStatus)))
@@ -258,6 +259,11 @@ public partial class ModelSettingsViewModel : ObservableObject
             error = Loc.T("ValModelNameRequired", "Model Name is required.");
             return false;
         }
+        if (!EnableOpenTest && !EnableEta1Test && !EnableEta2Test && !EnableEta3Test && !EnableVacTest)
+        {
+            error = Loc.T("ValNoTestSteps", "Enable at least one test step.");
+            return false;
+        }
         if (RotateVol <= 0)
         {
             error = Loc.T("ValRatedVoltage", "Rated Voltage must be greater than 0.");
@@ -356,9 +362,10 @@ public partial class ModelSettingsViewModel : ObservableObject
         _ => new PortStatus(Loc.T("PortStatusDisabled", "— disabled"), IdleBrush)
     };
 
-    private void RefreshDetectedPorts()
+    private bool RefreshDetectedPorts()
     {
         string[] detected;
+        var succeeded = true;
         try
         {
             detected = SerialPort.GetPortNames();
@@ -366,7 +373,8 @@ public partial class ModelSettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             detected = Array.Empty<string>();
-            StatusNotice = Loc.F("MsgPortEnumFailed", "Failed to enumerate serial ports: {0}", ex.Message);
+            succeeded = false;
+            SetStatusNotice(Loc.F("MsgPortEnumFailed", "Failed to enumerate serial ports: {0}", ex.Message), isError: true);
         }
 
         _detectedPorts.Clear();
@@ -383,14 +391,17 @@ public partial class ModelSettingsViewModel : ObservableObject
             if (!ContainsPort(AvailablePorts, p)) AvailablePorts.Add(p);
         foreach (var fallback in new[] { "COM1", "COM2", "COM3", "COM4", "COM5", "COM6" })
             if (!ContainsPort(AvailablePorts, fallback)) AvailablePorts.Add(fallback);
+
+        return succeeded;
     }
 
     [RelayCommand]
     public void RefreshPorts()
     {
-        RefreshDetectedPorts();
+        var succeeded = RefreshDetectedPorts();
         RefreshPortDiagnostics();
-        StatusNotice = Loc.F("MsgPortsRefreshed", "Serial ports refreshed: {0} detected.", _detectedPorts.Count);
+        if (succeeded)
+            SetStatusNotice(Loc.F("MsgPortsRefreshed", "Serial ports refreshed: {0} detected.", _detectedPorts.Count));
     }
 
     private void RefreshPortDiagnostics()
@@ -460,13 +471,13 @@ public partial class ModelSettingsViewModel : ObservableObject
     [RelayCommand]
     public async Task<bool> SaveModelAsync()
     {
-        if (!ValidateModelFields(out var error)) { StatusNotice = error; return false; }
-        if (!ValidatePortSettings(out var portError)) { StatusNotice = portError; return false; }
+        if (!ValidateModelFields(out var error)) { SetStatusNotice(error, isError: true); return false; }
+        if (!ValidatePortSettings(out var portError)) { SetStatusNotice(portError, isError: true); return false; }
         var model = BuildModelFromFields();
         await _repo.SaveOrUpdateModelAsync(model);
         await PersistActiveRuntimeAsync();
         await QueryModelsAsync();
-        StatusNotice = Loc.F("MsgModelSaved", "Saved model: {0}", model.ModelName);
+        SetStatusNotice(Loc.F("MsgModelSaved", "Saved model: {0}", model.ModelName));
         return true;
     }
 
@@ -492,7 +503,7 @@ public partial class ModelSettingsViewModel : ObservableObject
                 _isLoading = false;
             }
         }
-        StatusNotice = Loc.F("MsgModelDeleted", "Deleted model: {0}", deletedName);
+        SetStatusNotice(Loc.F("MsgModelDeleted", "Deleted model: {0}", deletedName));
     }
 
     [RelayCommand]
@@ -510,21 +521,29 @@ public partial class ModelSettingsViewModel : ObservableObject
                 _isLoading = false;
             }
         }
-        if (!ValidateModelFields(out var error)) { StatusNotice = error; return false; }
-        if (!ValidatePortSettings(out var portError)) { StatusNotice = portError; return false; }
+        if (!ValidateModelFields(out var error)) { SetStatusNotice(error, isError: true); return false; }
+        if (!ValidatePortSettings(out var portError)) { SetStatusNotice(portError, isError: true); return false; }
         await PersistActiveRuntimeAsync();
-        StatusNotice = Loc.F("MsgModelSelected", "Selected active model: {0}", ModelName);
+        SetStatusNotice(Loc.F("MsgModelSelected", "Selected active model: {0}", ModelName));
         return true;
     }
 
     [RelayCommand]
     public async Task<bool> ConfirmCombinationAsync()
     {
-        if (!ValidateModelFields(out var error)) { StatusNotice = error; return false; }
-        if (!ValidatePortSettings(out var portError)) { StatusNotice = portError; return false; }
+        if (!ValidateModelFields(out var error)) { SetStatusNotice(error, isError: true); return false; }
+        if (!ValidatePortSettings(out var portError)) { SetStatusNotice(portError, isError: true); return false; }
         await PersistActiveRuntimeAsync();
-        StatusNotice = Loc.T("MsgCombinationSaved", "Test combination & runtime settings saved.");
+        SetStatusNotice(Loc.T("MsgCombinationSaved", "Test combination & runtime settings saved."));
         return true;
+    }
+
+    public void ShowValidationNotice(string message) => SetStatusNotice(message, isError: true);
+
+    private void SetStatusNotice(string message, bool isError = false)
+    {
+        StatusNotice = message;
+        StatusNoticeBrush = isError ? ErrorBrush : OkBrush;
     }
 
     public async Task PersistActiveRuntimeAsync()
