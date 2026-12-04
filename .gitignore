@@ -1,0 +1,22 @@
+# 生成产物
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# 运行时数据（DB / 日志 / 导出）
+Logs/
+Exports/
+Data/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# 桌面工具项目数据
+.workbuddy/
+
+# 系统文件
+Thumbs.db
+.DS_Store

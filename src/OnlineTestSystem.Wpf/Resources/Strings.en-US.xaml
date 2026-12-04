@@ -1,0 +1,350 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="AppTitle">Online Test System</sys:String>
+    <sys:String x:Key="LblTemperature">Temperature</sys:String>
+    <sys:String x:Key="LblHumidity">Humidity</sys:String>
+    <sys:String x:Key="LblAtmPressure">Atmospheric Pressure</sys:String>
+    <sys:String x:Key="LblModelName">ModelName</sys:String>
+    <sys:String x:Key="LblTestTime">TestTime</sys:String>
+    <sys:String x:Key="GrpProductStats">Product Statistics</sys:String>
+    <sys:String x:Key="LblSerialNumber">Serial Number：</sys:String>
+    <sys:String x:Key="LblTotal">Total：</sys:String>
+    <sys:String x:Key="LblQualified">Qualified：</sys:String>
+    <sys:String x:Key="LblUnqualified">Unqualified：</sys:String>
+    <sys:String x:Key="LblPassRate">Pass Rate：</sys:String>
+    <sys:String x:Key="LblBarcode">Barcode：</sys:String>
+    <sys:String x:Key="BtnReset">Reset</sys:String>
+    <sys:String x:Key="LblBlastAirVolume">BlastAirVolume</sys:String>
+    <sys:String x:Key="LblInputPower">Input Power</sys:String>
+    <sys:String x:Key="LblOpenCurrent">Open Current</sys:String>
+    <sys:String x:Key="LblInletPower">Inlet Power</sys:String>
+    <sys:String x:Key="LblInletEfficiency">Inlet Efficiency</sys:String>
+    <sys:String x:Key="LblMaxVacuum">Max Vacuum</sys:String>
+    <sys:String x:Key="LblUp">Up</sys:String>
+    <sys:String x:Key="LblLo">Lo</sys:String>
+    <sys:String x:Key="LblVoltage">Voltage:</sys:String>
+    <sys:String x:Key="LblCurrent">Current:</sys:String>
+    <sys:String x:Key="LblPower">Power:</sys:String>
+    <sys:String x:Key="LblFrequency">Frequency:</sys:String>
+    <sys:String x:Key="BtnParameterSetting">Parameter Setting</sys:String>
+    <sys:String x:Key="BtnHistoryRecord">History Record</sys:String>
+    <sys:String x:Key="BtnExit">Exit</sys:String>
+    <sys:String x:Key="MsgResetStatsTitle">Confirm Reset</sys:String>
+    <sys:String x:Key="MsgResetStatsBody">Reset shift statistics (Total / OK / NG / Pass Rate)? This cannot be undone.</sys:String>
+    <sys:String x:Key="MsgHardwareOfflinePrefix">Serial offline: </sys:String>
+
+    <!-- TestEngine steps (Core falls back to the English literals if these keys are absent) -->
+    <sys:String x:Key="StepWaitingTest">Waiting Test ……</sys:String>
+    <sys:String x:Key="StepVoltageMismatch">Voltage mismatch - please power off</sys:String>
+    <sys:String x:Key="StepTesting">Testing...</sys:String>
+    <sys:String x:Key="StepFullOpen">Full Open Test</sys:String>
+    <sys:String x:Key="StepFullOpenFinish">Full Open Test Finish</sys:String>
+    <sys:String x:Key="StepEfficiency1">Efficiency 1 Test</sys:String>
+    <sys:String x:Key="StepEfficiency2">Efficiency 2 Test</sys:String>
+    <sys:String x:Key="StepEfficiency3">Efficiency 3 Test</sys:String>
+    <sys:String x:Key="StepEfficiencyFinish">Efficiency Test Finish</sys:String>
+    <sys:String x:Key="StepEfficiency2Finish">Efficiency 2 Test Finish</sys:String>
+    <sys:String x:Key="StepEfficiency3Finish">Efficiency 3 Test Finish</sys:String>
+    <sys:String x:Key="StepVacuum">Vacuum Test</sys:String>
+    <sys:String x:Key="StepVacuumFinish">Vacuum Test Finish</sys:String>
+    <sys:String x:Key="StepBarcodeRequired">Barcode Required - Not Saved</sys:String>
+    <sys:String x:Key="StepBarcodeCancelled">Barcode Cancelled - Not Saved</sys:String>
+    <sys:String x:Key="StepTestNg">Test NG,Please Retest</sys:String>
+    <sys:String x:Key="StepTestFinish">Test Finish</sys:String>
+    <sys:String x:Key="ErrCylinderInit">Cylinder Init Error - Test Fail</sys:String>
+    <sys:String x:Key="ErrCylinderSwitch">Cylinder Switch Error - Test Fail</sys:String>
+    <sys:String x:Key="ErrPowerOff">Power Off - Test Fail</sys:String>
+    <sys:String x:Key="ErrSample">Sample Error - Test Fail</sys:String>
+    <sys:String x:Key="ErrElectricRead">Electric Read Error - Test Fail</sys:String>
+    <sys:String x:Key="ErrVacuumRead">Vacuum Read Error - Test Fail</sys:String>
+
+    <!-- SplashWindow -->
+    <sys:String x:Key="SplashLicensed">Licensed for Production Line</sys:String>
+    <sys:String x:Key="SplashLoading">System Loading……</sys:String>
+    <sys:String x:Key="SplashInitDatabase">Initializing database...</sys:String>
+    <sys:String x:Key="SplashLoadConfig">Loading configuration...</sys:String>
+    <sys:String x:Key="SplashConnectHardware">Connecting hardware...</sys:String>
+    <sys:String x:Key="SplashReady">Ready</sys:String>
+    <sys:String x:Key="SplashVersion">Version: 2026.08 (SQLite + EF Core)</sys:String>
+    <sys:String x:Key="SplashWarning">Warning: Industrial Equipment Software</sys:String>
+    <sys:String x:Key="SplashSubtitle">Online Performance Test System</sys:String>
+
+    <!-- Login & ChangePassword & BarcodeInput -->
+    <sys:String x:Key="WinLoginTitle">Login</sys:String>
+    <sys:String x:Key="LblPassword">PassWord:</sys:String>
+    <sys:String x:Key="BtnAmend">Amend</sys:String>
+    <sys:String x:Key="BtnConfirm">Confirm</sys:String>
+    <sys:String x:Key="BtnCancel">Cancel</sys:String>
+    <sys:String x:Key="WinChangePwdTitle">Amend PassWord</sys:String>
+    <sys:String x:Key="LblOldPwd">Old:</sys:String>
+    <sys:String x:Key="LblNewPwd">New:</sys:String>
+    <sys:String x:Key="LblConfirmPwd">Confirm:</sys:String>
+    <sys:String x:Key="BtnConfirmAmend">Confirm Amend</sys:String>
+    <sys:String x:Key="WinBarcodeTitle">Barcode Input</sys:String>
+    <sys:String x:Key="LblInputBarcode">Please Input Barcode:</sys:String>
+
+    <!-- ModelSettingsWindow -->
+    <sys:String x:Key="WinModelSettingsTitle">Electric shock model parameter settings</sys:String>
+    <sys:String x:Key="BtnQuery">Query</sys:String>
+    <sys:String x:Key="BtnAdd">Add</sys:String>
+    <sys:String x:Key="BtnDelete">Delete</sys:String>
+    <sys:String x:Key="BtnSelect">Select</sys:String>
+    <sys:String x:Key="BtnCalibrationCoeff">Calibration Coefficient</sys:String>
+    <sys:String x:Key="BtnDebug">Debug</sys:String>
+    <sys:String x:Key="BtnImportLegacy">Import Legacy...</sys:String>
+    <sys:String x:Key="BtnReturn">Return</sys:String>
+    <sys:String x:Key="GrpCleanerInfo">Vacuum Cleaner Information</sys:String>
+    <sys:String x:Key="LblModelColon">Model:</sys:String>
+    <sys:String x:Key="LblLineNumColon">Line Number:</sys:String>
+    <sys:String x:Key="GrpTestTimeParam">Test Time Parameter(Unit:s)</sys:String>
+    <sys:String x:Key="LblAirVolumeColon">Air Volume:</sys:String>
+    <sys:String x:Key="LblVacuumColon">Vacuum:</sys:String>
+    <sys:String x:Key="LblEfficiency1Colon">Efficiency 1:</sys:String>
+    <sys:String x:Key="ChkUseBarcode">Use Barcode</sys:String>
+    <sys:String x:Key="GrpSetParameters">Set Parameters</sys:String>
+    <sys:String x:Key="LblFullOpenPower">Full Open Power</sys:String>
+    <sys:String x:Key="LblEff1Hole">Efficiency1 Hole</sys:String>
+    <sys:String x:Key="LblOnCurrent">On Current</sys:String>
+    <sys:String x:Key="LblOpenAperture">Open Aperture</sys:String>
+    <sys:String x:Key="LblAlarmDuration">Alarm Duration</sys:String>
+    <sys:String x:Key="LblFullOpenVolume">FullOpenVolume</sys:String>
+    <sys:String x:Key="LblRatedVoltage">Rated Voltage</sys:String>
+    <sys:String x:Key="LblVacuum">Vacuum</sys:String>
+    <sys:String x:Key="GrpTestCombination">Test Combination</sys:String>
+    <sys:String x:Key="ChkFullOpenTest">Full Open Test</sys:String>
+    <sys:String x:Key="ChkEffTest1">Efficiency Test 1</sys:String>
+    <sys:String x:Key="ChkFullClosedVac">Full Closed Vacuum</sys:String>
+    <sys:String x:Key="BtnConfirmCombination">Confirm Combination</sys:String>
+    <sys:String x:Key="LblFlowUnit">Flow Unit</sys:String>
+    <sys:String x:Key="ChkUseMock">Use Mock Hardware (No Bench)</sys:String>
+    <sys:String x:Key="ChkEnableTempHumi">Enable Temp/Humi Sensor</sys:String>
+    <sys:String x:Key="ChkLegacyVacDiv3">Legacy Vacuum /3</sys:String>
+    <sys:String x:Key="LblLanguageColon">Language:</sys:String>
+
+    <!-- CalibrationWindow -->
+    <sys:String x:Key="WinCalibrationTitle">Calibration Coefficient Adjustment</sys:String>
+    <sys:String x:Key="LblStandardVoltage">Standard Voltage</sys:String>
+    <sys:String x:Key="GrpCoeffSetting">Coefficient Setting</sys:String>
+    <sys:String x:Key="LblCoeffFullOpenFlow">Full Open Flow</sys:String>
+    <sys:String x:Key="LblCoeffFullOpenPower">Full Open Power</sys:String>
+    <sys:String x:Key="LblCoeffFullOpenCurrent">Full Open Current</sys:String>
+    <sys:String x:Key="LblCoeffEfficiency">Efficiency</sys:String>
+    <sys:String x:Key="LblCoeffRpm">RPM</sys:String>
+    <sys:String x:Key="LblCoeffHint">When the adjustment coefficient is 1.0, no adjustment is made, and the test values are directly used for calculation.</sys:String>
+
+    <!-- HistoryQueryWindow -->
+    <sys:String x:Key="WinHistoryTitle">History Query &amp; Export</sys:String>
+    <sys:String x:Key="BtnExport">Export</sys:String>
+    <sys:String x:Key="BtnOpenExportFolder">Open Export Folder</sys:String>
+    <sys:String x:Key="MsgExportFolderMissing">Export folder does not exist:
+{0}</sys:String>
+    <sys:String x:Key="GrpQueryParameters">Query Parameters</sys:String>
+    <sys:String x:Key="OptRecordNumber">Record Number</sys:String>
+    <sys:String x:Key="OptBarcode">Barcode</sys:String>
+    <sys:String x:Key="OptModelName">Model Name</sys:String>
+    <sys:String x:Key="OptTestTime">Test Time</sys:String>
+    <sys:String x:Key="LblFrom">From</sys:String>
+    <sys:String x:Key="LblTo">To</sys:String>
+
+    <!-- DeviceDebugWindow -->
+    <sys:String x:Key="WinDebugTitle">Device Debug</sys:String>
+    <sys:String x:Key="GrpVacuumGauge">Vacuum Gauge</sys:String>
+    <sys:String x:Key="BtnSwitchVacuumUnit">Switch Vacuum Unit</sys:String>
+    <sys:String x:Key="BtnReadVacuum">Read Vacuum Value</sys:String>
+    <sys:String x:Key="GrpThermohygrometer">Thermohygrometer</sys:String>
+    <sys:String x:Key="BtnReadTempHumi">Read Temp &amp; Humi</sys:String>
+    <sys:String x:Key="GrpElectricMeter">Electric Parameter Meter</sys:String>
+    <sys:String x:Key="BtnReadElectric">Read Electric</sys:String>
+    <sys:String x:Key="GrpDigitalIo">Digital Input/Output Card</sys:String>
+    <sys:String x:Key="BtnLinkCard">Link Card</sys:String>
+    <sys:String x:Key="GrpOutputNode">OutPut Node</sys:String>
+    <sys:String x:Key="LblCh1">First Channel (Open Cyl)</sys:String>
+    <sys:String x:Key="LblCh2">Second Channel (Eta1 Cyl)</sys:String>
+    <sys:String x:Key="LblCh3">Third Channel (Red Light)</sys:String>
+    <sys:String x:Key="LblCh4">Fourth Channel (Green Light)</sys:String>
+    <sys:String x:Key="BtnOpen">Open</sys:String>
+    <sys:String x:Key="BtnClose">Close</sys:String>
+    <sys:String x:Key="MsgDebugWarning">Debug mode: channel actions drive real hardware. Verify the bench is safe first. ON = energized, OFF = de-energized, ? = unknown.</sys:String>
+    <sys:String x:Key="MsgDebugChannelTitle">Confirm channel action</sys:String>
+    <sys:String x:Key="MsgDebugChannelBody">Confirm: {0} (channel {1}) - {2}? This will drive the output physically.</sys:String>
+    <sys:String x:Key="MsgDebugExitTitle">Cylinder still on</sys:String>
+    <sys:String x:Key="MsgDebugExitBody">A cylinder channel is still ON. Make sure the bench is safe before leaving this window.</sys:String>
+
+    <!-- ViewModel status texts -->
+    <sys:String x:Key="MsgMockNotSaved">MOCK MODE - result NOT saved</sys:String>
+    <sys:String x:Key="MsgDataSaveOk">Data Save OK</sys:String>
+    <sys:String x:Key="MsgDataSaveFail">Data Save Fail</sys:String>
+    <sys:String x:Key="ValModelNameRequired">Model Name is required.</sys:String>
+    <sys:String x:Key="ValRatedVoltage">Rated Voltage must be greater than 0.</sys:String>
+    <sys:String x:Key="ValAperture">Open Aperture and Efficiency1 Hole must be greater than 0.</sys:String>
+    <sys:String x:Key="ValTestTimes">Test times must be &gt;= 1s and Alarm Duration &gt;= 0s.</sys:String>
+    <sys:String x:Key="ValLimits">Lower limit (Lo) cannot exceed upper limit (Hi).</sys:String>
+    <sys:String x:Key="BtnRefreshPorts">Refresh Ports</sys:String>
+    <sys:String x:Key="LblConnectionStatus">Connection:</sys:String>
+    <sys:String x:Key="PortStatusOk">✓ available</sys:String>
+    <sys:String x:Key="PortStatusMissing">! not detected</sys:String>
+    <sys:String x:Key="PortStatusEmpty">✗ not configured</sys:String>
+    <sys:String x:Key="PortStatusInvalid">✗ invalid name</sys:String>
+    <sys:String x:Key="PortStatusDuplicate">✗ duplicate of {0}</sys:String>
+    <sys:String x:Key="PortStatusDisabled">— disabled</sys:String>
+    <sys:String x:Key="ValPortEmpty">{0}: serial port is not configured.</sys:String>
+    <sys:String x:Key="ValPortInvalid">{0}: invalid port name '{1}'.</sys:String>
+    <sys:String x:Key="ValPortDuplicate">{0}: port '{1}' is already used by {2}.</sys:String>
+    <sys:String x:Key="MsgPortEnumFailed">Failed to enumerate serial ports: {0}</sys:String>
+    <sys:String x:Key="MsgPortsRefreshed">Serial ports refreshed: {0} detected.</sys:String>
+    <sys:String x:Key="MsgPortConfigError">✗ {0}: check serial port configuration</sys:String>
+    <sys:String x:Key="MsgPortConfigWarning">⚠ {0} port(s) not detected — check wiring or refresh</sys:String>
+    <sys:String x:Key="MsgPortConfigOk">✓ Serial port configuration OK</sys:String>
+    <sys:String x:Key="PortOnlineMark">● online</sys:String>
+    <sys:String x:Key="PortOfflineMark">○ offline</sys:String>
+    <sys:String x:Key="PortDisabledMark">— disabled</sys:String>
+    <sys:String x:Key="MockStatusPrefix">Mock: </sys:String>
+    <sys:String x:Key="MsgNoConnectionErrors">No connection errors at last startup.</sys:String>
+    <sys:String x:Key="MsgModelSaved">Saved model: {0}</sys:String>
+    <sys:String x:Key="MsgModelDeleted">Deleted model: {0}</sys:String>
+    <sys:String x:Key="MsgModelSelected">Selected active model: {0}</sys:String>
+    <sys:String x:Key="MsgCombinationSaved">Test combination &amp; runtime settings saved.</sys:String>
+    <sys:String x:Key="MsgHistoryPaged">Showing latest {0} of {1} record(s). Export will include all {1} record(s).</sys:String>
+    <sys:String x:Key="MsgHistoryFound">Found {0} record(s).</sys:String>
+    <sys:String x:Key="MsgNoRecords">No records to export.</sys:String>
+    <sys:String x:Key="MsgExported">Exported {0} record(s) to {1}</sys:String>
+    <sys:String x:Key="MsgDebugMockReady">Mock debug devices connected.</sys:String>
+    <sys:String x:Key="MsgDebugAllReady">All debug serial devices connected.</sys:String>
+    <sys:String x:Key="MsgDebugOffline">Offline: </sys:String>
+    <sys:String x:Key="IoMockConnected">Mock Connected</sys:String>
+    <sys:String x:Key="IoConnected">Connected</sys:String>
+    <sys:String x:Key="IoDisconnected">Disconnected</sys:String>
+    <sys:String x:Key="IoMockLinkOk">Mock Link OK</sys:String>
+    <sys:String x:Key="IoLinkOk">Link OK</sys:String>
+    <sys:String x:Key="IoConnectFailed">Connect Failed</sys:String>
+    <sys:String x:Key="MsgCardReady">4I4D card ready.</sys:String>
+    <sys:String x:Key="MsgCardFailed">4I4D connection failed.</sys:String>
+    <sys:String x:Key="MsgCardError">4I4D connect error: {0}</sys:String>
+    <sys:String x:Key="MsgUnitSwitched">218A unit switched to {0}.</sys:String>
+    <sys:String x:Key="MsgUnitSwitchFailed">218A unit switch failed.</sys:String>
+    <sys:String x:Key="MsgUnitSwitchError">218A switch unit error: {0}</sys:String>
+    <sys:String x:Key="Msg218AReadOk">218A read OK.</sys:String>
+    <sys:String x:Key="Msg218AReadFail">218A read failed or timed out.</sys:String>
+    <sys:String x:Key="Msg218AReadError">218A read error: {0}</sys:String>
+    <sys:String x:Key="MsgBdsReadOk">BDSWL read OK.</sys:String>
+    <sys:String x:Key="MsgBdsReadFail">BDSWL read failed or timed out.</sys:String>
+    <sys:String x:Key="MsgBdsReadError">BDSWL read error: {0}</sys:String>
+    <sys:String x:Key="MsgMeterReadOk">871XC/ZWD415 read OK.</sys:String>
+    <sys:String x:Key="MsgMeterReadFail">871XC/ZWD415 read failed or timed out.</sys:String>
+    <sys:String x:Key="MsgMeterReadError">871XC/ZWD415 read error: {0}</sys:String>
+    <sys:String x:Key="MsgLinkCardFirst">Please link 4I4D card first.</sys:String>
+    <sys:String x:Key="MsgChannelSet">Channel {0} {1}.</sys:String>
+    <sys:String x:Key="MsgChannelSetFail">Channel {0} {1} failed.</sys:String>
+
+    <!-- MessageBox texts -->
+    <sys:String x:Key="TitleNotice">Notice</sys:String>
+    <sys:String x:Key="TitleError">Error</sys:String>
+    <sys:String x:Key="TitleAlarm">Alarm</sys:String>
+    <sys:String x:Key="TitleConfirmExit">Confirm Exit</sys:String>
+    <sys:String x:Key="TitleSaveError">Save Error</sys:String>
+    <sys:String x:Key="TitleBarcodeRequired">Barcode Required</sys:String>
+    <sys:String x:Key="TitleExportError">Export Error</sys:String>
+    <sys:String x:Key="TitleValidation">Validation</sys:String>
+    <sys:String x:Key="TitleConfirm">Confirm</sys:String>
+    <sys:String x:Key="TitleLegacyImport">Legacy Import</sys:String>
+    <sys:String x:Key="TitleSaveSettings">Save Settings</sys:String>
+    <sys:String x:Key="MsgAlreadyRunning">Online Test System is already running.</sys:String>
+    <sys:String x:Key="MsgStartupFailed">Startup failed: {0}</sys:String>
+    <sys:String x:Key="MsgUnexpectedError">Unexpected error: {0}</sys:String>
+    <sys:String x:Key="MsgBarcodeDiscard">Barcode is required when 'Use Barcode' is enabled.
+Discard saving this test record?</sys:String>
+    <sys:String x:Key="MsgBarcodeEmpty">Barcode is empty, please input barcode.</sys:String>
+    <sys:String x:Key="MsgPwdMismatch">The two new passwords do not match.</sys:String>
+    <sys:String x:Key="MsgPwdUpdated">Password updated successfully.</sys:String>
+    <sys:String x:Key="MsgOldPwdWrong">Old password is incorrect.</sys:String>
+    <sys:String x:Key="MsgInvalidPassword">Invalid password, please re-enter.</sys:String>
+    <sys:String x:Key="MsgCapsLockOn">Caps Lock is ON.</sys:String>
+    <sys:String x:Key="MsgPwdWrongAttempts">Incorrect password. {0} attempt(s) left.</sys:String>
+    <sys:String x:Key="MsgPwdLocked">Too many failed attempts. Please retry in {0} second(s).</sys:String>
+    <sys:String x:Key="MsgExportNoRecords">No records to export. Please click Query first.</sys:String>
+    <sys:String x:Key="MsgExportOpen">Exported successfully:
+{0}
+
+Open file now?</sys:String>
+    <sys:String x:Key="MsgExportFailed">Export failed: {0}</sys:String>
+    <sys:String x:Key="MsgVoltageMismatch">Difference between actual voltage and rated voltage {0:0}V, do you want to continue testing?
+Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
+    <sys:String x:Key="MsgConfirmExit">A test is currently in progress. Stop and exit?</sys:String>
+    <sys:String x:Key="MsgSaveSnFailed">Failed to save the serial number. The application will remain open.
+{0}</sys:String>
+    <sys:String x:Key="MsgConfirmDeleteModel">Confirm delete model '{0}'?</sys:String>
+    <sys:String x:Key="MsgSelectLegacyFolder">Select Legacy VB6 Project Folder (with .ini and .sql)</sys:String>
+    <sys:String x:Key="MsgLegacyImportResult">Models added: {0}, models overwritten by legacy data: {1}, TestRecords: {2}, INI Loaded: {3}</sys:String>
+    <sys:String x:Key="MsgImportFailed">Import failed: {0}</sys:String>
+    <sys:String x:Key="MsgSaveSettingsOnClose">Save modified settings before closing? (Requires admin login; click 'No' to discard changes.)</sys:String>
+
+    <!-- DataGrid columns (English) -->
+    <sys:String x:Key="ColModelName">机种名</sys:String>
+    <sys:String x:Key="ColLine">产线</sys:String>
+    <sys:String x:Key="ColOpenPowHi">全开功率上限</sys:String>
+    <sys:String x:Key="ColOpenPowLo">全开功率下限</sys:String>
+    <sys:String x:Key="ColQHi">风量上限</sys:String>
+    <sys:String x:Key="ColQLo">风量下限</sys:String>
+    <sys:String x:Key="ColCurHi">电流上限</sys:String>
+    <sys:String x:Key="ColCurLo">电流下限</sys:String>
+    <sys:String x:Key="ColEffHi">效率上限</sys:String>
+    <sys:String x:Key="ColEffLo">效率下限</sys:String>
+    <sys:String x:Key="ColP2Hi">入口功率上限</sys:String>
+    <sys:String x:Key="ColP2Lo">入口功率下限</sys:String>
+    <sys:String x:Key="ColVacHi">真空上限</sys:String>
+    <sys:String x:Key="ColVacLo">真空下限</sys:String>
+    <sys:String x:Key="ColRatedV">额定电压</sys:String>
+    <sys:String x:Key="ColQTime">风量测试时间</sys:String>
+    <sys:String x:Key="ColEtaTime">效率测试时间</sys:String>
+    <sys:String x:Key="ColVacTime">真空测试时间</sys:String>
+    <sys:String x:Key="ColPHole1">效率1孔径</sys:String>
+    <sys:String x:Key="ColRecID">记录编号</sys:String>
+    <sys:String x:Key="ColSN">条码</sys:String>
+    <sys:String x:Key="ColLineNum">产线</sys:String>
+    <sys:String x:Key="ColOpenPower">全开功率</sys:String>
+    <sys:String x:Key="ColOpenCurrent">全开电流</sys:String>
+    <sys:String x:Key="ColTestQ">实测风量</sys:String>
+    <sys:String x:Key="ColTestP2">实测入口功率</sys:String>
+    <sys:String x:Key="ColTestEta">实测效率</sys:String>
+    <sys:String x:Key="ColTestVacuum">实测真空</sys:String>
+    <sys:String x:Key="ColCur1">电流1</sys:String>
+    <sys:String x:Key="ColPow1">功率1</sys:String>
+    <sys:String x:Key="ColQ1">风量1</sys:String>
+    <sys:String x:Key="ColVac1">真空1</sys:String>
+    <sys:String x:Key="ColResult">判定</sys:String>
+    <sys:String x:Key="ColAddTime">记录时间</sys:String>
+    <sys:String x:Key="ColUnit">单位</sys:String>
+
+    <!-- Misc labels -->
+    <sys:String x:Key="TxtMockTooltip">Mock hardware is active. Test results are NOT written to the database or shift statistics.</sys:String>
+    <sys:String x:Key="TxtMockBanner">MOCK HARDWARE · NOT SAVED</sys:String>
+    <sys:String x:Key="BtnMockPowerOn">Simulate Power ON</sys:String>
+    <sys:String x:Key="BtnMockPowerOff">Simulate Power OFF</sys:String>
+    <sys:String x:Key="ChkAmend3a">Amend3a (>150V)</sys:String>
+    <sys:String x:Key="ChkAmend3b">Amend3b (&lt;=150V)</sys:String>
+    <sys:String x:Key="TxtLegacyVacTooltip">English VB6 baseline: vacuum = max(3 samples) / 3 (frmMain.frm:2999-3001). Uncheck to use the raw maximum (German build behaviour) - all pneumatic values will differ by 3x.</sys:String>
+    <sys:String x:Key="LangEnglish">English</sys:String>
+    <sys:String x:Key="LangChinese">Chinese</sys:String>
+
+    <!-- NG reason lines -->
+    <sys:String x:Key="NgReasonLine">{0} {1}: {2} (limit {3}~{4})</sys:String>
+    <sys:String x:Key="NgAboveLimit">↑ above</sys:String>
+    <sys:String x:Key="NgBelowLimit">↓ below</sys:String>
+
+    <!-- Progress texts -->
+    <sys:String x:Key="ProgressStep">Step {0}/{1}</sys:String>
+    <sys:String x:Key="ProgressWithRemaining">{0} · {1}s left</sys:String>
+    <!-- Search label -->
+    <sys:String x:Key="LblSearch">Search:</sys:String>
+
+    <!-- Query condition labels -->
+    <sys:String x:Key="LblQueryField">Field:</sys:String>
+    <sys:String x:Key="LblKeyword">Keyword:</sys:String>
+    <sys:String x:Key="OptAllRecords">All records</sys:String>
+    <sys:String x:Key="MsgQueryNeedCondition">Enter a keyword or enable the time range.</sys:String>
+
+    <!-- Admin badge -->
+    <sys:String x:Key="AdminBadgeText">[管]</sys:String>
+    <sys:String x:Key="AdminRequiredTip">Requires administrator password.</sys:String>
+</ResourceDictionary>

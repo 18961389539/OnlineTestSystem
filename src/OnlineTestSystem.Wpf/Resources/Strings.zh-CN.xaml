@@ -1,0 +1,350 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="AppTitle">在线测试系统</sys:String>
+    <sys:String x:Key="LblTemperature">环境温度</sys:String>
+    <sys:String x:Key="LblHumidity">环境湿度</sys:String>
+    <sys:String x:Key="LblAtmPressure">大气压力</sys:String>
+    <sys:String x:Key="LblModelName">机种名</sys:String>
+    <sys:String x:Key="LblTestTime">测试时间</sys:String>
+    <sys:String x:Key="GrpProductStats">产量统计</sys:String>
+    <sys:String x:Key="LblSerialNumber">流水号：</sys:String>
+    <sys:String x:Key="LblTotal">总数量：</sys:String>
+    <sys:String x:Key="LblQualified">合格数：</sys:String>
+    <sys:String x:Key="LblUnqualified">不合格数：</sys:String>
+    <sys:String x:Key="LblPassRate">合格率：</sys:String>
+    <sys:String x:Key="LblBarcode">条码：</sys:String>
+    <sys:String x:Key="BtnReset">清零</sys:String>
+    <sys:String x:Key="LblBlastAirVolume">全开风量</sys:String>
+    <sys:String x:Key="LblInputPower">全开功率</sys:String>
+    <sys:String x:Key="LblOpenCurrent">全开电流</sys:String>
+    <sys:String x:Key="LblInletPower">吸入功率</sys:String>
+    <sys:String x:Key="LblInletEfficiency">吸入效率</sys:String>
+    <sys:String x:Key="LblMaxVacuum">最大真空度</sys:String>
+    <sys:String x:Key="LblUp">上限</sys:String>
+    <sys:String x:Key="LblLo">下限</sys:String>
+    <sys:String x:Key="LblVoltage">电压:</sys:String>
+    <sys:String x:Key="LblCurrent">电流:</sys:String>
+    <sys:String x:Key="LblPower">功率:</sys:String>
+    <sys:String x:Key="LblFrequency">频率:</sys:String>
+    <sys:String x:Key="BtnParameterSetting">参数设置</sys:String>
+    <sys:String x:Key="BtnHistoryRecord">历史记录</sys:String>
+    <sys:String x:Key="BtnExit">退出</sys:String>
+    <sys:String x:Key="MsgResetStatsTitle">确认清零</sys:String>
+    <sys:String x:Key="MsgResetStatsBody">确定清零本班产量统计（总数量 / 合格数 / 不合格数 / 合格率）？此操作不可撤销。</sys:String>
+    <sys:String x:Key="MsgHardwareOfflinePrefix">串口离线：</sys:String>
+
+    <!-- 测试步骤（Core 层通过 key 查找；缺失时回退英文） -->
+    <sys:String x:Key="StepWaitingTest">等待测试……</sys:String>
+    <sys:String x:Key="StepVoltageMismatch">电压不匹配，请断电</sys:String>
+    <sys:String x:Key="StepTesting">测试中...</sys:String>
+    <sys:String x:Key="StepFullOpen">全开测试</sys:String>
+    <sys:String x:Key="StepFullOpenFinish">全开测试完成</sys:String>
+    <sys:String x:Key="StepEfficiency1">效率1测试</sys:String>
+    <sys:String x:Key="StepEfficiency2">效率2测试</sys:String>
+    <sys:String x:Key="StepEfficiency3">效率3测试</sys:String>
+    <sys:String x:Key="StepEfficiencyFinish">效率测试完成</sys:String>
+    <sys:String x:Key="StepEfficiency2Finish">效率2测试完成</sys:String>
+    <sys:String x:Key="StepEfficiency3Finish">效率3测试完成</sys:String>
+    <sys:String x:Key="StepVacuum">真空测试</sys:String>
+    <sys:String x:Key="StepVacuumFinish">真空测试完成</sys:String>
+    <sys:String x:Key="StepBarcodeRequired">缺少条码 - 未保存</sys:String>
+    <sys:String x:Key="StepBarcodeCancelled">条码已取消 - 未保存</sys:String>
+    <sys:String x:Key="StepTestNg">测试不合格，请重测</sys:String>
+    <sys:String x:Key="StepTestFinish">测试完成</sys:String>
+    <sys:String x:Key="ErrCylinderInit">气缸初始化失败 - 测试中止</sys:String>
+    <sys:String x:Key="ErrCylinderSwitch">气缸切换失败 - 测试中止</sys:String>
+    <sys:String x:Key="ErrPowerOff">产品断电 - 测试中止</sys:String>
+    <sys:String x:Key="ErrSample">采样失败 - 测试中止</sys:String>
+    <sys:String x:Key="ErrElectricRead">电参数仪读取失败 - 测试中止</sys:String>
+    <sys:String x:Key="ErrVacuumRead">真空表读取失败 - 测试中止</sys:String>
+
+    <!-- SplashWindow -->
+    <sys:String x:Key="SplashLicensed">产线在线测试授权版</sys:String>
+    <sys:String x:Key="SplashLoading">系统加载中……</sys:String>
+    <sys:String x:Key="SplashInitDatabase">正在初始化数据库…</sys:String>
+    <sys:String x:Key="SplashLoadConfig">正在加载配置…</sys:String>
+    <sys:String x:Key="SplashConnectHardware">正在连接硬件…</sys:String>
+    <sys:String x:Key="SplashReady">准备就绪</sys:String>
+    <sys:String x:Key="SplashVersion">版本：2026.08 (SQLite + EF Core)</sys:String>
+    <sys:String x:Key="SplashWarning">警告：工业测试设备专用软件</sys:String>
+    <sys:String x:Key="SplashSubtitle">吸尘器空气特性在线测试系统</sys:String>
+
+    <!-- Login & ChangePassword & BarcodeInput -->
+    <sys:String x:Key="WinLoginTitle">管理员登录</sys:String>
+    <sys:String x:Key="LblPassword">密码:</sys:String>
+    <sys:String x:Key="BtnAmend">修改密码</sys:String>
+    <sys:String x:Key="BtnConfirm">确定</sys:String>
+    <sys:String x:Key="BtnCancel">取消</sys:String>
+    <sys:String x:Key="WinChangePwdTitle">修改管理员密码</sys:String>
+    <sys:String x:Key="LblOldPwd">旧密码:</sys:String>
+    <sys:String x:Key="LblNewPwd">新密码:</sys:String>
+    <sys:String x:Key="LblConfirmPwd">确认密码:</sys:String>
+    <sys:String x:Key="BtnConfirmAmend">确认修改</sys:String>
+    <sys:String x:Key="WinBarcodeTitle">条码录入</sys:String>
+    <sys:String x:Key="LblInputBarcode">请扫描或输入条码:</sys:String>
+
+    <!-- ModelSettingsWindow -->
+    <sys:String x:Key="WinModelSettingsTitle">机种参数与系统设置</sys:String>
+    <sys:String x:Key="BtnQuery">查询</sys:String>
+    <sys:String x:Key="BtnAdd">添加/保存</sys:String>
+    <sys:String x:Key="BtnDelete">删除</sys:String>
+    <sys:String x:Key="BtnSelect">选中</sys:String>
+    <sys:String x:Key="BtnCalibrationCoeff">校准系数</sys:String>
+    <sys:String x:Key="BtnDebug">设备调试</sys:String>
+    <sys:String x:Key="BtnImportLegacy">导入旧版配置...</sys:String>
+    <sys:String x:Key="BtnReturn">返回</sys:String>
+    <sys:String x:Key="GrpCleanerInfo">吸尘器信息</sys:String>
+    <sys:String x:Key="LblModelColon">机种名:</sys:String>
+    <sys:String x:Key="LblLineNumColon">线别:</sys:String>
+    <sys:String x:Key="GrpTestTimeParam">测试时间参数(单位:秒)</sys:String>
+    <sys:String x:Key="LblAirVolumeColon">风量时间:</sys:String>
+    <sys:String x:Key="LblVacuumColon">真空度时间:</sys:String>
+    <sys:String x:Key="LblEfficiency1Colon">效率1时间:</sys:String>
+    <sys:String x:Key="ChkUseBarcode">启用条码</sys:String>
+    <sys:String x:Key="GrpSetParameters">上下限与规格参数</sys:String>
+    <sys:String x:Key="LblFullOpenPower">全开功率</sys:String>
+    <sys:String x:Key="LblEff1Hole">效率1孔径</sys:String>
+    <sys:String x:Key="LblOnCurrent">全开电流</sys:String>
+    <sys:String x:Key="LblOpenAperture">全开孔径</sys:String>
+    <sys:String x:Key="LblAlarmDuration">报警时长</sys:String>
+    <sys:String x:Key="LblFullOpenVolume">全开风量</sys:String>
+    <sys:String x:Key="LblRatedVoltage">额定电压</sys:String>
+    <sys:String x:Key="LblVacuum">最大真空度</sys:String>
+    <sys:String x:Key="GrpTestCombination">测试项目组合</sys:String>
+    <sys:String x:Key="ChkFullOpenTest">全开测试</sys:String>
+    <sys:String x:Key="ChkEffTest1">效率1测试</sys:String>
+    <sys:String x:Key="ChkFullClosedVac">全闭真空度测试</sys:String>
+    <sys:String x:Key="BtnConfirmCombination">确认组合</sys:String>
+    <sys:String x:Key="LblFlowUnit">风量单位</sys:String>
+    <sys:String x:Key="ChkUseMock">使用模拟硬件（无台架）</sys:String>
+    <sys:String x:Key="ChkEnableTempHumi">启用温湿度气压传感器</sys:String>
+    <sys:String x:Key="ChkLegacyVacDiv3">兼容旧版负压/3</sys:String>
+    <sys:String x:Key="LblLanguageColon">界面语言:</sys:String>
+
+    <!-- CalibrationWindow -->
+    <sys:String x:Key="WinCalibrationTitle">标定系数调整</sys:String>
+    <sys:String x:Key="LblStandardVoltage">标准电压</sys:String>
+    <sys:String x:Key="GrpCoeffSetting">系数设置</sys:String>
+    <sys:String x:Key="LblCoeffFullOpenFlow">全开风量</sys:String>
+    <sys:String x:Key="LblCoeffFullOpenPower">全开功率</sys:String>
+    <sys:String x:Key="LblCoeffFullOpenCurrent">全开电流</sys:String>
+    <sys:String x:Key="LblCoeffEfficiency">吸入效率</sys:String>
+    <sys:String x:Key="LblCoeffRpm">转速</sys:String>
+    <sys:String x:Key="LblCoeffHint">调整系数为 1.0 时不做修正，直接使用实测值参与计算。</sys:String>
+
+    <!-- HistoryQueryWindow -->
+    <sys:String x:Key="WinHistoryTitle">历史记录查询与导出</sys:String>
+    <sys:String x:Key="BtnExport">导出 Excel</sys:String>
+    <sys:String x:Key="BtnOpenExportFolder">打开导出目录</sys:String>
+    <sys:String x:Key="MsgExportFolderMissing">导出目录不存在：
+{0}</sys:String>
+    <sys:String x:Key="GrpQueryParameters">查询条件</sys:String>
+    <sys:String x:Key="OptRecordNumber">记录编号</sys:String>
+    <sys:String x:Key="OptBarcode">产品条码</sys:String>
+    <sys:String x:Key="OptModelName">机种名</sys:String>
+    <sys:String x:Key="OptTestTime">测试时间</sys:String>
+    <sys:String x:Key="LblFrom">从</sys:String>
+    <sys:String x:Key="LblTo">至</sys:String>
+
+    <!-- DeviceDebugWindow -->
+    <sys:String x:Key="WinDebugTitle">硬件设备调试</sys:String>
+    <sys:String x:Key="GrpVacuumGauge">负压表</sys:String>
+    <sys:String x:Key="BtnSwitchVacuumUnit">切换负压单位</sys:String>
+    <sys:String x:Key="BtnReadVacuum">读取负压值</sys:String>
+    <sys:String x:Key="GrpThermohygrometer">温湿度大气压表</sys:String>
+    <sys:String x:Key="BtnReadTempHumi">读取温湿度</sys:String>
+    <sys:String x:Key="GrpElectricMeter">电参数测量仪</sys:String>
+    <sys:String x:Key="BtnReadElectric">读取电参数</sys:String>
+    <sys:String x:Key="GrpDigitalIo">开关量输入输出板卡</sys:String>
+    <sys:String x:Key="BtnLinkCard">连接板卡</sys:String>
+    <sys:String x:Key="GrpOutputNode">输出通道控制</sys:String>
+    <sys:String x:Key="LblCh1">第一路（全开气缸）</sys:String>
+    <sys:String x:Key="LblCh2">第二路（效率1气缸）</sys:String>
+    <sys:String x:Key="LblCh3">第三路（红灯）</sys:String>
+    <sys:String x:Key="LblCh4">第四路（绿灯）</sys:String>
+    <sys:String x:Key="BtnOpen">打开</sys:String>
+    <sys:String x:Key="BtnClose">关闭</sys:String>
+    <sys:String x:Key="MsgDebugWarning">调试模式：通道动作会直接驱动硬件，请先确认现场安全。ON=带电，OFF=断电，?=状态未知。</sys:String>
+    <sys:String x:Key="MsgDebugChannelTitle">确认通道动作</sys:String>
+    <sys:String x:Key="MsgDebugChannelBody">确认执行：{0}（通道 {1}）— {2}？该操作会实际驱动输出。</sys:String>
+    <sys:String x:Key="MsgDebugExitTitle">气缸仍处于打开状态</sys:String>
+    <sys:String x:Key="MsgDebugExitBody">有气缸通道仍处于 ON 状态。离开调试窗口前请确认现场安全。</sys:String>
+
+    <!-- ViewModel 状态文本 -->
+    <sys:String x:Key="MsgMockNotSaved">模拟模式 - 结果未保存</sys:String>
+    <sys:String x:Key="MsgDataSaveOk">数据保存成功</sys:String>
+    <sys:String x:Key="MsgDataSaveFail">数据保存失败</sys:String>
+    <sys:String x:Key="ValModelNameRequired">机种名不能为空。</sys:String>
+    <sys:String x:Key="ValRatedVoltage">额定电压必须大于 0。</sys:String>
+    <sys:String x:Key="ValAperture">全开孔径和效率1孔径必须大于 0。</sys:String>
+    <sys:String x:Key="ValTestTimes">测试时间必须 ≥ 1 秒，报警持续时间必须 ≥ 0 秒。</sys:String>
+    <sys:String x:Key="ValLimits">下限（Lo）不能大于上限（Hi）。</sys:String>
+    <sys:String x:Key="BtnRefreshPorts">刷新串口</sys:String>
+    <sys:String x:Key="LblConnectionStatus">连接状态：</sys:String>
+    <sys:String x:Key="PortStatusOk">✓ 可用</sys:String>
+    <sys:String x:Key="PortStatusMissing">! 未检测到</sys:String>
+    <sys:String x:Key="PortStatusEmpty">✗ 未配置</sys:String>
+    <sys:String x:Key="PortStatusInvalid">✗ 格式无效</sys:String>
+    <sys:String x:Key="PortStatusDuplicate">✗ 与 {0} 重复</sys:String>
+    <sys:String x:Key="PortStatusDisabled">— 未启用</sys:String>
+    <sys:String x:Key="ValPortEmpty">{0}：串口未配置。</sys:String>
+    <sys:String x:Key="ValPortInvalid">{0}：串口名“{1}”格式无效。</sys:String>
+    <sys:String x:Key="ValPortDuplicate">{0}：串口 {1} 已被 {2} 占用。</sys:String>
+    <sys:String x:Key="MsgPortEnumFailed">枚举串口失败：{0}</sys:String>
+    <sys:String x:Key="MsgPortsRefreshed">串口已刷新：检测到 {0} 个。</sys:String>
+    <sys:String x:Key="MsgPortConfigError">✗ {0}：请检查串口配置</sys:String>
+    <sys:String x:Key="MsgPortConfigWarning">⚠ {0} 个端口未检测到，请检查接线或点击刷新</sys:String>
+    <sys:String x:Key="MsgPortConfigOk">✓ 串口配置检查通过</sys:String>
+    <sys:String x:Key="PortOnlineMark">● 在线</sys:String>
+    <sys:String x:Key="PortOfflineMark">○ 离线</sys:String>
+    <sys:String x:Key="PortDisabledMark">— 未启用</sys:String>
+    <sys:String x:Key="MockStatusPrefix">模拟：</sys:String>
+    <sys:String x:Key="MsgNoConnectionErrors">上次启动无连接错误。</sys:String>
+    <sys:String x:Key="MsgModelSaved">已保存机种：{0}</sys:String>
+    <sys:String x:Key="MsgModelDeleted">已删除机种：{0}</sys:String>
+    <sys:String x:Key="MsgModelSelected">已选为当前机种：{0}</sys:String>
+    <sys:String x:Key="MsgCombinationSaved">测试组合与运行设置已保存。</sys:String>
+    <sys:String x:Key="MsgHistoryPaged">显示最新 {0} / {1} 条记录。导出将包含全部 {1} 条。</sys:String>
+    <sys:String x:Key="MsgHistoryFound">共找到 {0} 条记录。</sys:String>
+    <sys:String x:Key="MsgNoRecords">没有可导出的记录，请先查询。</sys:String>
+    <sys:String x:Key="MsgExported">已导出 {0} 条记录至 {1}</sys:String>
+    <sys:String x:Key="MsgDebugMockReady">模拟调试设备已连接。</sys:String>
+    <sys:String x:Key="MsgDebugAllReady">所有调试串口设备已连接。</sys:String>
+    <sys:String x:Key="MsgDebugOffline">离线：</sys:String>
+    <sys:String x:Key="IoMockConnected">模拟已连接</sys:String>
+    <sys:String x:Key="IoConnected">已连接</sys:String>
+    <sys:String x:Key="IoDisconnected">未连接</sys:String>
+    <sys:String x:Key="IoMockLinkOk">模拟连接成功</sys:String>
+    <sys:String x:Key="IoLinkOk">连接成功</sys:String>
+    <sys:String x:Key="IoConnectFailed">连接失败</sys:String>
+    <sys:String x:Key="MsgCardReady">4I4D 板卡就绪。</sys:String>
+    <sys:String x:Key="MsgCardFailed">4I4D 板卡连接失败。</sys:String>
+    <sys:String x:Key="MsgCardError">4I4D 连接错误：{0}</sys:String>
+    <sys:String x:Key="MsgUnitSwitched">218A 单位已切换为 {0}。</sys:String>
+    <sys:String x:Key="MsgUnitSwitchFailed">218A 单位切换失败。</sys:String>
+    <sys:String x:Key="MsgUnitSwitchError">218A 单位切换错误：{0}</sys:String>
+    <sys:String x:Key="Msg218AReadOk">218A 读取成功。</sys:String>
+    <sys:String x:Key="Msg218AReadFail">218A 读取失败或超时。</sys:String>
+    <sys:String x:Key="Msg218AReadError">218A 读取错误：{0}</sys:String>
+    <sys:String x:Key="MsgBdsReadOk">BDSWL 读取成功。</sys:String>
+    <sys:String x:Key="MsgBdsReadFail">BDSWL 读取失败或超时。</sys:String>
+    <sys:String x:Key="MsgBdsReadError">BDSWL 读取错误：{0}</sys:String>
+    <sys:String x:Key="MsgMeterReadOk">871XC/ZWD415 读取成功。</sys:String>
+    <sys:String x:Key="MsgMeterReadFail">871XC/ZWD415 读取失败或超时。</sys:String>
+    <sys:String x:Key="MsgMeterReadError">871XC/ZWD415 读取错误：{0}</sys:String>
+    <sys:String x:Key="MsgLinkCardFirst">请先连接 4I4D 板卡。</sys:String>
+    <sys:String x:Key="MsgChannelSet">通道 {0} 已置为 {1}。</sys:String>
+    <sys:String x:Key="MsgChannelSetFail">通道 {0} 置为 {1} 失败。</sys:String>
+
+    <!-- 弹窗文案 -->
+    <sys:String x:Key="TitleNotice">提示</sys:String>
+    <sys:String x:Key="TitleError">错误</sys:String>
+    <sys:String x:Key="TitleAlarm">报警</sys:String>
+    <sys:String x:Key="TitleConfirmExit">确认退出</sys:String>
+    <sys:String x:Key="TitleSaveError">保存错误</sys:String>
+    <sys:String x:Key="TitleBarcodeRequired">需要条码</sys:String>
+    <sys:String x:Key="TitleExportError">导出错误</sys:String>
+    <sys:String x:Key="TitleValidation">校验失败</sys:String>
+    <sys:String x:Key="TitleConfirm">确认</sys:String>
+    <sys:String x:Key="TitleLegacyImport">旧版导入</sys:String>
+    <sys:String x:Key="TitleSaveSettings">保存设置</sys:String>
+    <sys:String x:Key="MsgAlreadyRunning">在线测试系统已在运行。</sys:String>
+    <sys:String x:Key="MsgStartupFailed">启动失败：{0}</sys:String>
+    <sys:String x:Key="MsgUnexpectedError">未预期的错误：{0}</sys:String>
+    <sys:String x:Key="MsgBarcodeDiscard">启用“使用条码”时必须输入条码。
+放弃保存本次测试记录？</sys:String>
+    <sys:String x:Key="MsgBarcodeEmpty">条码为空，请输入条码。</sys:String>
+    <sys:String x:Key="MsgPwdMismatch">两次输入的新密码不一致。</sys:String>
+    <sys:String x:Key="MsgPwdUpdated">密码修改成功。</sys:String>
+    <sys:String x:Key="MsgOldPwdWrong">原密码不正确。</sys:String>
+    <sys:String x:Key="MsgInvalidPassword">密码错误，请重新输入。</sys:String>
+    <sys:String x:Key="MsgCapsLockOn">大写锁定（Caps Lock）已开启。</sys:String>
+    <sys:String x:Key="MsgPwdWrongAttempts">密码错误，还可尝试 {0} 次。</sys:String>
+    <sys:String x:Key="MsgPwdLocked">密码错误次数过多，请 {0} 秒后重试。</sys:String>
+    <sys:String x:Key="MsgExportNoRecords">没有可导出的记录，请先点击查询。</sys:String>
+    <sys:String x:Key="MsgExportOpen">导出成功：
+{0}
+
+是否立即打开文件？</sys:String>
+    <sys:String x:Key="MsgExportFailed">导出失败：{0}</sys:String>
+    <sys:String x:Key="MsgVoltageMismatch">实测电压与额定电压相差 {0:0}V，是否继续测试？
+按“是”继续，按“否”修改电压。</sys:String>
+    <sys:String x:Key="MsgConfirmExit">测试正在进行中，确定停止并退出？</sys:String>
+    <sys:String x:Key="MsgSaveSnFailed">保存流水号失败，程序将保持运行。
+{0}</sys:String>
+    <sys:String x:Key="MsgConfirmDeleteModel">确认删除机种“{0}”？</sys:String>
+    <sys:String x:Key="MsgSelectLegacyFolder">选择旧版 VB6 工程目录（含 .ini 与 .sql）</sys:String>
+    <sys:String x:Key="MsgLegacyImportResult">新增机种：{0}，被旧数据覆盖的机种：{1}，测试记录：{2}，INI 已加载：{3}</sys:String>
+    <sys:String x:Key="MsgImportFailed">导入失败：{0}</sys:String>
+    <sys:String x:Key="MsgSaveSettingsOnClose">关闭前是否保存已修改的设置？（需要管理员登录；选“否”放弃修改。）</sys:String>
+
+    <!-- DataGrid 列名 -->
+    <sys:String x:Key="ColModelName">机种名</sys:String>
+    <sys:String x:Key="ColLine">产线</sys:String>
+    <sys:String x:Key="ColOpenPowHi">全开功率上限</sys:String>
+    <sys:String x:Key="ColOpenPowLo">全开功率下限</sys:String>
+    <sys:String x:Key="ColQHi">风量上限</sys:String>
+    <sys:String x:Key="ColQLo">风量下限</sys:String>
+    <sys:String x:Key="ColCurHi">电流上限</sys:String>
+    <sys:String x:Key="ColCurLo">电流下限</sys:String>
+    <sys:String x:Key="ColEffHi">效率上限</sys:String>
+    <sys:String x:Key="ColEffLo">效率下限</sys:String>
+    <sys:String x:Key="ColP2Hi">入口功率上限</sys:String>
+    <sys:String x:Key="ColP2Lo">入口功率下限</sys:String>
+    <sys:String x:Key="ColVacHi">真空上限</sys:String>
+    <sys:String x:Key="ColVacLo">真空下限</sys:String>
+    <sys:String x:Key="ColRatedV">额定电压</sys:String>
+    <sys:String x:Key="ColQTime">风量测试时间</sys:String>
+    <sys:String x:Key="ColEtaTime">效率测试时间</sys:String>
+    <sys:String x:Key="ColVacTime">真空测试时间</sys:String>
+    <sys:String x:Key="ColPHole1">效率1孔径</sys:String>
+    <sys:String x:Key="ColRecID">记录编号</sys:String>
+    <sys:String x:Key="ColSN">条码</sys:String>
+    <sys:String x:Key="ColLineNum">产线</sys:String>
+    <sys:String x:Key="ColOpenPower">全开功率</sys:String>
+    <sys:String x:Key="ColOpenCurrent">全开电流</sys:String>
+    <sys:String x:Key="ColTestQ">实测风量</sys:String>
+    <sys:String x:Key="ColTestP2">实测入口功率</sys:String>
+    <sys:String x:Key="ColTestEta">实测效率</sys:String>
+    <sys:String x:Key="ColTestVacuum">实测真空</sys:String>
+    <sys:String x:Key="ColCur1">电流1</sys:String>
+    <sys:String x:Key="ColPow1">功率1</sys:String>
+    <sys:String x:Key="ColQ1">风量1</sys:String>
+    <sys:String x:Key="ColVac1">真空1</sys:String>
+    <sys:String x:Key="ColResult">判定</sys:String>
+    <sys:String x:Key="ColAddTime">记录时间</sys:String>
+    <sys:String x:Key="ColUnit">单位</sys:String>
+
+    <!-- 其他标签 -->
+    <sys:String x:Key="TxtMockTooltip">模拟硬件已启用。测试结果不会写入数据库或产量统计。</sys:String>
+    <sys:String x:Key="TxtMockBanner">模拟硬件 · 结果不保存</sys:String>
+    <sys:String x:Key="BtnMockPowerOn">模拟上电</sys:String>
+    <sys:String x:Key="BtnMockPowerOff">模拟断电</sys:String>
+    <sys:String x:Key="ChkAmend3a">校正3a（>150V）</sys:String>
+    <sys:String x:Key="ChkAmend3b">校正3b（≤150V）</sys:String>
+    <sys:String x:Key="TxtLegacyVacTooltip">英文版 VB6 基准：真空度 = 3 次采样最大值 / 3（frmMain.frm:2999-3001）。取消勾选则使用原始最大值（德文版行为）——所有气动数值将相差 3 倍。</sys:String>
+    <sys:String x:Key="LangEnglish">英文</sys:String>
+    <sys:String x:Key="LangChinese">中文</sys:String>
+
+    <!-- NG 原因行 -->
+    <sys:String x:Key="NgReasonLine">{0} {1}：{2}（标准 {3}~{4}）</sys:String>
+    <sys:String x:Key="NgAboveLimit">↑ 超上限</sys:String>
+    <sys:String x:Key="NgBelowLimit">↓ 低于下限</sys:String>
+
+    <!-- 进度文案 -->
+    <sys:String x:Key="ProgressStep">第 {0}/{1} 步</sys:String>
+    <sys:String x:Key="ProgressWithRemaining">{0} · 剩余 {1} 秒</sys:String>
+    <!-- 搜索标签 -->
+    <sys:String x:Key="LblSearch">搜索：</sys:String>
+
+    <!-- 查询条件标签 -->
+    <sys:String x:Key="LblQueryField">查询字段：</sys:String>
+    <sys:String x:Key="LblKeyword">关键字：</sys:String>
+    <sys:String x:Key="OptAllRecords">全部记录</sys:String>
+    <sys:String x:Key="MsgQueryNeedCondition">请输入关键字或勾选时间范围。</sys:String>
+
+    <!-- 权限标识 -->
+    <sys:String x:Key="AdminBadgeText">[管]</sys:String>
+    <sys:String x:Key="AdminRequiredTip">需要管理员密码。</sys:String>
+</ResourceDictionary>

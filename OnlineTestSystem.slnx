@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OnlineTestSystem.Core/OnlineTestSystem.Core.csproj" />
+    <Project Path="src/OnlineTestSystem.Data/OnlineTestSystem.Data.csproj" />
+    <Project Path="src/OnlineTestSystem.Hardware/OnlineTestSystem.Hardware.csproj" />
+    <Project Path="src/OnlineTestSystem.Wpf/OnlineTestSystem.Wpf.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OnlineTestSystem.Tests/OnlineTestSystem.Tests.csproj" />
+  </Folder>
+</Solution>

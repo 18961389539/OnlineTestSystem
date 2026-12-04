@@ -1,0 +1,76 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+      语义色板：XAML 与 C# 转换器共用同一套颜色定义（C# 侧经 ThemeBrush.Get 读取）。
+      命名规则 Brush.{语义}，禁止在窗口里直接写 #AARRGGBB。
+      判定色沿用 Okabe-Ito 色盲友好色板：Pass #0072B2 / Fail #D55E00。
+    -->
+
+    <!-- 基础表面与描边 -->
+    <SolidColorBrush x:Key="Brush.WindowBackground" Color="#FFF0F0F0" />
+    <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="Brush.SurfaceMuted" Color="#FFF8FAFC" />
+    <SolidColorBrush x:Key="Brush.Outline" Color="#FF9CA3AF" />
+    <SolidColorBrush x:Key="Brush.OutlineStrong" Color="#FF000000" />
+    <SolidColorBrush x:Key="Brush.Divider" Color="#FFE5E7EB" />
+    <SolidColorBrush x:Key="Brush.DividerStrong" Color="#FF000000" />
+
+    <!-- 文本 -->
+    <SolidColorBrush x:Key="Brush.TextInk" Color="#FF000000" />
+    <SolidColorBrush x:Key="Brush.TextPrimary" Color="#FF111827" />
+    <SolidColorBrush x:Key="Brush.TextSecondary" Color="#FF374151" />
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="#FF4B5563" />
+    <SolidColorBrush x:Key="Brush.TextDisabled" Color="#FF6B7280" />
+    <SolidColorBrush x:Key="Brush.TextOnDark" Color="#FFFFFFFF" />
+
+    <!-- 数值与输入 -->
+    <SolidColorBrush x:Key="Brush.ValueText" Color="#FF0000FF" />
+    <SolidColorBrush x:Key="Brush.EditableSurface" Color="#FFFFFFC0" />
+    <SolidColorBrush x:Key="Brush.ElectricSurface" Color="#FFFFC0C0" />
+    <SolidColorBrush x:Key="Brush.Required" Color="#FFFF0000" />
+
+    <!-- 信息蓝（提示/流程/Mock） -->
+    <SolidColorBrush x:Key="Brush.Info" Color="#FF1D4ED8" />
+    <SolidColorBrush x:Key="Brush.InfoDeep" Color="#FF1E40AF" />
+    <SolidColorBrush x:Key="Brush.AccentDeep" Color="#FF000080" />
+    <SolidColorBrush x:Key="Brush.InfoSurface" Color="#FFEFF6FF" />
+    <SolidColorBrush x:Key="Brush.InfoSurfaceAlt" Color="#FFE0F2FE" />
+    <SolidColorBrush x:Key="Brush.InfoOutline" Color="#FFBFDBFE" />
+    <SolidColorBrush x:Key="Brush.InfoOutlineAlt" Color="#FF0284C7" />
+    <SolidColorBrush x:Key="Brush.InfoTextAlt" Color="#FF0369A1" />
+
+    <!-- 合格（Okabe-Ito 蓝） -->
+    <SolidColorBrush x:Key="Brush.Pass" Color="#FF0072B2" />
+    <SolidColorBrush x:Key="Brush.PassSurface" Color="#FFE6F1FB" />
+    <SolidColorBrush x:Key="Brush.PassOutline" Color="#FFB5D4F4" />
+
+    <!-- 超差（Okabe-Ito 朱红） -->
+    <SolidColorBrush x:Key="Brush.Fail" Color="#FFD55E00" />
+    <SolidColorBrush x:Key="Brush.FailSurface" Color="#FFFAECE7" />
+    <SolidColorBrush x:Key="Brush.FailOutline" Color="#FFF5C4B3" />
+
+    <!-- 危险/报警 -->
+    <SolidColorBrush x:Key="Brush.Danger" Color="#FFDC2626" />
+    <SolidColorBrush x:Key="Brush.DangerOutline" Color="#FF7F1D1D" />
+    <SolidColorBrush x:Key="Brush.DangerText" Color="#FFB91C1C" />
+    <SolidColorBrush x:Key="Brush.DangerSurface" Color="#FFFEE2E2" />
+
+    <!-- 成功/告警 -->
+    <SolidColorBrush x:Key="Brush.Success" Color="#FF047857" />
+    <SolidColorBrush x:Key="Brush.SuccessOutline" Color="#FF16A34A" />
+    <SolidColorBrush x:Key="Brush.SuccessSurface" Color="#FFDCFCE7" />
+    <SolidColorBrush x:Key="Brush.Warning" Color="#FFB45309" />
+    <SolidColorBrush x:Key="Brush.WarningText" Color="#FF92400E" />
+    <SolidColorBrush x:Key="Brush.WarningStrong" Color="#FFBA7517" />
+    <SolidColorBrush x:Key="Brush.WarningSurface" Color="#FFFFF7ED" />
+    <SolidColorBrush x:Key="Brush.WarningOutline" Color="#FFF59E0B" />
+
+    <!-- 管理员权限 -->
+    <SolidColorBrush x:Key="Brush.AdminAccent" Color="#FF6D28D9" />
+    <SolidColorBrush x:Key="Brush.AdminTint" Color="#FFC0C0FF" />
+
+    <!-- 字体：UI 用微软雅黑（英文 Segoe UI 兜底），数值用等宽便于对齐与远距读取 -->
+    <FontFamily x:Key="FontFamily.Ui">Microsoft YaHei UI, Segoe UI, SimSun</FontFamily>
+    <FontFamily x:Key="FontFamily.Numeric">Cascadia Mono, Consolas, Microsoft YaHei UI</FontFamily>
+</ResourceDictionary>

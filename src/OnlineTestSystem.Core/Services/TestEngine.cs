@@ -1,0 +1,721 @@
+using OnlineTestSystem.Core.Interfaces;
+using OnlineTestSystem.Core.Models;
+
+namespace OnlineTestSystem.Core.Services;
+
+public sealed class TestEngine
+{
+    private readonly IIOController _io;
+    private readonly IPressureMeter _pressure;
+    private readonly IElectricMeter _electric;
+    private readonly ITempHumiSensor _tempHumi;
+
+    private CancellationTokenSource? _loopCts;
+    private CancellationTokenSource? _redLightCts;
+    private Task? _loopTask;
+
+    private VacuumModelSetting _model = new();
+    private AppRuntimeSettings _settings = new();
+    private CalibrationProfile _amend3a = new() { ProfileKey = "Amend3a", StandardVoltage = 220 };
+    private CalibrationProfile _amend3b = new() { ProfileKey = "Amend3b", StandardVoltage = 120 };
+
+    private bool _voltageMismatchConfirmed;
+    private bool _waitingPowerOffAfterTest;
+    private int _stepIndex;
+    private int _totalSteps;
+    private DateTime _holdMessageUntilUtc = DateTime.MinValue;
+
+    /// <summary>最近一次采样失败的原因，供调用方给出可区分的中止提示（避免只显示笼统的 Sample Error）。</summary>
+    private string? _lastSampleFailure;
+
+    public TestSnapshot CurrentSnapshot { get; private set; } = new();
+
+    public event Action<TestSnapshot>? SnapshotUpdated;
+    public event Func<double, Task<bool>>? ConfirmVoltageMismatchAsync;
+    public event Func<Task<string?>>? RequestBarcodeAsync;
+    public event Func<TestRecord, Task>? TestCompletedAsync;
+    public event Action<string>? LogMessage;
+
+    public Func<string> GetCurrentBarcode { get; set; } = () => string.Empty;
+    public Func<bool> IsUseBarcodeEnabled { get; set; } = () => false;
+
+    /// <summary>
+    /// 由 UI 层注入的资源查找。Core 不引用 WPF 资源；未注入时返回英文原文，
+    /// 保证单测与无 UI 宿主的行为不变。
+    /// </summary>
+    public Func<string, string?>? Localize { get; set; }
+
+    private string L(string key, string fallback) => Localize?.Invoke(key) ?? fallback;
+
+    public TestEngine(
+        IIOController io,
+        IPressureMeter pressure,
+        IElectricMeter electric,
+        ITempHumiSensor tempHumi)
+    {
+        _io = io;
+        _pressure = pressure;
+        _electric = electric;
+        _tempHumi = tempHumi;
+    }
+
+    public void UpdateConfiguration(
+        VacuumModelSetting model,
+        AppRuntimeSettings settings,
+        CalibrationProfile amend3a,
+        CalibrationProfile amend3b)
+    {
+        _model = model;
+        _settings = settings;
+        _amend3a = amend3a;
+        _amend3b = amend3b;
+        _voltageMismatchConfirmed = false;
+    }
+
+    public void StartMonitor()
+    {
+        if (_loopTask != null && !_loopTask.IsCompleted) return;
+        _loopCts = new CancellationTokenSource();
+        _loopTask = Task.Run(() => MonitorLoopAsync(_loopCts.Token));
+    }
+
+    public async Task StopMonitorAsync()
+    {
+        if (_loopCts == null) return;
+        _loopCts.Cancel();
+        if (_loopTask != null)
+        {
+            try { await _loopTask; } catch (OperationCanceledException) { }
+        }
+        _loopCts.Dispose();
+        _loopCts = null;
+    }
+
+    private void Publish(TestSnapshot snapshot)
+    {
+        CurrentSnapshot = snapshot;
+        SnapshotUpdated?.Invoke(snapshot);
+    }
+
+    private async Task MonitorLoopAsync(CancellationToken ct)
+    {
+        Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0 });
+
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                var rawElec = await _electric.ReadAsync(ct);
+                var env = await ReadEnvironmentSafeAsync(ct);
+
+                if (rawElec is null)
+                {
+                    await Task.Delay(300, ct);
+                    continue;
+                }
+
+                var scaledElec = ScaleDcElectric(rawElec.Value);
+
+                Publish(CurrentSnapshot with
+                {
+                    LiveElectric = scaledElec,
+                    Environment = env
+                });
+
+                if (_waitingPowerOffAfterTest)
+                {
+                    if (scaledElec.Current <= 0.05)
+                    {
+                        _waitingPowerOffAfterTest = false;
+                        _voltageMismatchConfirmed = false;
+                        if (DateTime.UtcNow >= _holdMessageUntilUtc)
+                        {
+                            Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0 });
+                        }
+                    }
+                    await Task.Delay(250, ct);
+                    continue;
+                }
+
+                if (CurrentSnapshot.Phase == TestPhase.Failed && DateTime.UtcNow >= _holdMessageUntilUtc && scaledElec.Current < 0.4)
+                {
+                    Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0 });
+                }
+
+                // 电流 >= 0.4A 自动触发测试（与 frmMain.TimerElec_Timer 一致）
+                if (scaledElec.Current >= 0.4)
+                {
+                    if (rawElec.Value.Voltage > _settings.DcVoltageThreshold)
+                    {
+                        double diff = Math.Abs(scaledElec.Voltage - _model.RotateVol);
+                        if (diff >= 10 && !_voltageMismatchConfirmed && ConfirmVoltageMismatchAsync != null)
+                        {
+                            bool ok = await ConfirmVoltageMismatchAsync(diff);
+                            if (!ok)
+                            {
+                                _waitingPowerOffAfterTest = true;
+                                Publish(CurrentSnapshot with
+                                {
+                                    Phase = TestPhase.WaitingStart,
+                                    StepMessage = L("StepVoltageMismatch", "Voltage mismatch - please power off")
+                                });
+                                await Task.Delay(500, ct);
+                                continue;
+                            }
+                            _voltageMismatchConfirmed = true;
+                        }
+                    }
+
+                    await RunSingleTestSequenceAsync(scaledElec, env, ct);
+                    _waitingPowerOffAfterTest = true;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                LogMessage?.Invoke($"MonitorLoop error: {ex.Message}");
+                await Task.Delay(500, ct);
+            }
+
+            await Task.Delay(250, ct);
+        }
+    }
+
+    private ElectricReading ScaleDcElectric(ElectricReading raw)
+    {
+        if (raw.Voltage > 0 && raw.Voltage < _settings.DcVoltageThreshold)
+        {
+            return raw with
+            {
+                Voltage = raw.Voltage * _settings.DcSeriesMultiplier,
+                Power = raw.Power * _settings.DcSeriesMultiplier
+            };
+        }
+        return raw;
+    }
+
+    private async Task<EnvironmentReading> ReadEnvironmentSafeAsync(CancellationToken ct)
+    {
+        if (_settings.EnableTempHumiSensor && _tempHumi.IsConnected)
+        {
+            var reading = await _tempHumi.ReadAsync(ct);
+            if (reading.HasValue)
+            {
+                double t = reading.Value.Temperature is >= 5 and <= 35 ? reading.Value.Temperature : _settings.DefaultTempC;
+                double h = reading.Value.Humidity is >= 10 and <= 80 ? reading.Value.Humidity : _settings.DefaultHumidityRh;
+                double p = reading.Value.AtmosphericPressure is > 95 and < 107 ? reading.Value.AtmosphericPressure : _settings.DefaultPressureKpa;
+                return new EnvironmentReading(t, h, p);
+            }
+        }
+        return new EnvironmentReading(_settings.DefaultTempC, _settings.DefaultHumidityRh, _settings.DefaultPressureKpa);
+    }
+
+    public async Task<TestRecord?> RunSingleTestSequenceAsync(
+        ElectricReading initialElec,
+        EnvironmentReading env,
+        CancellationToken ct)
+    {
+        var recId = DateTime.Now.ToString("yyyyMMddHHmmss");
+        var startedAt = DateTime.UtcNow;
+        _lastSampleFailure = null;
+        _stepIndex = 0;
+        _totalSteps = (_settings.EnableOpenTest ? 1 : 0)
+                    + (_settings.EnableEta1Test ? 1 : 0)
+                    + (_settings.EnableEta2Test ? 1 : 0)
+                    + (_settings.EnableEta3Test ? 1 : 0)
+                    + (_settings.EnableVacTest ? 1 : 0);
+        var calib = AirParaCalculator.SelectCalibrationProfile(initialElec.Voltage, _amend3a, _amend3b);
+
+        if (!await InitCylindersAsync(ct))
+        {
+            await AbortTestAsync(L("ErrCylinderInit", "Cylinder Init Error - Test Fail"), ct);
+            return null;
+        }
+
+        var snap = new TestSnapshot
+        {
+            Phase = TestPhase.StartingStep,
+            StepMessage = L("StepTesting", "Testing..."),
+            ElapsedSeconds = 0,
+            LiveElectric = initialElec,
+            Environment = env
+        };
+        Publish(snap);
+
+        var record = new TestRecord
+        {
+            RecId = recId,
+            ModelName = _model.ModelName,
+            LineNum = _model.LineNum,
+            Unit = _model.UnitIsLiterPerSec ? "L/s" : "m3/min",
+            AddTime = DateTime.Now
+        };
+
+        double exportP = 0, exportEta = 0;
+
+        if (_settings.EnableOpenTest)
+        {
+            _stepIndex++;
+            if (!await TrySetChannelAsync(1, false, ct) || !await TrySetChannelAsync(2, true, ct))
+            {
+                await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
+                return null;
+            }
+
+            if (!await WaitPhaseAsync(L("StepFullOpen", "Full Open Test"), _model.QTime, startedAt, ct))
+            {
+                await AbortTestAsync(L("ErrPowerOff", "Power Off - Test Fail"), ct);
+                return null;
+            }
+            var samples = await CollectSamplesAsync(3, calib.KShutH, applyShutH: false, ct);
+            if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
+
+            var avgElec = samples.Value.AvgElectric;
+            var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _settings.LegacyDivideMaxHBy3);
+            var res = AirParaCalculator.ComputeIec(new IecComputeInput(
+                _model.OpenHosize, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
+                _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
+
+            double rawQ = _model.UnitIsLiterPerSec ? res.TestQ_Ls : res.TestQ_M3Min;
+            double qVal = calib.KOpenQ * Math.Round(rawQ, 3);
+            double pVal = calib.KOpenPow * Math.Round(avgElec.Power, 3);
+            double curVal = calib.KOpenCur * Math.Round(avgElec.Current, 2);
+
+            var qStatus = AirParaCalculator.JudgeRange(qVal, _model.QLo, _model.QHi);
+            var pStatus = AirParaCalculator.JudgeRange(pVal, _model.OpenPowerLo, _model.OpenPowerHi);
+            var cStatus = AirParaCalculator.JudgeRange(curVal, _model.OpenCurLo, _model.OpenCurHi);
+
+            record.TestQ = Math.Round(qVal, 2);
+            record.TestOpenPower = Math.Round(pVal, 2);
+            record.TestOpenCurrent = Math.Round(curVal, 2);
+
+            snap = CurrentSnapshot with
+            {
+                ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
+                StepMessage = L("StepFullOpenFinish", "Full Open Test Finish"),
+                StepIndex = _stepIndex, TotalSteps = _totalSteps, StepProgress = 1, StepRemainingSeconds = 0,
+                OpenFlow = MeasuredField.FromValue(qVal, qStatus),
+                OpenPower = MeasuredField.FromValue(pVal, pStatus),
+                OpenCurrent = MeasuredField.FromValue(curVal, cStatus)
+            };
+            Publish(snap);
+        }
+
+        if (_settings.EnableEta1Test)
+        {
+            _stepIndex++;
+            if (!await TrySetChannelAsync(1, true, ct) || !await TrySetChannelAsync(2, false, ct))
+            {
+                await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
+                return null;
+            }
+
+            if (!await WaitPhaseAsync(L("StepEfficiency1", "Efficiency 1 Test"), _model.EtaTime, startedAt, ct))
+            {
+                await AbortTestAsync(L("ErrPowerOff", "Power Off - Test Fail"), ct);
+                return null;
+            }
+            var samples = await CollectSamplesAsync(3, calib.KShutH, applyShutH: false, ct);
+            if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
+
+            var avgElec = samples.Value.AvgElectric;
+            var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _settings.LegacyDivideMaxHBy3);
+            var res = AirParaCalculator.ComputeIec(new IecComputeInput(
+                _model.PHosize, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
+                _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
+
+            double p2 = Math.Round(calib.KP2 * res.TestP2, 3);
+            // 效率分子必须用未乘 KP2 的原始 TestP2（对应 VB6 ComputeEta 读 g_AirPara.TestP2）
+            double eta = Math.Round(calib.KEta * AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power), 3);
+
+            record.TestP2 = Math.Round(p2, 2);
+            record.TestEta = Math.Round(eta, 2);
+            record.TestPow1 = Math.Round(avgElec.Power, 2);
+            record.TestCur1 = Math.Round(avgElec.Current, 2);
+            record.TestQ1 = Math.Round(res.TestQ_Ls, 2);
+            record.TestVacuum1 = Math.Round(avgH, 2);
+
+            exportP = p2;
+            exportEta = eta;
+            var etaP2Flag = AirParaCalculator.JudgeRange(exportP, _model.P2Lo, _model.P2Hi);
+            var etaValFlag = AirParaCalculator.JudgeRange(exportEta, _model.EfficLo, _model.EfficHi);
+
+            snap = CurrentSnapshot with
+            {
+                ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
+                StepMessage = L("StepEfficiencyFinish", "Efficiency Test Finish"),
+                StepIndex = _stepIndex, TotalSteps = _totalSteps, StepProgress = 1, StepRemainingSeconds = 0,
+                InletPower = MeasuredField.FromValue(exportP, etaP2Flag),
+                InletEfficiency = MeasuredField.FromValue(exportEta, etaValFlag)
+            };
+            Publish(snap);
+        }
+
+        if (_settings.EnableEta2Test)
+        {
+            _stepIndex++;
+            if (!await TrySetChannelAsync(1, false, ct) || !await TrySetChannelAsync(2, true, ct))
+            {
+                await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
+                return null;
+            }
+            if (!await WaitPhaseAsync(L("StepEfficiency2", "Efficiency 2 Test"), _model.EtaTime2, startedAt, ct))
+            {
+                await AbortTestAsync(L("ErrPowerOff", "Power Off - Test Fail"), ct);
+                return null;
+            }
+            var samples = await CollectSamplesAsync(3, calib.KShutH, applyShutH: false, ct);
+            if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
+
+            var avgElec = samples.Value.AvgElectric;
+            var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _settings.LegacyDivideMaxHBy3);
+            var res = AirParaCalculator.ComputeIec(new IecComputeInput(
+                _model.PHosize2, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
+                _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
+
+            double p22 = Math.Round(calib.KP2 * res.TestP2, 3);
+            double eta2 = Math.Round(calib.KEta * AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power), 3);
+
+            record.TestP22 = Math.Round(p22, 2);
+            record.TestEta2 = Math.Round(eta2, 2);
+            record.TestPow2 = avgElec.Power;
+            record.TestCur2 = Math.Round(avgElec.Current, 2);
+            record.TestQ2 = Math.Round(res.TestQ_Ls, 2);
+            record.TestVacuum2 = Math.Round(avgH, 2);
+
+            if (!_settings.EnableEta1Test || p22 > exportP)
+            {
+                exportP = p22;
+                exportEta = eta2;
+            }
+            var etaP2Flag = AirParaCalculator.JudgeRange(exportP, _model.P2Lo, _model.P2Hi);
+            var etaValFlag = AirParaCalculator.JudgeRange(exportEta, _model.EfficLo, _model.EfficHi);
+
+            snap = CurrentSnapshot with
+            {
+                ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
+                StepMessage = L("StepEfficiency2Finish", "Efficiency 2 Test Finish"),
+                StepIndex = _stepIndex, TotalSteps = _totalSteps, StepProgress = 1, StepRemainingSeconds = 0,
+                InletPower = MeasuredField.FromValue(exportP, etaP2Flag),
+                InletEfficiency = MeasuredField.FromValue(exportEta, etaValFlag)
+            };
+            Publish(snap);
+        }
+
+        if (_settings.EnableEta3Test)
+        {
+            _stepIndex++;
+            if (!await TrySetChannelAsync(1, false, ct) || !await TrySetChannelAsync(2, false, ct)
+                || !await TrySetChannelAsync(3, false, ct) || !await TrySetChannelAsync(4, true, ct))
+            {
+                await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
+                return null;
+            }
+            if (!await WaitPhaseAsync(L("StepEfficiency3", "Efficiency 3 Test"), _model.EtaTime3, startedAt, ct))
+            {
+                await AbortTestAsync(L("ErrPowerOff", "Power Off - Test Fail"), ct);
+                return null;
+            }
+            var samples = await CollectSamplesAsync(3, calib.KShutH, applyShutH: false, ct);
+            if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
+
+            var avgElec = samples.Value.AvgElectric;
+            var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _settings.LegacyDivideMaxHBy3);
+            var res = AirParaCalculator.ComputeIec(new IecComputeInput(
+                _model.PHosize3, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
+                _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
+
+            double p3 = Math.Round(calib.KP2 * res.TestP2, 3);
+            double eta3 = Math.Round(calib.KEta * AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power), 3);
+
+            record.TestP3 = Math.Round(p3, 2);
+            record.TestEta3 = Math.Round(eta3, 2);
+            record.TestPow3 = Math.Round(avgElec.Power, 2);
+            record.TestCur3 = Math.Round(avgElec.Current, 2);
+            record.TestQ3 = Math.Round(res.TestQ_Ls, 2);
+            record.TestVacuum3 = Math.Round(avgH, 2);
+
+            if ((!_settings.EnableEta1Test && !_settings.EnableEta2Test) || p3 > exportP)
+            {
+                exportP = p3;
+                exportEta = eta3;
+            }
+            var etaP2Flag = AirParaCalculator.JudgeRange(exportP, _model.P2Lo, _model.P2Hi);
+            var etaValFlag = AirParaCalculator.JudgeRange(exportEta, _model.EfficLo, _model.EfficHi);
+
+            snap = CurrentSnapshot with
+            {
+                ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
+                StepMessage = L("StepEfficiency3Finish", "Efficiency 3 Test Finish"),
+                StepIndex = _stepIndex, TotalSteps = _totalSteps, StepProgress = 1, StepRemainingSeconds = 0,
+                InletPower = MeasuredField.FromValue(exportP, etaP2Flag),
+                InletEfficiency = MeasuredField.FromValue(exportEta, etaValFlag)
+            };
+            Publish(snap);
+        }
+
+        if (_settings.EnableVacTest)
+        {
+            _stepIndex++;
+            if (!await TrySetChannelAsync(1, true, ct) || !await TrySetChannelAsync(2, true, ct))
+            {
+                await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
+                return null;
+            }
+
+            if (!await WaitPhaseAsync(L("StepVacuum", "Vacuum Test"), _model.VacTime, startedAt, ct))
+            {
+                await AbortTestAsync(L("ErrPowerOff", "Power Off - Test Fail"), ct);
+                return null;
+            }
+            var samples = await CollectSamplesAsync(3, calib.KShutH, applyShutH: true, ct);
+            if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
+
+            var avgElec = samples.Value.AvgElectric;
+            var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _settings.LegacyDivideMaxHBy3);
+            var res = AirParaCalculator.ComputeIec(new IecComputeInput(
+                0, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
+                _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
+
+            double hVal = Math.Round(res.CorrectH, 2);
+            var hStatus = AirParaCalculator.JudgeRange(hVal, _model.VacuumLo, _model.VacuumHi);
+            record.TestVacuum = hVal;
+
+            snap = CurrentSnapshot with
+            {
+                ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
+                StepMessage = L("StepVacuumFinish", "Vacuum Test Finish"),
+                StepIndex = _stepIndex, TotalSteps = _totalSteps, StepProgress = 1, StepRemainingSeconds = 0,
+                MaxVacuum = MeasuredField.FromValue(hVal, hStatus)
+            };
+            Publish(snap);
+        }
+
+        bool isNg =
+            CurrentSnapshot.OpenFlow.Status == JudgementStatus.Ng ||
+            CurrentSnapshot.OpenPower.Status == JudgementStatus.Ng ||
+            CurrentSnapshot.OpenCurrent.Status == JudgementStatus.Ng ||
+            CurrentSnapshot.InletPower.Status == JudgementStatus.Ng ||
+            CurrentSnapshot.InletEfficiency.Status == JudgementStatus.Ng ||
+            CurrentSnapshot.MaxVacuum.Status == JudgementStatus.Ng;
+
+        var overall = isNg ? JudgementStatus.Ng : JudgementStatus.Ok;
+        record.ExportP = Math.Round(exportP, 2);
+        record.ExportEta = Math.Round(exportEta, 2).ToString("0.##");
+        record.TestValue = isNg ? "NG" : "OK";
+
+        if (isNg)
+        {
+            _redLightCts?.Cancel();
+            _redLightCts?.Dispose();
+            _redLightCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            // 指示灯失败只记日志：此刻测量已完成、记录有效，不能因为灯没亮就丢弃结果
+            await TrySetChannelAsync(3, true, ct);
+            await TrySetChannelAsync(4, false, ct);
+            _ = TurnOffRedLightAfterDelayAsync(_model.NgTime, _redLightCts.Token);
+        }
+        else
+        {
+            await TrySetChannelAsync(3, false, ct);
+            await TrySetChannelAsync(4, true, ct);
+        }
+
+        string sn = GetCurrentBarcode()?.Trim() ?? string.Empty;
+        if (IsUseBarcodeEnabled())
+        {
+            while (string.IsNullOrEmpty(sn))
+            {
+                if (RequestBarcodeAsync == null)
+                {
+                    _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
+                    Publish(CurrentSnapshot with
+                    {
+                        Phase = TestPhase.Failed,
+                        OverallStatus = overall,
+                        StepMessage = L("StepBarcodeRequired", "Barcode Required - Not Saved")
+                    });
+                    return null;
+                }
+
+                var prompted = await RequestBarcodeAsync();
+                if (prompted == null)
+                {
+                    _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
+                    Publish(CurrentSnapshot with
+                    {
+                        Phase = TestPhase.Failed,
+                        OverallStatus = overall,
+                        StepMessage = L("StepBarcodeCancelled", "Barcode Cancelled - Not Saved")
+                    });
+                    return null;
+                }
+                sn = prompted.Trim();
+            }
+        }
+        record.Sn = IsUseBarcodeEnabled() ? sn : recId;
+
+        Publish(CurrentSnapshot with
+        {
+            Phase = TestPhase.Completed,
+            OverallStatus = overall,
+            StepMessage = isNg
+                ? L("StepTestNg", "Test NG,Please Retest")
+                : L("StepTestFinish", "Test Finish")
+        });
+
+        if (TestCompletedAsync != null)
+        {
+            await TestCompletedAsync(record);
+        }
+
+        return record;
+    }
+
+    private async Task TurnOffRedLightAfterDelayAsync(int seconds, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, seconds)), ct);
+            await TrySetChannelAsync(3, false, ct);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>
+    /// 切换继电器并校验应答。
+    /// VB6 把 OperateOnOff 的返回值全部丢弃（frmMain.frm:2378/2383/2396/2406/2417 等），
+    /// 板卡掉线或应答不符时气缸不动作，但流程照常走完，会基于错误气路算出 TestQ/TestP2/TestVacuum
+    /// 并写库、判 OK/NG —— 属于静默错数据。驱动层已能返回 false，这里必须接住。
+    /// </summary>
+    private async Task<bool> TrySetChannelAsync(int channel, bool on, CancellationToken ct)
+    {
+        bool ok;
+        try
+        {
+            ok = await _io.SetChannelAsync(channel, on, ct);
+        }
+        catch (Exception ex)
+        {
+            LogMessage?.Invoke($"[IO] 继电器通道 {channel} 置 {(on ? "ON" : "OFF")} 异常：{ex.Message}");
+            return false;
+        }
+
+        if (!ok)
+            LogMessage?.Invoke($"[IO] 继电器通道 {channel} 置 {(on ? "ON" : "OFF")} 失败（无应答或应答不符）");
+
+        return ok;
+    }
+
+    /// <summary>
+    /// 初始化气缸与红绿灯（对应 VB6 initCylinder，frmMain.frm:2096-2106）。
+    /// 四路全部成功才返回 true；任一路失败说明气路状态不可信，测试不得开始。
+    /// </summary>
+    private async Task<bool> InitCylindersAsync(CancellationToken ct)
+    {
+        _redLightCts?.Cancel();
+        bool ok = await TrySetChannelAsync(3, false, ct);
+        ok &= await TrySetChannelAsync(4, false, ct);
+        ok &= await TrySetChannelAsync(1, true, ct);
+        ok &= await TrySetChannelAsync(2, false, ct);
+        return ok;
+    }
+
+    private async Task AbortTestAsync(string stepMessage, CancellationToken ct)
+    {
+        _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
+        try { await InitCylindersAsync(ct); } catch { }
+        Publish(CurrentSnapshot with
+        {
+            Phase = TestPhase.Failed,
+            StepMessage = stepMessage
+        });
+    }
+
+    private async Task<bool> WaitPhaseAsync(string label, int targetSeconds, DateTime startedAt, CancellationToken ct)
+    {
+        int waitSec = Math.Max(1, targetSeconds - 1);
+        for (int i = 0; i < waitSec; i++)
+        {
+            var elec = await _electric.ReadAsync(ct);
+            if (!elec.HasValue) return false;
+
+            var scaled = ScaleDcElectric(elec.Value);
+            if (scaled.Current <= 0.05) return false;
+
+            Publish(CurrentSnapshot with
+            {
+                Phase = TestPhase.WaitingStabilize,
+                ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
+                StepMessage = $"{label}：{i + 1}s",
+                StepIndex = _stepIndex,
+                TotalSteps = _totalSteps,
+                StepProgress = (i + 1.0) / waitSec,
+                StepRemainingSeconds = waitSec - i - 1,
+                LiveElectric = scaled
+            });
+            await Task.Delay(1000, ct);
+        }
+        return true;
+    }
+
+    private async Task<(ElectricReading AvgElectric, List<double> Pressures)?> CollectSamplesAsync(
+        int count,
+        double shutHFactor,
+        bool applyShutH,
+        CancellationToken ct)
+    {
+        var volts = new List<double>();
+        var curs = new List<double>();
+        var pows = new List<double>();
+        var freqs = new List<double>();
+        var pressures = new List<double>();
+
+        for (int i = 0; i < count; i++)
+        {
+            var elec = await _electric.ReadAsync(ct);
+            var press = await _pressure.ReadPressureAsync(ct);
+
+            // ⚠️ 读取失败必须显式中止，绝不能当 0 用：VB6 的 Read_CONST211 失败时静默返回 0
+            // （modCONST218A.bas:55-89），0 会流入 IEC 计算导致流量/效率/真空度全错并被判 NG 写库。
+            if (!elec.HasValue)
+            {
+                LogMessage?.Invoke("[Sample] 电参数仪读取失败（无应答或 CRC 校验不符）");
+                _lastSampleFailure = L("ErrElectricRead", "Electric Read Error - Test Fail");
+                return null;
+            }
+
+            if (!press.HasValue)
+            {
+                LogMessage?.Invoke("[Sample] 真空表读取失败（无应答或响应无法解析）");
+                _lastSampleFailure = L("ErrVacuumRead", "Vacuum Read Error - Test Fail");
+                return null;
+            }
+
+            var scaled = ScaleDcElectric(elec.Value);
+            if (scaled.Current <= 0.05)
+            {
+                LogMessage?.Invoke("[Sample] 采样期间电流跌落，判定为产品下电");
+                _lastSampleFailure = L("ErrPowerOff", "Power Off - Test Fail");
+                return null;
+            }
+
+            volts.Add(scaled.Voltage);
+            curs.Add(scaled.Current);
+            pows.Add(scaled.Power);
+            freqs.Add(scaled.Frequency);
+            pressures.Add(press.Value * (applyShutH ? shutHFactor : 1.0));
+
+            if (i < count - 1) await Task.Delay(200, ct);
+        }
+
+        var avg = new ElectricReading(
+            AirParaCalculator.AggregateAverage(volts),
+            AirParaCalculator.AggregateAverage(curs),
+            AirParaCalculator.AggregateAverage(pows),
+            AirParaCalculator.AggregateAverage(freqs));
+        return (avg, pressures);
+    }
+}
