@@ -1,0 +1,444 @@
+<UserControl x:Class="OnlineTestSystem.Wpf.Views.Pages.HistoryPageView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls">
+    <UserControl.Resources>
+        <Style x:Key="SectionTitle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.Body}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- 数值列头右对齐，与列内数字对齐 -->
+        <Style x:Key="NumericColumnHeader" TargetType="{x:Type DataGridColumnHeader}"
+               BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+            <Setter Property="HorizontalContentAlignment" Value="Right" />
+        </Style>
+
+        <!-- 表格文本：单行省略，悬停显示完整内容 -->
+        <Style x:Key="CellText" TargetType="{x:Type TextBlock}">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+        </Style>
+
+        <!-- 编号 / 条码 / 时间：等宽字体便于逐位核对 -->
+        <Style x:Key="CellIdentifier" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource CellText}">
+            <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Numeric}" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+        </Style>
+
+        <!-- 测量值：右对齐 + 等宽，便于纵向比较大小 -->
+        <Style x:Key="CellNumeric" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource CellText}">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Numeric}" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ===== 页头：标题 + 可见记录良率摘要 ===== -->
+        <Border Grid.Row="0" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Border Width="42" Height="42" CornerRadius="{StaticResource Radius.Md}"
+                        Background="{DynamicResource Brush.InfoSurface}"
+                        BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                        VerticalAlignment="Center">
+                    <Path Data="{DynamicResource Icon.History}" Fill="{DynamicResource Brush.Info}"
+                          Width="24" Height="24" Stretch="Uniform"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+
+                <StackPanel Grid.Column="1" Margin="12,0,16,0" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource WinHistoryTitle}" FontSize="{DynamicResource FontSize.Subtitle}"
+                               FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" />
+                    <TextBlock Text="{DynamicResource LblHistorySubtitle}" FontSize="{DynamicResource FontSize.Caption}"
+                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,3,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <controls:HistoryTrendChart Grid.Column="2" Width="400" VerticalAlignment="Center"
+                                            OkCount="{Binding VisibleOkCount}" NgCount="{Binding VisibleNgCount}" />
+            </Grid>
+        </Border>
+
+        <!-- ===== 查询条件 ===== -->
+        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,10">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                    <Border Width="3" Height="14" CornerRadius="1.5" Margin="0,0,8,0"
+                            Background="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
+                    <TextBlock Text="{DynamicResource GrpQueryParameters}" Style="{StaticResource SectionTitle}" />
+                </StackPanel>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Text="{DynamicResource LblQueryField}" Style="{StaticResource FieldLabel}" Margin="0,0,10,0" />
+                    <ComboBox Grid.Column="1" Height="34" VerticalContentAlignment="Center"
+                              SelectedIndex="{Binding QueryFieldIndex}">
+                        <ComboBoxItem Content="{DynamicResource OptAllRecords}" />
+                        <ComboBoxItem Content="{DynamicResource OptRecordNumber}" />
+                        <ComboBoxItem Content="{DynamicResource OptBarcode}" />
+                        <ComboBoxItem Content="{DynamicResource OptModelName}" />
+                    </ComboBox>
+
+                    <TextBlock Grid.Column="2" Text="{DynamicResource LblKeyword}" Style="{StaticResource FieldLabel}"
+                               Margin="20,0,10,0" />
+                    <Grid Grid.Column="3">
+                        <TextBox Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}"
+                                 Height="34" VerticalContentAlignment="Center" Padding="32,0,10,0">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding QueryCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                        <Path Data="{DynamicResource Icon.Search}" Fill="{DynamicResource Brush.TextDisabled}"
+                              Width="14" Height="14" Stretch="Uniform"
+                              HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0"
+                              IsHitTestVisible="False" />
+                        <TextBlock Text="{DynamicResource WatermarkHistoryKeyword}" IsHitTestVisible="False"
+                                   Foreground="{DynamicResource Brush.TextDisabled}" VerticalAlignment="Center"
+                                   Margin="34,0,10,0" TextTrimming="CharacterEllipsis">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Keyword}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+
+                    <Button Grid.Column="4" Height="34" Padding="14,0" Margin="12,0,8,0"
+                            Style="{StaticResource DialogButton}"
+                            Command="{Binding ResetConditionsCommand}"
+                            ToolTip="{DynamicResource TipHistoryReset}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{DynamicResource Icon.Refresh}" Width="14" Height="14" Stretch="Uniform"
+                                  Fill="{DynamicResource Brush.TextSecondary}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource BtnResetConditions}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Column="5" Height="34" Padding="16,0"
+                            Style="{StaticResource DialogPrimaryButton}"
+                            Command="{Binding QueryCommand}"
+                            IsEnabled="{Binding QueryCommand.IsRunning, Converter={StaticResource InverseBoolConverter}}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{DynamicResource Icon.Search}" Width="14" Height="14" Stretch="Uniform"
+                                  Fill="White" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource BtnQuery}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <WrapPanel Margin="0,12,0,0" VerticalAlignment="Center">
+                    <CheckBox Content="{DynamicResource OptFilterByTestTime}" IsChecked="{Binding UseTimeRange}"
+                              VerticalAlignment="Center" Margin="0,0,14,0" />
+                    <TextBlock Text="{DynamicResource LblFrom}" Style="{StaticResource FieldLabel}" Margin="0,0,6,0" />
+                    <DatePicker SelectedDate="{Binding FromDate}" Width="135" IsEnabled="{Binding UseTimeRange}"
+                                ToolTip="{DynamicResource MsgTimeRangeInclusive}" />
+                    <TextBlock Text="{DynamicResource LblTo}" Style="{StaticResource FieldLabel}" Margin="12,0,6,0" />
+                    <DatePicker SelectedDate="{Binding ToDate}" Width="135" IsEnabled="{Binding UseTimeRange}"
+                                Margin="0,0,14,0" ToolTip="{DynamicResource MsgTimeRangeInclusive}" />
+                    <Border Width="1" Height="18" Background="{DynamicResource Brush.Divider}" Margin="0,0,14,0" />
+                    <Button Content="{DynamicResource ChipToday}" Style="{StaticResource ChipButtonStyle}"
+                            Command="{Binding QuickTodayCommand}" Margin="0,0,6,0" />
+                    <Button Content="{DynamicResource ChipLast7Days}" Style="{StaticResource ChipButtonStyle}"
+                            Command="{Binding QuickLast7DaysCommand}" Margin="0,0,6,0" />
+                    <Button Content="{DynamicResource ChipThisMonth}" Style="{StaticResource ChipButtonStyle}"
+                            Command="{Binding QuickThisMonthCommand}" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- ===== 查询结果 ===== -->
+        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="14,12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 结果标题 / 计数 / 表内筛选 / 仅看 NG -->
+                <Grid Grid.Row="0" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="340" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="3" Height="14" CornerRadius="1.5" Margin="0,0,8,0"
+                                Background="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource LblHistoryResults}" Style="{StaticResource SectionTitle}" />
+                    </StackPanel>
+
+                    <Border Grid.Column="1" Background="{DynamicResource Brush.InfoSurface}"
+                            BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                            CornerRadius="{StaticResource Radius.Sm}" Padding="10,3" Margin="10,0,0,0"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ResultCountText}" FontSize="{DynamicResource FontSize.Caption}"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource Brush.InfoDeep}" />
+                    </Border>
+
+                    <Grid Grid.Column="3">
+                        <TextBox Text="{Binding RecordFilter, UpdateSourceTrigger=PropertyChanged}"
+                                 Height="32" VerticalContentAlignment="Center" Padding="30,0,10,0"
+                                 IsEnabled="{Binding QueryCommand.IsRunning, Converter={StaticResource InverseBoolConverter}}" />
+                        <Path Data="{DynamicResource Icon.Search}" Fill="{DynamicResource Brush.TextDisabled}"
+                              Width="14" Height="14" Stretch="Uniform"
+                              HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0"
+                              IsHitTestVisible="False" />
+                        <TextBlock Text="{DynamicResource WatermarkHistoryFilter}" IsHitTestVisible="False"
+                                   Foreground="{DynamicResource Brush.TextDisabled}" VerticalAlignment="Center"
+                                   Margin="32,0,10,0" TextTrimming="CharacterEllipsis">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding RecordFilter}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+
+                    <ToggleButton Grid.Column="4" Content="{DynamicResource ChipNgOnly}"
+                                  Style="{StaticResource ChipToggleStyle}"
+                                  IsChecked="{Binding FilterNgOnly}" Margin="10,0,0,0"
+                                  VerticalAlignment="Center" ToolTip="{DynamicResource TipHistoryNgOnly}" />
+                </Grid>
+
+                <!-- 导出范围 + 导出操作 -->
+                <Border Grid.Row="1" Background="{DynamicResource Brush.SurfaceMuted}"
+                        BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                        CornerRadius="{StaticResource Radius.Md}" Padding="12,6" Margin="0,0,0,10">
+                    <Grid>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                    IsEnabled="{Binding HasQueried}">
+                            <TextBlock Text="{DynamicResource LblExportScope}" Style="{StaticResource FieldLabel}"
+                                       Margin="0,0,12,0" />
+                            <RadioButton Content="{Binding ExportVisibleScopeText}" IsChecked="{Binding ExportVisibleOnly}"
+                                         Margin="0,0,18,0" VerticalAlignment="Center" />
+                            <RadioButton Content="{Binding ExportAllScopeText}" IsChecked="{Binding ExportAllMatching}"
+                                         VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                    Click="OnExportClick"
+                                    IsEnabled="{Binding QueryCommand.IsRunning, Converter={StaticResource InverseBoolConverter}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{DynamicResource Icon.Export}" Width="14" Height="14" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource BtnExport}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Height="32" Padding="12,0" Style="{StaticResource DialogButton}"
+                                    Click="OnOpenExportFolderClick">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{DynamicResource Icon.FolderOpen}" Width="14" Height="14" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource BtnOpenExportFolder}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 结果表格 + 空状态 -->
+                <Grid Grid.Row="2">
+                    <DataGrid ItemsSource="{Binding RecordView}" AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True"
+                              SelectionMode="Single" SelectionUnit="FullRow"
+                              Background="{DynamicResource Brush.Surface}"
+                              RowBackground="{DynamicResource Brush.Surface}"
+                              AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
+                              AlternationCount="2" BorderThickness="0"
+                              GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
+                              FrozenColumnCount="4" HorizontalScrollBarVisibility="Auto"
+                              ColumnHeaderHeight="36" RowHeight="32">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{DynamicResource ColRecID}" Binding="{Binding RecId}" Width="145"
+                                                ElementStyle="{StaticResource CellIdentifier}" />
+                            <DataGridTextColumn Header="{DynamicResource ColSN}" Binding="{Binding Sn}" Width="125"
+                                                ElementStyle="{StaticResource CellIdentifier}" />
+                            <DataGridTextColumn Header="{DynamicResource ColModelName}" Binding="{Binding ModelName}" Width="120"
+                                                ElementStyle="{StaticResource CellText}" />
+                            <DataGridTemplateColumn Header="{DynamicResource ColResult}" Width="88" SortMemberPath="TestValue">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="ResultPill" CornerRadius="9" Padding="10,2" MinWidth="52"
+                                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                Background="{DynamicResource Brush.SurfaceMuted}"
+                                                BorderThickness="1" BorderBrush="{DynamicResource Brush.Divider}">
+                                            <TextBlock x:Name="ResultText" Text="{Binding TestValue}"
+                                                       FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold"
+                                                       HorizontalAlignment="Center"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding TestValue}" Value="OK">
+                                                <Setter TargetName="ResultPill" Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                                <Setter TargetName="ResultPill" Property="BorderBrush" Value="{DynamicResource Brush.PassOutline}" />
+                                                <Setter TargetName="ResultText" Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding TestValue}" Value="NG">
+                                                <Setter TargetName="ResultPill" Property="Background" Value="{DynamicResource Brush.FailSurface}" />
+                                                <Setter TargetName="ResultPill" Property="BorderBrush" Value="{DynamicResource Brush.FailOutline}" />
+                                                <Setter TargetName="ResultText" Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="{DynamicResource ColAddTime}" Width="150"
+                                                Binding="{Binding AddTime, StringFormat=yyyy-MM-dd HH:mm:ss}"
+                                                ElementStyle="{StaticResource CellIdentifier}" />
+                            <DataGridTextColumn Header="{DynamicResource ColLineNum}" Width="65"
+                                                Binding="{Binding LineNum}"
+                                                ElementStyle="{StaticResource CellNumeric}"
+                                                HeaderStyle="{StaticResource NumericColumnHeader}" />
+                            <DataGridTextColumn Header="{DynamicResource ColOpenPower}" Width="95"
+                                                Binding="{Binding TestOpenPower, StringFormat={}{0:0.###}}"
+                                                ElementStyle="{StaticResource CellNumeric}"
+                                                HeaderStyle="{StaticResource NumericColumnHeader}" />
+                            <DataGridTextColumn Header="{DynamicResource ColOpenCurrent}" Width="100"
+                                                Binding="{Binding TestOpenCurrent, StringFormat={}{0:0.###}}"
+                                                ElementStyle="{StaticResource CellNumeric}"
+                                                HeaderStyle="{StaticResource NumericColumnHeader}" />
+                            <DataGridTextColumn Header="{DynamicResource ColTestQ}" Width="85"
+                                                Binding="{Binding TestQ, StringFormat={}{0:0.###}}"
+                                                ElementStyle="{StaticResource CellNumeric}"
+                                                HeaderStyle="{StaticResource NumericColumnHeader}" />
+                            <DataGridTextColumn Header="{DynamicResource ColTestP2}" Width="85"
+                                                Binding="{Binding TestP2, StringFormat={}{0:0.###}}"
+                                                ElementStyle="{StaticResource CellNumeric}"
+                                                HeaderStyle="{StaticResource NumericColumnHeader}" />
+                            <DataGridTextColumn Header="{DynamicResource ColTestEta}" Width="85"
+                                                Binding="{Binding TestEta, StringFormat={}{0:0.###}}"
+                                                ElementStyle="{StaticResource CellNumeric}"
+                                                HeaderStyle="{StaticResource NumericColumnHeader}" />
+                            <DataGridTextColumn Header="{DynamicResource ColTestVacuum}" Width="95"
+                                                Binding="{Binding TestVacuum, StringFormat={}{0:0.###}}"
+                                                ElementStyle="{StaticResource CellNumeric}"
+                                                HeaderStyle="{StaticResource NumericColumnHeader}" />
+                            <DataGridTextColumn Header="{DynamicResource ColCur1}" Width="75"
+                                                Binding="{Binding TestCur1, StringFormat={}{0:0.###}}"
+                                                ElementStyle="{StaticResource CellNumeric}"
+                                                HeaderStyle="{StaticResource NumericColumnHeader}" />
+                            <DataGridTextColumn Header="{DynamicResource ColPow1}" Width="75"
+                                                Binding="{Binding TestPow1, StringFormat={}{0:0.###}}"
+                                                ElementStyle="{StaticResource CellNumeric}"
+                                                HeaderStyle="{StaticResource NumericColumnHeader}" />
+                            <DataGridTextColumn Header="{DynamicResource ColQ1}" Width="75"
+                                                Binding="{Binding TestQ1, StringFormat={}{0:0.###}}"
+                                                ElementStyle="{StaticResource CellNumeric}"
+                                                HeaderStyle="{StaticResource NumericColumnHeader}" />
+                            <DataGridTextColumn Header="{DynamicResource ColVac1}" Width="85"
+                                                Binding="{Binding TestVacuum1, StringFormat={}{0:0.###}}"
+                                                ElementStyle="{StaticResource CellNumeric}"
+                                                HeaderStyle="{StaticResource NumericColumnHeader}" />
+                            <DataGridTextColumn Header="{DynamicResource ColUnit}" Binding="{Binding Unit}" Width="70"
+                                                ElementStyle="{StaticResource CellText}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <Border Background="{DynamicResource Brush.Surface}"
+                            Visibility="{Binding ShowEmptyState, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="380">
+                            <Border Width="56" Height="56" CornerRadius="28" Margin="0,0,0,14"
+                                    Background="{DynamicResource Brush.SurfaceMuted}"
+                                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                    HorizontalAlignment="Center">
+                                <Path Data="{DynamicResource Icon.History}" Fill="{DynamicResource Brush.OutlineStrong}"
+                                      Width="26" Height="26" Stretch="Uniform"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock Text="{Binding EmptyStateTitle}" TextAlignment="Center"
+                                       FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Brush.TextPrimary}" />
+                            <TextBlock Text="{Binding EmptyStateHint}" TextAlignment="Center" TextWrapping="Wrap"
+                                       FontSize="{DynamicResource FontSize.Caption}"
+                                       Foreground="{DynamicResource Brush.TextMuted}" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- ===== 状态栏：仅在有提示时显示 ===== -->
+        <Grid Grid.Row="3" Margin="4,8,0,0">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Visibility" Value="Visible" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding StatusText}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,8,0">
+                <Ellipse.Style>
+                    <Style TargetType="Ellipse">
+                        <Setter Property="Fill" Value="{DynamicResource Brush.Info}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasStatusError}" Value="True">
+                                <Setter Property="Fill" Value="{DynamicResource Brush.Danger}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Ellipse.Style>
+            </Ellipse>
+            <TextBlock Grid.Column="1" Text="{Binding StatusText}" FontSize="{DynamicResource FontSize.Caption}"
+                       TextTrimming="CharacterEllipsis">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasStatusError}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,5 +1,6 @@
 using System.Windows;
 using OnlineTestSystem.Wpf;
+using OnlineTestSystem.Wpf.Services;
 
 namespace OnlineTestSystem.Wpf.Views;
 
@@ -15,7 +16,8 @@ public partial class BarcodeInputWindow : Window
         Closing += (_, e) =>
         {
             if (_confirmed) return;
-            var res = MessageBox.Show(
+            var res = UiNotifier.ShowDialog(
+                this,
                 Loc.T("MsgBarcodeDiscard", "Barcode is required when 'Use Barcode' is enabled.\nDiscard saving this test record?"),
                 Loc.T("TitleBarcodeRequired", "Barcode Required"),
                 MessageBoxButton.YesNo,
@@ -33,7 +35,7 @@ public partial class BarcodeInputWindow : Window
         var val = BarcodeBox.Text.Trim();
         if (string.IsNullOrEmpty(val))
         {
-            MessageBox.Show(Loc.T("MsgBarcodeEmpty", "Barcode is empty, please input barcode."), Loc.T("TitleNotice", "Notice"), MessageBoxButton.OK, MessageBoxImage.Information);
+            UiNotifier.ShowDialog(this, Loc.T("MsgBarcodeEmpty", "Barcode is empty, please input barcode."), Loc.T("TitleNotice", "Notice"), MessageBoxButton.OK, MessageBoxImage.Information);
             BarcodeBox.Focus();
             return;
         }

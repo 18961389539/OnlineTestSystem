@@ -7,5 +7,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OnlineTestSystem.Tests/OnlineTestSystem.Tests.csproj" />
+    <Project Path="tests/OnlineTestSystem.Wpf.Tests/OnlineTestSystem.Wpf.Tests.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,58 @@
+using System.Windows;
+using System.Windows.Controls;
+
+namespace OnlineTestSystem.Wpf.Controls;
+
+public partial class HistoryTrendChart : UserControl
+{
+    public static readonly DependencyProperty OkCountProperty = DependencyProperty.Register(
+        nameof(OkCount), typeof(int), typeof(HistoryTrendChart), new PropertyMetadata(0, OnCountsChanged));
+
+    public static readonly DependencyProperty NgCountProperty = DependencyProperty.Register(
+        nameof(NgCount), typeof(int), typeof(HistoryTrendChart), new PropertyMetadata(0, OnCountsChanged));
+
+    public HistoryTrendChart()
+    {
+        InitializeComponent();
+        UpdateBar();
+    }
+
+    public int OkCount
+    {
+        get => (int)GetValue(OkCountProperty);
+        set => SetValue(OkCountProperty, value);
+    }
+
+    public int NgCount
+    {
+        get => (int)GetValue(NgCountProperty);
+        set => SetValue(NgCountProperty, value);
+    }
+
+    private static void OnCountsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is HistoryTrendChart chart) chart.UpdateBar();
+    }
+
+    private void UpdateBar()
+    {
+        int ok = Math.Max(0, OkCount);
+        int ng = Math.Max(0, NgCount);
+        int total = ok + ng;
+
+        TxtOk.Text = $"OK {ok}";
+        TxtNg.Text = $"NG {ng}";
+
+        if (total == 0)
+        {
+            ColOk.Width = new GridLength(0, GridUnitType.Star);
+            ColNg.Width = new GridLength(0, GridUnitType.Star);
+            TxtRate.Text = "--";
+            return;
+        }
+
+        ColOk.Width = new GridLength(ok, GridUnitType.Star);
+        ColNg.Width = new GridLength(ng, GridUnitType.Star);
+        TxtRate.Text = $"{ok * 100.0 / total:0.1}%";
+    }
+}

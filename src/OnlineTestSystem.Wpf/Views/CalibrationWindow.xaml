@@ -2,78 +2,96 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource WinCalibrationTitle}"
-        Width="425" Height="520"
+        Width="460" Height="580"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
-        Background="{DynamicResource Brush.WindowBackground}">
-    <Grid Margin="12">
+        Background="{DynamicResource Brush.WindowBackground}"
+        KeyDown="OnWindowKeyDown">
+    <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="4,0,0,8">
-            <RadioButton Content="{DynamicResource ChkAmend3a}" IsChecked="{Binding IsAmend3a}" FontSize="13" FontWeight="SemiBold" Margin="0,0,20,0" />
-            <RadioButton Content="{DynamicResource ChkAmend3b}" IsChecked="{Binding IsAmend3b}" FontSize="13" FontWeight="SemiBold" />
-        </StackPanel>
+        <TextBlock Grid.Row="0" Text="{DynamicResource WinCalibrationTitle}"
+                   FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Bold"
+                   Foreground="{DynamicResource Brush.TextPrimary}" Margin="2,0,0,12" />
 
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="4,0,0,10">
-            <TextBlock Text="{DynamicResource LblStandardVoltage}" Width="210" FontSize="14" VerticalAlignment="Center" />
-            <TextBox Text="{Binding StandardVoltage}" Width="95" Height="28" FontSize="14" VerticalContentAlignment="Center" />
-            <TextBlock Text="V" Margin="10,0,0,0" FontSize="14" VerticalAlignment="Center" />
-        </StackPanel>
+        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="18,14">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                        <RadioButton Content="{DynamicResource ChkAmend3a}" IsChecked="{Binding IsAmend3a}"
+                                     FontWeight="SemiBold" Margin="0,0,24,0" />
+                        <RadioButton Content="{DynamicResource ChkAmend3b}" IsChecked="{Binding IsAmend3b}"
+                                     FontWeight="SemiBold" />
+                    </StackPanel>
 
-        <GroupBox Grid.Row="2" Header="{DynamicResource GrpCoeffSetting}" FontSize="13" Padding="10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="195" />
-                    <ColumnDefinition Width="150" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="34" />
-                    <RowDefinition Height="34" />
-                    <RowDefinition Height="34" />
-                    <RowDefinition Height="34" />
-                    <RowDefinition Height="34" />
-                    <RowDefinition Height="34" />
-                    <RowDefinition Height="34" />
-                </Grid.RowDefinitions>
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{DynamicResource LblStandardVoltage}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Column="1" Text="{Binding StandardVoltage}" Height="32" VerticalContentAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="V" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" />
+                    </Grid>
 
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblVacuum}" VerticalAlignment="Center" />
-                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding KShutH}" Height="26" VerticalContentAlignment="Center" />
+                    <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,0,0,14" />
 
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenFlow}" VerticalAlignment="Center" />
-                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding KOpenQ}" Height="26" VerticalContentAlignment="Center" />
+                    <TextBlock Text="{DynamicResource GrpCoeffSetting}" Style="{StaticResource CardTitle}" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="190" />
+                            <ColumnDefinition Width="130" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                        </Grid.RowDefinitions>
 
-                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenPower}" VerticalAlignment="Center" />
-                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding KOpenPow}" Height="26" VerticalContentAlignment="Center" />
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblVacuum}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding KShutH}" Height="30" VerticalContentAlignment="Center" />
 
-                <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenCurrent}" VerticalAlignment="Center" />
-                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding KOpenCur}" Height="26" VerticalContentAlignment="Center" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenFlow}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding KOpenQ}" Height="30" VerticalContentAlignment="Center" />
 
-                <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource LblInletPower}" VerticalAlignment="Center" />
-                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding KP2}" Height="26" VerticalContentAlignment="Center" />
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenPower}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding KOpenPow}" Height="30" VerticalContentAlignment="Center" />
 
-                <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource LblCoeffEfficiency}" VerticalAlignment="Center" />
-                <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding KEta}" Height="26" VerticalContentAlignment="Center" />
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenCurrent}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding KOpenCur}" Height="30" VerticalContentAlignment="Center" />
 
-                <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource LblCoeffRpm}" VerticalAlignment="Center" />
-                <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding KRpm}" Height="26" VerticalContentAlignment="Center" />
-            </Grid>
-        </GroupBox>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource LblInletPower}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding KP2}" Height="30" VerticalContentAlignment="Center" />
 
-        <StackPanel Grid.Row="3" Margin="4,12,4,0">
-            <TextBlock Text="{DynamicResource LblCoeffHint}"
-                       TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource Brush.TextSecondary}" />
-            <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource Brush.Success}" Margin="0,6,0,0" FontSize="12" />
-        </StackPanel>
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource LblCoeffEfficiency}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding KEta}" Height="30" VerticalContentAlignment="Center" />
 
-        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-            <Button Content="{DynamicResource BtnConfirm}" Width="105" Height="40" Command="{Binding ConfirmCommand}" Margin="0,0,16,0" />
-            <Button Content="{DynamicResource BtnReturn}" Width="105" Height="40" IsCancel="True" Click="OnReturnClick" />
-        </StackPanel>
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource LblCoeffRpm}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding KRpm}" Height="30" VerticalContentAlignment="Center" />
+                    </Grid>
+
+                    <TextBlock Text="{DynamicResource LblCoeffHint}" TextWrapping="Wrap"
+                               FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"
+                               Margin="0,14,0,0" />
+                    <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource Brush.Success}"
+                               FontSize="{DynamicResource FontSize.Caption}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <Button Grid.Row="2" Content="{DynamicResource BtnConfirm}" Width="120"
+                Style="{StaticResource DialogPrimaryButton}"
+                HorizontalAlignment="Right" Margin="0,12,0,0"
+                Command="{Binding ConfirmCommand}" />
     </Grid>
 </Window>

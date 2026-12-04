@@ -5,9 +5,12 @@
     <sys:String x:Key="LblTemperature">Temperature</sys:String>
     <sys:String x:Key="LblHumidity">Humidity</sys:String>
     <sys:String x:Key="LblAtmPressure">Atmospheric Pressure</sys:String>
-    <sys:String x:Key="LblModelName">ModelName</sys:String>
-    <sys:String x:Key="LblTestTime">TestTime</sys:String>
+    <sys:String x:Key="LblModelName">Model Name</sys:String>
+    <sys:String x:Key="LblTestTime">Test Time</sys:String>
     <sys:String x:Key="GrpProductStats">Product Statistics</sys:String>
+    <sys:String x:Key="GrpMeasurements">Measurements</sys:String>
+    <sys:String x:Key="GrpLiveElectric">Live Readings</sys:String>
+    <sys:String x:Key="GrpVerdict">Result</sys:String>
     <sys:String x:Key="LblSerialNumber">Serial Number：</sys:String>
     <sys:String x:Key="LblTotal">Total：</sys:String>
     <sys:String x:Key="LblQualified">Qualified：</sys:String>
@@ -17,7 +20,7 @@
     <sys:String x:Key="LblLastBarcode">Last barcode：</sys:String>
     <sys:String x:Key="LblTestWorkflow">Scan or enter a barcode, then power on to start testing automatically; power off when prompted.</sys:String>
     <sys:String x:Key="BtnReset">Reset</sys:String>
-    <sys:String x:Key="LblBlastAirVolume">BlastAirVolume</sys:String>
+    <sys:String x:Key="LblBlastAirVolume">Blast Air Volume</sys:String>
     <sys:String x:Key="LblInputPower">Input Power</sys:String>
     <sys:String x:Key="LblOpenCurrent">Open Current</sys:String>
     <sys:String x:Key="LblInletPower">Inlet Power</sys:String>
@@ -31,7 +34,9 @@
     <sys:String x:Key="LblFrequency">Frequency:</sys:String>
     <sys:String x:Key="BtnParameterSetting">Parameter Setting</sys:String>
     <sys:String x:Key="BtnHistoryRecord">History Record</sys:String>
-    <sys:String x:Key="BtnExit">Exit</sys:String>
+    <!-- Left navigation rail short labels (must not wrap in a narrow rail) -->
+    <sys:String x:Key="NavSettings">Settings</sys:String>
+    <sys:String x:Key="NavHistory">History</sys:String>
     <sys:String x:Key="MsgResetStatsTitle">Confirm Reset</sys:String>
     <sys:String x:Key="MsgResetStatsBody">Reset shift statistics (Total / OK / NG / Pass Rate)? This cannot be undone.</sys:String>
     <sys:String x:Key="MsgHardwareOfflinePrefix">Serial offline: </sys:String>
@@ -100,7 +105,6 @@
     <sys:String x:Key="BtnCalibrationCoeff">Calibration Coefficient</sys:String>
     <sys:String x:Key="BtnDebug">Debug</sys:String>
     <sys:String x:Key="BtnImportLegacy">Import Legacy...</sys:String>
-    <sys:String x:Key="BtnReturn">Return</sys:String>
     <sys:String x:Key="GrpCleanerInfo">Vacuum Cleaner Information</sys:String>
     <sys:String x:Key="LblModelColon">Model:</sys:String>
     <sys:String x:Key="LblLineNumColon">Line Number:</sys:String>
@@ -147,12 +151,31 @@
     <sys:String x:Key="MsgExportFolderMissing">Export folder does not exist:
 {0}</sys:String>
     <sys:String x:Key="GrpQueryParameters">Query Parameters</sys:String>
+    <sys:String x:Key="LblHistorySubtitle">Search test records by record number, barcode, model, or time range, and export them to Excel</sys:String>
+    <sys:String x:Key="LblHistoryResults">Query Results</sys:String>
+    <sys:String x:Key="WatermarkHistoryKeyword">Record number, barcode, or model; fuzzy matching supported</sys:String>
+    <sys:String x:Key="WatermarkHistoryFilter">Filter loaded records (number / barcode / model)</sys:String>
+    <sys:String x:Key="BtnResetConditions">Reset</sys:String>
+    <sys:String x:Key="TipHistoryReset">Clears the query field, keyword, time range, and table filter, and removes all loaded results.</sys:String>
+    <sys:String x:Key="TipHistoryNgOnly">Shows only NG rows among loaded records. The export scope still follows the selection below.</sys:String>
+    <sys:String x:Key="MsgHistoryInitialTitle">No query results yet</sys:String>
+    <sys:String x:Key="MsgHistoryInitialHint">Set a query field or time range, then click Query to start searching.</sys:String>
+    <sys:String x:Key="MsgHistoryNoResultTitle">No matching records</sys:String>
     <sys:String x:Key="MsgHistoryVisibleCount">Visible rows: {0}</sys:String>
+    <sys:String x:Key="LblHistoryFilterLoaded">Filter loaded records:</sys:String>
+    <sys:String x:Key="LblExportScope">Export scope:</sys:String>
+    <sys:String x:Key="OptExportVisible">Visible rows ({0})</sys:String>
+    <sys:String x:Key="OptExportAllMatching">All query results ({0} at query time; ignores table filter)</sys:String>
+    <sys:String x:Key="MsgNoVisibleRecords">No visible records to export. Change the table filter or choose all query results.</sys:String>
+    <sys:String x:Key="MsgNoQueryResults">The last query returned no records. Adjust the query conditions.</sys:String>
+    <sys:String x:Key="MsgExportQueryResultsChanged">No matching records remain to export. Please query again.</sys:String>
     <sys:String x:Key="MsgHistoryNoMatches">No matching records. Adjust the query conditions or search text.</sys:String>
     <sys:String x:Key="OptRecordNumber">Record Number</sys:String>
     <sys:String x:Key="OptBarcode">Barcode</sys:String>
     <sys:String x:Key="OptModelName">Model Name</sys:String>
+    <sys:String x:Key="OptFilterByTestTime">Filter by test time</sys:String>
     <sys:String x:Key="OptTestTime">Test Time</sys:String>
+    <sys:String x:Key="MsgTimeRangeInclusive">Includes both start and end dates</sys:String>
     <sys:String x:Key="LblFrom">From</sys:String>
     <sys:String x:Key="LblTo">To</sys:String>
 
@@ -188,6 +211,7 @@
     <sys:String x:Key="MsgMockNotSaved">MOCK MODE - result NOT saved</sys:String>
     <sys:String x:Key="MsgDataSaveOk">Data Save OK</sys:String>
     <sys:String x:Key="MsgDataSaveFail">Data Save Fail</sys:String>
+    <sys:String x:Key="MsgRecordSaveFailed">Last unsaved record: {0} | Barcode: {1} | Measurement: {2}. Save failed. Contact an administrator and check the logs.</sys:String>
     <sys:String x:Key="ValModelNameRequired">Model Name is required.</sys:String>
     <sys:String x:Key="ValRatedVoltage">Rated Voltage must be greater than 0.</sys:String>
     <sys:String x:Key="ValAperture">Open Aperture and Efficiency1 Hole must be greater than 0.</sys:String>
@@ -219,7 +243,7 @@
     <sys:String x:Key="MsgModelDeleted">Deleted model: {0}</sys:String>
     <sys:String x:Key="MsgModelSelected">Selected active model: {0}</sys:String>
     <sys:String x:Key="MsgCombinationSaved">Test combination &amp; runtime settings saved.</sys:String>
-    <sys:String x:Key="MsgHistoryPaged">Showing latest {0} of {1} record(s). Export will include all {1} record(s).</sys:String>
+    <sys:String x:Key="MsgHistoryPaged">Showing latest {0} of {1} record(s). Table search only filters loaded records.</sys:String>
     <sys:String x:Key="MsgHistoryFound">Found {0} record(s).</sys:String>
     <sys:String x:Key="MsgNoRecords">No records to export.</sys:String>
     <sys:String x:Key="MsgExported">Exported {0} record(s) to {1}</sys:String>
@@ -367,4 +391,32 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <!-- Admin badge -->
     <sys:String x:Key="AdminBadgeText">[管]</sys:String>
     <sys:String x:Key="AdminRequiredTip">Requires administrator password.</sys:String>
+
+    <!-- Modernized workbench & controls -->
+    <sys:String x:Key="NavTestBench">Live Test</sys:String>
+    <sys:String x:Key="NavModels">Models</sys:String>
+    <sys:String x:Key="NavCalibrationDebug">Calibration &amp; Debug</sys:String>
+    <sys:String x:Key="NavDebugShort">Debug</sys:String>
+    <sys:String x:Key="NavSystem">System &amp; Ports</sys:String>
+    <sys:String x:Key="NavSystemShort">System</sys:String>
+    <sys:String x:Key="BtnYes">Yes</sys:String>
+    <sys:String x:Key="BtnNo">No</sys:String>
+    <sys:String x:Key="BtnSaveSystem">Save System Settings</sys:String>
+    <sys:String x:Key="BtnToggleTheme">Toggle Light / Dark Theme</sys:String>
+    <sys:String x:Key="GrpAppearanceSecurity">Appearance &amp; Security</sys:String>
+    <sys:String x:Key="RoleOperator">Operator</sys:String>
+    <sys:String x:Key="RoleAdmin">Admin Unlocked</sys:String>
+    <sys:String x:Key="AdminSessionTip">Click to lock or unlock Administrator mode</sys:String>
+    <sys:String x:Key="TipToggleLanguage">Switch English / Chinese</sys:String>
+    <sys:String x:Key="BtnGoDebug">Open Debug</sys:String>
+    <sys:String x:Key="LblLiveWaveform">Live Power / Current Waveform</sys:String>
+    <sys:String x:Key="ChipToday">Today</sys:String>
+    <sys:String x:Key="ChipLast7Days">Last 7 Days</sys:String>
+    <sys:String x:Key="ChipThisMonth">This Month</sys:String>
+    <sys:String x:Key="ChipNgOnly">NG Only</sys:String>
+    <sys:String x:Key="MsgAdminUnlocked">Administrator mode unlocked.</sys:String>
+    <sys:String x:Key="MsgAdminLocked">Switched to Operator mode.</sys:String>
+    <sys:String x:Key="MsgThemeDark">Switched to Dark Console theme.</sys:String>
+    <sys:String x:Key="MsgThemeLight">Switched to Light theme.</sys:String>
+    <sys:String x:Key="MsgLanguageSwitched">Switched to English</sys:String>
 </ResourceDictionary>

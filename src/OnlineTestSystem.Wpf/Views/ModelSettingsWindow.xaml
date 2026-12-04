@@ -5,16 +5,18 @@
         Width="1233" Height="700"
         MinWidth="1000" MinHeight="600"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource Brush.WindowBackground}">
+        Background="{DynamicResource Brush.WindowBackground}"
+        KeyDown="OnWindowKeyDown">
     <Window.Resources>
-        <!-- 受限按钮的可见权限标识：未登录时显示 [管]，登录后自动隐藏 -->
-        <Style x:Key="AdminBadge" TargetType="TextBlock">
-            <Setter Property="Text" Value="{DynamicResource AdminBadgeText}" />
-            <Setter Property="Foreground" Value="{DynamicResource Brush.AdminAccent}" />
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="FontSize" Value="12" />
+        <!-- 受限按钮的矢量锁图标：未登录时显示，登录后自动隐藏 -->
+        <Style x:Key="AdminBadge" TargetType="Path">
+            <Setter Property="Data" Value="{DynamicResource Icon.Lock}" />
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Fill" Value="{DynamicResource Brush.AdminAccent}" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Margin" Value="0,0,4,0" />
+            <Setter Property="Margin" Value="0,0,5,0" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsAdminLoggedIn}" Value="True">
                     <Setter Property="Visibility" Value="Collapsed" />
@@ -23,318 +25,419 @@
         </Style>
         <Style x:Key="AdminActionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Background" Value="{DynamicResource Brush.AdminTint}" />
+            <Setter Property="Padding" Value="8,0" />
+        </Style>
+        <Style x:Key="FormRowLabel" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
+            <Setter Property="Margin" Value="0,0,8,0" />
         </Style>
     </Window.Resources>
-    <Grid Margin="10">
+
+    <Grid Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="3*" />
             <RowDefinition Height="2*" />
+            <RowDefinition Height="1*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 顶部工具栏（1:1 复刻 frmCleaner.frm 按钮排列及受限淡紫背景） -->
-        <Grid Grid.Row="0" Margin="0,0,0,8">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                <Button Content="{DynamicResource BtnQuery}" Width="121" Height="49" Command="{Binding QueryModelsCommand}" Margin="0,0,18,0" />
-                <Button Width="121" Height="49" Style="{StaticResource AdminActionButton}" Click="OnAddClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
-                    <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnAdd}" /></StackPanel>
-                </Button>
-                <Button Width="121" Height="49" Style="{StaticResource AdminActionButton}" Click="OnDeleteClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
-                    <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnDelete}" /></StackPanel>
-                </Button>
-                <Button Width="121" Height="49" Click="OnSelectClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
-                    <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnSelect}" /></StackPanel>
-                </Button>
-                <Button Width="168" Height="49" Style="{StaticResource AdminActionButton}" Click="OnCalibrationClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
-                    <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnCalibrationCoeff}" /></StackPanel>
-                </Button>
-                <Button Width="121" Height="49" Style="{StaticResource AdminActionButton}" Click="OnDebugClick" Margin="0,0,18,0" ToolTip="{DynamicResource AdminRequiredTip}">
-                    <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnDebug}" /></StackPanel>
-                </Button>
-                <Button Width="120" Height="49" Click="OnImportLegacyClick" ToolTip="{DynamicResource AdminRequiredTip}">
-                    <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnImportLegacy}" /></StackPanel>
-                </Button>
-            </StackPanel>
-            <Button Content="{DynamicResource BtnReturn}" Width="121" Height="49" HorizontalAlignment="Right" IsCancel="True" Click="OnReturnClick" />
-        </Grid>
+        <!-- ===== 顶部：标题 + 机型操作 ===== -->
+        <Border Grid.Row="0" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{DynamicResource WinModelSettingsTitle}" FontSize="{DynamicResource FontSize.BodyStrong}"
+                           FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" Margin="0,0,12,0" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Content="{DynamicResource BtnQuery}" Height="36" Padding="9,0" Margin="0,0,5,0"
+                            Command="{Binding QueryModelsCommand}" />
+                    <Button Height="36" Margin="0,0,5,0" Style="{StaticResource AdminActionButton}"
+                            Click="OnAddClick" ToolTip="{DynamicResource AdminRequiredTip}">
+                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnAdd}" /></StackPanel>
+                    </Button>
+                    <Button Height="36" Margin="0,0,5,0" Style="{StaticResource AdminActionButton}"
+                            Click="OnDeleteClick" ToolTip="{DynamicResource AdminRequiredTip}">
+                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnDelete}" /></StackPanel>
+                    </Button>
+                    <Button Height="36" Padding="8,0" Margin="0,0,5,0"
+                            Click="OnSelectClick" ToolTip="{DynamicResource AdminRequiredTip}">
+                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnSelect}" /></StackPanel>
+                    </Button>
+                    <Button Height="36" Margin="0,0,5,0" Style="{StaticResource AdminActionButton}"
+                            Click="OnCalibrationClick" ToolTip="{DynamicResource AdminRequiredTip}">
+                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnCalibrationCoeff}" /></StackPanel>
+                    </Button>
+                    <Button Height="36" Margin="0,0,5,0" Style="{StaticResource AdminActionButton}"
+                            Click="OnDebugClick" ToolTip="{DynamicResource AdminRequiredTip}">
+                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnDebug}" /></StackPanel>
+                    </Button>
+                    <Button Height="36" Padding="8,0" Click="OnImportLegacyClick" ToolTip="{DynamicResource AdminRequiredTip}">
+                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource AdminBadge}" /><TextBlock Text="{DynamicResource BtnImportLegacy}" /></StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
 
-        <TabControl Grid.Row="1" Margin="0,0,0,8">
+        <!-- ===== 参数区 ===== -->
+        <TabControl Grid.Row="1" Margin="0,0,0,10">
             <TabItem Header="{DynamicResource TabModelParameters}">
-        <Grid Margin="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="300" />
-                <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid Margin="0,12,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="320" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-            <!-- 左卡片：Vacuum Cleaner Information -->
-            <GroupBox Grid.Row="0" Grid.Column="0" Header="{DynamicResource GrpCleanerInfo}" Height="115" Margin="0,0,0,6">
-                <Grid Margin="6">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="36" />
-                        <RowDefinition Height="36" />
-                    </Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="125" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblModelColon}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding ModelName}" Height="28" VerticalContentAlignment="Center" />
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblLineNumColon}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding LineNum}" Height="28" VerticalContentAlignment="Center" />
-                </Grid>
-            </GroupBox>
+                        <!-- 机型信息 -->
+                        <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource GrpCleanerInfo}" Style="{StaticResource CardTitle}" />
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="96" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource LblModelColon}" Style="{StaticResource FormRowLabel}" />
+                                    <TextBox Grid.Column="1" Text="{Binding ModelName}" Height="30" VerticalContentAlignment="Center" />
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="96" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource LblLineNumColon}" Style="{StaticResource FormRowLabel}" />
+                                    <TextBox Grid.Column="1" Text="{Binding LineNum}" Height="30" VerticalContentAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
 
-            <!-- 中卡片：Test Time Parameter -->
-            <GroupBox Grid.Row="0" Grid.Column="2" Header="{DynamicResource GrpTestTimeParam}" Height="115" Margin="0,0,0,6">
-                <Grid Margin="6">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="36" />
-                        <RowDefinition Height="36" />
-                    </Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="135" />
-                        <ColumnDefinition Width="80" />
-                        <ColumnDefinition Width="20" />
-                        <ColumnDefinition Width="75" />
-                        <ColumnDefinition Width="80" />
-                        <ColumnDefinition Width="30" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                        <!-- 测试时间 -->
+                        <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource GrpTestTimeParam}" Style="{StaticResource CardTitle}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                        <TextBlock Text="{DynamicResource LblAirVolumeColon}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
+                                        <TextBox Text="{Binding QTime}" Height="30" VerticalContentAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                                        <TextBlock Text="{DynamicResource LblVacuumColon}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
+                                        <TextBox Text="{Binding VacTime}" Height="30" VerticalContentAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{DynamicResource LblEfficiency1Colon}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
+                                        <TextBox Text="{Binding EtaTime}" Height="30" VerticalContentAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                                <CheckBox Content="{DynamicResource ChkUseBarcode}" IsChecked="{Binding UseBarcode}"
+                                          VerticalAlignment="Center" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </Border>
 
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblAirVolumeColon}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding QTime}" Height="28" VerticalContentAlignment="Center" />
-                    <TextBlock Grid.Row="0" Grid.Column="3" Text="{DynamicResource LblVacuumColon}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="0" Grid.Column="4" Text="{Binding VacTime}" Height="28" VerticalContentAlignment="Center" />
-                    <CheckBox Grid.Row="0" Grid.Column="6" Content="{DynamicResource ChkUseBarcode}" IsChecked="{Binding UseBarcode}" VerticalAlignment="Center" />
+                        <!-- 上下限设定 -->
+                        <Border Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Style="{StaticResource Card}" Padding="16,12">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource GrpSetParameters}" Style="{StaticResource CardTitle}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="1" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblEfficiency1Colon}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding EtaTime}" Height="28" VerticalContentAlignment="Center" />
-                </Grid>
-            </GroupBox>
+                                    <!-- 左组 -->
+                                    <StackPanel Grid.Column="0" Margin="0,0,20,0">
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="20" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource LblFullOpenPower}" Style="{StaticResource FormRowLabel}" />
+                                            <TextBox Grid.Column="1" Text="{Binding OpenPowerLo}" Height="30" />
+                                            <TextBlock Grid.Column="2" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <TextBox Grid.Column="3" Text="{Binding OpenPowerHi}" Height="30" />
+                                            <TextBlock Grid.Column="4" Text="W" Style="{StaticResource FieldLabel}" Margin="6,0,0,0" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="20" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource LblInletPower}" Style="{StaticResource FormRowLabel}" />
+                                            <TextBox Grid.Column="1" Text="{Binding P2Lo}" Height="30" />
+                                            <TextBlock Grid.Column="2" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <TextBox Grid.Column="3" Text="{Binding P2Hi}" Height="30" />
+                                            <TextBlock Grid.Column="4" Text="W" Style="{StaticResource FieldLabel}" Margin="6,0,0,0" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource LblEff1Hole}" Style="{StaticResource FormRowLabel}" />
+                                            <TextBox Grid.Column="1" Text="{Binding PHosize}" Height="30" />
+                                            <TextBlock Grid.Column="2" Text="mm" Style="{StaticResource FieldLabel}" Margin="6,0,0,0" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="20" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource LblOnCurrent}" Style="{StaticResource FormRowLabel}" />
+                                            <TextBox Grid.Column="1" Text="{Binding OpenCurLo}" Height="30" />
+                                            <TextBlock Grid.Column="2" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <TextBox Grid.Column="3" Text="{Binding OpenCurHi}" Height="30" />
+                                            <TextBlock Grid.Column="4" Text="A" Style="{StaticResource FieldLabel}" Margin="6,0,0,0" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource LblOpenAperture}" Style="{StaticResource FormRowLabel}" />
+                                            <TextBox Grid.Column="1" Text="{Binding OpenHosize}" Height="30" />
+                                            <TextBlock Grid.Column="2" Text="mm" Style="{StaticResource FieldLabel}" Margin="6,0,0,0" />
+                                        </Grid>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource LblAlarmDuration}" Style="{StaticResource FormRowLabel}" />
+                                            <TextBox Grid.Column="1" Text="{Binding NgTime}" Height="30" />
+                                            <TextBlock Grid.Column="2" Text="S" Style="{StaticResource FieldLabel}" Margin="6,0,0,0" />
+                                        </Grid>
+                                    </StackPanel>
 
-            <!-- 第二行左+中：Set Parameters（双列上下限） -->
-            <GroupBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Header="{DynamicResource GrpSetParameters}">
-                <Grid Margin="6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="170" />
-                        <ColumnDefinition Width="68" />
-                        <ColumnDefinition Width="18" />
-                        <ColumnDefinition Width="68" />
-                        <ColumnDefinition Width="32" />
-                        <ColumnDefinition Width="90" />
-                        <ColumnDefinition Width="165" />
-                        <ColumnDefinition Width="68" />
-                        <ColumnDefinition Width="18" />
-                        <ColumnDefinition Width="68" />
-                        <ColumnDefinition Width="55" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="32" />
-                        <RowDefinition Height="32" />
-                        <RowDefinition Height="32" />
-                        <RowDefinition Height="32" />
-                        <RowDefinition Height="32" />
-                        <RowDefinition Height="32" />
-                    </Grid.RowDefinitions>
+                                    <Border Grid.Column="1" Background="{DynamicResource Brush.Divider}" Margin="0,2,0,2" />
 
-                    <!-- 左列 -->
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblFullOpenPower}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding OpenPowerLo}" Height="25" />
-                    <TextBlock Grid.Row="0" Grid.Column="2" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="0" Grid.Column="3" Text="{Binding OpenPowerHi}" Height="25" />
-                    <TextBlock Grid.Row="0" Grid.Column="4" Text="W" Margin="6,0,0,0" VerticalAlignment="Center" />
-
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblInletPower}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding P2Lo}" Height="25" />
-                    <TextBlock Grid.Row="1" Grid.Column="2" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding P2Hi}" Height="25" />
-                    <TextBlock Grid.Row="1" Grid.Column="4" Text="W" Margin="6,0,0,0" VerticalAlignment="Center" />
-
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblEff1Hole}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding PHosize}" Height="25" />
-                    <TextBlock Grid.Row="2" Grid.Column="2" Text="mm" Grid.ColumnSpan="2" Margin="6,0,0,0" VerticalAlignment="Center" />
-
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource LblOnCurrent}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding OpenCurLo}" Height="25" />
-                    <TextBlock Grid.Row="3" Grid.Column="2" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="3" Grid.Column="3" Text="{Binding OpenCurHi}" Height="25" />
-                    <TextBlock Grid.Row="3" Grid.Column="4" Text="A" Margin="6,0,0,0" VerticalAlignment="Center" />
-
-                    <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource LblOpenAperture}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding OpenHosize}" Height="25" />
-                    <TextBlock Grid.Row="4" Grid.Column="2" Text="mm" Grid.ColumnSpan="2" Margin="6,0,0,0" VerticalAlignment="Center" />
-
-                    <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource LblAlarmDuration}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding NgTime}" Height="25" />
-                    <TextBlock Grid.Row="5" Grid.Column="2" Text="S" Margin="6,0,0,0" VerticalAlignment="Center" />
-
-                    <!-- 右列 -->
-                    <TextBlock Grid.Row="0" Grid.Column="6" Text="{DynamicResource LblFullOpenVolume}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="0" Grid.Column="7" Text="{Binding QLo}" Height="25" />
-                    <TextBlock Grid.Row="0" Grid.Column="8" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="0" Grid.Column="9" Text="{Binding QHi}" Height="25" />
-                    <TextBlock Grid.Row="0" Grid.Column="10" Text="{Binding FlowUnitLabel}" Margin="6,0,0,0" VerticalAlignment="Center" />
-
-                    <TextBlock Grid.Row="1" Grid.Column="6" Text="{DynamicResource LblInletEfficiency}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="1" Grid.Column="7" Text="{Binding EfficLo}" Height="25" />
-                    <TextBlock Grid.Row="1" Grid.Column="8" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="1" Grid.Column="9" Text="{Binding EfficHi}" Height="25" />
-                    <TextBlock Grid.Row="1" Grid.Column="10" Text="%" Margin="6,0,0,0" VerticalAlignment="Center" />
-
-                    <TextBlock Grid.Row="3" Grid.Column="6" Text="{DynamicResource LblRatedVoltage}" Foreground="{DynamicResource Brush.Required}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="3" Grid.Column="7" Text="{Binding RotateVol}" Height="25" />
-                    <TextBlock Grid.Row="3" Grid.Column="8" Text="V" Margin="6,0,0,0" VerticalAlignment="Center" />
-
-                    <TextBlock Grid.Row="4" Grid.Column="6" Text="{DynamicResource LblVacuum}" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="4" Grid.Column="7" Text="{Binding VacuumLo}" Height="25" />
-                    <TextBlock Grid.Row="4" Grid.Column="8" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="4" Grid.Column="9" Text="{Binding VacuumHi}" Height="25" />
-                    <TextBlock Grid.Row="4" Grid.Column="10" Text="kPa" Margin="6,0,0,0" VerticalAlignment="Center" />
-                </Grid>
-            </GroupBox>
-
-        </Grid>
+                                    <!-- 右组 -->
+                                    <StackPanel Grid.Column="2" Margin="20,0,0,0">
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="20" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource LblFullOpenVolume}" Style="{StaticResource FormRowLabel}" />
+                                            <TextBox Grid.Column="1" Text="{Binding QLo}" Height="30" />
+                                            <TextBlock Grid.Column="2" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <TextBox Grid.Column="3" Text="{Binding QHi}" Height="30" />
+                                            <TextBlock Grid.Column="4" Text="{Binding FlowUnitLabel}" Style="{StaticResource FieldLabel}" Margin="6,0,0,0" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="20" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource LblInletEfficiency}" Style="{StaticResource FormRowLabel}" />
+                                            <TextBox Grid.Column="1" Text="{Binding EfficLo}" Height="30" />
+                                            <TextBlock Grid.Column="2" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <TextBox Grid.Column="3" Text="{Binding EfficHi}" Height="30" />
+                                            <TextBlock Grid.Column="4" Text="%" Style="{StaticResource FieldLabel}" Margin="6,0,0,0" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource LblRatedVoltage}" Style="{StaticResource FormRowLabel}"
+                                                       Foreground="{DynamicResource Brush.Required}" />
+                                            <TextBox Grid.Column="1" Text="{Binding RotateVol}" Height="30" />
+                                            <TextBlock Grid.Column="2" Text="V" Style="{StaticResource FieldLabel}" Margin="6,0,0,0" />
+                                        </Grid>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="20" /><ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource LblVacuum}" Style="{StaticResource FormRowLabel}" />
+                                            <TextBox Grid.Column="1" Text="{Binding VacuumLo}" Height="30" />
+                                            <TextBlock Grid.Column="2" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <TextBox Grid.Column="3" Text="{Binding VacuumHi}" Height="30" />
+                                            <TextBlock Grid.Column="4" Text="kPa" Style="{StaticResource FieldLabel}" Margin="6,0,0,0" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </ScrollViewer>
             </TabItem>
 
             <TabItem Header="{DynamicResource TabTestSetup}">
-                <Grid Margin="12">
+                <Grid Margin="0,12,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <GroupBox Header="{DynamicResource GrpTestCombination}" Width="420" HorizontalAlignment="Left">
-                        <StackPanel Margin="12">
-                            <CheckBox Content="{DynamicResource ChkFullOpenTest}" IsChecked="{Binding EnableOpenTest}" Margin="0,8,0,16" />
-                            <CheckBox Content="{DynamicResource ChkEffTest1}" IsChecked="{Binding EnableEta1Test}" Margin="0,0,0,16" />
-                            <CheckBox Content="{DynamicResource ChkFullClosedVac}" IsChecked="{Binding EnableVacTest}" Margin="0,0,0,20" />
-                            <Button Content="{DynamicResource BtnConfirmCombination}" Height="42" Click="OnConfirmCombinationClick" />
+                    <Border Grid.Row="0" Style="{StaticResource Card}" Width="420" HorizontalAlignment="Left" Padding="16,14">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource GrpTestCombination}" Style="{StaticResource CardTitle}" />
+                            <CheckBox Content="{DynamicResource ChkFullOpenTest}" IsChecked="{Binding EnableOpenTest}" Margin="0,6,0,14" />
+                            <CheckBox Content="{DynamicResource ChkEffTest1}" IsChecked="{Binding EnableEta1Test}" Margin="0,0,0,14" />
+                            <CheckBox Content="{DynamicResource ChkFullClosedVac}" IsChecked="{Binding EnableVacTest}" Margin="0,0,0,16" />
+                            <Button Content="{DynamicResource BtnConfirmCombination}" Style="{StaticResource DialogPrimaryButton}"
+                                    HorizontalAlignment="Stretch" Click="OnConfirmCombinationClick" />
                         </StackPanel>
-                    </GroupBox>
-                    <GroupBox Grid.Row="1" Header="{DynamicResource LblFlowUnit}" Width="420" HorizontalAlignment="Left" Margin="0,10,0,0">
-                        <StackPanel Orientation="Horizontal" Margin="12">
-                            <RadioButton Content="L/s" IsChecked="{Binding UnitIsLiterPerSec}" Margin="0,0,22,0" />
-                            <RadioButton Content="m3/min" IsChecked="{Binding UnitIsM3PerMin}" />
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource Card}" Width="420" HorizontalAlignment="Left"
+                            Margin="0,12,0,0" Padding="16,14">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource LblFlowUnit}" Style="{StaticResource CardTitle}" />
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Content="L/s" IsChecked="{Binding UnitIsLiterPerSec}" Margin="0,0,24,0" />
+                                <RadioButton Content="m3/min" IsChecked="{Binding UnitIsM3PerMin}" />
+                            </StackPanel>
                         </StackPanel>
-                    </GroupBox>
+                    </Border>
                 </Grid>
             </TabItem>
 
             <TabItem Header="{DynamicResource TabDeviceSystem}">
-        <Border Background="{DynamicResource Brush.InfoSurface}" BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1" Padding="8,6" Margin="8">
-            <StackPanel>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,6">
-                    <CheckBox Content="{DynamicResource ChkUseMock}" IsChecked="{Binding UseMockHardware}" Margin="0,0,22,0" VerticalAlignment="Center" FontWeight="SemiBold" />
-                    <CheckBox Content="{DynamicResource ChkEnableTempHumi}" IsChecked="{Binding EnableTempHumiSensor}" Margin="0,0,22,0" VerticalAlignment="Center" />
-                    <CheckBox Content="{DynamicResource ChkLegacyVacDiv3}" IsChecked="{Binding LegacyDivideMaxHBy3}" Margin="0,0,22,0" VerticalAlignment="Center"
-                              ToolTip="{DynamicResource TxtLegacyVacTooltip}" />
-                    <TextBlock Text="{DynamicResource LblLanguageColon}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding SelectedLanguage}" Width="105">
-                        <ComboBoxItem Content="{DynamicResource LangEnglish}" Tag="en-US" />
-                        <ComboBoxItem Content="{DynamicResource LangChinese}" Tag="zh-CN" />
-                    </ComboBox>
-                </StackPanel>
-                <!-- 串口配置：下拉可选 + 状态即时校验；手输也会被保存前校验拦下 -->
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <StackPanel Width="190" Margin="0,0,10,0">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="4I4D:" Width="42" VerticalAlignment="Center" />
-                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com4I4D}"
-                                      IsEditable="True" Width="122" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Border Style="{StaticResource Card}" Margin="0,12,0,4" Padding="16,14">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource TabDeviceSystem}" Style="{StaticResource CardTitle}" />
+                            <WrapPanel Margin="0,0,0,14">
+                                <CheckBox Content="{DynamicResource ChkUseMock}" IsChecked="{Binding UseMockHardware}"
+                                          Margin="0,0,22,8" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                <CheckBox Content="{DynamicResource ChkEnableTempHumi}" IsChecked="{Binding EnableTempHumiSensor}"
+                                          Margin="0,0,22,8" VerticalAlignment="Center" />
+                                <CheckBox Content="{DynamicResource ChkLegacyVacDiv3}" IsChecked="{Binding LegacyDivideMaxHBy3}"
+                                          Margin="0,0,22,8" VerticalAlignment="Center" ToolTip="{DynamicResource TxtLegacyVacTooltip}" />
+                                <TextBlock Text="{DynamicResource LblLanguageColon}" VerticalAlignment="Center" Margin="0,0,6,8" />
+                                <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding SelectedLanguage}" Width="110"
+                                          VerticalAlignment="Center" Margin="0,0,0,8">
+                                    <ComboBoxItem Content="{DynamicResource LangEnglish}" Tag="en-US" />
+                                    <ComboBoxItem Content="{DynamicResource LangChinese}" Tag="zh-CN" />
+                                </ComboBox>
+                            </WrapPanel>
+
+                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,0,0,14" />
+
+                            <TextBlock Text="{DynamicResource LblConnectionStatus}" Style="{StaticResource FieldLabel}"
+                                       FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <WrapPanel Margin="0,0,0,6">
+                                <StackPanel Width="205" Margin="0,0,12,10">
+                                    <TextBlock Text="4I4D" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
+                                    <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com4I4D}"
+                                              IsEditable="True" Height="32" />
+                                    <TextBlock Text="{Binding Com4I4DStatus.Text}" Foreground="{Binding Com4I4DStatus.Brush}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,3,0,0" />
+                                </StackPanel>
+                                <StackPanel Width="205" Margin="0,0,12,10">
+                                    <TextBlock Text="871XC" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
+                                    <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com871XC}"
+                                              IsEditable="True" Height="32" />
+                                    <TextBlock Text="{Binding Com871XCStatus.Text}" Foreground="{Binding Com871XCStatus.Brush}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,3,0,0" />
+                                </StackPanel>
+                                <StackPanel Width="205" Margin="0,0,12,10">
+                                    <TextBlock Text="218A" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
+                                    <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com218A}"
+                                              IsEditable="True" Height="32" />
+                                    <TextBlock Text="{Binding Com218AStatus.Text}" Foreground="{Binding Com218AStatus.Brush}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,3,0,0" />
+                                </StackPanel>
+                                <StackPanel Width="205" Margin="0,0,12,10">
+                                    <TextBlock Text="BDSWL" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
+                                    <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComDwsp}"
+                                              IsEditable="True" Height="32" />
+                                    <TextBlock Text="{Binding ComDwspStatus.Text}" Foreground="{Binding ComDwspStatus.Brush}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,3,0,0" />
+                                </StackPanel>
+                                <Button Content="{DynamicResource BtnRefreshPorts}" Command="{Binding RefreshPortsCommand}"
+                                        Width="100" Height="32" VerticalAlignment="Top" Margin="0,22,0,0" />
+                            </WrapPanel>
+
+                            <WrapPanel>
+                                <TextBlock Text="{Binding PortValidationMessage}" Foreground="{Binding PortValidationBrush}"
+                                           FontWeight="SemiBold" Margin="0,0,20,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource LblConnectionStatus}" FontWeight="SemiBold"
+                                           Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding ConnectionSummary}" Foreground="{Binding ConnectionSummaryBrush}"
+                                           ToolTip="{Binding ConnectionErrorTip}" VerticalAlignment="Center" />
+                            </WrapPanel>
                         </StackPanel>
-                        <TextBlock Text="{Binding Com4I4DStatus.Text}" Foreground="{Binding Com4I4DStatus.Brush}"
-                                   FontSize="11" Margin="44,2,0,0" />
-                    </StackPanel>
-                    <StackPanel Width="190" Margin="0,0,10,0">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="871XC:" Width="42" VerticalAlignment="Center" />
-                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com871XC}"
-                                      IsEditable="True" Width="122" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding Com871XCStatus.Text}" Foreground="{Binding Com871XCStatus.Brush}"
-                                   FontSize="11" Margin="44,2,0,0" />
-                    </StackPanel>
-                    <StackPanel Width="190" Margin="0,0,10,0">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="218A:" Width="42" VerticalAlignment="Center" />
-                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com218A}"
-                                      IsEditable="True" Width="122" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding Com218AStatus.Text}" Foreground="{Binding Com218AStatus.Brush}"
-                                   FontSize="11" Margin="44,2,0,0" />
-                    </StackPanel>
-                    <StackPanel Width="190" Margin="0,0,10,0">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="BDSWL:" Width="42" VerticalAlignment="Center" />
-                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComDwsp}"
-                                      IsEditable="True" Width="122" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding ComDwspStatus.Text}" Foreground="{Binding ComDwspStatus.Brush}"
-                                   FontSize="11" Margin="44,2,0,0" />
-                    </StackPanel>
-                    <Button Content="{DynamicResource BtnRefreshPorts}" Command="{Binding RefreshPortsCommand}"
-                            Width="92" Height="30" Margin="0,0,0,14" VerticalAlignment="Center" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <TextBlock Text="{Binding PortValidationMessage}" Foreground="{Binding PortValidationBrush}"
-                               FontWeight="SemiBold" Margin="0,0,20,0" VerticalAlignment="Center" />
-                    <TextBlock Text="{DynamicResource LblConnectionStatus}" FontWeight="SemiBold"
-                               Margin="0,0,6,0" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding ConnectionSummary}" Foreground="{Binding ConnectionSummaryBrush}"
-                               ToolTip="{Binding ConnectionErrorTip}" VerticalAlignment="Center" />
-                </StackPanel>
-            </StackPanel>
-        </Border>
+                    </Border>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
 
-        <!-- 底部全宽机型列表 + 搜索 -->
-        <Grid Grid.Row="2">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <DockPanel Grid.Row="0" Margin="0,0,0,4">
-                <TextBlock DockPanel.Dock="Left" Text="{DynamicResource LblSearch}" VerticalAlignment="Center"
-                           FontSize="13" Margin="0,0,8,0" />
-                <TextBox Text="{Binding ModelFilter, UpdateSourceTrigger=PropertyChanged}"
-                         Height="28" FontSize="13" VerticalContentAlignment="Center" />
-            </DockPanel>
-            <DataGrid Grid.Row="1" ItemsSource="{Binding ModelView}" SelectedItem="{Binding SelectedModelRow}"
-                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                  FrozenColumnCount="2" HorizontalScrollBarVisibility="Auto"
-                  ColumnHeaderHeight="32" RowHeight="28"
-                  MouseDoubleClick="OnDataGridDoubleClick">
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="{DynamicResource ColModelName}" Binding="{Binding ModelName}" Width="110" />
-                <DataGridTextColumn Header="{DynamicResource ColLine}" Binding="{Binding LineNum}" Width="50" />
-                <DataGridTextColumn Header="{DynamicResource ColOpenPowHi}" Binding="{Binding OpenPowerHi}" MinWidth="80" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColOpenPowLo}" Binding="{Binding OpenPowerLo}" MinWidth="80" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColQHi}" Binding="{Binding QHi}" MinWidth="60" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColQLo}" Binding="{Binding QLo}" MinWidth="60" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColCurHi}" Binding="{Binding OpenCurHi}" MinWidth="60" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColCurLo}" Binding="{Binding OpenCurLo}" MinWidth="60" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColEffHi}" Binding="{Binding EfficHi}" MinWidth="60" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColEffLo}" Binding="{Binding EfficLo}" MinWidth="60" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColP2Hi}" Binding="{Binding P2Hi}" MinWidth="65" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColP2Lo}" Binding="{Binding P2Lo}" MinWidth="65" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColVacHi}" Binding="{Binding VacuumHi}" MinWidth="65" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColVacLo}" Binding="{Binding VacuumLo}" MinWidth="65" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColRatedV}" Binding="{Binding RotateVol}" MinWidth="65" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColQTime}" Binding="{Binding QTime}" MinWidth="55" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColEtaTime}" Binding="{Binding EtaTime}" MinWidth="60" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColVacTime}" Binding="{Binding VacTime}" MinWidth="60" Width="*" />
-                <DataGridTextColumn Header="{DynamicResource ColPHole1}" Binding="{Binding PHosize}" MinWidth="65" Width="*" />
-            </DataGrid.Columns>
-            </DataGrid>
-        </Grid>
+        <!-- ===== 底部机型列表 ===== -->
+        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="14,12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{DynamicResource LblSearch}" Style="{StaticResource FieldLabel}"
+                               Margin="0,0,8,0" />
+                    <TextBox Grid.Column="1" Text="{Binding ModelFilter, UpdateSourceTrigger=PropertyChanged}"
+                             Height="30" VerticalContentAlignment="Center" />
+                </Grid>
+                <DataGrid Grid.Row="1" ItemsSource="{Binding ModelView}" SelectedItem="{Binding SelectedModelRow}"
+                          AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                          FrozenColumnCount="2" HorizontalScrollBarVisibility="Auto"
+                          ColumnHeaderHeight="32" RowHeight="28"
+                          MouseDoubleClick="OnDataGridDoubleClick">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="{DynamicResource ColModelName}" Binding="{Binding ModelName}" Width="110" />
+                        <DataGridTextColumn Header="{DynamicResource ColLine}" Binding="{Binding LineNum}" Width="50" />
+                        <DataGridTextColumn Header="{DynamicResource ColOpenPowHi}" Binding="{Binding OpenPowerHi}" MinWidth="80" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColOpenPowLo}" Binding="{Binding OpenPowerLo}" MinWidth="80" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColQHi}" Binding="{Binding QHi}" MinWidth="60" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColQLo}" Binding="{Binding QLo}" MinWidth="60" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColCurHi}" Binding="{Binding OpenCurHi}" MinWidth="60" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColCurLo}" Binding="{Binding OpenCurLo}" MinWidth="60" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColEffHi}" Binding="{Binding EfficHi}" MinWidth="60" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColEffLo}" Binding="{Binding EfficLo}" MinWidth="60" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColP2Hi}" Binding="{Binding P2Hi}" MinWidth="65" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColP2Lo}" Binding="{Binding P2Lo}" MinWidth="65" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColVacHi}" Binding="{Binding VacuumHi}" MinWidth="65" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColVacLo}" Binding="{Binding VacuumLo}" MinWidth="65" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColRatedV}" Binding="{Binding RotateVol}" MinWidth="65" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColQTime}" Binding="{Binding QTime}" MinWidth="55" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColEtaTime}" Binding="{Binding EtaTime}" MinWidth="60" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColVacTime}" Binding="{Binding VacTime}" MinWidth="60" Width="*" />
+                        <DataGridTextColumn Header="{DynamicResource ColPHole1}" Binding="{Binding PHosize}" MinWidth="65" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </Border>
 
-        <TextBlock Grid.Row="3" Text="{Binding StatusNotice}" Foreground="{Binding StatusNoticeBrush}" Margin="2,4,0,0" FontSize="12" />
+        <TextBlock Grid.Row="3" Text="{Binding StatusNotice}" Foreground="{Binding StatusNoticeBrush}"
+                   Margin="2,6,0,0" FontSize="{DynamicResource FontSize.Caption}" />
     </Grid>
 </Window>

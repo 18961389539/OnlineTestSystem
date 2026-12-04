@@ -1,0 +1,53 @@
+<UserControl x:Class="OnlineTestSystem.Wpf.Controls.LiveWaveformChart"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Root">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,6">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Path Data="{DynamicResource Icon.Pulse}" Width="14" Height="14" Stretch="Uniform"
+                      Fill="{DynamicResource Brush.Info}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <TextBlock Text="{DynamicResource LblLiveWaveform}"
+                           FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource Brush.Info}" Margin="0,0,4,0" />
+                <TextBlock x:Name="TxtPowerPeak" Text="0 W" FontFamily="{DynamicResource FontFamily.Numeric}"
+                           FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}"
+                           Margin="0,0,10,0" />
+                <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource Brush.Fail}" Margin="0,0,4,0" />
+                <TextBlock x:Name="TxtCurrentPeak" Text="0 A" FontFamily="{DynamicResource FontFamily.Numeric}"
+                           FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+            </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="1" Background="{DynamicResource Brush.SurfaceMuted}"
+                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                CornerRadius="{StaticResource Radius.Md}" Padding="6" MinHeight="82">
+            <Grid x:Name="PlotGrid" SizeChanged="OnPlotSizeChanged">
+                <!-- 参考水平网格线 -->
+                <Grid IsHitTestVisible="False">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,0.5" Opacity="0.6" />
+                    <Border Grid.Row="1" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,0.5" Opacity="0.6" />
+                </Grid>
+
+                <Canvas x:Name="PlotCanvas" ClipToBounds="True" IsHitTestVisible="False">
+                    <Path x:Name="PowerAreaPath" Opacity="0.16" Stretch="None" IsHitTestVisible="False" />
+                    <Polyline x:Name="PowerLine" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
+                    <Polyline x:Name="CurrentLine" StrokeThickness="1.5" StrokeDashArray="3 2" StrokeLineJoin="Round" IsHitTestVisible="False" />
+                </Canvas>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

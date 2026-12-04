@@ -40,7 +40,7 @@ public partial class DeviceDebugViewModel : ObservableObject
     [ObservableProperty] private string _voltage = string.Empty;
     [ObservableProperty] private string _current = string.Empty;
     [ObservableProperty] private string _power = string.Empty;
-    [ObservableProperty] private string _powerFactor = string.Empty;
+    [ObservableProperty] private string _frequency = string.Empty;
     [ObservableProperty] private bool _isElectricConnected;
     [ObservableProperty] private string _electricConnectionText = string.Empty;
     [ObservableProperty] private string _electricLastReadText = string.Empty;
@@ -49,10 +49,26 @@ public partial class DeviceDebugViewModel : ObservableObject
     [ObservableProperty] private int _selectedChannel = 1;
     [ObservableProperty] private string _debugNotice = string.Empty;
 
-    [ObservableProperty] private DebugChannelState _channel1State = DebugChannelState.Unknown;
-    [ObservableProperty] private DebugChannelState _channel2State = DebugChannelState.Unknown;
-    [ObservableProperty] private DebugChannelState _channel3State = DebugChannelState.Unknown;
-    [ObservableProperty] private DebugChannelState _channel4State = DebugChannelState.Unknown;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChannel1On))]
+    private DebugChannelState _channel1State = DebugChannelState.Unknown;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChannel2On))]
+    private DebugChannelState _channel2State = DebugChannelState.Unknown;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChannel3On))]
+    private DebugChannelState _channel3State = DebugChannelState.Unknown;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChannel4On))]
+    private DebugChannelState _channel4State = DebugChannelState.Unknown;
+
+    public bool IsChannel1On => Channel1State == DebugChannelState.On;
+    public bool IsChannel2On => Channel2State == DebugChannelState.On;
+    public bool IsChannel3On => Channel3State == DebugChannelState.On;
+    public bool IsChannel4On => Channel4State == DebugChannelState.On;
 
     /// <summary>执行通道动作前的确认钩子；由视图层弹出确认框。未注入时不阻断。</summary>
     public Func<int, bool, Task<bool>>? ConfirmChannelChangeHandler { get; set; }
@@ -260,7 +276,7 @@ public partial class DeviceDebugViewModel : ObservableObject
                 Voltage = val.Value.Voltage.ToString("0.00");
                 Current = val.Value.Current.ToString("0.00");
                 Power = val.Value.Power.ToString("0.00");
-                PowerFactor = val.Value.Frequency.ToString("0");
+                Frequency = val.Value.Frequency.ToString("0");
                 ElectricLastReadText = FormatLastReadText();
                 DebugNotice = Loc.T("MsgMeterReadOk", "871XC/ZWD415 read OK.");
             }
@@ -277,6 +293,21 @@ public partial class DeviceDebugViewModel : ObservableObject
         {
             RefreshDeviceConnectionStatuses();
         }
+    }
+
+    [RelayCommand]
+    private async Task ToggleChannelAsync(string channelStr)
+    {
+        if (!int.TryParse(channelStr, out int ch)) return;
+        bool currentlyOn = ch switch
+        {
+            1 => IsChannel1On,
+            2 => IsChannel2On,
+            3 => IsChannel3On,
+            4 => IsChannel4On,
+            _ => false
+        };
+        await SetChannelAsync(channelStr, !currentlyOn);
     }
 
     [RelayCommand]

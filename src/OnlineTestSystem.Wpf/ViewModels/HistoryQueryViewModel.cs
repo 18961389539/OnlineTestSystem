@@ -20,27 +20,68 @@ public partial class HistoryQueryViewModel : ObservableObject
     public ICollectionView RecordView { get; }
 
     [ObservableProperty] private string _recordFilter = string.Empty;
-    [ObservableProperty] private int _visibleRecordCount;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExportVisibleScopeText))]
+    private int _visibleRecordCount;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExportAllScopeText))]
+    private int _totalRecordCount;
+    [ObservableProperty] private int _visibleOkCount;
+    [ObservableProperty] private int _visibleNgCount;
+    [ObservableProperty] private bool _filterNgOnly;
     [ObservableProperty] private string _resultCountText = string.Empty;
     [ObservableProperty] private bool _hasQueried;
+    [ObservableProperty] private bool _exportAllMatching;
 
-    public bool HasEmptyResults => HasQueried && VisibleRecordCount == 0;
+    public bool ShowEmptyState => !HasQueried || VisibleRecordCount == 0;
+    public string EmptyStateTitle => HasQueried
+        ? Loc.T("MsgHistoryNoResultTitle", "No matching records")
+        : Loc.T("MsgHistoryInitialTitle", "No query results yet");
+    public string EmptyStateHint => HasQueried
+        ? Loc.T("MsgHistoryNoMatches", "No matching records. Adjust the query conditions or search text.")
+        : Loc.T("MsgHistoryInitialHint", "Set a query field or time range, then click Query.");
+    public bool ExportVisibleOnly
+    {
+        get => !ExportAllMatching;
+        set
+        {
+            if (value) ExportAllMatching = false;
+        }
+    }
+
+    public string ExportVisibleScopeText => Loc.F("OptExportVisible", "Visible rows ({0})", VisibleRecordCount);
+    public string ExportAllScopeText => Loc.F("OptExportAllMatching", "All query results ({0} at query time; ignores table filter)", TotalRecordCount);
 
     private bool _isUpdatingRecords;
 
     partial void OnRecordFilterChanged(string value)
     {
+        ExportAllMatching = false;
         RecordView.Refresh();
         UpdateVisibleRecordCount();
     }
 
+    partial void OnFilterNgOnlyChanged(bool value)
+    {
+        ExportAllMatching = false;
+        RecordView.Refresh();
+        UpdateVisibleRecordCount();
+    }
+
+    partial void OnExportAllMatchingChanged(bool value) => OnPropertyChanged(nameof(ExportVisibleOnly));
+
     partial void OnVisibleRecordCountChanged(int value)
     {
         ResultCountText = Loc.F("MsgHistoryVisibleCount", "Visible rows: {0}", value);
-        OnPropertyChanged(nameof(HasEmptyResults));
+        OnPropertyChanged(nameof(ShowEmptyState));
     }
 
-    partial void OnHasQueriedChanged(bool value) => OnPropertyChanged(nameof(HasEmptyResults));
+    partial void OnHasQueriedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowEmptyState));
+        OnPropertyChanged(nameof(EmptyStateTitle));
+        OnPropertyChanged(nameof(EmptyStateHint));
+    }
 
     // 查询条件：字段下拉 + 单一关键词 + 独立时间范围开关（不再用互斥单选）
     [ObservableProperty] private int _queryFieldIndex;
@@ -55,7 +96,6 @@ public partial class HistoryQueryViewModel : ObservableObject
     private string? _lastKeyword;
     private DateTime? _lastFromDate;
     private DateTime? _lastToDate;
-    private int _lastTotalCount;
 
     public HistoryQueryViewModel(OnlineTestRepository repo, ExcelReportExporter exporter)
     {
@@ -65,7 +105,10 @@ public partial class HistoryQueryViewModel : ObservableObject
         RecordView = CollectionViewSource.GetDefaultView(Records);
         RecordView.Filter = obj =>
         {
-            if (obj is not TestRecord r || string.IsNullOrWhiteSpace(RecordFilter)) return true;
+            if (obj is not TestRecord r) return false;
+            if (FilterNgOnly && !string.Equals(r.TestValue, "NG", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (string.IsNullOrWhiteSpace(RecordFilter)) return true;
             return r.RecId.Contains(RecordFilter, StringComparison.OrdinalIgnoreCase)
                 || r.Sn.Contains(RecordFilter, StringComparison.OrdinalIgnoreCase)
                 || r.ModelName.Contains(RecordFilter, StringComparison.OrdinalIgnoreCase);
@@ -77,9 +120,29 @@ public partial class HistoryQueryViewModel : ObservableObject
         ResultCountText = Loc.F("MsgHistoryVisibleCount", "Visible rows: {0}", 0);
     }
 
+    /// <summary>一键清空查询条件与结果，回到初始空状态。</summary>
+    [RelayCommand]
+    private void ResetConditions()
+    {
+        QueryFieldIndex = 0;
+        Keyword = string.Empty;
+        UseTimeRange = false;
+        FromDate = DateTime.Today;
+        ToDate = DateTime.Today.AddDays(1);
+        FilterNgOnly = false;
+        RecordFilter = string.Empty;
+        ExportAllMatching = false;
+        Records.Clear();
+        HasQueried = false;
+        TotalRecordCount = 0;
+        UpdateVisibleRecordCount();
+        SetStatus(string.Empty);
+    }
+
     [RelayCommand]
     public async Task QueryAsync()
     {
+        ExportAllMatching = false;
         var type = QueryFieldIndex switch
         {
             1 => HistoryQueryType.ByRecId,
@@ -96,7 +159,7 @@ public partial class HistoryQueryViewModel : ObservableObject
         {
             SetStatus(Loc.T("MsgQueryNeedCondition", "Enter a keyword or enable the time range."), isError: true);
             HasQueried = false;
-            _lastTotalCount = 0;
+            TotalRecordCount = 0;
             Records.Clear();
             UpdateVisibleRecordCount();
             return;
@@ -106,19 +169,18 @@ public partial class HistoryQueryViewModel : ObservableObject
         {
             SetStatus(Loc.T("MsgHistoryInvalidDateRange", "The start date must be on or before the end date."), isError: true);
             HasQueried = false;
-            _lastTotalCount = 0;
+            TotalRecordCount = 0;
             Records.Clear();
             UpdateVisibleRecordCount();
             return;
         }
 
+        var (list, total) = await _repo.QueryRecordsPagedAsync(type, kw, from, to, maxRows: 1000);
         _lastQueryType = type;
         _lastKeyword = kw;
         _lastFromDate = from;
         _lastToDate = to;
-
-        var (list, total) = await _repo.QueryRecordsPagedAsync(type, kw, from, to, maxRows: 1000);
-        _lastTotalCount = total;
+        TotalRecordCount = total;
         _isUpdatingRecords = true;
         try
         {
@@ -133,7 +195,7 @@ public partial class HistoryQueryViewModel : ObservableObject
         HasQueried = true;
         UpdateVisibleRecordCount();
         SetStatus(total > Records.Count
-            ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Export will include all {1} record(s).", Records.Count, total)
+            ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Table search only filters loaded records.", Records.Count, total)
             : Loc.F("MsgHistoryFound", "Found {0} record(s).", Records.Count));
     }
 
@@ -145,20 +207,78 @@ public partial class HistoryQueryViewModel : ObservableObject
 
     private void UpdateVisibleRecordCount()
     {
-        VisibleRecordCount = RecordView.Cast<object>().Count();
+        int total = 0, ok = 0, ng = 0;
+        foreach (var item in RecordView)
+        {
+            total++;
+            if (item is TestRecord r && string.Equals(r.TestValue, "OK", StringComparison.OrdinalIgnoreCase))
+                ok++;
+            else
+                ng++;
+        }
+        VisibleRecordCount = total;
+        VisibleOkCount = ok;
+        VisibleNgCount = ng;
+    }
+
+    [RelayCommand]
+    private Task QuickTodayAsync()
+    {
+        UseTimeRange = true;
+        FromDate = DateTime.Today;
+        ToDate = DateTime.Today.AddDays(1);
+        return QueryAsync();
+    }
+
+    [RelayCommand]
+    private Task QuickLast7DaysAsync()
+    {
+        UseTimeRange = true;
+        FromDate = DateTime.Today.AddDays(-6);
+        ToDate = DateTime.Today.AddDays(1);
+        return QueryAsync();
+    }
+
+    [RelayCommand]
+    private Task QuickThisMonthAsync()
+    {
+        UseTimeRange = true;
+        FromDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        ToDate = DateTime.Today.AddDays(1);
+        return QueryAsync();
+    }
+
+    public string? GetExportUnavailableReason()
+    {
+        if (!HasQueried)
+            return Loc.T("MsgExportNoRecords", "No records to export. Please click Query first.");
+        if (TotalRecordCount == 0)
+            return Loc.T("MsgNoQueryResults", "The last query returned no records. Adjust the query conditions.");
+        if (!ExportAllMatching && VisibleRecordCount == 0)
+            return Loc.T("MsgNoVisibleRecords", "No visible records to export. Change the table filter or choose all query results.");
+        return null;
     }
 
     public async Task<string?> ExportToExcelAsync(string? customSavePath = null)
     {
-        if (Records.Count == 0)
+        var unavailableReason = GetExportUnavailableReason();
+        if (unavailableReason != null)
         {
-            SetStatus(Loc.T("MsgNoRecords", "No records to export."));
+            SetStatus(unavailableReason, isError: true);
             return null;
         }
 
-        var exportList = _lastTotalCount > Records.Count
-            ? await _repo.QueryRecordsAsync(_lastQueryType, _lastKeyword, _lastFromDate, _lastToDate)
-            : Records.ToList();
+        var exportList = ExportAllMatching
+            ? TotalRecordCount > Records.Count
+                ? await _repo.QueryRecordsAsync(_lastQueryType, _lastKeyword, _lastFromDate, _lastToDate)
+                : Records.ToList()
+            : RecordView.Cast<TestRecord>().ToList();
+
+        if (exportList.Count == 0)
+        {
+            SetStatus(Loc.T("MsgExportQueryResultsChanged", "No matching records remain to export. Please query again."), isError: true);
+            return null;
+        }
 
         string template = Path.Combine(AppContext.BaseDirectory, "Report", "IEC.xlsx");
         // 默认导出到可写目录（App 启动时解析）；单测等未启动 App 的场景回退到安装目录下的 Exports。

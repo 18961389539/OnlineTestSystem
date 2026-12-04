@@ -8,6 +8,9 @@
     <sys:String x:Key="LblModelName">机种名</sys:String>
     <sys:String x:Key="LblTestTime">测试时间</sys:String>
     <sys:String x:Key="GrpProductStats">产量统计</sys:String>
+    <sys:String x:Key="GrpMeasurements">测量项目</sys:String>
+    <sys:String x:Key="GrpLiveElectric">实时电参</sys:String>
+    <sys:String x:Key="GrpVerdict">总判定</sys:String>
     <sys:String x:Key="LblSerialNumber">流水号：</sys:String>
     <sys:String x:Key="LblTotal">总数量：</sys:String>
     <sys:String x:Key="LblQualified">合格数：</sys:String>
@@ -31,7 +34,9 @@
     <sys:String x:Key="LblFrequency">频率:</sys:String>
     <sys:String x:Key="BtnParameterSetting">参数设置</sys:String>
     <sys:String x:Key="BtnHistoryRecord">历史记录</sys:String>
-    <sys:String x:Key="BtnExit">退出</sys:String>
+    <!-- 左侧导航栏短标签（窄栏内不换行） -->
+    <sys:String x:Key="NavSettings">参数设置</sys:String>
+    <sys:String x:Key="NavHistory">历史记录</sys:String>
     <sys:String x:Key="MsgResetStatsTitle">确认清零</sys:String>
     <sys:String x:Key="MsgResetStatsBody">确定清零本班产量统计（总数量 / 合格数 / 不合格数 / 合格率）？此操作不可撤销。</sys:String>
     <sys:String x:Key="MsgHardwareOfflinePrefix">串口离线：</sys:String>
@@ -100,7 +105,6 @@
     <sys:String x:Key="BtnCalibrationCoeff">校准系数</sys:String>
     <sys:String x:Key="BtnDebug">设备调试</sys:String>
     <sys:String x:Key="BtnImportLegacy">导入旧版配置...</sys:String>
-    <sys:String x:Key="BtnReturn">返回</sys:String>
     <sys:String x:Key="GrpCleanerInfo">吸尘器信息</sys:String>
     <sys:String x:Key="LblModelColon">机种名:</sys:String>
     <sys:String x:Key="LblLineNumColon">线别:</sys:String>
@@ -147,12 +151,31 @@
     <sys:String x:Key="MsgExportFolderMissing">导出目录不存在：
 {0}</sys:String>
     <sys:String x:Key="GrpQueryParameters">查询条件</sys:String>
+    <sys:String x:Key="LblHistorySubtitle">按记录编号、条码、机型或时间范围检索测试记录，并支持导出 Excel</sys:String>
+    <sys:String x:Key="LblHistoryResults">查询结果</sys:String>
+    <sys:String x:Key="WatermarkHistoryKeyword">输入记录编号、条码或机型，支持模糊匹配</sys:String>
+    <sys:String x:Key="WatermarkHistoryFilter">筛选已加载记录（编号 / 条码 / 机型）</sys:String>
+    <sys:String x:Key="BtnResetConditions">重置条件</sys:String>
+    <sys:String x:Key="TipHistoryReset">清空查询字段、关键字、时间范围与表内筛选，并清除已加载的查询结果。</sys:String>
+    <sys:String x:Key="TipHistoryNgOnly">开启后仅显示已加载记录中判定为 NG 的行；导出范围仍按下方的选择执行。</sys:String>
+    <sys:String x:Key="MsgHistoryInitialTitle">尚无查询结果</sys:String>
+    <sys:String x:Key="MsgHistoryInitialHint">设置查询字段或时间范围后，点击“查询”开始检索。</sys:String>
+    <sys:String x:Key="MsgHistoryNoResultTitle">没有匹配的记录</sys:String>
     <sys:String x:Key="MsgHistoryVisibleCount">当前显示：{0} 条</sys:String>
+    <sys:String x:Key="LblHistoryFilterLoaded">筛选已加载记录：</sys:String>
+    <sys:String x:Key="LblExportScope">导出范围：</sys:String>
+    <sys:String x:Key="OptExportVisible">当前可见记录（{0} 条）</sys:String>
+    <sys:String x:Key="OptExportAllMatching">全部查询结果（查询时 {0} 条，忽略表内筛选）</sys:String>
+    <sys:String x:Key="MsgNoVisibleRecords">当前没有可见记录可导出。请调整表内筛选，或选择全部查询结果。</sys:String>
+    <sys:String x:Key="MsgNoQueryResults">上次查询没有记录可导出，请调整查询条件。</sys:String>
+    <sys:String x:Key="MsgExportQueryResultsChanged">查询结果已变化，没有匹配记录可导出，请重新查询。</sys:String>
     <sys:String x:Key="MsgHistoryNoMatches">没有匹配的记录。请调整查询条件或搜索词。</sys:String>
     <sys:String x:Key="OptRecordNumber">记录编号</sys:String>
     <sys:String x:Key="OptBarcode">产品条码</sys:String>
     <sys:String x:Key="OptModelName">机种名</sys:String>
+    <sys:String x:Key="OptFilterByTestTime">按测试时间筛选</sys:String>
     <sys:String x:Key="OptTestTime">测试时间</sys:String>
+    <sys:String x:Key="MsgTimeRangeInclusive">含起止日期当天</sys:String>
     <sys:String x:Key="LblFrom">从</sys:String>
     <sys:String x:Key="LblTo">至</sys:String>
 
@@ -188,6 +211,7 @@
     <sys:String x:Key="MsgMockNotSaved">模拟模式 - 结果未保存</sys:String>
     <sys:String x:Key="MsgDataSaveOk">数据保存成功</sys:String>
     <sys:String x:Key="MsgDataSaveFail">数据保存失败</sys:String>
+    <sys:String x:Key="MsgRecordSaveFailed">最近未保存记录：{0}｜条码：{1}｜测量判定：{2}。保存失败，请联系管理员检查日志。</sys:String>
     <sys:String x:Key="ValModelNameRequired">机种名不能为空。</sys:String>
     <sys:String x:Key="ValRatedVoltage">额定电压必须大于 0。</sys:String>
     <sys:String x:Key="ValAperture">全开孔径和效率1孔径必须大于 0。</sys:String>
@@ -219,7 +243,7 @@
     <sys:String x:Key="MsgModelDeleted">已删除机种：{0}</sys:String>
     <sys:String x:Key="MsgModelSelected">已选为当前机种：{0}</sys:String>
     <sys:String x:Key="MsgCombinationSaved">测试组合与运行设置已保存。</sys:String>
-    <sys:String x:Key="MsgHistoryPaged">显示最新 {0} / {1} 条记录。导出将包含全部 {1} 条。</sys:String>
+    <sys:String x:Key="MsgHistoryPaged">显示最新 {0} / {1} 条记录。表内筛选仅针对已加载记录。</sys:String>
     <sys:String x:Key="MsgHistoryFound">共找到 {0} 条记录。</sys:String>
     <sys:String x:Key="MsgNoRecords">没有可导出的记录，请先查询。</sys:String>
     <sys:String x:Key="MsgExported">已导出 {0} 条记录至 {1}</sys:String>
@@ -367,4 +391,32 @@
     <!-- 权限标识 -->
     <sys:String x:Key="AdminBadgeText">[管]</sys:String>
     <sys:String x:Key="AdminRequiredTip">需要管理员密码。</sys:String>
+
+    <!-- 现代化工作台与新增控件文案 -->
+    <sys:String x:Key="NavTestBench">在线测试</sys:String>
+    <sys:String x:Key="NavModels">机种配方</sys:String>
+    <sys:String x:Key="NavCalibrationDebug">校准与设备调试</sys:String>
+    <sys:String x:Key="NavDebugShort">校准调试</sys:String>
+    <sys:String x:Key="NavSystem">系统与串口设置</sys:String>
+    <sys:String x:Key="NavSystemShort">系统设置</sys:String>
+    <sys:String x:Key="BtnYes">是</sys:String>
+    <sys:String x:Key="BtnNo">否</sys:String>
+    <sys:String x:Key="BtnSaveSystem">保存系统设置</sys:String>
+    <sys:String x:Key="BtnToggleTheme">切换浅色 / 深色主题</sys:String>
+    <sys:String x:Key="GrpAppearanceSecurity">界面外观与安全</sys:String>
+    <sys:String x:Key="RoleOperator">操作员</sys:String>
+    <sys:String x:Key="RoleAdmin">管理员已解锁</sys:String>
+    <sys:String x:Key="AdminSessionTip">点击切换管理员解锁状态</sys:String>
+    <sys:String x:Key="TipToggleLanguage">切换中 / 英文界面</sys:String>
+    <sys:String x:Key="BtnGoDebug">前往调试</sys:String>
+    <sys:String x:Key="LblLiveWaveform">功率 / 电流实时波形</sys:String>
+    <sys:String x:Key="ChipToday">今天</sys:String>
+    <sys:String x:Key="ChipLast7Days">近 7 天</sys:String>
+    <sys:String x:Key="ChipThisMonth">本月</sys:String>
+    <sys:String x:Key="ChipNgOnly">仅看 NG</sys:String>
+    <sys:String x:Key="MsgAdminUnlocked">管理员模式已解锁。</sys:String>
+    <sys:String x:Key="MsgAdminLocked">已切换回操作员模式。</sys:String>
+    <sys:String x:Key="MsgThemeDark">已切换至深色控制台主题。</sys:String>
+    <sys:String x:Key="MsgThemeLight">已切换至浅色办公主题。</sys:String>
+    <sys:String x:Key="MsgLanguageSwitched">已切换为中文界面</sys:String>
 </ResourceDictionary>

@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Input;
 using OnlineTestSystem.Wpf;
+using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
 
 namespace OnlineTestSystem.Wpf.Views;
@@ -21,7 +23,8 @@ public partial class DeviceDebugWindow : Window
                 string action = Application.Current?.TryFindResource(on ? "BtnOpen" : "BtnClose") as string ?? (on ? "ON" : "OFF");
                 string body = Loc.T("MsgDebugChannelBody", "Confirm: {0} (channel {1}) - {2}? This will drive the output physically.");
                 string title = Loc.T("MsgDebugChannelTitle", "Confirm channel action");
-                return MessageBox.Show(
+                return UiNotifier.ShowDialog(
+                    this,
                     string.Format(body, label, channel, action),
                     title,
                     MessageBoxButton.YesNo,
@@ -38,7 +41,8 @@ public partial class DeviceDebugWindow : Window
         if (_vm.Channel1State != DebugChannelState.On && _vm.Channel2State != DebugChannelState.On)
             return;
 
-        var result = MessageBox.Show(
+        var result = UiNotifier.ShowDialog(
+            this,
             Loc.T("MsgDebugExitBody", "Cylinder channel is still ON. Make sure the bench is safe before leaving this window."),
             Loc.T("MsgDebugExitTitle", "Cylinder still on"),
             MessageBoxButton.YesNo,
@@ -47,5 +51,11 @@ public partial class DeviceDebugWindow : Window
         if (result != MessageBoxResult.Yes) e.Cancel = true;
     }
 
-    private void OnReturnClick(object sender, RoutedEventArgs e) => Close();
+    /// <summary>Esc 关闭窗口（替代原“返回”按钮）。</summary>
+    private void OnWindowKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        e.Handled = true;
+        Close();
+    }
 }

@@ -1,0 +1,1120 @@
+using System.IO;
+using System.Globalization;
+using System.ComponentModel;
+using System.Data.Common;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Threading;
+using ClosedXML.Excel;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Core.Services;
+using OnlineTestSystem.Data.Db;
+using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Hardware;
+using OnlineTestSystem.Wpf.Controls;
+using OnlineTestSystem.Wpf.Converters;
+using OnlineTestSystem.Wpf.ViewModels;
+using OnlineTestSystem.Wpf.Views;
+
+namespace OnlineTestSystem.Wpf.Tests;
+
+public class MainViewModelSaveTests(WpfDispatcherFixture ui) : IClassFixture<WpfDispatcherFixture>
+{
+    [Fact]
+    public Task MainWindow_UnshownPreviewDoesNotSaveSerialNumber()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+            await using (var db = factory.CreateDbContext())
+            {
+                await db.Database.EnsureCreatedAsync();
+                db.ShiftStatistics.Add(new ShiftStatistics { SerialNumber = "stored", UseSn = false });
+                await db.SaveChangesAsync();
+            }
+
+            await using var hw = new HardwareManager();
+            var vm = new MainViewModel(new OnlineTestRepository(factory), hw,
+                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi))
+            {
+                SerialNumber = "preview",
+                UseBarcode = true
+            };
+            using var services = new ServiceCollection().BuildServiceProvider();
+            var window = new MainWindow(vm, services);
+            var content = (FrameworkElement)window.Content;
+            content.Measure(new Size(1200, 800));
+            content.Arrange(new Rect(0, 0, 1200, 800));
+            content.UpdateLayout();
+            Assert.False(window.IsLoaded);
+            int contextCountBeforeClose = factory.CreatedCount;
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Close();
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(contextCountBeforeClose, factory.CreatedCount);
+
+            await using (var db = factory.CreateDbContext())
+            {
+                var stats = await db.ShiftStatistics.SingleAsync();
+                Assert.Equal("stored", stats.SerialNumber);
+                Assert.False(stats.UseSn);
+            }
+        });
+
+    [Fact]
+    public Task MainWindow_ShownWindowSavesSerialNumberOnClose()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            using var services = new ServiceCollection()
+                .AddDbContextFactory<AppDbContext>(options => options.UseSqlite(connection))
+                .AddSingleton<OnlineTestRepository>()
+                .BuildServiceProvider();
+            var factory = services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                await db.Database.EnsureCreatedAsync();
+                db.ShiftStatistics.Add(new ShiftStatistics
+                {
+                    SerialNumber = "stored", UseSn = false, TotalNum = 5, OkNum = 4, NgNum = 1, OkPercent = 80
+                });
+                await db.SaveChangesAsync();
+            }
+
+            await using var hw = new HardwareManager();
+            var vm = new MainViewModel(services.GetRequiredService<OnlineTestRepository>(), hw,
+                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi))
+            {
+                SerialNumber = "updated",
+                UseBarcode = true
+            };
+            var window = new MainWindow(vm, services)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                WindowState = WindowState.Normal,
+                Left = -32000,
+                Top = -32000,
+                ShowInTaskbar = false,
+                ShowActivated = false,
+                Opacity = 0
+            };
+            ((TextBox)window.FindName("TxtSn")).Focusable = false;
+            var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Loaded += (_, _) => loaded.TrySetResult();
+            window.Closed += (_, _) => closed.TrySetResult();
+            try
+            {
+                window.Show();
+                await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+                await using var db = await factory.CreateDbContextAsync();
+                var stats = await db.ShiftStatistics.SingleAsync();
+                Assert.Equal("updated", stats.SerialNumber);
+                Assert.True(stats.UseSn);
+                Assert.Equal(5, stats.TotalNum);
+                Assert.Equal(4, stats.OkNum);
+                Assert.Equal(1, stats.NgNum);
+            }
+            finally
+            {
+                if (!closed.Task.IsCompleted)
+                {
+                    window.Close();
+                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                }
+            }
+        });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task SaveFailure_RemainsVisibleAfterPollingAndAnotherSuccessfulTest(bool failOnlyRecordWrite)
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var failure = new SaveFailureInterceptor { FailOnlyRecordWrite = failOnlyRecordWrite };
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite(connection).AddInterceptors(failure).Options;
+            var factory = new TestDbFactory(options);
+            await using (var db = factory.CreateDbContext())
+                await db.Database.EnsureCreatedAsync();
+
+            var repo = new OnlineTestRepository(factory);
+            await using var hw = new HardwareManager();
+            var engine = await CreateEngineAsync(hw);
+            var vm = new MainViewModel(repo, hw, engine) { IsMockMode = false, BarcodeInput = "FAILED-SN" };
+            engine.IsUseBarcodeEnabled = () => true;
+            failure.FailWrites = true;
+
+            var record = await RunTestAsync(hw, engine);
+            await FlushUiAsync();
+
+            Assert.NotNull(record);
+            Assert.Equal("OK", vm.OverallDisplay);
+            Assert.True(vm.HasRecordSaveError);
+            Assert.Contains(record.RecId, vm.RecordSaveError);
+            Assert.Contains("FAILED-SN", vm.RecordSaveError);
+            Assert.Contains("OK", vm.RecordSaveError);
+            Assert.Contains("保存失败", vm.RecordSaveError);
+            string error = vm.RecordSaveError;
+            AssertSaveErrorBanner(vm, error);
+            Assert.Equal("0", vm.TotalNum);
+            await using (var db = factory.CreateDbContext())
+                Assert.Empty(await db.TestRecords.ToListAsync());
+
+            var polled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int updates = 0;
+            engine.SnapshotUpdated += _ =>
+            {
+                if (Interlocked.Increment(ref updates) >= 3)
+                    polled.TrySetResult();
+            };
+            hw.MockState.CleanerPoweredOn = false;
+            engine.StartMonitor();
+            try
+            {
+                await polled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            finally
+            {
+                await engine.StopMonitorAsync();
+            }
+            await FlushUiAsync();
+
+            Assert.Equal(error, vm.RecordSaveError);
+            Assert.Equal("OK", vm.OverallDisplay);
+            Assert.Equal(engine.CurrentSnapshot.StepMessage, vm.StepMessage);
+            AssertSaveErrorBanner(vm, error);
+
+            failure.FailWrites = false;
+            vm.BarcodeInput = "SAVED-SN";
+            await RunTestAsync(hw, engine);
+            await FlushUiAsync();
+
+            Assert.Equal("1", vm.TotalNum);
+            Assert.Equal("SAVED-SN", vm.LastBarcode);
+            Assert.Equal(error, vm.RecordSaveError);
+            Assert.True(vm.HasRecordSaveError);
+            AssertSaveErrorBanner(vm, error);
+            await using (var db = factory.CreateDbContext())
+            {
+                var saved = Assert.Single(await db.TestRecords.ToListAsync());
+                Assert.Equal("SAVED-SN", saved.Sn);
+            }
+        });
+
+    [Fact]
+    public Task MockCompletion_DoesNotReportSaveFailureOrWriteProductionResults()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+            await using (var db = factory.CreateDbContext())
+                await db.Database.EnsureCreatedAsync();
+
+            await using var hw = new HardwareManager();
+            var engine = await CreateEngineAsync(hw);
+            var vm = new MainViewModel(new OnlineTestRepository(factory), hw, engine) { IsMockMode = true };
+            await RunTestAsync(hw, engine);
+            await FlushUiAsync();
+
+            Assert.Equal("OK", vm.OverallDisplay);
+            Assert.False(vm.HasRecordSaveError);
+            Assert.Equal(string.Empty, vm.RecordSaveError);
+            Assert.Equal("0", vm.TotalNum);
+            await using (var db = factory.CreateDbContext())
+                Assert.Empty(await db.TestRecords.ToListAsync());
+        });
+
+    [Fact]
+    public Task HistoryExport_DefaultScopeMatchesVisibleFilteredRows()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+            await using (var db = factory.CreateDbContext())
+            {
+                await db.Database.EnsureCreatedAsync();
+                db.TestRecords.AddRange(
+                    new TestRecord { RecId = "R1", Sn = "SN-A", AddTime = DateTime.Today.AddHours(1) },
+                    new TestRecord { RecId = "R2", Sn = "SN-B", AddTime = DateTime.Today.AddHours(2) },
+                    new TestRecord { RecId = "R3", Sn = "SN-C", AddTime = DateTime.Today.AddHours(3) });
+                await db.SaveChangesAsync();
+            }
+
+            var vm = new HistoryQueryViewModel(new OnlineTestRepository(factory), new ExcelReportExporter())
+            {
+                UseTimeRange = true,
+                FromDate = DateTime.Today,
+                ToDate = DateTime.Today
+            };
+            Assert.NotNull(vm.GetExportUnavailableReason());
+            await vm.QueryAsync();
+            vm.RecordFilter = "sn-b";
+            Assert.Equal(1, vm.VisibleRecordCount);
+            Assert.Equal(3, vm.TotalRecordCount);
+            Assert.True(vm.ExportVisibleOnly);
+
+            string path = NewHistoryExportPath();
+            string emptyPath = NewHistoryExportPath();
+            string allPath = NewHistoryExportPath();
+            string sortedPath = NewHistoryExportPath();
+            try
+            {
+                Assert.Equal(path, await vm.ExportToExcelAsync(path));
+                AssertHistoryExportIds(path, ["R2"]);
+
+                vm.RecordFilter = "not-found";
+                Assert.Equal(0, vm.VisibleRecordCount);
+                Assert.Null(await vm.ExportToExcelAsync(emptyPath));
+                Assert.False(File.Exists(emptyPath));
+                Assert.True(vm.HasStatusError);
+
+                vm.ExportAllMatching = true;
+                Assert.Null(vm.GetExportUnavailableReason());
+                Assert.Equal(allPath, await vm.ExportToExcelAsync(allPath));
+                AssertHistoryExportIds(allPath, ["R3", "R2", "R1"]);
+                Assert.False(vm.HasStatusError);
+
+                vm.RecordFilter = "SN-";
+                Assert.False(vm.ExportAllMatching);
+                vm.RecordView.SortDescriptions.Add(new SortDescription(nameof(TestRecord.RecId), ListSortDirection.Ascending));
+                Assert.Equal(sortedPath, await vm.ExportToExcelAsync(sortedPath));
+                AssertHistoryExportIds(sortedPath, ["R1", "R2", "R3"]);
+
+                vm.ExportAllMatching = true;
+                await vm.QueryAsync();
+                Assert.True(vm.ExportVisibleOnly);
+
+                vm.FromDate = DateTime.Today.AddDays(-1);
+                vm.ToDate = DateTime.Today.AddDays(-1);
+                await vm.QueryAsync();
+                Assert.True(vm.HasQueried);
+                Assert.Equal(0, vm.TotalRecordCount);
+                Assert.Null(await vm.ExportToExcelAsync(emptyPath));
+                Assert.Contains("上次查询没有记录", vm.StatusText);
+            }
+            finally
+            {
+                foreach (var file in new[] { path, emptyPath, allPath, sortedPath })
+                    if (File.Exists(file)) File.Delete(file);
+            }
+        });
+
+    [Fact]
+    public Task HistoryExport_PagedQueryCanExplicitlyExportAllMatchingRecords()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var interceptor = new HistoryQueryInterceptor();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite(connection).AddInterceptors(interceptor).Options);
+            await using (var db = factory.CreateDbContext())
+            {
+                await db.Database.EnsureCreatedAsync();
+                db.TestRecords.AddRange(Enumerable.Range(0, 1003).Select(i => new TestRecord
+                {
+                    RecId = $"R{i:D4}", Sn = $"SN{i:D4}", AddTime = DateTime.Today.AddMilliseconds(i)
+                }));
+                db.TestRecords.Add(new TestRecord { RecId = "OUTSIDE", Sn = "SN0000", AddTime = DateTime.Today.AddDays(-1) });
+                await db.SaveChangesAsync();
+            }
+
+            var vm = new HistoryQueryViewModel(new OnlineTestRepository(factory), new ExcelReportExporter())
+            {
+                UseTimeRange = true, FromDate = DateTime.Today, ToDate = DateTime.Today
+            };
+            await vm.QueryAsync();
+            Assert.Equal(1003, vm.TotalRecordCount);
+            Assert.Equal(1000, vm.Records.Count);
+            vm.RecordFilter = "SN1002";
+            Assert.Equal(1, vm.VisibleRecordCount);
+
+            string visiblePath = NewHistoryExportPath();
+            string allPath = NewHistoryExportPath();
+            string removedPath = NewHistoryExportPath();
+            try
+            {
+                Assert.Equal(visiblePath, await vm.ExportToExcelAsync(visiblePath));
+                AssertHistoryExportIds(visiblePath, ["R1002"]);
+
+                // 修改条件或查询失败都不应改变上次成功查询的范围。
+                vm.FromDate = DateTime.Today.AddDays(-1);
+                vm.QueryFieldIndex = 2;
+                vm.Keyword = "SN0000";
+                interceptor.FailReads = true;
+                await Assert.ThrowsAsync<IOException>(() => vm.QueryAsync());
+                interceptor.FailReads = false;
+                vm.ExportAllMatching = true;
+                Assert.Equal(allPath, await vm.ExportToExcelAsync(allPath));
+                AssertHistoryExportIds(allPath, Enumerable.Range(0, 1003).Reverse().Select(i => $"R{i:D4}").ToArray());
+
+                await using (var db = factory.CreateDbContext())
+                    await db.TestRecords.ExecuteDeleteAsync();
+                Assert.Null(await vm.ExportToExcelAsync(removedPath));
+                Assert.False(File.Exists(removedPath));
+                Assert.True(vm.HasStatusError);
+                Assert.Contains("查询结果已变化", vm.StatusText);
+            }
+            finally
+            {
+                foreach (var file in new[] { visiblePath, allPath, removedPath })
+                    if (File.Exists(file)) File.Delete(file);
+            }
+        });
+
+    [Theory]
+    [InlineData("zh-CN")]
+    [InlineData("en-US")]
+    public Task HistoryExport_ScopeControlsShowCountsAndResetWhenFilterChanges(string language)
+        => ui.RunAsync(() =>
+        {
+            var dictionaries = Application.Current.Resources.MergedDictionaries;
+            var originalLanguage = dictionaries[1];
+            dictionaries[1] = new ResourceDictionary
+            {
+                Source = new Uri($"/OnlineTestSystem.Wpf;component/Resources/Strings.{language}.xaml", UriKind.Relative)
+            };
+            try
+            {
+                var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
+                var vm = new HistoryQueryViewModel(new OnlineTestRepository(factory), new ExcelReportExporter())
+                {
+                    HasQueried = true,
+                    TotalRecordCount = 3
+                };
+                vm.Records.Add(new TestRecord { RecId = "R1", Sn = "SN-A" });
+                vm.Records.Add(new TestRecord { RecId = "R2", Sn = "SN-B" });
+                vm.Records.Add(new TestRecord { RecId = "R3", Sn = "SN-C" });
+                vm.RecordFilter = "SN-B";
+
+                using var services = new ServiceCollection().BuildServiceProvider();
+                var window = new HistoryQueryWindow(vm, services);
+                var content = (FrameworkElement)window.Content;
+                content.Measure(new Size(900, 560));
+                content.Arrange(new Rect(0, 0, 900, 560));
+                content.UpdateLayout();
+                var radios = Descendants<RadioButton>(content).ToArray();
+                var visible = Assert.Single(radios.Where(r =>
+                    BindingOperations.GetBinding(r, RadioButton.IsCheckedProperty)?.Path.Path == "ExportVisibleOnly"));
+                var all = Assert.Single(radios.Where(r =>
+                    BindingOperations.GetBinding(r, RadioButton.IsCheckedProperty)?.Path.Path == "ExportAllMatching"));
+                Assert.True(visible.IsChecked);
+                Assert.False(all.IsChecked);
+                Assert.Contains("1", Assert.IsType<string>(visible.Content));
+                Assert.Contains("3", Assert.IsType<string>(all.Content));
+                Assert.Contains(language == "zh-CN" ? "忽略表内筛选" : "ignores table filter", (string)all.Content);
+                var bounds = all.TransformToAncestor(content).TransformBounds(new Rect(all.RenderSize));
+                Assert.True(bounds.Left >= 0 && bounds.Right <= content.ActualWidth);
+                Assert.True(bounds.Top >= 0 && bounds.Bottom <= content.ActualHeight);
+
+                var provider = Assert.IsAssignableFrom<ISelectionItemProvider>(
+                    new RadioButtonAutomationPeer(all).GetPattern(PatternInterface.SelectionItem));
+                provider.Select();
+                Assert.True(vm.ExportAllMatching);
+                Assert.False(visible.IsChecked);
+                Assert.True(all.IsChecked);
+
+                vm.RecordFilter = "SN-C";
+                Assert.False(vm.ExportAllMatching);
+                Assert.True(visible.IsChecked);
+                Assert.False(all.IsChecked);
+            }
+            finally
+            {
+                dictionaries[1] = originalLanguage;
+            }
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public Task HistoryExport_IsDisabledWhileAnotherQueryIsRunning()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var interceptor = new HistoryQueryInterceptor();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite(connection).AddInterceptors(interceptor).Options);
+            await using (var db = factory.CreateDbContext())
+            {
+                await db.Database.EnsureCreatedAsync();
+                db.TestRecords.Add(new TestRecord { RecId = "R1", Sn = "SN-A", AddTime = DateTime.Today });
+                await db.SaveChangesAsync();
+            }
+
+            var vm = new HistoryQueryViewModel(new OnlineTestRepository(factory), new ExcelReportExporter())
+            {
+                UseTimeRange = true, FromDate = DateTime.Today, ToDate = DateTime.Today
+            };
+            using var services = new ServiceCollection().BuildServiceProvider();
+            var window = new HistoryQueryWindow(vm, services);
+            var content = (FrameworkElement)window.Content;
+            content.Measure(new Size(900, 560));
+            content.Arrange(new Rect(0, 0, 900, 560));
+            content.UpdateLayout();
+            var export = Assert.Single(Descendants<Button>(content).Where(b => Equals(b.Content, "导出 Excel")));
+            var filter = Assert.Single(Descendants<TextBox>(content).Where(t =>
+                BindingOperations.GetBinding(t, TextBox.TextProperty)?.Path.Path == "RecordFilter"));
+            var scopes = Descendants<RadioButton>(content).ToArray();
+            Assert.Equal(2, scopes.Length);
+
+            interceptor.PauseReads = true;
+            var query = vm.QueryCommand.ExecuteAsync(null);
+            try
+            {
+                await interceptor.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await FlushUiAsync();
+                Assert.False(export.IsEnabled);
+                Assert.False(filter.IsEnabled);
+                Assert.All(scopes, r => Assert.False(r.IsEnabled));
+            }
+            finally
+            {
+                interceptor.Resume.TrySetResult();
+                await query;
+            }
+            await FlushUiAsync();
+            Assert.True(export.IsEnabled);
+            Assert.True(filter.IsEnabled);
+            Assert.All(scopes, r => Assert.True(r.IsEnabled));
+        });
+
+    [Theory]
+    [InlineData("zh-CN", 1060, 550)]
+    [InlineData("en-US", 1060, 550)]
+    [InlineData("zh-CN", 980, 550)]
+    [InlineData("en-US", 980, 550)]
+    [InlineData("zh-CN", 1217, 661)]
+    [InlineData("en-US", 1217, 661)]
+    public Task ModelSettings_ToolbarButtonsRemainVisibleAndSeparate(string language, double width, double height)
+        => ui.RunAsync(async () =>
+        {
+            var dictionaries = Application.Current.Resources.MergedDictionaries;
+            var originalLanguage = dictionaries[1];
+            dictionaries[1] = new ResourceDictionary
+            {
+                Source = new Uri($"/OnlineTestSystem.Wpf;component/Resources/Strings.{language}.xaml", UriKind.Relative)
+            };
+            try
+            {
+                var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
+                var repo = new OnlineTestRepository(factory);
+                var settings = new ModelSettingsViewModel(repo, new LegacyImporter(factory));
+                await using var hw = new HardwareManager();
+                var main = new MainViewModel(repo, hw, new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi));
+                using var services = new ServiceCollection().BuildServiceProvider();
+                var window = new ModelSettingsWindow(settings, services, main);
+                window.SetResourceReference(Control.FontFamilyProperty, "FontFamily.Ui");
+                window.UseLayoutRounding = true;
+                window.SnapsToDevicePixels = true;
+                var content = (FrameworkElement)window.Content;
+
+                string[] keys =
+                [
+                    "BtnQuery", "BtnAdd", "BtnDelete", "BtnSelect",
+                    "BtnCalibrationCoeff", "BtnDebug", "BtnImportLegacy"
+                ];
+                foreach (bool isAdmin in new[] { false, true })
+                {
+                    settings.IsAdminLoggedIn = isAdmin;
+                    content.Measure(new Size(width, height));
+                    content.Arrange(new Rect(0, 0, width, height));
+                    content.UpdateLayout();
+                    var labels = keys.Select(key => (string)Application.Current.FindResource(key)).ToArray();
+                    var buttons = labels.Select(label => Assert.Single(Descendants<Button>(content).Where(b =>
+                        Equals(b.Content, label) || Descendants<TextBlock>(b).Any(t => t.Text == label)))).ToArray();
+                    var bounds = buttons.Select(b => b.TransformToAncestor(content).TransformBounds(new Rect(b.RenderSize))).ToArray();
+
+                    for (int i = 0; i < buttons.Length; i++)
+                    {
+                        Assert.True(buttons[i].IsEnabled && buttons[i].Focusable && buttons[i].IsTabStop);
+                        Assert.True(Math.Abs(bounds[i].Top - bounds[0].Top) <= 0.1, $"{keys[i]} wraps to a second row");
+                        for (int j = i + 1; j < buttons.Length; j++)
+                        {
+                            var overlap = Rect.Intersect(bounds[i], bounds[j]);
+                            Assert.True(overlap.IsEmpty || overlap.Width <= 0.1 || overlap.Height <= 0.1,
+                                $"{keys[i]} and {keys[j]} overlap by {overlap.Width:F1} DIP");
+                        }
+                        Assert.True(bounds[i].Left >= -0.1 && bounds[i].Right <= content.ActualWidth + 0.1 &&
+                                    bounds[i].Top >= -0.1 && bounds[i].Bottom <= content.ActualHeight + 0.1,
+                            $"{keys[i]} is outside the visible content area");
+                        var point = new Point(bounds[i].Left + bounds[i].Width / 2, bounds[i].Top + bounds[i].Height / 2);
+                        DependencyObject? hit = VisualTreeHelper.HitTest(content, point)?.VisualHit;
+                        while (hit != null && hit != buttons[i]) hit = VisualTreeHelper.GetParent(hit);
+                        Assert.Same(buttons[i], hit);
+                        var caption = Assert.Single(Descendants<TextBlock>(buttons[i]).Where(t => t.Text == labels[i]));
+                        var captionBounds = caption.TransformToAncestor(buttons[i]).TransformBounds(new Rect(caption.RenderSize));
+                        double roundingTolerance = 0.5 / VisualTreeHelper.GetDpi(caption).DpiScaleX + 0.05;
+                        Assert.True(caption.ActualWidth + roundingTolerance >= TextWidth(caption) &&
+                                    captionBounds.Left >= -0.1 && captionBounds.Right <= buttons[i].ActualWidth + 0.1,
+                            $"{keys[i]} label is clipped: width {caption.ActualWidth:F2}/{TextWidth(caption):F2}, " +
+                            $"bounds {captionBounds.Left:F2}–{captionBounds.Right:F2} of {buttons[i].ActualWidth:F2}, admin {isAdmin}");
+                    }
+                }
+            }
+            finally
+            {
+                dictionaries[1] = originalLanguage;
+            }
+        });
+
+    [Fact]
+    public Task ModelSettings_FilteringAndSelectingDoNotMarkSettingsDirty()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+            await using (var db = factory.CreateDbContext())
+            {
+                await db.Database.EnsureCreatedAsync();
+                db.VacuumSettings.AddRange(
+                    new VacuumModelSetting { ModelName = "Alpha", LineNum = 1 },
+                    new VacuumModelSetting { ModelName = "Beta", LineNum = 2 });
+                await db.SaveChangesAsync();
+            }
+
+            var repo = new OnlineTestRepository(factory);
+            var settings = new ModelSettingsViewModel(repo, new LegacyImporter(factory));
+            await settings.LoadAsync();
+            Assert.False(settings.IsDirty);
+            await using var hw = new HardwareManager();
+            var main = new MainViewModel(repo, hw, new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi));
+            using var services = new ServiceCollection().BuildServiceProvider();
+            var window = new ModelSettingsWindow(settings, services, main);
+            var content = (FrameworkElement)window.Content;
+            content.Measure(new Size(1060, 550));
+            content.Arrange(new Rect(0, 0, 1060, 550));
+            content.UpdateLayout();
+            var filter = Assert.Single(Descendants<TextBox>(content).Where(t =>
+                BindingOperations.GetBinding(t, TextBox.TextProperty)?.Path.Path == "ModelFilter"));
+            var grid = Assert.Single(Descendants<DataGrid>(content).Where(g =>
+                BindingOperations.GetBinding(g, ItemsControl.ItemsSourceProperty)?.Path.Path == "ModelView"));
+
+            grid.SelectedItem = settings.Models[0];
+            Assert.Same(settings.Models[0], settings.SelectedModelRow);
+            Assert.False(settings.IsDirty);
+            filter.Text = "beta";
+            await FlushUiAsync();
+            Assert.Equal("Beta", Assert.Single(settings.ModelView.Cast<VacuumModelSetting>()).ModelName);
+            Assert.False(settings.IsDirty);
+            filter.Text = "no match";
+            await FlushUiAsync();
+            Assert.Empty(settings.ModelView.Cast<VacuumModelSetting>());
+            Assert.False(settings.IsDirty);
+            filter.Text = string.Empty;
+            await FlushUiAsync();
+            Assert.Equal(2, settings.ModelView.Cast<VacuumModelSetting>().Count());
+            Assert.False(settings.IsDirty);
+
+            bool closed = false;
+            window.Closed += (_, _) => closed = true;
+            window.Close();
+            Assert.True(closed);
+            settings.IsAdminLoggedIn = true;
+            var adminWindow = new ModelSettingsWindow(settings, services, main);
+            bool adminClosed = false;
+            adminWindow.Closed += (_, _) => adminClosed = true;
+            adminWindow.Close();
+            Assert.True(adminClosed);
+            await using (var db = factory.CreateDbContext())
+            {
+                Assert.Empty(await db.RuntimeSettings.ToListAsync());
+                Assert.Empty(await db.ShiftStatistics.ToListAsync());
+                Assert.Equal(new[] { "Alpha", "Beta" },
+                    await db.VacuumSettings.OrderBy(m => m.Id).Select(m => m.ModelName).ToArrayAsync());
+            }
+
+            settings.QTime++;
+            Assert.True(settings.IsDirty);
+            settings.ModelFilter = "Alpha";
+            await FlushUiAsync();
+            Assert.True(settings.IsDirty);
+        });
+
+    [Theory]
+    [InlineData("zh-CN", 1070, "L/s")]
+    [InlineData("en-US", 1070, "m3/min")]
+    [InlineData("zh-CN", 1904, "m3/min")]
+    [InlineData("en-US", 1904, "L/s")]
+    public Task Measurements_DoNotOverlapOrClipOnNarrowAndWideScreens(string language, double width, string flowUnit)
+        => ui.RunAsync(async () =>
+        {
+            var dictionaries = Application.Current.Resources.MergedDictionaries;
+            var originalLanguage = dictionaries[1];
+            dictionaries[1] = new ResourceDictionary
+            {
+                Source = new Uri($"/OnlineTestSystem.Wpf;component/Resources/Strings.{language}.xaml", UriKind.Relative)
+            };
+            try
+            {
+                var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
+                await using var hw = new HardwareManager();
+                var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+                var vm = new MainViewModel(new OnlineTestRepository(factory), hw, engine)
+                {
+                    FlowUnitText = flowUnit,
+                    OpenFlow = MeasuredField.FromValue(23.45, JudgementStatus.Ok),
+                    OpenPower = MeasuredField.FromValue(690, JudgementStatus.Ng),
+                    OpenCurrent = MeasuredField.FromValue(3.45, JudgementStatus.Ok),
+                    InletPower = MeasuredField.FromValue(615, JudgementStatus.Ok),
+                    InletEfficiency = MeasuredField.FromValue(45.67, JudgementStatus.Ok),
+                    MaxVacuum = MeasuredField.Empty
+                };
+                using var services = new ServiceCollection().BuildServiceProvider();
+                var window = new MainWindow(vm, services);
+                var content = (FrameworkElement)window.Content;
+                var scroll = (ScrollViewer)window.FindName("MainContentScrollViewer");
+                for (int i = 0; i < 3; i++)
+                {
+                    content.Measure(new Size(width, 554));
+                    content.Arrange(new Rect(0, 0, width, 554));
+                    content.UpdateLayout();
+                    await FlushUiAsync();
+                }
+
+                var rows = Descendants<MeasurementRow>(content).ToArray();
+                Assert.Equal(6, rows.Length);
+                foreach (var row in rows)
+                {
+                    var value = Assert.Single(Descendants<TextBlock>(row)
+                        .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "Value.DisplayValue"));
+                    var cell = (FrameworkElement)VisualTreeHelper.GetParent(value);
+                    var texts = Descendants<TextBlock>(cell).ToArray();
+                    Assert.Equal(3, texts.Length);
+                    var symbol = texts[0];
+                    var unit = texts[2];
+                    Assert.True(value.ActualWidth >= TextWidth(value) - 0.1, $"{row.Label}: value is clipped");
+                    Assert.True(unit.ActualWidth >= TextWidth(unit) - 0.1, $"{row.Label}: unit is clipped");
+                    var symbolBounds = symbol.TransformToAncestor(cell).TransformBounds(new Rect(symbol.RenderSize));
+                    var valueBounds = value.TransformToAncestor(cell).TransformBounds(new Rect(value.RenderSize));
+                    var unitBounds = unit.TransformToAncestor(cell).TransformBounds(new Rect(unit.RenderSize));
+                    Assert.True(symbolBounds.Right <= valueBounds.Left + 0.1, $"{row.Label}: symbol overlaps value");
+                    Assert.True(valueBounds.Right <= unitBounds.Left + 0.1, $"{row.Label}: value overlaps unit");
+                    Assert.True(unitBounds.Right <= cell.ActualWidth + 0.1, $"{row.Label}: unit exceeds cell");
+                    var visibleUnit = unit.TransformToAncestor(scroll).TransformBounds(new Rect(unit.RenderSize));
+                    Assert.True(visibleUnit.Left >= 0 && visibleUnit.Right <= scroll.ActualWidth,
+                        $"{row.Label}: unit is outside the initial viewport");
+                }
+
+                var flowText = Assert.Single(Descendants<TextBlock>(rows[0])
+                    .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "Value.DisplayValue"));
+                Assert.Equal("23.45", flowText.Text);
+                var flowCell = (FrameworkElement)VisualTreeHelper.GetParent(flowText);
+                Assert.Equal(flowUnit, Descendants<TextBlock>(flowCell).Last().Text);
+            }
+            finally
+            {
+                dictionaries[1] = originalLanguage;
+            }
+        });
+
+    [Fact]
+    public Task LongMeasurement_ExpandsScrollableContentWithoutClipping()
+        => ui.RunAsync(async () =>
+        {
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
+            await using var hw = new HardwareManager();
+            var vm = new MainViewModel(new OnlineTestRepository(factory), hw,
+                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi))
+            {
+                FlowUnitText = "m3/min",
+                OpenFlow = MeasuredField.FromValue(23.45, JudgementStatus.Ok)
+            };
+            using var services = new ServiceCollection().BuildServiceProvider();
+            var window = new MainWindow(vm, services);
+            var content = (FrameworkElement)window.Content;
+            var scroll = (ScrollViewer)window.FindName("MainContentScrollViewer");
+            for (int i = 0; i < 3; i++)
+            {
+                content.Measure(new Size(650, 554));
+                content.Arrange(new Rect(0, 0, 650, 554));
+                content.UpdateLayout();
+                await FlushUiAsync();
+            }
+            double initialExtent = scroll.ExtentWidth;
+            vm.OpenFlow = MeasuredField.FromValue(1234567890123456, JudgementStatus.Ng);
+            for (int i = 0; i < 3; i++)
+            {
+                content.UpdateLayout();
+                await FlushUiAsync();
+            }
+
+            var flowRow = Descendants<MeasurementRow>(content).First();
+            var value = Assert.Single(Descendants<TextBlock>(flowRow)
+                .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "Value.DisplayValue"));
+            var cell = (FrameworkElement)VisualTreeHelper.GetParent(value);
+            var unit = Descendants<TextBlock>(cell).Last();
+            var valueBounds = value.TransformToAncestor(cell).TransformBounds(new Rect(value.RenderSize));
+            var unitBounds = unit.TransformToAncestor(cell).TransformBounds(new Rect(unit.RenderSize));
+            Assert.True(value.ActualWidth >= TextWidth(value) - 0.1);
+            Assert.True(valueBounds.Right <= unitBounds.Left + 0.1);
+            Assert.True(unitBounds.Right <= cell.ActualWidth + 0.1);
+            Assert.True(scroll.ExtentWidth > scroll.ViewportWidth);
+            Assert.True(scroll.ExtentWidth > initialExtent);
+            var beforeScroll = cell.TransformToAncestor(scroll).TransformBounds(new Rect(cell.RenderSize));
+            scroll.ScrollToHorizontalOffset(Math.Max(0, beforeScroll.Left - 8));
+            content.UpdateLayout();
+            await FlushUiAsync();
+            var cellInScroll = cell.TransformToAncestor(scroll).TransformBounds(new Rect(cell.RenderSize));
+            Assert.True(cellInScroll.Left >= 0);
+            Assert.True(cellInScroll.Right <= scroll.ActualWidth + 0.1);
+        });
+
+    [Theory]
+    [InlineData("zh-CN")]
+    [InlineData("en-US")]
+    public Task ElectricFrequency_MainAndDebugViewsDisplaySameMockReadingInHertz(string language)
+        => ui.RunAsync(async () =>
+        {
+            var dictionaries = Application.Current.Resources.MergedDictionaries;
+            var originalLanguage = dictionaries[1];
+            dictionaries[1] = new ResourceDictionary
+            {
+                Source = new Uri($"/OnlineTestSystem.Wpf;component/Resources/Strings.{language}.xaml", UriKind.Relative)
+            };
+            try
+            {
+                var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
+                var repo = new OnlineTestRepository(factory);
+                await using var hw = new HardwareManager();
+                var engine = await CreateEngineAsync(hw);
+                var main = new MainViewModel(repo, hw, engine);
+                var debug = new DeviceDebugViewModel(hw, repo);
+                var readingReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                engine.SnapshotUpdated += snapshot =>
+                {
+                    if (snapshot.IsLiveElectricAvailable == true)
+                        readingReady.TrySetResult();
+                };
+                engine.StartMonitor();
+                try
+                {
+                    await readingReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    await FlushUiAsync();
+                    await debug.ReadElectricCommand.ExecuteAsync(null);
+
+                    using var services = new ServiceCollection().BuildServiceProvider();
+                    var mainWindow = new MainWindow(main, services);
+                    var debugWindow = new DeviceDebugWindow(debug);
+                    foreach (var window in new Window[] { mainWindow, debugWindow })
+                    {
+                        var content = (FrameworkElement)window.Content;
+                        content.Measure(new Size(1200, 800));
+                        content.Arrange(new Rect(0, 0, 1200, 800));
+                        content.UpdateLayout();
+                    }
+
+                    var mainValue = Assert.Single(Descendants<TextBlock>((FrameworkElement)mainWindow.Content)
+                        .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "RtFrequency"));
+                    var debugContent = (FrameworkElement)debugWindow.Content;
+                    var debugValue = Assert.Single(Descendants<TextBox>(debugContent)
+                        .Where(t => BindingOperations.GetBinding(t, TextBox.TextProperty)?.Path.Path == "Frequency"));
+                    Assert.Equal("50", mainValue.Text);
+                    Assert.Equal(mainValue.Text, debugValue.Text);
+                    Assert.Contains(Descendants<TextBlock>(VisualTreeHelper.GetParent(mainValue)), t => t.Text == "Hz");
+                    Assert.Contains(Descendants<TextBlock>(VisualTreeHelper.GetParent(debugValue)), t => t.Text == "Hz");
+                    Assert.DoesNotContain(Descendants<TextBlock>(debugContent), t => t.Text == "PF");
+                }
+                finally
+                {
+                    await engine.StopMonitorAsync();
+                }
+            }
+            finally
+            {
+                dictionaries[1] = originalLanguage;
+            }
+        });
+
+    [Fact]
+    public Task MeasurementRow_BulletGaugePositionAndNearLimitBehavior()
+        => ui.RunAsync(() =>
+        {
+            var row = new MeasurementRow { Lower = "10", Upper = "110" };
+            Assert.Equal(-1, row.MarkerFraction);
+            Assert.False(row.IsNearLimit);
+
+            row.Value = MeasuredField.FromValue(60, JudgementStatus.Ok);
+            Assert.Equal(0.50, row.MarkerFraction, 3);
+            Assert.False(row.IsNearLimit);
+
+            row.Value = MeasuredField.FromValue(105, JudgementStatus.Ok);
+            Assert.InRange(row.MarkerFraction, 0.72, 0.80);
+            Assert.True(row.IsNearLimit);
+
+            row.Value = MeasuredField.FromValue(5, JudgementStatus.Ng);
+            Assert.InRange(row.MarkerFraction, 0.03, 0.199);
+
+            row.Value = MeasuredField.FromValue(150, JudgementStatus.Ng);
+            Assert.InRange(row.MarkerFraction, 0.801, 0.97);
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public Task MainViewModel_ThemeStepperAndNavigationLockWorkCorrectly()
+        => ui.RunAsync(async () =>
+        {
+            var dictionaries = Application.Current.Resources.MergedDictionaries;
+            var originalTheme = dictionaries[0];
+            try
+            {
+                var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
+                await using var hw = new HardwareManager();
+                var vm = new MainViewModel(new OnlineTestRepository(factory), hw,
+                    new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi));
+
+                vm.RuntimeSettings.EnableOpenTest = true;
+                vm.RuntimeSettings.EnableEta1Test = true;
+                vm.RuntimeSettings.EnableVacTest = true;
+                vm.IsTesting = true;
+                Assert.False(vm.CanSwitchPage);
+
+                vm.RefreshWorkflowSteps(2, TestPhase.WaitingStabilize, JudgementStatus.NotTested);
+                Assert.Equal(3, vm.WorkflowSteps.Count);
+                Assert.Equal("Done", vm.WorkflowSteps[0].State);
+                Assert.Equal("Active", vm.WorkflowSteps[1].State);
+                Assert.Equal("Pending", vm.WorkflowSteps[2].State);
+
+                bool initialDark = vm.IsDarkTheme;
+                vm.ToggleThemeCommand.Execute(null);
+                Assert.Equal(!initialDark, vm.IsDarkTheme);
+                Assert.Contains("Theme.Dark.xaml", dictionaries[0].Source!.OriginalString, StringComparison.OrdinalIgnoreCase);
+
+                vm.ToggleThemeCommand.Execute(null);
+                Assert.Equal(initialDark, vm.IsDarkTheme);
+                Assert.Contains("Theme.xaml", dictionaries[0].Source!.OriginalString, StringComparison.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                dictionaries[0] = originalTheme;
+                App.ApplyTheme(false, persist: false);
+            }
+        });
+
+    [Fact]
+    public Task HistoryQueryViewModel_NgOnlyFilterUpdatesCounts()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+            await using (var db = factory.CreateDbContext())
+            {
+                await db.Database.EnsureCreatedAsync();
+                db.TestRecords.AddRange(
+                    new TestRecord { RecId = "R1", Sn = "SN1", TestValue = "OK", AddTime = DateTime.Today.AddHours(1) },
+                    new TestRecord { RecId = "R2", Sn = "SN2", TestValue = "NG", AddTime = DateTime.Today.AddHours(2) },
+                    new TestRecord { RecId = "R3", Sn = "SN3", TestValue = "OK", AddTime = DateTime.Today.AddHours(3) });
+                await db.SaveChangesAsync();
+            }
+
+            var vm = new HistoryQueryViewModel(new OnlineTestRepository(factory), new ExcelReportExporter())
+            {
+                UseTimeRange = true,
+                FromDate = DateTime.Today,
+                ToDate = DateTime.Today.AddDays(1)
+            };
+            await vm.QueryCommand.ExecuteAsync(null);
+            Assert.Equal(3, vm.VisibleRecordCount);
+            Assert.Equal(2, vm.VisibleOkCount);
+            Assert.Equal(1, vm.VisibleNgCount);
+
+            vm.FilterNgOnly = true;
+            Assert.Equal(1, vm.VisibleRecordCount);
+            Assert.Equal(0, vm.VisibleOkCount);
+            Assert.Equal(1, vm.VisibleNgCount);
+        });
+
+    private static string NewHistoryExportPath()
+        => Path.Combine(Path.GetTempPath(), $"ots-{Guid.NewGuid().ToString("N")[..12]}.xlsx");
+
+    private static void AssertHistoryExportIds(string path, IReadOnlyList<string> expected)
+    {
+        using var book = new XLWorkbook(path);
+        Assert.Equal(2, book.Worksheets.Count);
+        foreach (var sheet in book.Worksheets)
+        {
+            var actual = Enumerable.Range(3, expected.Count).Select(row => sheet.Cell(row, 1).GetString());
+            Assert.Equal(expected, actual);
+            Assert.True(sheet.Cell(expected.Count + 3, 1).IsEmpty());
+        }
+    }
+
+    private static double TextWidth(TextBlock text) => new FormattedText(
+        text.Text, CultureInfo.CurrentCulture, text.FlowDirection,
+        new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch),
+        text.FontSize, text.Foreground, VisualTreeHelper.GetDpi(text).PixelsPerDip).WidthIncludingTrailingWhitespace;
+
+    private static async Task<TestEngine> CreateEngineAsync(HardwareManager hw)
+    {
+        var settings = new AppRuntimeSettings
+        {
+            UseMockHardware = true,
+            EnableOpenTest = false,
+            EnableEta1Test = false,
+            EnableVacTest = true
+        };
+        var model = new VacuumModelSetting { VacTime = 1, VacuumLo = 0, VacuumHi = 100 };
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
+        return engine;
+    }
+
+    private static Task<TestRecord?> RunTestAsync(HardwareManager hw, TestEngine engine)
+    {
+        hw.MockState.CleanerPoweredOn = true;
+        return engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3), CancellationToken.None);
+    }
+
+    private static Task FlushUiAsync() => Application.Current.Dispatcher
+        .InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle).Task;
+
+    private static void AssertSaveErrorBanner(MainViewModel vm, string error)
+    {
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var window = new MainWindow(vm, services);
+        var content = (FrameworkElement)window.Content;
+        content.Measure(new Size(1200, 800));
+        content.Arrange(new Rect(0, 0, 1200, 800));
+        content.UpdateLayout();
+        var text = Assert.Single(Descendants<TextBlock>(content).Where(t => t.Text == error));
+        var banner = Assert.IsType<Border>(VisualTreeHelper.GetParent(text));
+        Assert.Equal(Visibility.Visible, banner.Visibility);
+        Assert.True(banner.ActualHeight > 0);
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match) yield return match;
+            foreach (var descendant in Descendants<T>(child)) yield return descendant;
+        }
+    }
+
+    private sealed class TestDbFactory(DbContextOptions<AppDbContext> options) : IDbContextFactory<AppDbContext>
+    {
+        public int CreatedCount { get; private set; }
+
+        public AppDbContext CreateDbContext()
+        {
+            CreatedCount++;
+            return new(options);
+        }
+    }
+
+    private sealed class SaveFailureInterceptor : SaveChangesInterceptor
+    {
+        public bool FailWrites { get; set; }
+        public bool FailOnlyRecordWrite { get; init; }
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (FailWrites && (!FailOnlyRecordWrite || eventData.Context!.ChangeTracker.Entries<TestRecord>().Any()))
+                throw new IOException("Synthetic storage failure");
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+    }
+
+    private sealed class HistoryQueryInterceptor : DbCommandInterceptor
+    {
+        public bool FailReads { get; set; }
+        public bool PauseReads { get; set; }
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (FailReads) throw new IOException("Synthetic query failure");
+            if (PauseReads)
+            {
+                Started.TrySetResult();
+                await Resume.Task.WaitAsync(cancellationToken);
+            }
+            return result;
+        }
+    }
+}
+
+public sealed class WpfDispatcherFixture : IDisposable
+{
+    private readonly TaskCompletionSource<Dispatcher> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Thread _thread;
+
+    public WpfDispatcherFixture()
+    {
+        _thread = new Thread(() =>
+        {
+            try
+            {
+                var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                app.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri("/OnlineTestSystem.Wpf;component/Resources/Theme.xaml", UriKind.Relative)
+                });
+                app.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri("/OnlineTestSystem.Wpf;component/Resources/Strings.zh-CN.xaml", UriKind.Relative)
+                });
+                app.Resources.Add("BoolToVisibilityConverter", new BoolToVisibilityConverter());
+                app.Resources.Add("InverseBoolConverter", new InverseBoolConverter());
+                app.Resources.Add("JudgementBrushConverter", new JudgementBrushConverter());
+                app.Resources.Add("JudgementBackgroundConverter", new JudgementBackgroundConverter());
+                app.Resources.Add("JudgementSymbolConverter", new JudgementSymbolConverter());
+                app.Resources.Add("PassRateBrushConverter", new PassRateBrushConverter());
+                app.Resources.Add("ChannelStateTextConverter", new ChannelStateTextConverter());
+                app.Resources.Add("ChannelStateBrushConverter", new ChannelStateBrushConverter());
+                _ready.SetResult(app.Dispatcher);
+                app.Run();
+            }
+            catch (Exception ex)
+            {
+                if (!_ready.TrySetException(ex)) throw;
+            }
+        }) { IsBackground = true };
+        _thread.SetApartmentState(ApartmentState.STA);
+        _thread.Start();
+    }
+
+    public async Task RunAsync(Func<Task> test)
+    {
+        var dispatcher = await _ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await (await dispatcher.InvokeAsync(test)).WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    public void Dispose()
+    {
+        if (_ready.Task.IsCompletedSuccessfully)
+            _ready.Task.Result.Invoke(() => Application.Current.Shutdown());
+        if (!_thread.Join(TimeSpan.FromSeconds(5)))
+            throw new TimeoutException("WPF dispatcher did not shut down.");
+    }
+}

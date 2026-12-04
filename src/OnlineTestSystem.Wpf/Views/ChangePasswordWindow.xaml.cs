@@ -1,6 +1,7 @@
 using System.Windows;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf;
+using OnlineTestSystem.Wpf.Services;
 
 namespace OnlineTestSystem.Wpf.Views;
 
@@ -19,18 +20,18 @@ public partial class ChangePasswordWindow : Window
     {
         if (NewPwdBox.Password.Trim() != ConfirmPwdBox.Password.Trim() || string.IsNullOrWhiteSpace(NewPwdBox.Password))
         {
-            MessageBox.Show(Loc.T("MsgPwdMismatch", "The two new passwords do not match."), Loc.T("TitleNotice", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            UiNotifier.ShowDialog(this, Loc.T("MsgPwdMismatch", "The two new passwords do not match."), Loc.T("TitleNotice", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         if (await _repo.ChangePasswordAsync(OldPwdBox.Password, NewPwdBox.Password))
         {
-            MessageBox.Show(Loc.T("MsgPwdUpdated", "Password updated successfully."), Loc.T("TitleNotice", "Notice"), MessageBoxButton.OK, MessageBoxImage.Information);
+            UiNotifier.ShowDialog(this, Loc.T("MsgPwdUpdated", "Password updated successfully."), Loc.T("TitleNotice", "Notice"), MessageBoxButton.OK, MessageBoxImage.Information);
             Close();
         }
         else
         {
-            MessageBox.Show(Loc.T("MsgOldPwdWrong", "Old password is incorrect."), Loc.T("TitleNotice", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            UiNotifier.ShowDialog(this, Loc.T("MsgOldPwdWrong", "Old password is incorrect."), Loc.T("TitleNotice", "Notice"), MessageBoxButton.OK, MessageBoxImage.Warning);
             OldPwdBox.Clear();
             NewPwdBox.Clear();
             ConfirmPwdBox.Clear();

@@ -141,7 +141,7 @@ public partial class ModelSettingsViewModel : ObservableObject
             }
 
             if (!_isLoading && e.PropertyName is not (
-                nameof(SelectedModelRow) or nameof(IsAdminLoggedIn) or nameof(StatusNotice) or nameof(StatusNoticeBrush) or
+                nameof(ModelFilter) or nameof(SelectedModelRow) or nameof(IsAdminLoggedIn) or nameof(StatusNotice) or nameof(StatusNoticeBrush) or
                 nameof(FlowUnitLabel) or nameof(UnitIsM3PerMin) or nameof(PortValidationMessage) or
                 nameof(PortValidationBrush) or nameof(ConnectionSummary) or nameof(ConnectionErrorTip) or nameof(ConnectionSummaryBrush) or
                 nameof(Com4I4DStatus) or nameof(Com871XCStatus) or nameof(Com218AStatus) or nameof(ComDwspStatus)))

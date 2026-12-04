@@ -7,6 +7,7 @@ using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
+using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
 using OnlineTestSystem.Wpf.Views;
 using Serilog;
@@ -34,7 +35,7 @@ public partial class App : Application
         _ownsMutex = createdNew;
         if (!createdNew)
         {
-            MessageBox.Show(Loc.T("MsgAlreadyRunning", "Online Test System is already running."), Loc.T("TitleNotice", "Notice"), MessageBoxButton.OK, MessageBoxImage.Information);
+            UiNotifier.ShowDialog(null, Loc.T("MsgAlreadyRunning", "Online Test System is already running."), Loc.T("TitleNotice", "Notice"), MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown(0);
             return;
         }
@@ -105,6 +106,7 @@ public partial class App : Application
             await mainVm.InitializeAsync((text, progress) => splash.SetStatus(text, progress));
 
             splash.SetStatus(Loc.T("SplashReady", "Ready"), 1.0);
+            ApplyTheme(LoadDarkThemePreference(), persist: false);
             ApplyLanguage(mainVm.RuntimeSettings.Language);
 
             var mainWindow = new MainWindow(mainVm, Services);
@@ -117,8 +119,65 @@ public partial class App : Application
         {
             splash.Close();
             Log.Fatal(ex, "Application startup failed");
-            MessageBox.Show(Loc.F("MsgStartupFailed", "Startup failed: {0}", ex.Message), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+            UiNotifier.ShowDialog(null, Loc.F("MsgStartupFailed", "Startup failed: {0}", ex.Message), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(-1);
+        }
+    }
+
+    public static bool IsDarkTheme { get; private set; }
+
+    private static string UiPrefsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "OnlineTestSystem", "ui-prefs.txt");
+
+    public static bool LoadDarkThemePreference()
+    {
+        try
+        {
+            return File.Exists(UiPrefsPath)
+                && string.Equals(File.ReadAllText(UiPrefsPath).Trim(), "dark", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static void ApplyTheme(bool isDark, bool persist = true)
+    {
+        IsDarkTheme = isDark;
+        var dictUri = isDark
+            ? new Uri("/OnlineTestSystem.Wpf;component/Resources/Theme.Dark.xaml", UriKind.Relative)
+            : new Uri("/OnlineTestSystem.Wpf;component/Resources/Theme.xaml", UriKind.Relative);
+
+        var dicts = Current?.Resources.MergedDictionaries;
+        if (dicts != null)
+        {
+            int themeIndex = -1;
+            for (int i = 0; i < dicts.Count; i++)
+            {
+                var src = dicts[i].Source?.OriginalString ?? string.Empty;
+                if (src.Contains("Theme.", StringComparison.OrdinalIgnoreCase)
+                    && !src.Contains("HandyControl", StringComparison.OrdinalIgnoreCase))
+                {
+                    themeIndex = i;
+                    break;
+                }
+            }
+
+            var newDict = new ResourceDictionary { Source = dictUri };
+            if (themeIndex >= 0) dicts[themeIndex] = newDict;
+            else dicts.Add(newDict);
+        }
+
+        if (persist)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(UiPrefsPath)!);
+                File.WriteAllText(UiPrefsPath, isDark ? "dark" : "light");
+            }
+            catch { }
         }
     }
 
@@ -153,7 +212,7 @@ public partial class App : Application
         DispatcherUnhandledException += (_, args) =>
         {
             Log.Error(args.Exception, "Unhandled UI exception");
-            MessageBox.Show(Loc.F("MsgUnexpectedError", "Unexpected error: {0}", args.Exception.Message), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+            UiNotifier.ShowDialog(null, Loc.F("MsgUnexpectedError", "Unexpected error: {0}", args.Exception.Message), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
         };
 

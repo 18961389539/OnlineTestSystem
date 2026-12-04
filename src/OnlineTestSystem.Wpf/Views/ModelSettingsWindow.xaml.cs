@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf;
+using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
 
 namespace OnlineTestSystem.Wpf.Views;
@@ -54,7 +55,7 @@ public partial class ModelSettingsWindow : Window
     {
         if (!EnsureAdminLoggedIn()) return;
         if (_vm.SelectedModelRow == null) return;
-        var confirm = MessageBox.Show(Loc.F("MsgConfirmDeleteModel", "Confirm delete model '{0}'?", _vm.SelectedModelRow.ModelName), Loc.T("TitleConfirm", "Confirm"), MessageBoxButton.YesNo, MessageBoxImage.Question);
+        var confirm = UiNotifier.ShowDialog(this, Loc.F("MsgConfirmDeleteModel", "Confirm delete model '{0}'?", _vm.SelectedModelRow.ModelName), Loc.T("TitleConfirm", "Confirm"), MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (confirm == MessageBoxResult.Yes)
         {
             await _vm.DeleteSelectedModelAsync();
@@ -105,13 +106,14 @@ public partial class ModelSettingsWindow : Window
         try
         {
             var res = await _vm.ImportLegacyAsync(dlg.FolderName);
-            MessageBox.Show(
+            UiNotifier.ShowDialog(
+                this,
                 Loc.F("MsgLegacyImportResult", "Models added: {0}, models overwritten by legacy data: {1}, TestRecords: {2}, INI Loaded: {3}", res.ModelsImported, res.ModelsUpdated, res.RecordsImported, res.IniImported),
                 Loc.T("TitleLegacyImport", "Legacy Import"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Loc.F("MsgImportFailed", "Import failed: {0}", ex.Message), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+            UiNotifier.ShowDialog(this, Loc.F("MsgImportFailed", "Import failed: {0}", ex.Message), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -124,7 +126,13 @@ public partial class ModelSettingsWindow : Window
         }
     }
 
-    private void OnReturnClick(object sender, RoutedEventArgs e) => Close();
+    /// <summary>Esc 关闭窗口（替代原“返回”按钮）；有未保存修改时仍会走关闭确认。</summary>
+    private void OnWindowKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        e.Handled = true;
+        Close();
+    }
 
     private async void OnWindowClosing(object? sender, CancelEventArgs e)
     {
@@ -132,7 +140,8 @@ public partial class ModelSettingsWindow : Window
 
         if (!_vm.IsAdminLoggedIn)
         {
-            var choice = MessageBox.Show(
+            var choice = UiNotifier.ShowDialog(
+                this,
                 Loc.T("MsgSaveSettingsOnClose", "Save modified settings before closing? (Requires admin login; click 'No' to discard changes.)"),
                 Loc.T("TitleSaveSettings", "Save Settings"),
                 MessageBoxButton.YesNoCancel,

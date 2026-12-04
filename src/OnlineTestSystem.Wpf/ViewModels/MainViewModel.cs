@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
 using System.Windows;
@@ -7,9 +8,22 @@ using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
+using OnlineTestSystem.Wpf.Controls;
+using OnlineTestSystem.Wpf.Services;
 using Serilog;
 
 namespace OnlineTestSystem.Wpf.ViewModels;
+
+public enum WorkbenchPage
+{
+    TestBench,
+    History,
+    ModelSettings,
+    CalibrationDebug,
+    SystemSettings
+}
+
+public sealed record WorkflowStepItem(int Number, string Title, string State);
 
 public partial class MainViewModel : ObservableObject
 {
@@ -59,6 +73,11 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private JudgementStatus _overallStatus = JudgementStatus.NotTested;
     [ObservableProperty] private string _stepMessage = "Waiting Test ……";
     [ObservableProperty] private string _ngReasonText = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRecordSaveError))]
+    private string _recordSaveError = string.Empty;
+
+    public bool HasRecordSaveError => !string.IsNullOrEmpty(RecordSaveError);
 
     // 测试进度
     [ObservableProperty] private int _stepIndex;
@@ -77,7 +96,33 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _lastBarcode = string.Empty;
     [ObservableProperty] private bool _useBarcode;
 
-    [ObservableProperty] private bool _isTesting;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSwitchPage))]
+    private bool _isTesting;
+    public bool CanSwitchPage => !IsTesting;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTestBenchPage))]
+    [NotifyPropertyChangedFor(nameof(IsHistoryPage))]
+    [NotifyPropertyChangedFor(nameof(IsModelSettingsPage))]
+    [NotifyPropertyChangedFor(nameof(IsCalibrationDebugPage))]
+    [NotifyPropertyChangedFor(nameof(IsSystemSettingsPage))]
+    private WorkbenchPage _currentPage = WorkbenchPage.TestBench;
+
+    public bool IsTestBenchPage => CurrentPage == WorkbenchPage.TestBench;
+    public bool IsHistoryPage => CurrentPage == WorkbenchPage.History;
+    public bool IsModelSettingsPage => CurrentPage == WorkbenchPage.ModelSettings;
+    public bool IsCalibrationDebugPage => CurrentPage == WorkbenchPage.CalibrationDebug;
+    public bool IsSystemSettingsPage => CurrentPage == WorkbenchPage.SystemSettings;
+
+    [ObservableProperty] private bool _isDarkTheme = App.IsDarkTheme;
+    [ObservableProperty] private bool _isAdminUnlocked;
+    [ObservableProperty] private string _currentLanguageLabel = "EN";
+
+    public ObservableCollection<WorkflowStepItem> WorkflowSteps { get; } = new();
+    public ObservableCollection<WaveformSample> WaveformSamples { get; } = new();
+    private const int MaxWaveformPoints = 50;
+
     [ObservableProperty] private bool _isMockMode = true;
     [ObservableProperty] private bool _isMockPoweredOn;
     [ObservableProperty] private string _hardwareWarning = string.Empty;
@@ -153,7 +198,10 @@ public partial class MainViewModel : ObservableObject
         EtaLo = ActiveModel.EfficLo.ToString("0.##");
         VacUp = ActiveModel.VacuumHi.ToString("0.##");
         VacLo = ActiveModel.VacuumLo.ToString("0.##");
+        CurrentLanguageLabel = RuntimeSettings.Language == "zh-CN" ? "中" : "EN";
+        IsDarkTheme = App.IsDarkTheme;
 
+        RefreshWorkflowSteps(0, TestPhase.Idle, JudgementStatus.NotTested);
         ApplyStats(stats);
     }
 
@@ -295,7 +343,72 @@ public partial class MainViewModel : ObservableObject
                 ? ((snap.StepIndex - 1) + snap.StepProgress) / snap.TotalSteps
                 : 0;
             ProgressText = BuildProgressText(snap);
+
+            RefreshWorkflowSteps(snap.StepIndex, snap.Phase, snap.OverallStatus);
+            AppendWaveformSample(snap.LiveElectric);
         });
+    }
+
+    private void AppendWaveformSample(ElectricReading reading)
+    {
+        if (WaveformSamples.Count >= MaxWaveformPoints)
+            WaveformSamples.RemoveAt(0);
+        WaveformSamples.Add(new WaveformSample(reading.Power, reading.Current));
+    }
+
+    public void RefreshWorkflowSteps(int activeStepIndex, TestPhase phase, JudgementStatus overallStatus)
+    {
+        var defs = new List<string>(5);
+        if (RuntimeSettings.EnableOpenTest) defs.Add(Loc.T("StepFullOpen", "Full Open Test"));
+        if (RuntimeSettings.EnableEta1Test) defs.Add(Loc.T("StepEfficiency1", "Efficiency 1 Test"));
+        if (RuntimeSettings.EnableEta2Test) defs.Add(Loc.T("StepEfficiency2", "Efficiency 2 Test"));
+        if (RuntimeSettings.EnableEta3Test) defs.Add(Loc.T("StepEfficiency3", "Efficiency 3 Test"));
+        if (RuntimeSettings.EnableVacTest) defs.Add(Loc.T("StepVacuum", "Vacuum Test"));
+
+        if (defs.Count == 0)
+        {
+            WorkflowSteps.Clear();
+            return;
+        }
+
+        var next = new List<WorkflowStepItem>(defs.Count);
+        for (int i = 0; i < defs.Count; i++)
+        {
+            int num = i + 1;
+            string state;
+            if (phase == TestPhase.Failed)
+            {
+                state = num < activeStepIndex ? "Done" : num == activeStepIndex ? "Failed" : "Pending";
+            }
+            else if (phase == TestPhase.Completed || overallStatus != JudgementStatus.NotTested && activeStepIndex >= defs.Count && !IsTesting)
+            {
+                state = overallStatus == JudgementStatus.Ng && num == activeStepIndex ? "Failed" : "Done";
+            }
+            else if (IsTesting && activeStepIndex > 0)
+            {
+                state = num < activeStepIndex ? "Done" : num == activeStepIndex ? "Active" : "Pending";
+            }
+            else
+            {
+                state = "Pending";
+            }
+
+            next.Add(new WorkflowStepItem(num, defs[i], state));
+        }
+
+        if (WorkflowSteps.Count == next.Count)
+        {
+            bool identical = true;
+            for (int i = 0; i < next.Count; i++)
+            {
+                if (WorkflowSteps[i] != next[i]) { identical = false; break; }
+            }
+            if (identical) return;
+        }
+
+        WorkflowSteps.Clear();
+        foreach (var item in next)
+            WorkflowSteps.Add(item);
     }
 
     /// <summary>步骤进度文案：第几步/共几步 + 当前步骤剩余秒数。</summary>
@@ -362,6 +475,7 @@ public partial class MainViewModel : ObservableObject
                     // 模拟台架测试完成后自动断电归位，方便下一次演示
                     _hw.MockState.CleanerPoweredOn = false;
                     IsMockPoweredOn = false;
+                    UiNotifier.Info(Loc.T("MsgMockNotSaved", "MOCK MODE - result NOT saved"));
                 });
                 return;
             }
@@ -373,12 +487,21 @@ public partial class MainViewModel : ObservableObject
                 LastBarcode = record.Sn;
                 BarcodeInput = string.Empty;
                 StepMessage = Loc.T("MsgDataSaveOk", "Data Save OK");
+                UiNotifier.Success($"{record.Sn} · {record.TestValue}");
             });
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Failed to persist TestRecord");
-            Application.Current?.Dispatcher.Invoke(() => StepMessage = "Data Save Fail");
+            Log.Error(ex, "Failed to persist TestRecord {RecId} (barcode {Barcode})", record.RecId, record.Sn);
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                // 保存故障独立于实时流程提示，后续测试成功也不能掩盖之前未保存的记录。
+                RecordSaveError = Loc.F(
+                    "MsgRecordSaveFailed",
+                    "Last unsaved record: {0} | Barcode: {1} | Measurement: {2}. Save failed. Contact an administrator and check the logs.",
+                    record.RecId, record.Sn, record.TestValue);
+                StepMessage = Loc.T("MsgDataSaveFail", "Data Save Fail");
+            });
         }
     }
 
@@ -403,5 +526,26 @@ public partial class MainViewModel : ObservableObject
         if (!IsMockMode) return;
         _hw.MockState.CleanerPoweredOn = !_hw.MockState.CleanerPoweredOn;
         IsMockPoweredOn = _hw.MockState.CleanerPoweredOn;
+    }
+
+    [RelayCommand]
+    private void ToggleTheme()
+    {
+        IsDarkTheme = !IsDarkTheme;
+        App.ApplyTheme(IsDarkTheme);
+        UiNotifier.Info(Loc.T(IsDarkTheme ? "MsgThemeDark" : "MsgThemeLight", IsDarkTheme ? "Switched to Dark Console theme." : "Switched to Light theme."));
+    }
+
+    [RelayCommand]
+    private async Task ToggleLanguageAsync()
+    {
+        string nextLang = RuntimeSettings.Language == "zh-CN" ? "en-US" : "zh-CN";
+        RuntimeSettings.Language = nextLang;
+        await _repo.SaveRuntimeSettingsAsync(RuntimeSettings);
+        App.ApplyLanguage(nextLang);
+        CurrentLanguageLabel = nextLang == "zh-CN" ? "中" : "EN";
+        RefreshWorkflowSteps(StepIndex, _engine.CurrentSnapshot.Phase, OverallStatus);
+        UpdateHardwareConnectionStatus();
+        UiNotifier.Info(Loc.T("MsgLanguageSwitched", nextLang == "zh-CN" ? "已切换为中文界面" : "Switched to English"));
     }
 }

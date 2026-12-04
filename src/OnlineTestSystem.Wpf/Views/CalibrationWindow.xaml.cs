@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Input;
 using OnlineTestSystem.Wpf.ViewModels;
 
 namespace OnlineTestSystem.Wpf.Views;
@@ -12,5 +13,11 @@ public partial class CalibrationWindow : Window
         Loaded += async (_, _) => await vm.LoadAsync(currentVoltage, ratedVoltageFallback);
     }
 
-    private void OnReturnClick(object sender, RoutedEventArgs e) => Close();
+    /// <summary>Esc 关闭窗口（替代原“返回”按钮）。</summary>
+    private void OnWindowKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        e.Handled = true;
+        Close();
+    }
 }

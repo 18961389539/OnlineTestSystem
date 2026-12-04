@@ -6,6 +6,9 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <!-- HandyControl 基础主题：提供常用控件模板；本应用的主题字典随后覆盖配色与布局型样式 -->
+                <ResourceDictionary Source="pack://application:,,,/HandyControl;component/Themes/SkinDefault.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/HandyControl;component/Themes/Theme.xaml" />
                 <ResourceDictionary Source="Resources/Theme.xaml" />
                 <ResourceDictionary Source="Resources/Strings.en-US.xaml" />
             </ResourceDictionary.MergedDictionaries>
@@ -20,14 +23,10 @@
             <!-- 全局默认字体：Control.FontFamily 与 TextElement.FontFamily 同源，子控件自动继承 -->
             <Style TargetType="Window">
                 <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Ui}" />
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
                 <!-- 125%/150% 缩放下 1px 分隔线对齐物理像素，避免发虚 -->
                 <Setter Property="UseLayoutRounding" Value="True" />
                 <Setter Property="SnapsToDevicePixels" Value="True" />
-            </Style>
-            <Style TargetType="GroupBox">
-                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="Padding" Value="6" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>
