@@ -146,7 +146,6 @@ public partial class MainWindow : Window
             case WorkbenchPage.History:
                 _historyVm ??= _services.GetRequiredService<HistoryQueryViewModel>();
                 HistoryPage.DataContext = _historyVm;
-                HistoryPage.EnsureAdminUnlocked = EnsureAdminUnlocked;
                 break;
 
             case WorkbenchPage.ModelSettings:
@@ -170,7 +169,6 @@ public partial class MainWindow : Window
                 break;
 
             case WorkbenchPage.CalibrationDebug:
-                if (!EnsureAdminUnlocked()) return;
                 _calibVm ??= _services.GetRequiredService<CalibrationViewModel>();
                 _debugVm ??= _services.GetRequiredService<DeviceDebugViewModel>();
                 CalibrationDebugPage.EnsureAdminUnlocked = EnsureAdminUnlocked;

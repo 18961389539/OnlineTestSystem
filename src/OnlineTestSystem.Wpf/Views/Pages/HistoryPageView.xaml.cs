@@ -10,8 +10,6 @@ namespace OnlineTestSystem.Wpf.Views.Pages;
 
 public partial class HistoryPageView : UserControl
 {
-    public Func<bool>? EnsureAdminUnlocked { get; set; }
-
     public HistoryPageView()
     {
         InitializeComponent();
@@ -27,7 +25,6 @@ public partial class HistoryPageView : UserControl
             UiNotifier.ShowDialog(Window.GetWindow(this), unavailableReason, Loc.T("BtnExport", "Export"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
 
         var dlg = new SaveFileDialog
         {
