@@ -1,0 +1,330 @@
+<UserControl x:Class="OnlineTestSystem.Wpf.Views.Controls.RecordDetailView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:OnlineTestSystem.Wpf">
+    <UserControl.Resources>
+        <Style x:Key="HdCell" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+        </Style>
+        <Style x:Key="HdCellNum" TargetType="TextBlock" BasedOn="{StaticResource HdCell}">
+            <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Numeric}" />
+            <Setter Property="TextAlignment" Value="Right" />
+        </Style>
+        <Style x:Key="HdSectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.Body}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+            <Setter Property="Margin" Value="0,14,0,6" />
+        </Style>
+        <Style x:Key="HdLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+        </Style>
+        <Style x:Key="HdValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+        <Style x:Key="HdGrid" TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="CanUserSortColumns" Value="True" />
+            <Setter Property="SelectionMode" Value="Single" />
+            <Setter Property="HeadersVisibility" Value="Column" />
+            <Setter Property="GridLinesVisibility" Value="Horizontal" />
+            <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+            <Setter Property="RowBackground" Value="{DynamicResource Brush.Surface}" />
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource Brush.SurfaceMuted}" />
+            <Setter Property="AlternationCount" Value="2" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Brush.Divider}" />
+            <Setter Property="ColumnHeaderHeight" Value="30" />
+            <Setter Property="RowHeight" Value="30" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="12,10,12,14">
+            <Border Background="{DynamicResource Brush.DangerSurface}"
+                    BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Md}" Padding="10,7" Margin="0,0,0,8"
+                    Visibility="{Binding HasError, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource Brush.DangerText}"
+                           TextWrapping="Wrap" FontWeight="SemiBold" />
+            </Border>
+
+            <Border Background="{DynamicResource Brush.InfoSurface}"
+                    BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Md}" Padding="10,7" Margin="0,0,0,8"
+                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock Text="{DynamicResource HdBusy}" Foreground="{DynamicResource Brush.InfoDeep}"
+                           FontWeight="SemiBold" />
+            </Border>
+
+            <StackPanel Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisibilityConverter}}">
+                <!-- 记录头 -->
+                <Border Background="{DynamicResource Brush.InfoSurface}"
+                        BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                        CornerRadius="{StaticResource Radius.Md}" Padding="12,10">
+                    <StackPanel>
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" CornerRadius="{StaticResource Radius.Sm}"
+                                    Padding="8,2" VerticalAlignment="Top">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsOk}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsNg}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Brush.FailSurface}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding ResultText}" FontWeight="Bold" FontSize="{DynamicResource FontSize.Caption}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsOk}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsNg}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Border>
+
+                            <StackPanel>
+                                <TextBlock Text="{Binding SnText}" FontSize="{DynamicResource FontSize.Subtitle}"
+                                           FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding SnText}" />
+                                <TextBlock Text="{Binding RecIdText}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                           FontSize="{DynamicResource FontSize.Caption}"
+                                           Foreground="{DynamicResource Brush.TextMuted}" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{DynamicResource HdModel}" Style="{StaticResource HdLabel}" />
+                                <TextBlock Text="{Binding ModelText}" Style="{StaticResource HdValue}"
+                                           ToolTip="{Binding ModelText}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{DynamicResource HdTime}" Style="{StaticResource HdLabel}" />
+                                <TextBlock Text="{Binding TimeText}" Style="{StaticResource HdValue}" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 测量项与余量 -->
+                <TextBlock Text="{DynamicResource HdMeasurements}" Style="{StaticResource HdSectionTitle}" />
+
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="92" />
+                        <ColumnDefinition Width="74" />
+                        <ColumnDefinition Width="108" />
+                        <ColumnDefinition Width="54" />
+                        <ColumnDefinition Width="44" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="{DynamicResource HdColItem}" Style="{StaticResource HdLabel}" />
+                    <TextBlock Grid.Column="1" Text="{DynamicResource HdColValue}" Style="{StaticResource HdLabel}"
+                               TextAlignment="Right" />
+                    <TextBlock Grid.Column="2" Text="{DynamicResource HdColRange}" Style="{StaticResource HdLabel}" />
+                    <TextBlock Grid.Column="3" Text="{DynamicResource HdColMargin}" Style="{StaticResource HdLabel}"
+                               TextAlignment="Right" />
+                    <TextBlock Grid.Column="4" Text="{DynamicResource HdColStatus}" Style="{StaticResource HdLabel}"
+                               TextAlignment="Right" />
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding Measurements}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="92" />
+                                    <ColumnDefinition Width="74" />
+                                    <ColumnDefinition Width="108" />
+                                    <ColumnDefinition Width="54" />
+                                    <ColumnDefinition Width="44" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Column="0" Text="{Binding ItemLabel}" Style="{StaticResource HdCell}"
+                                           ToolTip="{Binding ItemLabel}" />
+                                <TextBlock Grid.Column="1" Text="{Binding ValueText}" Style="{StaticResource HdCellNum}"
+                                           ToolTip="{Binding ValueText}" />
+                                <TextBlock Grid.Column="2" Text="{Binding RangeText}" Style="{StaticResource HdCellNum}"
+                                           ToolTip="{Binding RangeText}" />
+                                <TextBlock Grid.Column="3" Text="{Binding MarginText}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource HdCellNum}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasLimits}" Value="False">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsLowMargin}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Grid.Column="4" Text="{Binding StatusText}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource HdCellNum}">
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding StatusText}" Value="OK">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding StatusText}" Value="NG">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="{DynamicResource HdNoMeasurements}" Style="{StaticResource HdLabel}"
+                           Margin="0,4,0,0"
+                           Visibility="{Binding HasMeasurements, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+
+                <!-- 测试条件 -->
+                <TextBlock Text="{DynamicResource HdConditions}" Style="{StaticResource HdSectionTitle}" />
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Grid.Column="0">
+                        <TextBlock Text="{DynamicResource HdTemperature}" Style="{StaticResource HdLabel}" />
+                        <TextBlock Text="{Binding TemperatureText}" Style="{StaticResource HdValue}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="0" Grid.Column="1">
+                        <TextBlock Text="{DynamicResource HdHumidity}" Style="{StaticResource HdLabel}" />
+                        <TextBlock Text="{Binding HumidityText}" Style="{StaticResource HdValue}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="0" Grid.Column="2">
+                        <TextBlock Text="{DynamicResource HdPressure}" Style="{StaticResource HdLabel}" />
+                        <TextBlock Text="{Binding PressureText}" Style="{StaticResource HdValue}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,8,0,0">
+                        <TextBlock Text="{DynamicResource HdLimitSource}" Style="{StaticResource HdLabel}" />
+                        <TextBlock Text="{Binding LimitSourceText}" Style="{StaticResource HdValue}"
+                                   ToolTip="{Binding LimitSourceText}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,8,0,0">
+                        <TextBlock Text="{DynamicResource HdCalibration}" Style="{StaticResource HdLabel}" />
+                        <TextBlock Text="{Binding CalibrationText}" Style="{StaticResource HdValue}"
+                                   ToolTip="{Binding CalibrationText}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,8,0,0">
+                        <TextBlock Text="{DynamicResource HdSteps}" Style="{StaticResource HdLabel}" />
+                        <TextBlock Text="{Binding StepsText}" Style="{StaticResource HdValue}"
+                                   ToolTip="{Binding StepsText}" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="{DynamicResource HdEnvironmentDefault}" Style="{StaticResource HdLabel}"
+                           TextWrapping="Wrap" Margin="0,6,0,0"
+                           Visibility="{Binding IsEnvironmentDefault, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                <!-- 同 SN 复测链 -->
+                <TextBlock Text="{DynamicResource HdSameSn}" Style="{StaticResource HdSectionTitle}" />
+                <TextBlock Text="{DynamicResource HdSameSnUnits}" Style="{StaticResource HdLabel}" Margin="0,0,0,4" />
+
+                <TextBlock Text="{Binding SameSnHint}" Style="{StaticResource HdLabel}" TextWrapping="Wrap"
+                           Margin="0,0,0,6"
+                           Visibility="{Binding HasSameSnHint, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                <DataGrid ItemsSource="{Binding SameSnRecords}" Style="{StaticResource HdGrid}"
+                          MaxHeight="220"
+                          Visibility="{Binding HasSameSnRecords, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.RowStyle>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColTime]}"
+                                            Binding="{Binding TimeText}" Width="96"
+                                            ElementStyle="{StaticResource HdCellNum}" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdResult]}"
+                                            Binding="{Binding Result}" Width="52">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource HdCell}">
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Result}" Value="OK">
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Result}" Value="NG">
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColQ]}"
+                                            Binding="{Binding QText}" Width="64"
+                                            ElementStyle="{StaticResource HdCellNum}" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColP2W]}"
+                                            Binding="{Binding P2Text}" Width="52"
+                                            ElementStyle="{StaticResource HdCellNum}" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColEtaPct]}"
+                                            Binding="{Binding EtaText}" Width="52"
+                                            ElementStyle="{StaticResource HdCellNum}" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColVacuumKpa]}"
+                                            Binding="{Binding VacuumText}" Width="66"
+                                            ElementStyle="{StaticResource HdCellNum}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </StackPanel>
+
+            <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Md}" Padding="16" Margin="0,8,0,0"
+                    Visibility="{Binding ShowEmpty, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock Text="{DynamicResource HdSelectRecord}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource Brush.TextSecondary}" TextAlignment="Center" />
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

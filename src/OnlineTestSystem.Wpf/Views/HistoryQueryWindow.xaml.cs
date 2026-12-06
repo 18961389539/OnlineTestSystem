@@ -25,12 +25,16 @@ public partial class HistoryQueryWindow : Window
         DataContext = vm;
     }
 
-    /// <summary>导出全量生产数据需要管理员密码，与参数设置/Debug 的权限强度对齐。</summary>
+    /// <summary>导出全量生产数据需要登录授权，与参数设置/Debug 的权限强度对齐。</summary>
     private bool EnsureExportUnlocked()
     {
         if (_exportUnlocked) return true;
-        var repo = _services.GetRequiredService<OnlineTestRepository>();
-        var login = new LoginWindow(repo) { Owner = this };
+
+        var accounts = _services.GetService<UserAccountService>();
+        var session = _services.GetService<SessionService>();
+        if (accounts == null || session == null) return false;
+
+        var login = new LoginWindow(accounts, session) { Owner = this };
         if (login.ShowDialog() == true && login.IsAuthenticated)
         {
             _exportUnlocked = true;

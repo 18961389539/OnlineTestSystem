@@ -48,7 +48,8 @@ public enum JudgementStatus
 
 public sealed class MeasuredField
 {
-    public string DisplayValue { get; init; } = "--";
+    /// <summary>未测量时显示单个破折号；与行首状态符号组合后不再出现"— --"这种双占位。</summary>
+    public string DisplayValue { get; init; } = "—";
     public double RawValue { get; init; }
     public JudgementStatus Status { get; init; } = JudgementStatus.NotTested;
 
@@ -97,6 +98,6 @@ public sealed record TestSnapshot
     {
         JudgementStatus.Ok => "OK",
         JudgementStatus.Ng => "NG",
-        _ => "--"
+        _ => "—"
     };
 }

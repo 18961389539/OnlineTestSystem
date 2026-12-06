@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Db;
 
 namespace OnlineTestSystem.Data.Services;
@@ -180,7 +181,61 @@ public static class DatabaseInitializer
             });
         }
 
+        await SeedUsersAsync(db, ct);
+
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// 首次升级到账号体系时播种三个账号：
+    /// · admin 沿用旧版单一管理员口令，现场口令不变；
+    /// · operator / inspector 用默认口令 123456，并强制首次登录修改。
+    /// 若旧口令本身就是默认的 123456，admin 也标记为必须修改。
+    /// </summary>
+    private static async Task SeedUsersAsync(AppDbContext db, CancellationToken ct)
+    {
+        if (await db.Users.AnyAsync(ct)) return;
+
+        var legacy = await db.Passwords.AsNoTracking().FirstOrDefaultAsync(ct);
+        bool legacyIsDefault = legacy == null || PasswordHasher.Verify("123456", legacy.PasswordValue);
+
+        string adminHash = legacy != null && PasswordHasher.IsHashed(legacy.PasswordValue)
+            ? legacy.PasswordValue
+            : PasswordHasher.Hash("123456");
+
+        string defaultHash = legacyIsDefault ? adminHash : PasswordHasher.Hash("123456");
+
+        db.Users.AddRange(
+            new AppUser
+            {
+                UserName = "admin",
+                DisplayName = "Administrator",
+                PasswordHash = adminHash,
+                Role = UserRole.Administrator,
+                IsActive = true,
+                MustChangePassword = legacyIsDefault,
+                CreatedAt = DateTime.Now
+            },
+            new AppUser
+            {
+                UserName = "inspector",
+                DisplayName = "Quality Inspector",
+                PasswordHash = defaultHash,
+                Role = UserRole.Inspector,
+                IsActive = true,
+                MustChangePassword = true,
+                CreatedAt = DateTime.Now
+            },
+            new AppUser
+            {
+                UserName = "operator",
+                DisplayName = "Line Operator",
+                PasswordHash = defaultHash,
+                Role = UserRole.Operator,
+                IsActive = true,
+                MustChangePassword = true,
+                CreatedAt = DateTime.Now
+            });
     }
 
     private static async Task EnsureMigrationsHistoryBaselineIfEnsureCreatedAsync(AppDbContext db, CancellationToken ct)
@@ -210,10 +265,86 @@ public static class DatabaseInitializer
             await db.Database.ExecuteSqlRawAsync(
                 "CREATE TABLE IF NOT EXISTS \"__EFMigrationsHistory\" (\"MigrationId\" TEXT NOT NULL CONSTRAINT \"PK___EFMigrationsHistory\" PRIMARY KEY, \"ProductVersion\" TEXT NOT NULL);",
                 ct);
-            await db.Database.ExecuteSqlRawAsync(
-                "INSERT INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ({0}, {1});",
-                new object[] { initialMigration, "8.0.11" },
-                ct);
+
+            // EnsureCreated 建出的库没有迁移历史，需要补基线。
+            // 不能简单地「补 InitialCreate」或「补全部」：
+            //   · 只补 InitialCreate：若建库时已用新模型，下一条迁移会重复 ADD COLUMN 崩库；
+            //   · 补全部：若建库时是旧模型，新表/新列永远不会被创建。
+            // 因此按迁移顺序逐条探测该迁移的「指纹」（表/列是否存在），
+            // 命中多少条就补多少条，剩余的交由 MigrateAsync 正常执行。
+            // ⚠️ 每次新增迁移，必须在上面的 MigrationProbes 里补一条指纹。
+            int appliedCount = 0;
+            foreach (var migration in db.Database.GetMigrations())
+            {
+                var probe = MigrationProbes.FirstOrDefault(p => migration.Contains(p.Suffix, StringComparison.Ordinal)).Probe;
+                if (probe == null) break;
+                if (!await probe(conn, ct)) break;
+                appliedCount++;
+            }
+
+            var applied = db.Database.GetMigrations().Take(appliedCount).ToList();
+            foreach (var migration in applied)
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "INSERT INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ({0}, {1});",
+                    new object[] { migration, "8.0.11" },
+                    ct);
+            }
         }
+    }
+
+    /// <summary>
+    /// 迁移指纹：判断「这个迁移引入的表/列」在库里是否已经存在。
+    /// 顺序必须与迁移顺序一致，遇到第一个缺失即停止。
+    /// </summary>
+    private static readonly (string Suffix, Func<System.Data.Common.DbConnection, CancellationToken, Task<bool>> Probe)[] MigrationProbes =
+    {
+        ("InitialCreate", async (conn, ct) => await TableExistsAsync(conn, "password", ct)),
+        ("AddReportAndLabelFields", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "testrecord", "SpecSnapshotJson", ct)
+            && await ColumnExistsAsync(conn, "runtime_settings", "LabelPrinterName", ct)),
+        ("AddDeviceOps", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "runtime_settings", "AutoReconnect", ct)
+            && await TableExistsAsync(conn, "device_event", ct)),
+        ("AddUsersRolesAndAudit", async (conn, ct) =>
+            await TableExistsAsync(conn, "app_user", ct)
+            && await TableExistsAsync(conn, "audit_entry", ct)),
+        ("AddAuditIntegrity", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "audit_entry", "Hash", ct)
+            && await ColumnExistsAsync(conn, "audit_entry", "PrevHash", ct)
+            && await ColumnExistsAsync(conn, "runtime_settings", "AuditRetentionDays", ct)),
+        ("AddQualityAlerts", async (conn, ct) => await TableExistsAsync(conn, "quality_alert", ct))
+    };
+
+    private static async Task<bool> TableExistsAsync(
+        System.Data.Common.DbConnection connection,
+        string table,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=$name;";
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "$name";
+        parameter.Value = table;
+        command.Parameters.Add(parameter);
+        object? result = await command.ExecuteScalarAsync(ct);
+        return Convert.ToInt64(result) > 0;
+    }
+
+    private static async Task<bool> ColumnExistsAsync(
+        System.Data.Common.DbConnection connection,
+        string table,
+        string column,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA table_info(\"{table}\");";
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 }

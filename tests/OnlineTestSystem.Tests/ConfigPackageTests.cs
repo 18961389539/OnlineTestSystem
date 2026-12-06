@@ -1,0 +1,231 @@
+using Microsoft.EntityFrameworkCore;
+using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Data.Db;
+using OnlineTestSystem.Data.Services;
+
+namespace OnlineTestSystem.Tests;
+
+public class ConfigPackageTests : IDisposable
+{
+    private readonly string _tempDir;
+    private readonly TestDbFactory _factory;
+    private readonly ConfigPackageService _service;
+
+    public ConfigPackageTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), $"ots_cfg_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempDir);
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite($"Data Source={Path.Combine(_tempDir, "cfg.db")}")
+            .Options;
+        _factory = new TestDbFactory(options);
+
+        using var db = _factory.CreateDbContext();
+        DatabaseInitializer.InitializeAsync(db).GetAwaiter().GetResult();
+
+        _service = new ConfigPackageService(_factory);
+    }
+
+    [Fact]
+    public async Task Export_DoesNotLeakStationLocalIds()
+    {
+        var package = await _service.BuildAsync("1.0.0");
+
+        Assert.Equal(ConfigPackageConstants.SchemaName, package.Schema);
+        Assert.Equal(ConfigPackageConstants.CurrentSchemaVersion, package.SchemaVersion);
+        Assert.NotEmpty(package.Models);
+        Assert.NotEmpty(package.Calibrations);
+        Assert.All(package.Models, m => Assert.Equal(0, m.Id));
+        Assert.All(package.Calibrations, c => Assert.Equal(0, c.Id));
+        Assert.Equal(Environment.MachineName, package.SourceMachine);
+
+        string? output = Environment.GetEnvironmentVariable("OTS_CONFIG_OUT");
+        if (!string.IsNullOrWhiteSpace(output))
+            await _service.ExportAsync(output, "1.0.0", "sample package");
+    }
+
+    [Fact]
+    public async Task ExportThenImport_RestoresModelsCalibrationAndRuntime()
+    {
+        string path = Path.Combine(_tempDir, "cfg.otspkg");
+        await _service.ExportAsync(path, "1.0.0", "产线克隆");
+
+        // 配置包应保持人类可读：中文不转义，便于现场比对与版本管理
+        string json = await File.ReadAllTextAsync(path);
+        Assert.Contains("产线克隆", json);
+        Assert.Contains("\"SchemaVersion\": 1", json);
+
+        // 破坏当前配置：改限值、删机型、改标定、改运行设置
+        await using (var db = _factory.CreateDbContext())
+        {
+            var b3 = await db.VacuumSettings.FirstAsync(x => x.ModelName == "C3003-B3");
+            b3.QHi = 12345;
+
+            var b2 = await db.VacuumSettings.FirstAsync(x => x.ModelName == "C3003-B2");
+            db.VacuumSettings.Remove(b2);
+
+            var cal = await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == "Amend3a");
+            cal.KP2 = 9.9;
+
+            var runtime = await db.RuntimeSettings.FirstAsync();
+            runtime.EnableEta1Test = true;
+            runtime.Com4I4D = "COM9";
+
+            var stats = await db.ShiftStatistics.FirstAsync();
+            stats.UseSn = true;
+
+            await db.SaveChangesAsync();
+        }
+
+        var package = await ConfigPackageService.ReadAsync(path);
+        var result = await _service.ImportAsync(package, ConfigImportScope.All, Path.Combine(_tempDir, "backup"), "1.0.0");
+
+        Assert.Equal(1, result.ModelsAdded);
+        Assert.True(result.ModelsUpdated >= 1);
+        Assert.True(File.Exists(result.BackupPath), "import must back up the previous configuration first");
+
+        await using (var db = _factory.CreateDbContext())
+        {
+            var b3 = await db.VacuumSettings.FirstAsync(x => x.ModelName == "C3003-B3");
+            Assert.Equal(100, b3.QHi);
+            Assert.NotNull(await db.VacuumSettings.FirstOrDefaultAsync(x => x.ModelName == "C3003-B2"));
+
+            var cal = await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == "Amend3a");
+            Assert.Equal(1.06, cal.KP2, 3);
+
+            var runtime = await db.RuntimeSettings.FirstAsync();
+            Assert.False(runtime.EnableEta1Test);
+            Assert.Equal("COM1", runtime.Com4I4D);
+
+            Assert.False((await db.ShiftStatistics.FirstAsync()).UseSn);
+        }
+    }
+
+    [Fact]
+    public async Task Import_KeepsLocalOnlyModels()
+    {
+        string path = Path.Combine(_tempDir, "cfg.otspkg");
+        await _service.ExportAsync(path, "1.0.0");
+
+        var repo = new OnlineTestRepository(_factory);
+        await repo.SaveOrUpdateModelAsync(new VacuumModelSetting
+        {
+            ModelName = "LOCAL-ONLY",
+            QHi = 10,
+            OpenPowerHi = 10,
+            OpenCurHi = 10,
+            P2Hi = 10,
+            EfficHi = 10,
+            VacuumHi = 10
+        });
+
+        var package = await ConfigPackageService.ReadAsync(path);
+        await _service.ImportAsync(package, ConfigImportScope.All, Path.Combine(_tempDir, "backup"), "1.0.0");
+
+        await using var db = _factory.CreateDbContext();
+        Assert.NotNull(await db.VacuumSettings.FirstOrDefaultAsync(x => x.ModelName == "LOCAL-ONLY"));
+    }
+
+    [Fact]
+    public async Task Import_ModelsScopeOnly_LeavesCalibrationAndRuntimeUntouched()
+    {
+        string path = Path.Combine(_tempDir, "cfg.otspkg");
+        await _service.ExportAsync(path, "1.0.0");
+
+        await using (var db = _factory.CreateDbContext())
+        {
+            var cal = await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == "Amend3a");
+            cal.KP2 = 2.5;
+            var runtime = await db.RuntimeSettings.FirstAsync();
+            runtime.LabelWidthMm = 80;
+            runtime.EnableEta2Test = true;
+            await db.SaveChangesAsync();
+        }
+
+        var package = await ConfigPackageService.ReadAsync(path);
+        await _service.ImportAsync(package, ConfigImportScope.Models, Path.Combine(_tempDir, "backup"), "1.0.0");
+
+        await using (var db = _factory.CreateDbContext())
+        {
+            Assert.Equal(2.5, (await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == "Amend3a")).KP2, 3);
+            var runtime = await db.RuntimeSettings.FirstAsync();
+            Assert.Equal(80, runtime.LabelWidthMm);
+            Assert.True(runtime.EnableEta2Test);
+        }
+    }
+
+    [Fact]
+    public async Task Preview_ReportsNewAndUpdatedModels()
+    {
+        string path = Path.Combine(_tempDir, "cfg.otspkg");
+        await _service.ExportAsync(path, "1.0.0");
+        var package = await ConfigPackageService.ReadAsync(path);
+
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.VacuumSettings.Remove(await db.VacuumSettings.FirstAsync(x => x.ModelName == "C3003-B2"));
+            await db.SaveChangesAsync();
+        }
+
+        var preview = await _service.PreviewAsync(package, "1.0.0");
+
+        Assert.Contains("C3003-B2", preview.NewModels);
+        Assert.Contains("C3003-B3", preview.UpdatedModels);
+        Assert.Equal(2, preview.TotalModelCount);
+        Assert.Equal(2, preview.CalibrationCount);
+    }
+
+    [Fact]
+    public void Validate_RejectsWrongSchemaVersionAndRanges()
+    {
+        var wrongSchema = ConfigPackageService.Validate(new ConfigPackage { Schema = "Other.App" });
+        Assert.Contains(wrongSchema, x => x.Code == "CfgErrSchema");
+
+        var wrongVersion = ConfigPackageService.Validate(new ConfigPackage { SchemaVersion = 99 });
+        Assert.Contains(wrongVersion, x => x.Code == "CfgErrVersion");
+
+        var badModel = new VacuumModelSetting
+        {
+            ModelName = "BAD",
+            QLo = 100,
+            QHi = 1,
+            PHosize = 0,
+            RotateVol = 0,
+            QTime = 0
+        };
+        var badPackage = new ConfigPackage
+        {
+            Models = new List<VacuumModelSetting> { badModel },
+            Calibrations = new List<CalibrationProfile>()
+        };
+        var issues = ConfigPackageService.Validate(badPackage);
+        Assert.Contains(issues, x => x.Code == "CfgErrModelLimits");
+        Assert.Contains(issues, x => x.Code == "CfgErrModelHoles");
+        Assert.Contains(issues, x => x.Code == "CfgErrModelVoltage");
+        Assert.Contains(issues, x => x.Code == "CfgErrModelTimes");
+    }
+
+    [Fact]
+    public async Task Read_RejectsBrokenJson()
+    {
+        string path = Path.Combine(_tempDir, "broken.otspkg");
+        await File.WriteAllTextAsync(path, "{ not a package");
+
+        await Assert.ThrowsAsync<ConfigPackageException>(() => ConfigPackageService.ReadAsync(path));
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (Directory.Exists(_tempDir)) Directory.Delete(_tempDir, recursive: true);
+        }
+        catch { }
+    }
+
+    private sealed class TestDbFactory(DbContextOptions<AppDbContext> options) : IDbContextFactory<AppDbContext>
+    {
+        public AppDbContext CreateDbContext() => new(options);
+    }
+}

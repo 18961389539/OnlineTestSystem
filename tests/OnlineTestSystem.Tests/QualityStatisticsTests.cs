@@ -1,0 +1,492 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Data.Db;
+using OnlineTestSystem.Data.Services;
+
+namespace OnlineTestSystem.Tests;
+
+public class QualityStatisticsTests : IDisposable
+{
+    private const string ModelName = "QA-MODEL";
+
+    private readonly string _tempDir;
+    private readonly TestDbFactory _factory;
+    private readonly QualityStatisticsService _service;
+
+    public QualityStatisticsTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), $"ots_qa_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempDir);
+
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite($"Data Source={Path.Combine(_tempDir, "qa.db")}")
+            .Options;
+        _factory = new TestDbFactory(options);
+
+        using var db = _factory.CreateDbContext();
+        DatabaseInitializer.InitializeAsync(db).GetAwaiter().GetResult();
+
+        _service = new QualityStatisticsService(_factory);
+    }
+
+    // ── 夹具 ───────────────────────────────────────────────────────────────
+
+    private static string SnapshotJson(
+        double qLo = 40,
+        double qHi = 60,
+        double powerHi = 800,
+        bool open = true,
+        bool vac = true)
+    {
+        var model = new VacuumModelSetting
+        {
+            ModelName = ModelName,
+            QLo = qLo,
+            QHi = qHi,
+            OpenPowerLo = 0,
+            OpenPowerHi = powerHi,
+            OpenCurLo = 0,
+            OpenCurHi = 10,
+            P2Lo = 0,
+            P2Hi = 900,
+            EfficLo = 0,
+            EfficHi = 90,
+            VacuumLo = 0,
+            VacuumHi = 50
+        };
+
+        var settings = new AppRuntimeSettings
+        {
+            EnableOpenTest = open,
+            EnableEta1Test = false,
+            EnableEta2Test = false,
+            EnableEta3Test = false,
+            EnableVacTest = vac
+        };
+
+        return SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = "Amend3a" }, settings).ToJson();
+    }
+
+    private static TestRecord Record(
+        string recId,
+        DateTime time,
+        bool ok,
+        double q = 50,
+        double power = 400,
+        string model = ModelName,
+        string? snapshot = null,
+        double vacuum = 10,
+        double current = 2)
+        => new()
+        {
+            RecId = recId,
+            Sn = "SN-" + recId,
+            ModelName = model,
+            LineNum = 1,
+            AddTime = time,
+            Unit = "L/s",
+            TestQ = q,
+            TestOpenPower = power,
+            TestOpenCurrent = current,
+            TestVacuum = vacuum,
+            ExportP = 0,
+            ExportEta = "0",
+            TestValue = ok ? "OK" : "NG",
+            SpecSnapshotJson = snapshot ?? SnapshotJson()
+        };
+
+    private async Task SeedAsync(params TestRecord[] records)
+    {
+        await using var db = await _factory.CreateDbContextAsync();
+        db.TestRecords.AddRange(records);
+        await db.SaveChangesAsync();
+    }
+
+    private static QualityQuery Query(
+        DateTime from,
+        DateTime to,
+        QualityGroupBy groupBy = QualityGroupBy.Day,
+        string? model = null)
+        => new(from, to, model, null, groupBy);
+
+    // ── 产量与分组 ─────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Summary_CountsTotalsAndGroupsByDay()
+    {
+        var day1 = new DateTime(2026, 12, 4, 9, 0, 0);
+        var day2 = new DateTime(2026, 12, 5, 9, 0, 0);
+
+        await SeedAsync(
+            Record("R1", day1, ok: true),
+            Record("R2", day1.AddMinutes(1), ok: false, q: 150),
+            Record("R3", day2, ok: true),
+            Record("R4", day2.AddMinutes(1), ok: true));
+
+        var summary = await _service.BuildAsync(Query(day1, day2));
+
+        Assert.Equal(4, summary.Total);
+        Assert.Equal(3, summary.Ok);
+        Assert.Equal(1, summary.Ng);
+        Assert.Equal(75.0, summary.YieldPercent);
+        Assert.True(summary.HasData);
+
+        Assert.Equal(2, summary.Buckets.Count);
+        Assert.Equal("12-04", summary.Buckets[0].Label);
+        Assert.Equal(2, summary.Buckets[0].Total);
+        Assert.Equal(1, summary.Buckets[0].Ok);
+        Assert.Equal(50.0, summary.Buckets[0].YieldPercent);
+        Assert.Equal("12-05", summary.Buckets[1].Label);
+        Assert.Equal(100.0, summary.Buckets[1].YieldPercent);
+    }
+
+    [Fact]
+    public async Task Range_ExcludesRecordsOutsideTheSelectedDays()
+    {
+        await SeedAsync(
+            Record("R1", new DateTime(2026, 12, 3, 23, 59, 59), ok: true),
+            Record("R2", new DateTime(2026, 12, 4, 0, 0, 0), ok: true),
+            Record("R3", new DateTime(2026, 12, 4, 23, 59, 59), ok: false, q: 150),
+            Record("R4", new DateTime(2026, 12, 5, 0, 0, 0), ok: true));
+
+        var summary = await _service.BuildAsync(Query(new DateTime(2026, 12, 4), new DateTime(2026, 12, 4)));
+
+        // To 当天必须含到 23:59:59，否则「今天」永远查不到当班数据
+        Assert.Equal(2, summary.Total);
+        Assert.Equal(1, summary.Ok);
+    }
+
+    [Fact]
+    public async Task ModelFilter_KeepsOnlyTheSelectedModel()
+    {
+        var time = new DateTime(2026, 12, 4, 10, 0, 0);
+        await SeedAsync(
+            Record("R1", time, ok: true),
+            Record("R2", time.AddMinutes(1), ok: true, model: "OTHER-MODEL"));
+
+        var summary = await _service.BuildAsync(Query(time.Date, time.Date, model: ModelName));
+
+        Assert.Equal(1, summary.Total);
+        Assert.Equal(ModelName, summary.ModelName);
+    }
+
+    [Fact]
+    public async Task Shift_BucketsRollOverAtShiftStartHour()
+    {
+        await SeedAsync(
+            Record("R1", new DateTime(2026, 12, 4, 7, 30, 0), ok: true),
+            Record("R2", new DateTime(2026, 12, 4, 9, 0, 0), ok: true));
+
+        var summary = await _service.BuildAsync(
+            Query(new DateTime(2026, 12, 4), new DateTime(2026, 12, 4), QualityGroupBy.Shift),
+            shiftStartHour: 8,
+            shiftLengthHours: 12);
+
+        Assert.Equal(2, summary.Buckets.Count);
+        // 12 小时班次：08:00–20:00 与 20:00–08:00，07:30 属于前一天 20:00 开始的夜班
+        Assert.Equal(new DateTime(2026, 12, 3, 20, 0, 0), summary.Buckets[0].Start);
+        Assert.Equal(new DateTime(2026, 12, 4, 8, 0, 0), summary.Buckets[0].End);
+        Assert.Equal(new DateTime(2026, 12, 4, 8, 0, 0), summary.Buckets[1].Start);
+        Assert.Contains("12-03 20:00", summary.Buckets[0].Label);
+    }
+
+    [Fact]
+    public async Task GroupByModel_OrdersByVolumeDescending()
+    {
+        var time = new DateTime(2026, 12, 4, 10, 0, 0);
+        await SeedAsync(
+            Record("R1", time, ok: true),
+            Record("R2", time.AddMinutes(1), ok: true),
+            Record("R3", time.AddMinutes(2), ok: false, q: 150, model: "OTHER-MODEL"));
+
+        var summary = await _service.BuildAsync(
+            Query(time.Date, time.Date, QualityGroupBy.Model));
+
+        Assert.Equal(2, summary.Buckets.Count);
+        Assert.Equal(ModelName, summary.Buckets[0].Key);
+        Assert.Equal(2, summary.Buckets[0].Total);
+        Assert.Equal("OTHER-MODEL", summary.Buckets[1].Key);
+    }
+
+    // ── NG 原因 ────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task NgReasons_BuildSortedParetoWithCumulativeShare()
+    {
+        var time = new DateTime(2026, 12, 4, 10, 0, 0);
+
+        await SeedAsync(
+            // Q 超上限（唯一超差项）
+            Record("R1", time, ok: false, q: 150),
+            Record("R2", time.AddMinutes(1), ok: false, q: 150),
+            // 功率超上限（Q 正常）
+            Record("R3", time.AddMinutes(2), ok: false, power: 900),
+            // 既无快照、机型也不在库里：无法定位超差项
+            Record("R4", time.AddMinutes(3), ok: false, model: "GONE-MODEL", snapshot: string.Empty));
+
+        var summary = await _service.BuildAsync(Query(time.Date, time.Date));
+
+        Assert.Equal(4, summary.Ng);
+        Assert.Equal(4, summary.NgOccurrences);
+        Assert.Equal(1, summary.NgWithoutReason);
+
+        Assert.Equal(3, summary.NgReasons.Count);
+
+        var first = summary.NgReasons[0];
+        Assert.Equal(QualityStatisticsKeys.ItemFlow, first.Key);
+        Assert.Equal(2, first.Count);
+        Assert.Equal(50.0, first.Percent);
+        Assert.Equal(50.0, first.CumulativePercent);
+
+        Assert.Equal(QualityStatisticsKeys.ItemPower, summary.NgReasons[1].Key);
+        Assert.Equal(75.0, summary.NgReasons[1].CumulativePercent);
+
+        Assert.Equal(QualityStatisticsKeys.UnknownReason, summary.NgReasons[2].Key);
+        Assert.Equal(100.0, summary.NgReasons[2].CumulativePercent);
+    }
+
+    [Fact]
+    public async Task NgReasons_CountEveryFailedItemOfOneUnit()
+    {
+        var time = new DateTime(2026, 12, 4, 10, 0, 0);
+
+        await SeedAsync(Record("R1", time, ok: false, q: 150, power: 900));
+
+        var summary = await _service.BuildAsync(Query(time.Date, time.Date));
+
+        Assert.Equal(1, summary.Ng);
+        Assert.Equal(2, summary.NgOccurrences);
+        Assert.Equal(2, summary.NgReasons.Count);
+        Assert.All(summary.NgReasons, x => Assert.Equal(50.0, x.Percent));
+    }
+
+    // ── 过程能力 ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Capability_ComputesCpkFromMovingRangeAndPpkFromOverallSigma()
+    {
+        var time = new DateTime(2026, 12, 4, 8, 0, 0);
+        var records = new List<TestRecord>();
+        for (int i = 0; i < 40; i++)
+        {
+            records.Add(Record(
+                $"C{i:00}",
+                time.AddMinutes(i),
+                ok: true,
+                q: i % 2 == 0 ? 50.5 : 49.5,
+                power: 400));
+        }
+        await SeedAsync(records.ToArray());
+
+        var summary = await _service.BuildAsync(Query(time.Date, time.Date));
+
+        var flow = Assert.Single(summary.Capability, x => x.ItemKey == QualityStatisticsKeys.ItemFlow);
+        Assert.Equal(40, flow.Count);
+        Assert.True(flow.LimitsFromSnapshot);
+        Assert.True(flow.EnoughSamples);
+        Assert.Equal(40, flow.Lsl);
+        Assert.Equal(60, flow.Usl);
+        Assert.Equal(50.0, flow.Mean, 3);
+
+        // 交替 ±0.5：移动极差恒为 1 → 组内 sigma = 1 / 1.128；
+        // 整体标准差按样本口径（n-1）计算 → sqrt(40 × 0.25 / 39)
+        double expectedOverall = Math.Sqrt(40 * 0.25 / 39.0);
+        Assert.Equal(expectedOverall, flow.StdDevOverall, 4);
+        Assert.Equal(1.0 / 1.128, flow.SigmaWithin, 4);
+        Assert.Equal(20.0 / (6 * (1.0 / 1.128)), flow.Cp!.Value, 2);
+        Assert.Equal(10.0 / (3 * (1.0 / 1.128)), flow.Cpk!.Value, 2);
+        Assert.Equal(20.0 / (6 * expectedOverall), flow.Pp!.Value, 2);
+        Assert.Equal(10.0 / (3 * expectedOverall), flow.Ppk!.Value, 2);
+
+        // 功率恒定 → 标准差为 0，能力指数无意义，必须留空而不是给出 0 或无穷大
+        var power = Assert.Single(summary.Capability, x => x.ItemKey == QualityStatisticsKeys.ItemPower);
+        Assert.Null(power.Cpk);
+        Assert.Null(power.Ppk);
+    }
+
+    [Fact]
+    public async Task Capability_SplitsBySpecSnapshotAndMarksLegacyRecords()
+    {
+        var time = new DateTime(2026, 12, 4, 8, 0, 0);
+        string oldSpec = SnapshotJson(qLo: 40, qHi: 60);
+        string newSpec = SnapshotJson(qLo: 50, qHi: 70);
+
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            db.VacuumSettings.Add(new VacuumModelSetting
+            {
+                ModelName = ModelName,
+                QLo = 40,
+                QHi = 60,
+                OpenPowerLo = 0,
+                OpenPowerHi = 800,
+                OpenCurLo = 0,
+                OpenCurHi = 10,
+                P2Lo = 0,
+                P2Hi = 900,
+                EfficLo = 0,
+                EfficHi = 90,
+                VacuumLo = 0,
+                VacuumHi = 50
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await SeedAsync(
+            Record("V1", time, ok: true, q: 50, snapshot: oldSpec),
+            Record("V2", time.AddMinutes(1), ok: true, q: 51, snapshot: oldSpec),
+            Record("V3", time.AddHours(1), ok: true, q: 60, snapshot: newSpec),
+            Record("V4", time.AddHours(1).AddMinutes(1), ok: true, q: 61, snapshot: newSpec),
+            // 旧记录没有快照：单独一组，回退当前机型限值
+            Record("L1", time.AddHours(2), ok: true, q: 50, snapshot: string.Empty),
+            Record("L2", time.AddHours(2).AddMinutes(1), ok: true, q: 52, snapshot: string.Empty));
+
+        var summary = await _service.BuildAsync(Query(time.Date, time.Date));
+
+        var snapshotRows = summary.Capability
+            .Where(x => x.ItemKey == QualityStatisticsKeys.ItemFlow && x.LimitsFromSnapshot)
+            .OrderBy(x => x.SpecFrom)
+            .ToList();
+        var legacyRow = Assert.Single(summary.Capability,
+            x => x.ItemKey == QualityStatisticsKeys.ItemFlow && !x.LimitsFromSnapshot);
+
+        Assert.Equal(2, snapshotRows.Count);
+        Assert.Equal(2, snapshotRows[0].Count);
+        Assert.Equal(40, snapshotRows[0].Lsl);
+        Assert.Equal(60, snapshotRows[0].Usl);
+        Assert.Equal(time, snapshotRows[0].SpecFrom);
+
+        Assert.Equal(2, snapshotRows[1].Count);
+        Assert.Equal(50, snapshotRows[1].Lsl);
+        Assert.Equal(70, snapshotRows[1].Usl);
+        Assert.Equal(time.AddHours(1), snapshotRows[1].SpecFrom);
+
+        Assert.Equal(2, legacyRow.Count);
+        Assert.Null(legacyRow.SpecFrom);
+        Assert.Equal(40, legacyRow.Lsl);
+        Assert.Equal(60, legacyRow.Usl);
+    }
+
+    [Fact]
+    public async Task Capability_FlagsSmallSampleAndUsesCurrentModelWhenNoSnapshot()
+    {
+        var time = new DateTime(2026, 12, 4, 8, 0, 0);
+
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            db.VacuumSettings.Add(new VacuumModelSetting
+            {
+                ModelName = ModelName,
+                QLo = 40,
+                QHi = 60,
+                OpenPowerLo = 0,
+                OpenPowerHi = 800,
+                OpenCurLo = 0,
+                OpenCurHi = 10,
+                P2Lo = 0,
+                P2Hi = 900,
+                EfficLo = 0,
+                EfficHi = 90,
+                VacuumLo = 0,
+                VacuumHi = 50
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await SeedAsync(
+            Record("L1", time, ok: true, q: 50, snapshot: string.Empty),
+            Record("L2", time.AddMinutes(1), ok: true, q: 51, snapshot: string.Empty),
+            Record("L3", time.AddMinutes(2), ok: true, q: 49, snapshot: string.Empty));
+
+        var summary = await _service.BuildAsync(Query(time.Date, time.Date));
+
+        var flow = Assert.Single(summary.Capability, x => x.ItemKey == QualityStatisticsKeys.ItemFlow);
+        Assert.False(flow.LimitsFromSnapshot);
+        Assert.False(flow.EnoughSamples);
+        Assert.Equal(3, flow.Count);
+        Assert.Equal(40, flow.Lsl);
+        Assert.Equal(60, flow.Usl);
+        Assert.NotNull(flow.Cpk);
+    }
+
+    // ── 节拍与趋势 ─────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Takt_SeparatesLineStopsFromNormalIntervals()
+    {
+        var start = new DateTime(2026, 12, 4, 10, 0, 0);
+        await SeedAsync(
+            Record("T1", start, ok: true),
+            Record("T2", start.AddSeconds(30), ok: true),
+            Record("T3", start.AddSeconds(60), ok: true),
+            Record("T4", start.AddSeconds(60 + 1200), ok: true));
+
+        var summary = await _service.BuildAsync(Query(start.Date, start.Date));
+
+        Assert.Equal(2, summary.Takt.SampleCount);
+        Assert.Equal(30.0, summary.Takt.AverageSeconds);
+        Assert.Equal(30.0, summary.Takt.MedianSeconds);
+        Assert.Equal(1, summary.Takt.IdleCount);
+        Assert.Equal(1200.0, summary.Takt.IdleSeconds);
+        Assert.Equal(120.0, summary.Takt.UnitsPerHour);
+    }
+
+    [Fact]
+    public async Task Takt_ReturnsEmptyForSingleRecord()
+    {
+        var time = new DateTime(2026, 12, 4, 10, 0, 0);
+        await SeedAsync(Record("T1", time, ok: true));
+
+        var summary = await _service.BuildAsync(Query(time.Date, time.Date));
+
+        Assert.Equal(0, summary.Takt.SampleCount);
+        Assert.Equal(0.0, summary.Takt.UnitsPerHour);
+    }
+
+    [Fact]
+    public async Task Trend_ComparesSecondHalfWithFirstHalf()
+    {
+        var start = new DateTime(2026, 12, 4, 10, 0, 0);
+        await SeedAsync(
+            Record("N1", start, ok: false, q: 150),
+            Record("N2", start.AddMinutes(1), ok: false, q: 150),
+            Record("N3", start.AddHours(1), ok: true),
+            Record("N4", start.AddHours(1).AddMinutes(1), ok: true));
+
+        var summary = await _service.BuildAsync(Query(start.Date, start.Date));
+
+        Assert.Equal(100.0, summary.TrendDeltaPoints);
+    }
+
+    [Fact]
+    public async Task EmptyRange_ReturnsSummaryWithoutData()
+    {
+        var summary = await _service.BuildAsync(Query(new DateTime(2026, 12, 4), new DateTime(2026, 12, 4)));
+
+        Assert.False(summary.HasData);
+        Assert.Equal(0, summary.Total);
+        Assert.Empty(summary.Buckets);
+        Assert.Empty(summary.NgReasons);
+        Assert.Empty(summary.Capability);
+        Assert.Equal(0.0, summary.YieldPercent);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(_tempDir)) Directory.Delete(_tempDir, recursive: true);
+        }
+        catch { }
+    }
+
+    private sealed class TestDbFactory(DbContextOptions<AppDbContext> options) : IDbContextFactory<AppDbContext>
+    {
+        public AppDbContext CreateDbContext() => new(options);
+
+        public Task<AppDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(CreateDbContext());
+    }
+}

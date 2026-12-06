@@ -2,12 +2,15 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Wpf.Services;
+using Serilog;
 
 namespace OnlineTestSystem.Wpf.ViewModels;
 
 public partial class CalibrationViewModel : ObservableObject
 {
     private readonly OnlineTestRepository _repo;
+    private readonly AuditLogger? _audit;
     private CalibrationProfile _amend3a = new() { ProfileKey = "Amend3a", StandardVoltage = 223 };
     private CalibrationProfile _amend3b = new() { ProfileKey = "Amend3b", StandardVoltage = 120 };
 
@@ -25,7 +28,11 @@ public partial class CalibrationViewModel : ObservableObject
     [ObservableProperty] private double _kRpm = 1.0;
     [ObservableProperty] private string _statusMessage = string.Empty;
 
-    public CalibrationViewModel(OnlineTestRepository repo) => _repo = repo;
+    public CalibrationViewModel(OnlineTestRepository repo, AuditLogger? audit = null)
+    {
+        _repo = repo;
+        _audit = audit;
+    }
 
     public async Task LoadAsync(double currentVoltage, double ratedVoltageFallback = 220)
     {
@@ -96,8 +103,26 @@ public partial class CalibrationViewModel : ObservableObject
             KEta = KEta,
             KRpm = KRpm
         };
-        await _repo.SaveCalibrationProfileAsync(profile);
+
+        object? before = key == "Amend3a" ? _amend3a : _amend3b;
+        var audit = _audit?.Create(AuditActions.SaveCalibration, key, before, profile);
+
+        try
+        {
+            // 校准系数与审计共用一次 SaveChanges：审计失败则校准不生效。
+            await _repo.SaveCalibrationWithAuditAsync(profile, audit);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Save calibration profile {Key} failed", key);
+            StatusMessage = Loc.F("MsgSaveCalibrationFailed", "Save failed: {0}", ex.Message);
+            return;
+        }
+
         if (key == "Amend3a") _amend3a = profile; else _amend3b = profile;
-        StatusMessage = $"Saved {key} calibration coefficients.";
+        StatusMessage = Loc.F("MsgCalibrationSaved", "Saved calibration profile: {0}", key);
+
+        if (_audit != null && audit != null)
+            await _audit.AnchorAsync(audit);
     }
 }

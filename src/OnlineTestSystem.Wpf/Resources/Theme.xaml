@@ -28,18 +28,19 @@
 
     <!-- ===== 文本 ===== -->
     <SolidColorBrush x:Key="Brush.TextInk" Color="#FF000000" />
+    <!-- 对比度：正文/次要文字在浅底上至少 7:1，禁用态也保持可读 -->
     <SolidColorBrush x:Key="Brush.TextPrimary" Color="#FF111827" />
-    <SolidColorBrush x:Key="Brush.TextSecondary" Color="#FF374151" />
-    <SolidColorBrush x:Key="Brush.TextMuted" Color="#FF4B5563" />
+    <SolidColorBrush x:Key="Brush.TextSecondary" Color="#FF1F2937" />
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="#FF374151" />
     <SolidColorBrush x:Key="Brush.TextDisabled" Color="#FF6B7280" />
     <SolidColorBrush x:Key="Brush.TextOnDark" Color="#FFFFFFFF" />
 
     <!-- ===== 数值与输入 ===== -->
     <SolidColorBrush x:Key="Brush.ValueText" Color="#FF1E40AF" />
-    <!-- 可编辑：浅琥珀底提示"此处可录入"，不再用高饱和黄 -->
-    <SolidColorBrush x:Key="Brush.EditableSurface" Color="#FFFFFBEB" />
-    <!-- 带电测量：浅红底提示"危险/带电"，不再用高饱和粉 -->
-    <SolidColorBrush x:Key="Brush.ElectricSurface" Color="#FFFEF2F2" />
+    <!-- 可编辑：淡靛蓝底提示"此处可录入"（原先的琥珀色会被误读为警告） -->
+    <SolidColorBrush x:Key="Brush.EditableSurface" Color="#FFF1F5FB" />
+    <!-- 带电测量：中性浅灰底（原先的浅红底会让 0 值看起来像故障） -->
+    <SolidColorBrush x:Key="Brush.ElectricSurface" Color="#FFF8FAFC" />
     <SolidColorBrush x:Key="Brush.Required" Color="#FFDC2626" />
 
     <!-- ===== 信息蓝（提示/流程/Mock） ===== -->
@@ -55,10 +56,10 @@
     <SolidColorBrush x:Key="Brush.ControlPressed" Color="#FFDBEAFE" />
     <SolidColorBrush x:Key="Brush.FocusOutline" Color="#FF1D4ED8" />
 
-    <!-- ===== 合格（Okabe-Ito 蓝） ===== -->
-    <SolidColorBrush x:Key="Brush.Pass" Color="#FF0072B2" />
-    <SolidColorBrush x:Key="Brush.PassSurface" Color="#FFE6F1FB" />
-    <SolidColorBrush x:Key="Brush.PassOutline" Color="#FFB5D4F4" />
+    <!-- ===== 合格（Okabe-Ito 蓝绿，红绿色盲下仍可与朱红区分） ===== -->
+    <SolidColorBrush x:Key="Brush.Pass" Color="#FF009E73" />
+    <SolidColorBrush x:Key="Brush.PassSurface" Color="#FFE7F6F0" />
+    <SolidColorBrush x:Key="Brush.PassOutline" Color="#FFA7E0CB" />
 
     <!-- ===== 超差（Okabe-Ito 朱红） ===== -->
     <SolidColorBrush x:Key="Brush.Fail" Color="#FFD55E00" />
@@ -72,7 +73,7 @@
     <SolidColorBrush x:Key="Brush.DangerSurface" Color="#FFFEE2E2" />
 
     <!-- ===== 成功/告警 ===== -->
-    <SolidColorBrush x:Key="Brush.Success" Color="#FF047857" />
+    <SolidColorBrush x:Key="Brush.Success" Color="#FF009E73" />
     <SolidColorBrush x:Key="Brush.SuccessOutline" Color="#FF16A34A" />
     <SolidColorBrush x:Key="Brush.SuccessSurface" Color="#FFDCFCE7" />
     <SolidColorBrush x:Key="Brush.Warning" Color="#FFB45309" />
@@ -95,8 +96,9 @@
     <Color x:Key="DarkAccentColor">#FFD55E00</Color>
 
     <Color x:Key="PrimaryTextColor">#FF111827</Color>
-    <Color x:Key="SecondaryTextColor">#FF4B5563</Color>
-    <Color x:Key="ThirdlyTextColor">#FF9CA3AF</Color>
+    <Color x:Key="SecondaryTextColor">#FF374151</Color>
+    <!-- HandyControl 第三级文字原为 #9CA3AF，浅底上对比度不足 -->
+    <Color x:Key="ThirdlyTextColor">#FF6B7280</Color>
     <Color x:Key="ReverseTextColor">#FFFFFFFF</Color>
     <Color x:Key="TextIconColor">#FFFFFFFF</Color>
     <Color x:Key="TitleColor">#FF111827</Color>
@@ -129,9 +131,9 @@
     <FontFamily x:Key="FontFamily.Ui">Microsoft YaHei UI, Segoe UI, SimSun</FontFamily>
     <FontFamily x:Key="FontFamily.Numeric">Cascadia Mono, Consolas, Microsoft YaHei UI</FontFamily>
 
-    <!-- ===== 字号阶梯（视图只引用令牌，不写裸数字） ===== -->
-    <sys:Double x:Key="FontSize.CaptionSmall">11</sys:Double>
-    <sys:Double x:Key="FontSize.Caption">12</sys:Double>
+    <!-- 字号阶梯：最小字号 12px，避免工业现场远距/缩放场景下小字不可读 -->
+    <sys:Double x:Key="FontSize.CaptionSmall">12</sys:Double>
+    <sys:Double x:Key="FontSize.Caption">13</sys:Double>
     <sys:Double x:Key="FontSize.Body">14</sys:Double>
     <sys:Double x:Key="FontSize.BodyStrong">16</sys:Double>
     <sys:Double x:Key="FontSize.Subtitle">18</sys:Double>
@@ -241,6 +243,32 @@
         <Setter Property="Padding" Value="16,0" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- 危险操作按钮：删除/清空等，与普通次级按钮明确区分 -->
+    <Style x:Key="DialogDangerButton" TargetType="{x:Type Button}"
+           BasedOn="{StaticResource DialogButton}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
+        <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="White" />
+                <Setter Property="Background" Value="{DynamicResource Brush.Danger}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Foreground" Value="White" />
+                <Setter Property="Background" Value="{DynamicResource Brush.DangerText}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.DangerText}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextDisabled}" />
+                <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- ============================================================
@@ -532,7 +560,8 @@
             <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.Danger}" CornerRadius="8"
                     Width="16" Height="16" Margin="4,0,0,0" VerticalAlignment="Center"
                     ToolTip="{Binding [0].ErrorContent}">
-                <TextBlock Text="!" Foreground="White" FontWeight="Bold" FontSize="11"
+                <TextBlock Text="!" Foreground="White" FontWeight="Bold"
+                           FontSize="{DynamicResource FontSize.CaptionSmall}"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <Border BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1.5" CornerRadius="4">
@@ -581,6 +610,26 @@
                 <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
             </Trigger>
         </Style.Triggers>
+    </Style>
+
+    <!--
+      细进度条：HandyControl 原生模板会在 8px 细条上再叠一行百分比文字，
+      与本页右侧的百分比标签重复；这里改用无文字纯条模板。
+    -->
+    <Style TargetType="{x:Type ProgressBar}">
+        <Setter Property="Height" Value="8" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ProgressBar}">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="4" SnapsToDevicePixels="True">
+                        <Grid x:Name="PART_Track">
+                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left"
+                                    Background="{TemplateBinding Foreground}" CornerRadius="4" />
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
 </ResourceDictionary>

@@ -21,6 +21,8 @@ public sealed class HardwareManager : IAsyncDisposable
     public bool UseMock { get; private set; } = true;
     public IReadOnlyList<string> LastConnectionErrors { get; private set; } = Array.Empty<string>();
 
+    private AppRuntimeSettings? _lastSettings;
+
     public IIOController IO { get; }
     public IPressureMeter Pressure { get; }
     public IElectricMeter Electric { get; }
@@ -58,6 +60,7 @@ public sealed class HardwareManager : IAsyncDisposable
     {
         await DisconnectAllAsync();
         UseMock = settings.UseMockHardware;
+        _lastSettings = settings;
         MockState.RatedVoltage = ratedVoltage > 0 ? ratedVoltage : 220;
 
         var errors = new List<string>();
@@ -125,6 +128,73 @@ public sealed class HardwareManager : IAsyncDisposable
             var msg = $"{deviceName}({portName}): {ex.Message}";
             errors.Add(msg);
             FrameLogged?.Invoke($"CONNECT_ERR[{deviceName}]: {msg}");
+        }
+    }
+
+    public string GetPort(DeviceKind device) => device switch
+    {
+        DeviceKind.Io => _lastSettings?.Com4I4D ?? string.Empty,
+        DeviceKind.Pressure => _lastSettings?.Com218A ?? string.Empty,
+        DeviceKind.Electric => _lastSettings?.Com871XC ?? string.Empty,
+        DeviceKind.TempHumi => _lastSettings?.ComDwsp ?? string.Empty,
+        _ => string.Empty
+    };
+
+    public bool IsConnected(DeviceKind device) => device switch
+    {
+        DeviceKind.Io => IO.IsConnected,
+        DeviceKind.Pressure => Pressure.IsConnected,
+        DeviceKind.Electric => Electric.IsConnected,
+        DeviceKind.TempHumi => TempHumi.IsConnected,
+        _ => false
+    };
+
+    /// <summary>
+    /// 只重连单个设备，不动其他通道。自动重连不能调用 ApplySettingsAsync：
+    /// 那会把四个设备全部断开重开，正在采样的通道会被打断。
+    /// </summary>
+    public async Task<DeviceReconnectResult> ReconnectAsync(DeviceKind device, CancellationToken ct = default)
+    {
+        if (UseMock)
+            return new DeviceReconnectResult(device, true, "mock");
+
+        if (_lastSettings == null)
+            return new DeviceReconnectResult(device, false, "settings not applied");
+
+        if (IsConnected(device))
+            return new DeviceReconnectResult(device, true, "already connected");
+
+        try
+        {
+            switch (device)
+            {
+                case DeviceKind.Io:
+                    await _realIo.ConnectAsync(_lastSettings.Com4I4D, ct);
+                    break;
+
+                case DeviceKind.Pressure:
+                    await _realPressure.ConnectAsync(_lastSettings.Com218A, ct);
+                    // 单位必须回到 kPa，否则气动量全部错且无告警
+                    if (!await _realPressure.SwitchUnitAsync(PressureUnit.KPa, ct))
+                        throw new InvalidOperationException("Switch unit to kPa failed");
+                    break;
+
+                case DeviceKind.Electric:
+                    await _realElectric.ConnectAsync(_lastSettings.Com871XC, ct);
+                    break;
+
+                case DeviceKind.TempHumi:
+                    await _realTempHumi.ConnectAsync(_lastSettings.ComDwsp, ct);
+                    break;
+            }
+
+            bool ok = IsConnected(device);
+            return new DeviceReconnectResult(device, ok, ok ? "reconnected" : "no response");
+        }
+        catch (Exception ex)
+        {
+            FrameLogged?.Invoke($"RECONNECT_ERR[{device}]: {ex.Message}");
+            return new DeviceReconnectResult(device, false, ex.Message);
         }
     }
 

@@ -30,6 +30,10 @@ public sealed class TestEngine
 
     public TestSnapshot CurrentSnapshot { get; private set; } = new();
 
+    /// <summary>测试流程是否正在跑：自动重连必须避开这段窗口，否则会打断采样。</summary>
+    public bool IsTesting => CurrentSnapshot.Phase is TestPhase.StartingStep
+        or TestPhase.WaitingStabilize or TestPhase.Sampling or TestPhase.SwitchingStep;
+
     public event Action<TestSnapshot>? SnapshotUpdated;
     public event Func<double, Task<bool>>? ConfirmVoltageMismatchAsync;
     public event Func<Task<string?>>? RequestBarcodeAsync;
@@ -77,6 +81,16 @@ public sealed class TestEngine
         if (_loopTask != null && !_loopTask.IsCompleted) return;
         _loopCts = new CancellationTokenSource();
         _loopTask = Task.Run(() => MonitorLoopAsync(_loopCts.Token));
+    }
+
+    /// <summary>
+    /// 按当前语言重发待机提示。语言切换不会重新发布快照，若不刷新，
+    /// 界面上会一直保留启动时语言下的 "Waiting Test ……"。
+    /// </summary>
+    public void RefreshLocalizedWaitingMessage()
+    {
+        if (CurrentSnapshot.Phase != TestPhase.WaitingStart) return;
+        Publish(CurrentSnapshot with { StepMessage = L("StepWaitingTest", "Waiting Test ……") });
     }
 
     public async Task StopMonitorAsync()
@@ -247,7 +261,7 @@ public sealed class TestEngine
         EnvironmentReading env,
         CancellationToken ct)
     {
-        var recId = DateTime.Now.ToString("yyyyMMddHHmmss");
+        var recId = TestRecordId.Create();
         var startedAt = DateTime.UtcNow;
         _lastSampleFailure = null;
         _stepIndex = 0;
@@ -298,8 +312,13 @@ public sealed class TestEngine
                 RecId = recId,
                 ModelName = _model.ModelName,
                 LineNum = _model.LineNum,
-                Unit = _model.UnitIsLiterPerSec ? "L/s" : "m3/min",
-                AddTime = DateTime.Now
+                Unit = _model.UnitIsLiterPerSec ? "L/s" : "m³/min",
+                AddTime = DateTime.Now,
+                // 测试条件与规格随记录冻结：报告要能自证，参数后来改了也不影响历史判定
+                EnvTempC = env.Temperature,
+                EnvHumiRh = env.Humidity,
+                EnvPressureKpa = env.AtmosphericPressure,
+                SpecSnapshotJson = SpecSnapshot.From(_model, calib, _settings).ToJson()
             };
 
             double exportP = 0, exportEta = 0;

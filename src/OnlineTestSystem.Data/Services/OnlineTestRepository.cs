@@ -74,67 +74,57 @@ public sealed class OnlineTestRepository
         return await db.VacuumSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new VacuumModelSetting();
     }
 
-    public async Task SaveOrUpdateModelAsync(VacuumModelSetting model, CancellationToken ct = default)
+    /// <summary>按机型名取参数；用于历史记录报告在缺少快照时回退到同名机型限值。</summary>
+    public async Task<VacuumModelSetting?> GetModelByNameAsync(string modelName, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(modelName)) return null;
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.VacuumSettings.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.ModelName == modelName, ct);
+    }
+
+    public async Task SaveOrUpdateModelAsync(VacuumModelSetting model, CancellationToken ct = default)    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        await ApplyModelAsync(db, model, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// 配方保存：机型、运行时设置、SN 偏好与审计共用一次 SaveChanges。
+    /// 审计写失败时整个事务回滚，不会出现“配方已改、审计没记”的单独生效。
+    /// </summary>
+    public async Task SaveModelConfigurationAsync(
+        VacuumModelSetting model,
+        AppRuntimeSettings settings,
+        bool useBarcode,
+        IReadOnlyList<AuditEntry>? audits,
+        CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        var existing = await db.VacuumSettings.FirstOrDefaultAsync(x => x.ModelName == model.ModelName, ct);
-        if (existing == null)
-        {
-            model.AddTime = DateTime.Now;
-            db.VacuumSettings.Add(model);
-        }
-        else
-        {
-            existing.LineNum = model.LineNum;
-            existing.OpenPowerHi = model.OpenPowerHi;
-            existing.OpenPowerLo = model.OpenPowerLo;
-            existing.QHi = model.QHi;
-            existing.QLo = model.QLo;
-            existing.EfficHi = model.EfficHi;
-            existing.EfficLo = model.EfficLo;
-            existing.P2Hi = model.P2Hi;
-            existing.P2Lo = model.P2Lo;
-            existing.VacuumHi = model.VacuumHi;
-            existing.VacuumLo = model.VacuumLo;
-            existing.P3Hi = model.P3Hi;
-            existing.P3Lo = model.P3Lo;
-            existing.OpenCurHi = model.OpenCurHi;
-            existing.OpenCurLo = model.OpenCurLo;
-            existing.PHosize = model.PHosize;
-            existing.PHosize2 = model.PHosize2;
-            existing.PHosize3 = model.PHosize3;
-            existing.OpenHosize = model.OpenHosize;
-            existing.QTime = model.QTime;
-            existing.EtaTime = model.EtaTime;
-            existing.EtaTime2 = model.EtaTime2;
-            existing.EtaTime3 = model.EtaTime3;
-            existing.VacTime = model.VacTime;
-            existing.RotateVol = model.RotateVol;
-            existing.UnitIsLiterPerSec = model.UnitIsLiterPerSec;
-            existing.NgTime = model.NgTime;
-        }
+        await ApplyModelAsync(db, model, ct);
+        await ApplyRuntimeSettingsAsync(db, settings, ct);
+        await ApplyShiftUseSnAsync(db, useBarcode, null, ct);
+        await AttachAuditsAsync(db, audits, ct);
         await db.SaveChangesAsync(ct);
     }
 
     public async Task<bool> DeleteModelAsync(int id, CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        var item = await db.VacuumSettings.FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (item == null) return false;
-        string deletedName = item.ModelName;
-        db.VacuumSettings.Remove(item);
-        await db.SaveChangesAsync(ct);
+        bool deleted = await ApplyDeleteModelAsync(db, id, ct);
+        if (deleted) await db.SaveChangesAsync(ct);
+        return deleted;
+    }
 
-        var runtime = await db.RuntimeSettings.FirstOrDefaultAsync(ct);
-        if (runtime != null && string.Equals(runtime.ActiveModelName, deletedName, StringComparison.OrdinalIgnoreCase))
-        {
-            var fallback = await db.VacuumSettings.OrderBy(x => x.Id).FirstOrDefaultAsync(ct);
-            if (fallback != null)
-            {
-                runtime.ActiveModelName = fallback.ModelName;
-                await db.SaveChangesAsync(ct);
-            }
-        }
+    /// <summary>删除机型与对应审计同事务提交。</summary>
+    public async Task<bool> DeleteModelWithAuditAsync(int id, AuditEntry? audit, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        bool deleted = await ApplyDeleteModelAsync(db, id, ct);
+        if (!deleted) return false;
+
+        if (audit != null) await AuditChain.AttachAsync(db, audit, ct);
+        await db.SaveChangesAsync(ct);
         return true;
     }
 
@@ -151,22 +141,19 @@ public sealed class OnlineTestRepository
     public async Task SaveCalibrationProfileAsync(CalibrationProfile profile, CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        var existing = await db.CalibrationProfiles.FirstOrDefaultAsync(x => x.ProfileKey == profile.ProfileKey, ct);
-        if (existing == null)
-        {
-            db.CalibrationProfiles.Add(profile);
-        }
-        else
-        {
-            existing.KP2 = profile.KP2;
-            existing.KEta = profile.KEta;
-            existing.KOpenQ = profile.KOpenQ;
-            existing.KOpenCur = profile.KOpenCur;
-            existing.KOpenPow = profile.KOpenPow;
-            existing.KShutH = profile.KShutH;
-            existing.KRpm = profile.KRpm;
-            existing.StandardVoltage = profile.StandardVoltage;
-        }
+        await ApplyCalibrationAsync(db, profile, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>校准系数与对应审计同事务提交。</summary>
+    public async Task SaveCalibrationWithAuditAsync(
+        CalibrationProfile profile,
+        AuditEntry? audit,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        await ApplyCalibrationAsync(db, profile, ct);
+        if (audit != null) await AuditChain.AttachAsync(db, audit, ct);
         await db.SaveChangesAsync(ct);
     }
 
@@ -179,51 +166,211 @@ public sealed class OnlineTestRepository
     public async Task SaveRuntimeSettingsAsync(AppRuntimeSettings settings, CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
+        await ApplyRuntimeSettingsAsync(db, settings, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>运行时设置与对应审计同事务提交（设备运维/维护参数保存）。</summary>
+    public async Task SaveRuntimeSettingsWithAuditAsync(
+        AppRuntimeSettings settings,
+        AuditEntry? audit,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        await ApplyRuntimeSettingsAsync(db, settings, ct);
+        if (audit != null) await AuditChain.AttachAsync(db, audit, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static async Task ApplyModelAsync(AppDbContext db, VacuumModelSetting model, CancellationToken ct)
+    {
+        var existing = await db.VacuumSettings.FirstOrDefaultAsync(x => x.ModelName == model.ModelName, ct);
+        if (existing == null)
+        {
+            model.AddTime = DateTime.Now;
+            db.VacuumSettings.Add(model);
+            return;
+        }
+
+        existing.LineNum = model.LineNum;
+        existing.OpenPowerHi = model.OpenPowerHi;
+        existing.OpenPowerLo = model.OpenPowerLo;
+        existing.QHi = model.QHi;
+        existing.QLo = model.QLo;
+        existing.EfficHi = model.EfficHi;
+        existing.EfficLo = model.EfficLo;
+        existing.P2Hi = model.P2Hi;
+        existing.P2Lo = model.P2Lo;
+        existing.VacuumHi = model.VacuumHi;
+        existing.VacuumLo = model.VacuumLo;
+        existing.P3Hi = model.P3Hi;
+        existing.P3Lo = model.P3Lo;
+        existing.OpenCurHi = model.OpenCurHi;
+        existing.OpenCurLo = model.OpenCurLo;
+        existing.PHosize = model.PHosize;
+        existing.PHosize2 = model.PHosize2;
+        existing.PHosize3 = model.PHosize3;
+        existing.OpenHosize = model.OpenHosize;
+        existing.QTime = model.QTime;
+        existing.EtaTime = model.EtaTime;
+        existing.EtaTime2 = model.EtaTime2;
+        existing.EtaTime3 = model.EtaTime3;
+        existing.VacTime = model.VacTime;
+        existing.RotateVol = model.RotateVol;
+        existing.UnitIsLiterPerSec = model.UnitIsLiterPerSec;
+        existing.NgTime = model.NgTime;
+    }
+
+    private static async Task<bool> ApplyDeleteModelAsync(AppDbContext db, int id, CancellationToken ct)
+    {
+        var item = await db.VacuumSettings.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item == null) return false;
+
+        string deletedName = item.ModelName;
+        db.VacuumSettings.Remove(item);
+
+        var runtime = await db.RuntimeSettings.FirstOrDefaultAsync(ct);
+        if (runtime != null && string.Equals(runtime.ActiveModelName, deletedName, StringComparison.OrdinalIgnoreCase))
+        {
+            var fallback = await db.VacuumSettings
+                .Where(x => x.Id != id)
+                .OrderBy(x => x.Id)
+                .FirstOrDefaultAsync(ct);
+            if (fallback != null) runtime.ActiveModelName = fallback.ModelName;
+        }
+        return true;
+    }
+
+    private static async Task ApplyCalibrationAsync(AppDbContext db, CalibrationProfile profile, CancellationToken ct)
+    {
+        var existing = await db.CalibrationProfiles.FirstOrDefaultAsync(x => x.ProfileKey == profile.ProfileKey, ct);
+        if (existing == null)
+        {
+            db.CalibrationProfiles.Add(profile);
+            return;
+        }
+
+        existing.KP2 = profile.KP2;
+        existing.KEta = profile.KEta;
+        existing.KOpenQ = profile.KOpenQ;
+        existing.KOpenCur = profile.KOpenCur;
+        existing.KOpenPow = profile.KOpenPow;
+        existing.KShutH = profile.KShutH;
+        existing.KRpm = profile.KRpm;
+        existing.StandardVoltage = profile.StandardVoltage;
+    }
+
+    private static async Task ApplyRuntimeSettingsAsync(AppDbContext db, AppRuntimeSettings settings, CancellationToken ct)
+    {
         var existing = await db.RuntimeSettings.FirstOrDefaultAsync(ct);
         if (existing == null)
         {
             db.RuntimeSettings.Add(settings);
+            return;
         }
-        else
+
+        existing.ActiveModelName = settings.ActiveModelName;
+        existing.EnableOpenTest = settings.EnableOpenTest;
+        existing.EnableEta1Test = settings.EnableEta1Test;
+        existing.EnableEta2Test = settings.EnableEta2Test;
+        existing.EnableEta3Test = settings.EnableEta3Test;
+        existing.EnableVacTest = settings.EnableVacTest;
+        existing.Com4I4D = settings.Com4I4D;
+        existing.Com218A = settings.Com218A;
+        existing.Com871XC = settings.Com871XC;
+        existing.ComDwsp = settings.ComDwsp;
+        existing.UseMockHardware = settings.UseMockHardware;
+        existing.EnableTempHumiSensor = settings.EnableTempHumiSensor;
+        existing.DefaultTempC = settings.DefaultTempC;
+        existing.DefaultHumidityRh = settings.DefaultHumidityRh;
+        existing.DefaultPressureKpa = settings.DefaultPressureKpa;
+        existing.LegacyDivideMaxHBy3 = settings.LegacyDivideMaxHBy3;
+        existing.DcVoltageThreshold = settings.DcVoltageThreshold;
+        existing.DcSeriesMultiplier = settings.DcSeriesMultiplier;
+        existing.Language = settings.Language;
+        existing.LabelPrinterName = settings.LabelPrinterName;
+        existing.LabelWidthMm = settings.LabelWidthMm;
+        existing.LabelHeightMm = settings.LabelHeightMm;
+        existing.AutoPrintLabel = settings.AutoPrintLabel;
+        existing.AutoReconnect = settings.AutoReconnect;
+        existing.AutoBackup = settings.AutoBackup;
+        existing.BackupRetention = settings.BackupRetention;
+        existing.SessionTimeoutMinutes = settings.SessionTimeoutMinutes;
+        existing.AuditRetentionDays = settings.AuditRetentionDays;
+    }
+
+    private static async Task ApplyShiftUseSnAsync(
+        AppDbContext db,
+        bool useBarcode,
+        string? serialNumber,
+        CancellationToken ct)
+    {
+        var stats = await db.ShiftStatistics.FirstOrDefaultAsync(ct);
+        if (stats == null)
         {
-            existing.ActiveModelName = settings.ActiveModelName;
-            existing.EnableOpenTest = settings.EnableOpenTest;
-            existing.EnableEta1Test = settings.EnableEta1Test;
-            existing.EnableEta2Test = settings.EnableEta2Test;
-            existing.EnableEta3Test = settings.EnableEta3Test;
-            existing.EnableVacTest = settings.EnableVacTest;
-            existing.Com4I4D = settings.Com4I4D;
-            existing.Com218A = settings.Com218A;
-            existing.Com871XC = settings.Com871XC;
-            existing.ComDwsp = settings.ComDwsp;
-            existing.UseMockHardware = settings.UseMockHardware;
-            existing.EnableTempHumiSensor = settings.EnableTempHumiSensor;
-            existing.DefaultTempC = settings.DefaultTempC;
-            existing.DefaultHumidityRh = settings.DefaultHumidityRh;
-            existing.DefaultPressureKpa = settings.DefaultPressureKpa;
-            existing.LegacyDivideMaxHBy3 = settings.LegacyDivideMaxHBy3;
-            existing.DcVoltageThreshold = settings.DcVoltageThreshold;
-            existing.DcSeriesMultiplier = settings.DcSeriesMultiplier;
-            existing.Language = settings.Language;
+            stats = new ShiftStatistics();
+            db.ShiftStatistics.Add(stats);
         }
+        stats.UseSn = useBarcode;
+        if (serialNumber != null) stats.SerialNumber = serialNumber;
+        stats.UpdatedAt = DateTime.Now;
+    }
+
+    private static async Task AttachAuditsAsync(
+        AppDbContext db,
+        IReadOnlyList<AuditEntry>? audits,
+        CancellationToken ct)
+    {
+        if (audits == null) return;
+        foreach (var audit in audits)
+            await AuditChain.AttachAsync(db, audit, ct);
+    }
+
+    // ── 设备运维事件 ────────────────────────────────────────────────────
+
+    public async Task AddDeviceEventAsync(DeviceEvent evt, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        db.DeviceEvents.Add(evt);
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task<ShiftStatistics> GetShiftStatisticsAsync(CancellationToken ct = default)
+    public async Task<List<DeviceEvent>> QueryDeviceEventsAsync(int take = 200, CancellationToken ct = default)
     {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.DeviceEvents.AsNoTracking()
+            .OrderByDescending(x => x.Timestamp)
+            .ThenByDescending(x => x.Id)
+            .Take(Math.Clamp(take, 1, 5000))
+            .ToListAsync(ct);
+    }
+
+    /// <summary>清空事件；before 为空表示全部清空。</summary>
+    public async Task<int> ClearDeviceEventsAsync(DateTime? before = null, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        var query = db.DeviceEvents.AsQueryable();
+        if (before.HasValue) query = query.Where(x => x.Timestamp < before.Value);
+        return await query.ExecuteDeleteAsync(ct);
+    }
+
+    public async Task<ShiftStatistics> GetShiftStatisticsAsync(CancellationToken ct = default)    {
         await using var db = await _factory.CreateDbContextAsync(ct);
         return await db.ShiftStatistics.AsNoTracking().FirstOrDefaultAsync(ct) ?? new ShiftStatistics();
     }
 
     public async Task<ShiftStatistics> RecordTestResultAndUpdateStatsAsync(TestRecord record, CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(record.RecId))
+            record.RecId = OnlineTestSystem.Core.Services.TestRecordId.Create();
+
         await using var db = await _factory.CreateDbContextAsync(ct);
 
-        // 防止同一秒连续保存时 RecId 主键冲突
-        if (await db.TestRecords.AnyAsync(x => x.RecId == record.RecId, ct))
-        {
-            record.RecId = DateTime.Now.ToString("yyyyMMddHHmmssfff");
-        }
+        // 幂等保存：同一 RecId 已存在说明这条记录之前已经写成功（只是调用方没收到结果），
+        // 直接返回当前产量，绝不能再改号插入或重复累计产量。
+        if (await db.TestRecords.AsNoTracking().AnyAsync(x => x.RecId == record.RecId, ct))
+            return await db.ShiftStatistics.AsNoTracking().FirstOrDefaultAsync(ct) ?? new ShiftStatistics();
+
         db.TestRecords.Add(record);
 
         var stats = await db.ShiftStatistics.FirstOrDefaultAsync(ct);
@@ -242,6 +389,7 @@ public sealed class OnlineTestRepository
         stats.OkPercent = stats.TotalNum > 0 ? Math.Round(stats.OkNum * 100.0 / stats.TotalNum, 1) : 0;
         stats.UpdatedAt = DateTime.Now;
 
+        // 记录与产量在同一个 SaveChanges（同一事务）里提交，避免只落一边。
         await db.SaveChangesAsync(ct);
         return stats;
     }
@@ -305,6 +453,24 @@ public sealed class OnlineTestRepository
         await using var db = await _factory.CreateDbContextAsync(ct);
         return await BuildRecordQuery(db, queryType, keyword, fromDate, toDate)
             .OrderByDescending(x => x.AddTime)
+            .ToListAsync(ct);
+    }
+
+    /// <summary>按 SN 精确查询测试记录，用于详情抽屉中的同 SN 复测链。</summary>
+    public async Task<List<TestRecord>> GetRecordsBySnAsync(
+        string sn,
+        int maxRows = 50,
+        CancellationToken ct = default)
+    {
+        string value = (sn ?? string.Empty).Trim();
+        if (value.Length == 0) return new List<TestRecord>();
+
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.TestRecords.AsNoTracking()
+            .Where(x => EF.Functions.Collate(x.Sn, "NOCASE") == value)
+            .OrderByDescending(x => x.AddTime)
+            .ThenByDescending(x => x.RecId)
+            .Take(Math.Clamp(maxRows, 1, 500))
             .ToListAsync(ct);
     }
 

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using OnlineTestSystem.Wpf;
 
 namespace OnlineTestSystem.Wpf.Controls;
 
@@ -47,12 +48,22 @@ public partial class HistoryTrendChart : UserControl
         {
             ColOk.Width = new GridLength(0, GridUnitType.Star);
             ColNg.Width = new GridLength(0, GridUnitType.Star);
-            TxtRate.Text = "--";
+            BarHost.Visibility = Visibility.Collapsed;
+            TxtNoData.Visibility = Visibility.Visible;
+            TxtRate.Text = "—";
+            TxtRate.Foreground = ThemeBrush.Get("Brush.TextMuted", 0xFF6B7280);
+            TxtRate.ToolTip = Loc.T("TipHistoryStats", "OK / NG share of the visible records");
             return;
         }
 
+        BarHost.Visibility = Visibility.Visible;
+        TxtNoData.Visibility = Visibility.Collapsed;
         ColOk.Width = new GridLength(ok, GridUnitType.Star);
         ColNg.Width = new GridLength(ng, GridUnitType.Star);
         TxtRate.Text = $"{ok * 100.0 / total:0.1}%";
+        TxtRate.Foreground = ThemeBrush.Get(
+            ok * 100.0 / total >= 95 ? "Brush.Pass" : ok * 100.0 / total >= 80 ? "Brush.WarningStrong" : "Brush.Fail",
+            0xFF009E73);
+        TxtRate.ToolTip = Loc.T("TipHistoryStats", "OK / NG share of the visible records");
     }
 }

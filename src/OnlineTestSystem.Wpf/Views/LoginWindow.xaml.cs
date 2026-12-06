@@ -1,123 +1,193 @@
 using System.Windows;
 using System.Windows.Threading;
+using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
-using OnlineTestSystem.Wpf;
+using OnlineTestSystem.Wpf.Services;
 
 namespace OnlineTestSystem.Wpf.Views;
 
+/// <summary>
+/// 账号登录。失败锁定按账号落库（见 <see cref="UserAccountService"/>），
+/// 关掉窗口重开也绕不过去，所以这里只负责提示与倒计时。
+/// </summary>
 public partial class LoginWindow : Window
 {
-    private const int MaxAttempts = 5;
-    private static readonly TimeSpan LockDuration = TimeSpan.FromSeconds(30);
-
-    // 失败次数与锁定截止时间做成进程级静态：关闭窗口重开也无法绕过锁定。
-    private static int s_failedAttempts;
-    private static DateTime s_lockedUntil = DateTime.MinValue;
-
-    private readonly OnlineTestRepository _repo;
+    private readonly UserAccountService _accounts;
+    private readonly SessionService _session;
+    private readonly LoginPreferencesService _preferences;
     private DispatcherTimer? _lockTimer;
 
     public bool IsAuthenticated { get; private set; }
 
-    public LoginWindow(OnlineTestRepository repo)
+    public AppUser? User { get; private set; }
+
+    public LoginWindow(UserAccountService accounts, SessionService session, LoginPreferencesService? preferences = null)
     {
-        _repo = repo;
+        _accounts = accounts;
+        _session = session;
+        _preferences = preferences ?? new LoginPreferencesService();
         InitializeComponent();
+        TxtVersion.Text = $"OnlineTestSystem · v{ReportTextsProvider.SoftwareVersion}";
         Loaded += (_, _) =>
         {
+            string? remembered = _preferences.LoadUserName();
+            if (!string.IsNullOrWhiteSpace(remembered))
+            {
+                TxtUser.Text = remembered;
+                ChkRememberUser.IsChecked = true;
+            }
             UpdateCapsLockHint();
-            PwdBox.Focus();
-            if (IsLocked) StartLockCountdown();
+            TxtUser.Focus();
+            TxtUser.SelectAll();
         };
         PreviewKeyUp += (_, _) => UpdateCapsLockHint();
     }
 
-    private static bool IsLocked => DateTime.Now < s_lockedUntil;
+    private string CurrentPassword => ChkShowPassword.IsChecked == true ? TxtPasswordVisible.Text : PwdBox.Password;
 
     private void UpdateCapsLockHint()
         => TxtCaps.Visibility = Console.CapsLock ? Visibility.Visible : Visibility.Collapsed;
 
+    private void OnUserChanged(object sender, RoutedEventArgs e) => HideError();
+
     private void OnPasswordChanged(object sender, RoutedEventArgs e)
     {
-        // 用户开始输入就清掉旧的错误提示，避免"错一次红一片"。
-        if (TxtError.Visibility == Visibility.Visible && !IsLocked)
-            TxtError.Visibility = Visibility.Collapsed;
+        if (ChkShowPassword.IsChecked == true && TxtPasswordVisible.Text != PwdBox.Password)
+            TxtPasswordVisible.Text = PwdBox.Password;
+        HideError();
+    }
+
+    private void OnVisiblePasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (ChkShowPassword.IsChecked == true && PwdBox.Password != TxtPasswordVisible.Text)
+            PwdBox.Password = TxtPasswordVisible.Text;
+        HideError();
+    }
+
+    private void OnTogglePasswordClick(object sender, RoutedEventArgs e)
+    {
+        bool show = ChkShowPassword.IsChecked == true;
+        if (show)
+        {
+            TxtPasswordVisible.Text = PwdBox.Password;
+            TxtPasswordVisible.Visibility = Visibility.Visible;
+            PwdBox.Visibility = Visibility.Collapsed;
+            TxtPasswordVisible.Focus();
+            TxtPasswordVisible.SelectAll();
+        }
+        else
+        {
+            PwdBox.Password = TxtPasswordVisible.Text;
+            PwdBox.Visibility = Visibility.Visible;
+            TxtPasswordVisible.Visibility = Visibility.Collapsed;
+            PwdBox.Focus();
+        }
+    }
+
+    private void OnRememberUserClick(object sender, RoutedEventArgs e)
+        => _preferences.SaveUserName(ChkRememberUser.IsChecked == true ? TxtUser.Text : null);
+
+    private void HideError()
+    {
+        if (_lockTimer == null) TxtError.Visibility = Visibility.Collapsed;
     }
 
     private async void OnConfirmClick(object sender, RoutedEventArgs e)
     {
-        if (IsLocked)
+        string userName = TxtUser.Text.Trim();
+        if (userName.Length == 0)
         {
-            StartLockCountdown();
+            ShowError(Loc.T("AuthErrUserName", "Enter a user name."));
+            TxtUser.Focus();
             return;
         }
 
-        if (await _repo.VerifyPasswordAsync(PwdBox.Password))
+        var result = await _accounts.LoginAsync(userName, CurrentPassword);
+        if (!result.Success || result.User == null)
         {
-            s_failedAttempts = 0;
-            s_lockedUntil = DateTime.MinValue;
-            IsAuthenticated = true;
-            DialogResult = true;
-            Close();
+            PwdBox.Clear();
+            TxtPasswordVisible.Clear();
+            ShowError(Describe(result));
+
+            if (result.ErrorKey == "AuthErrLocked" && result.RemainingSeconds > 0)
+                StartLockCountdown(result.RemainingSeconds);
+            else
+                PwdBox.Focus();
+
             return;
         }
 
-        s_failedAttempts++;
-        PwdBox.Clear();
+        _preferences.SaveUserName(ChkRememberUser.IsChecked == true ? userName : null);
+        User = result.User;
+        IsAuthenticated = true;
+        _session.SignIn(result.User);
 
-        if (s_failedAttempts >= MaxAttempts)
+        if (result.User.MustChangePassword)
         {
-            s_failedAttempts = 0;
-            s_lockedUntil = DateTime.Now + LockDuration;
-            StartLockCountdown();
-        }
-        else
-        {
-            ShowError(Loc.F("MsgPwdWrongAttempts", "Incorrect password. {0} attempt(s) left.",
-                MaxAttempts - s_failedAttempts));
+            // 播种账号用的是默认口令：强制改密，不允许取消
+            var change = new ChangePasswordWindow(_accounts, result.User.Id, force: true) { Owner = this };
+            change.ShowDialog();
+
+            var refreshed = await _accounts.GetByIdAsync(result.User.Id);
+            if (refreshed != null) _session.RefreshUser(refreshed);
         }
 
-        if (!IsLocked) PwdBox.Focus();
+        DialogResult = true;
+        Close();
     }
 
-    private void StartLockCountdown()
+    private static string Describe(LoginResult result) => result.ErrorKey switch
     {
+        "AuthErrLocked" => Loc.F("AuthErrLocked", "Account locked. Retry in {0} second(s).", result.RemainingSeconds),
+        "AuthErrBadPassword" => Loc.F("AuthErrBadPassword", "Incorrect password. {0} attempt(s) left.", result.AttemptsLeft),
+        "AuthErrInactive" => Loc.T("AuthErrInactive", "This account is disabled."),
+        _ => Loc.T("AuthErrUnknownUser", "Unknown user name or password.")
+    };
+
+    private void StartLockCountdown(int seconds)
+    {
+        DateTime until = DateTime.Now.AddSeconds(seconds);
+
         PwdBox.IsEnabled = false;
+        TxtPasswordVisible.IsEnabled = false;
+        ChkShowPassword.IsEnabled = false;
         BtnConfirm.IsEnabled = false;
 
         _lockTimer?.Stop();
         _lockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _lockTimer.Tick += (_, _) =>
         {
-            int left = (int)Math.Ceiling((s_lockedUntil - DateTime.Now).TotalSeconds);
+            int left = (int)Math.Ceiling((until - DateTime.Now).TotalSeconds);
             if (left <= 0)
             {
-                _lockTimer?.Stop();
-                _lockTimer = null;
-                PwdBox.IsEnabled = true;
-                BtnConfirm.IsEnabled = true;
+                StopLockCountdown();
                 TxtError.Visibility = Visibility.Collapsed;
                 PwdBox.Clear();
-                PwdBox.Focus();
+                TxtPasswordVisible.Clear();
+                if (ChkShowPassword.IsChecked == true) TxtPasswordVisible.Focus();
+                else PwdBox.Focus();
                 return;
             }
-            ShowError(Loc.F("MsgPwdLocked", "Too many failed attempts. Please retry in {0} second(s).", left));
+            ShowError(Loc.F("AuthErrLocked", "Account locked. Retry in {0} second(s).", left));
         };
         _lockTimer.Start();
-        ShowError(Loc.F("MsgPwdLocked", "Too many failed attempts. Please retry in {0} second(s).",
-            (int)Math.Ceiling((s_lockedUntil - DateTime.Now).TotalSeconds)));
+        ShowError(Loc.F("AuthErrLocked", "Account locked. Retry in {0} second(s).", seconds));
+    }
+
+    private void StopLockCountdown()
+    {
+        _lockTimer?.Stop();
+        _lockTimer = null;
+        PwdBox.IsEnabled = true;
+        TxtPasswordVisible.IsEnabled = true;
+        ChkShowPassword.IsEnabled = true;
+        BtnConfirm.IsEnabled = true;
     }
 
     private void ShowError(string message)
     {
         TxtError.Text = message;
         TxtError.Visibility = Visibility.Visible;
-    }
-
-    private void OnAmendClick(object sender, RoutedEventArgs e)
-    {
-        var dlg = new ChangePasswordWindow(_repo) { Owner = this };
-        dlg.ShowDialog();
     }
 
     private void OnCancelClick(object sender, RoutedEventArgs e)
@@ -128,8 +198,7 @@ public partial class LoginWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        _lockTimer?.Stop();
-        _lockTimer = null;
+        StopLockCountdown();
         base.OnClosed(e);
     }
 }

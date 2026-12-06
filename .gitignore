@@ -16,6 +16,7 @@ Data/
 
 # 桌面工具项目数据
 .workbuddy/
+.codeartsdoer/
 
 # 系统文件
 Thumbs.db

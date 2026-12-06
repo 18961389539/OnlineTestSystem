@@ -13,6 +13,9 @@ public partial class HistoryQueryViewModel : ObservableObject
 {
     private readonly OnlineTestRepository _repo;
     private readonly ExcelReportExporter _exporter;
+    private CancellationTokenSource? _detailLoadCts;
+
+    public HistoryDetailViewModel Detail { get; }
 
     public ObservableCollection<TestRecord> Records { get; } = new();
 
@@ -20,6 +23,17 @@ public partial class HistoryQueryViewModel : ObservableObject
     public ICollectionView RecordView { get; }
 
     [ObservableProperty] private string _recordFilter = string.Empty;
+
+    /// <summary>当前选中行：报告与标签打印的作用对象。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedRecord))]
+    private TestRecord? _selectedRecord;
+
+    public bool HasSelectedRecord => SelectedRecord != null;
+
+    /// <summary>右侧详情抽屉是否展开。切换选中行时抽屉内容同步刷新。</summary>
+    [ObservableProperty] private bool _isDetailOpen;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ExportVisibleScopeText))]
     private int _visibleRecordCount;
@@ -40,6 +54,9 @@ public partial class HistoryQueryViewModel : ObservableObject
     public string EmptyStateHint => HasQueried
         ? Loc.T("MsgHistoryNoMatches", "No matching records. Adjust the query conditions or search text.")
         : Loc.T("MsgHistoryInitialHint", "Set a query field or time range, then click Query.");
+    /// <summary>空状态提供一个立刻可用的动作，避免用户对着空表无从下手。</summary>
+    public string EmptyStateActionText => Loc.T("MsgHistoryEmptyAction", "查询近 7 天");
+    public System.Windows.Input.ICommand EmptyStateActionCommand => QuickLast7DaysCommand;
     public bool ExportVisibleOnly
     {
         get => !ExportAllMatching;
@@ -51,6 +68,9 @@ public partial class HistoryQueryViewModel : ObservableObject
 
     public string ExportVisibleScopeText => Loc.F("OptExportVisible", "Visible rows ({0})", VisibleRecordCount);
     public string ExportAllScopeText => Loc.F("OptExportAllMatching", "All query results ({0} at query time; ignores table filter)", TotalRecordCount);
+
+    /// <summary>没有可见记录时导出无意义，按钮直接禁用，避免导出一张空表。</summary>
+    public bool CanExport => VisibleRecordCount > 0;
 
     private bool _isUpdatingRecords;
 
@@ -68,12 +88,55 @@ public partial class HistoryQueryViewModel : ObservableObject
         UpdateVisibleRecordCount();
     }
 
+    partial void OnSelectedRecordChanged(TestRecord? value)
+    {
+        if (value == null)
+        {
+            CancelDetailLoad();
+            IsDetailOpen = false;
+            return;
+        }
+
+        if (IsDetailOpen) _ = LoadDetailAsync(value, debounce: true);
+    }
+
+    private async Task LoadDetailAsync(TestRecord record, bool debounce)
+    {
+        CancelDetailLoad();
+        var cts = new CancellationTokenSource();
+        _detailLoadCts = cts;
+
+        try
+        {
+            if (debounce) await Task.Delay(180, cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            await Detail.LoadAsync(record, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // 用户快速切换行或关闭抽屉，取消上一次加载即可。
+        }
+        finally
+        {
+            cts.Dispose();
+            if (ReferenceEquals(_detailLoadCts, cts)) _detailLoadCts = null;
+        }
+    }
+
+    private void CancelDetailLoad()
+    {
+        var cts = _detailLoadCts;
+        _detailLoadCts = null;
+        cts?.Cancel();
+    }
+
     partial void OnExportAllMatchingChanged(bool value) => OnPropertyChanged(nameof(ExportVisibleOnly));
 
     partial void OnVisibleRecordCountChanged(int value)
     {
         ResultCountText = Loc.F("MsgHistoryVisibleCount", "Visible rows: {0}", value);
         OnPropertyChanged(nameof(ShowEmptyState));
+        OnPropertyChanged(nameof(CanExport));
     }
 
     partial void OnHasQueriedChanged(bool value)
@@ -87,20 +150,30 @@ public partial class HistoryQueryViewModel : ObservableObject
     [ObservableProperty] private int _queryFieldIndex;
     [ObservableProperty] private string _keyword = string.Empty;
     [ObservableProperty] private bool _useTimeRange;
-    [ObservableProperty] private DateTime _fromDate = DateTime.Today;
-    [ObservableProperty] private DateTime _toDate = DateTime.Today.AddDays(1);
+    // 默认给出近 7 天范围：首次勾选时间筛选时不会突然落到"今天"而把历史数据全部过滤掉
+    [ObservableProperty] private DateTime _fromDate = DateTime.Today.AddDays(-7);
+    [ObservableProperty] private DateTime _toDate = DateTime.Today;
     [ObservableProperty] private string _statusText = string.Empty;
     [ObservableProperty] private bool _hasStatusError;
+
+    // 列显示分组：关键列（编号/条码/机型/判定）始终冻结，次要列按需显示
+    [ObservableProperty] private bool _showMainMeasurements = true;
+    [ObservableProperty] private bool _showSubMeasurements = true;
+    [ObservableProperty] private bool _showExtraColumns = true;
 
     private HistoryQueryType _lastQueryType = HistoryQueryType.All;
     private string? _lastKeyword;
     private DateTime? _lastFromDate;
     private DateTime? _lastToDate;
 
-    public HistoryQueryViewModel(OnlineTestRepository repo, ExcelReportExporter exporter)
+    public HistoryQueryViewModel(
+        OnlineTestRepository repo,
+        ExcelReportExporter exporter,
+        TestReportDataBuilder? reportBuilder = null)
     {
         _repo = repo;
         _exporter = exporter;
+        Detail = new HistoryDetailViewModel(repo, reportBuilder);
 
         RecordView = CollectionViewSource.GetDefaultView(Records);
         RecordView.Filter = obj =>
@@ -120,15 +193,33 @@ public partial class HistoryQueryViewModel : ObservableObject
         ResultCountText = Loc.F("MsgHistoryVisibleCount", "Visible rows: {0}", 0);
     }
 
+    [RelayCommand]
+    private async Task OpenDetailAsync()
+    {
+        if (SelectedRecord == null) return;
+
+        IsDetailOpen = true;
+        await LoadDetailAsync(SelectedRecord, debounce: false);
+    }
+
+    [RelayCommand]
+    private void CloseDetail()
+    {
+        CancelDetailLoad();
+        IsDetailOpen = false;
+    }
+
     /// <summary>一键清空查询条件与结果，回到初始空状态。</summary>
     [RelayCommand]
     private void ResetConditions()
     {
+        CancelDetailLoad();
+        IsDetailOpen = false;
         QueryFieldIndex = 0;
         Keyword = string.Empty;
         UseTimeRange = false;
-        FromDate = DateTime.Today;
-        ToDate = DateTime.Today.AddDays(1);
+        FromDate = DateTime.Today.AddDays(-7);
+        ToDate = DateTime.Today;
         FilterNgOnly = false;
         RecordFilter = string.Empty;
         ExportAllMatching = false;
@@ -226,7 +317,7 @@ public partial class HistoryQueryViewModel : ObservableObject
     {
         UseTimeRange = true;
         FromDate = DateTime.Today;
-        ToDate = DateTime.Today.AddDays(1);
+        ToDate = DateTime.Today;
         return QueryAsync();
     }
 
@@ -235,7 +326,7 @@ public partial class HistoryQueryViewModel : ObservableObject
     {
         UseTimeRange = true;
         FromDate = DateTime.Today.AddDays(-6);
-        ToDate = DateTime.Today.AddDays(1);
+        ToDate = DateTime.Today;
         return QueryAsync();
     }
 
@@ -244,12 +335,22 @@ public partial class HistoryQueryViewModel : ObservableObject
     {
         UseTimeRange = true;
         FromDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-        ToDate = DateTime.Today.AddDays(1);
+        ToDate = DateTime.Today;
         return QueryAsync();
     }
 
-    public string? GetExportUnavailableReason()
+    /// <summary>
+    /// 生成报告数据：限值优先取记录内的规格快照；旧记录没有快照时回退到同名机型。
+    /// </summary>
+    public async Task<TestReportData> BuildReportAsync(TestRecord record, ReportTexts texts, string softwareVersion)
     {
+        var model = await _repo.GetModelByNameAsync(record.ModelName);
+        return new TestReportDataBuilder().Build(record, model, texts, softwareVersion);
+    }
+
+    public Task<AppRuntimeSettings> GetRuntimeSettingsAsync() => _repo.GetRuntimeSettingsAsync();
+
+    public string? GetExportUnavailableReason()    {
         if (!HasQueried)
             return Loc.T("MsgExportNoRecords", "No records to export. Please click Query first.");
         if (TotalRecordCount == 0)
@@ -288,7 +389,8 @@ public partial class HistoryQueryViewModel : ObservableObject
         Directory.CreateDirectory(exportDir);
         string target = customSavePath ?? Path.Combine(exportDir, $"{DateTime.Now:yyyyMMddHHmmss}.xlsx");
 
-        _exporter.ExportRecords(exportList, template, target);
+        _exporter.ExportRecords(exportList, template, target,
+            Loc.T("XlsxSheetRawRecords", "Raw Records"));
         SetStatus(Loc.F("MsgExported", "Exported {0} record(s) to {1}", exportList.Count, target));
         return target;
     }

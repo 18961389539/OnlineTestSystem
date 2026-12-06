@@ -28,16 +28,18 @@
                    VerticalAlignment="Center" TextWrapping="Wrap" />
 
         <Border Grid.Row="0" Grid.Column="1" Height="48" CornerRadius="{StaticResource Radius.Md}"
-                BorderThickness="1.2"
-                Background="{Binding Value.Status, ElementName=Root, Converter={StaticResource StatusBackground}}">
+                BorderThickness="1.2">
             <Border.Style>
                 <Style TargetType="Border">
+                    <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
                     <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
+                            <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
                             <Setter Property="BorderBrush" Value="{DynamicResource Brush.PassOutline}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
+                            <Setter Property="Background" Value="{DynamicResource Brush.FailSurface}" />
                             <Setter Property="BorderBrush" Value="{DynamicResource Brush.Fail}" />
                             <Setter Property="BorderThickness" Value="1.8" />
                         </DataTrigger>
@@ -46,21 +48,53 @@
             </Border.Style>
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding Value.Status, ElementName=Root, Converter={StaticResource StatusSymbol}}"
-                           Foreground="{Binding Value.Status, ElementName=Root, Converter={StaticResource StatusBrush}}"
-                           Margin="12,0,8,0" VerticalAlignment="Center"
-                           FontSize="{DynamicResource FontSize.Number}" FontWeight="Bold" />
-                <TextBlock Grid.Column="1" Text="{Binding Value.DisplayValue, ElementName=Root}"
+                           Grid.Column="1"
+                           Margin="0,0,8,0" VerticalAlignment="Center"
+                           FontSize="{DynamicResource FontSize.Number}" FontWeight="Bold">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                            <!-- 未测量时只保留一个破折号（值本身显示 —），避免出现 "— —" 双占位 -->
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="NotTested">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Grid.Column="2" Text="{Binding Value.DisplayValue, ElementName=Root}"
                            FontFamily="{DynamicResource FontFamily.Numeric}"
                            FontSize="{DynamicResource FontSize.Number}" FontWeight="Bold"
-                           Foreground="{Binding Value.Status, ElementName=Root, Converter={StaticResource StatusBrush}}"
-                           VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{Binding Unit, ElementName=Root}"
-                           Margin="8,0,12,0" VerticalAlignment="Center"
+                           VerticalAlignment="Center">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Grid.Column="3" Text="{Binding Unit, ElementName=Root}"
+                           Margin="8,0,14,9" VerticalAlignment="Bottom"
                            FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
                            Foreground="{DynamicResource Brush.TextSecondary}" />
             </Grid>
@@ -68,7 +102,7 @@
 
         <!-- 公差区间标尺（Bullet Gauge）：左 20% 低于下限 / 中 60% 合格区间 / 右 20% 超上限 -->
         <Grid x:Name="GaugeHost" Grid.Row="1" Grid.Column="1" Margin="2,4,2,0" Height="8"
-              SizeChanged="OnGaugeSizeChanged">
+              SizeChanged="OnGaugeSizeChanged" ToolTip="{DynamicResource TipGaugeLegend}">
             <Grid Height="4" VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="0.2*" />

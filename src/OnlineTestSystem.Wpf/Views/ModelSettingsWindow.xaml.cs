@@ -35,8 +35,12 @@ public partial class ModelSettingsWindow : Window
     private bool EnsureAdminLoggedIn()
     {
         if (_vm.IsAdminLoggedIn) return true;
-        var repo = _services.GetRequiredService<OnlineTestRepository>();
-        var login = new LoginWindow(repo) { Owner = this };
+
+        var accounts = _services.GetService<UserAccountService>();
+        var session = _services.GetService<SessionService>();
+        if (accounts == null || session == null) return false;
+
+        var login = new LoginWindow(accounts, session) { Owner = this };
         if (login.ShowDialog() == true && login.IsAuthenticated)
         {
             _vm.IsAdminLoggedIn = true;
@@ -91,7 +95,7 @@ public partial class ModelSettingsWindow : Window
             _vm.ShowValidationNotice(error);
             return;
         }
-        await _vm.PersistActiveRuntimeAsync();
+        if (!await _vm.PersistActiveRuntimeAsync()) return;
         var dbgVm = _services.GetRequiredService<DeviceDebugViewModel>();
         var win = new DeviceDebugWindow(dbgVm) { Owner = this };
         win.ShowDialog();
@@ -171,8 +175,8 @@ public partial class ModelSettingsWindow : Window
         }
 
         e.Cancel = true;
+        if (!await _vm.PersistActiveRuntimeAsync()) return;
         _allowClose = true;
-        await _vm.PersistActiveRuntimeAsync();
         Close();
     }
 }

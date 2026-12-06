@@ -79,6 +79,60 @@ public class SqliteRepositoryAndExportTests : IDisposable
     }
 
     [Fact]
+    public async Task GetRecordsBySn_IsExactOrderedAndLimited()
+    {
+        var repo = new OnlineTestRepository(_factory);
+        var t = new DateTime(2026, 12, 4, 9, 0, 0);
+
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.TestRecords.AddRange(
+                new TestRecord { RecId = "R1", Sn = "SN-A", ModelName = "M", AddTime = t, TestValue = "NG" },
+                new TestRecord { RecId = "R2", Sn = "SN-A", ModelName = "M", AddTime = t.AddMinutes(2), TestValue = "OK" },
+                new TestRecord { RecId = "R3", Sn = "SN-A", ModelName = "M", AddTime = t.AddMinutes(1), TestValue = "OK" },
+                new TestRecord { RecId = "R4", Sn = "SN-AB", ModelName = "M", AddTime = t.AddMinutes(3), TestValue = "OK" });
+            await db.SaveChangesAsync();
+        }
+
+        var rows = await repo.GetRecordsBySnAsync("SN-A", 50);
+        Assert.Equal(3, rows.Count);
+        Assert.Equal("R2", rows[0].RecId);
+        Assert.Equal("R3", rows[1].RecId);
+        Assert.Equal("R1", rows[2].RecId);
+        Assert.All(rows, row => Assert.Equal("SN-A", row.Sn));
+
+        var limited = await repo.GetRecordsBySnAsync("SN-A", 2);
+        Assert.Equal(2, limited.Count);
+
+        // 精确匹配：不能把 SN-AB 也带出来
+        Assert.Empty(await repo.GetRecordsBySnAsync("SN", 50));
+    }
+
+    [Fact]
+    public async Task GetRecordsBySn_IsCaseInsensitive()
+    {
+        var repo = new OnlineTestRepository(_factory);
+        var t = new DateTime(2026, 12, 4, 11, 0, 0);
+
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.TestRecords.Add(new TestRecord
+            {
+                RecId = "R10",
+                Sn = "sn-x",
+                ModelName = "M",
+                AddTime = t,
+                TestValue = "OK"
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var rows = await repo.GetRecordsBySnAsync("SN-X", 50);
+        Assert.Single(rows);
+        Assert.Equal("sn-x", rows[0].Sn);
+    }
+
+    [Fact]
     public async Task LegacyImporter_And_ExcelExporter_WorkWithRealLegacyFiles()
     {
         var legacyDir = @"D:\projects\私活\空气特性在线测试\在线测试20260629英文";
@@ -103,13 +157,13 @@ public class SqliteRepositoryAndExportTests : IDisposable
 
         var exporter = new ExcelReportExporter();
         var outXlsx = Path.Combine(_tempDir, "ExportVerify.xlsx");
-        exporter.ExportRecords(records, Path.Combine(legacyDir, "Report", "IEC.xlsx"), outXlsx);
+        exporter.ExportRecords(records, Path.Combine(legacyDir, "Report", "IEC.xlsx"), outXlsx, "Raw Records");
 
         Assert.True(File.Exists(outXlsx));
         using var wb = new XLWorkbook(outXlsx);
         Assert.Equal("ExportVerify", wb.Worksheet(1).Name);
         Assert.False(string.IsNullOrEmpty(wb.Worksheet(1).Cell(3, 1).GetString()));
-        Assert.Equal("原始记录", wb.Worksheet(2).Name);
+        Assert.Equal("Raw Records", wb.Worksheet(2).Name);
         Assert.False(string.IsNullOrEmpty(wb.Worksheet(2).Cell(3, 1).GetString()));
     }
 

@@ -7,8 +7,9 @@ public sealed class ExcelReportExporter
 {
     /// <summary>
     /// 使用原版 IEC.xlsx 模板填充 Sheet1（汇总）与 Sheet2（原始记录），脱离本地 Office COM 依赖且无 5000 条限制。
+    /// Sheet2 名称由界面按当前语言传入，数据层不依赖本地化资源。
     /// </summary>
-    public string ExportRecords(IReadOnlyList<TestRecord> records, string templatePath, string outputPath)
+    public string ExportRecords(IReadOnlyList<TestRecord> records, string templatePath, string outputPath, string rawSheetName)
     {
         if (!File.Exists(templatePath))
             throw new FileNotFoundException("Excel report template not found.", templatePath);
@@ -46,7 +47,7 @@ public sealed class ExcelReportExporter
         {
             var sheet2 = workbook.Worksheet(2);
             if (sheet2.IsProtected) sheet2.Unprotect();
-            sheet2.Name = "原始记录";
+            sheet2.Name = rawSheetName;
 
             for (int i = 0; i < records.Count; i++)
             {

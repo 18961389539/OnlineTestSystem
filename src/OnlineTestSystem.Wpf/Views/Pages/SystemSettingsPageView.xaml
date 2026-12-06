@@ -1,9 +1,21 @@
 <UserControl x:Class="OnlineTestSystem.Wpf.Views.Pages.SystemSettingsPageView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="0,0,0,12">
+        <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.45*" MinWidth="520" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="1*" MinWidth="340" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
             <!-- 标题栏 -->
+            <StackPanel Grid.Row="0" Grid.ColumnSpan="3">
             <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
                 <Grid>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -11,6 +23,24 @@
                               Fill="{DynamicResource Brush.Info}" Margin="0,0,10,0" VerticalAlignment="Center" />
                         <TextBlock Text="{DynamicResource NavSystem}" FontSize="{DynamicResource FontSize.Subtitle}"
                                    FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
+                        <Border Background="{DynamicResource Brush.WarningSurface}"
+                                BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
+                                CornerRadius="{StaticResource Radius.Sm}" Padding="8,2" Margin="10,0,0,0"
+                                VerticalAlignment="Center">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsDirty}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{DynamicResource SettingsUnsaved}"
+                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.WarningText}" />
+                        </Border>
                     </StackPanel>
                     <Button HorizontalAlignment="Right" Style="{StaticResource DialogPrimaryButton}"
                             Height="36" Padding="18,0" Click="OnSaveSystemSettingsClick">
@@ -23,12 +53,17 @@
                 </Grid>
             </Border>
 
-            <!-- 串口与硬件设置 -->
-            <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,12">
+            <controls:PageGuideView Margin="0,0,0,12" ManualPageIndex="4"
+                                    Body="{DynamicResource LblSystemTipsBody}" />
+            </StackPanel>
+
+            <!-- 左：串口与硬件设置 -->
+            <StackPanel Grid.Row="1" Grid.Column="0" VerticalAlignment="Top">
+                <Border Style="{StaticResource Card}" Padding="18,14">
                 <StackPanel>
                     <TextBlock Text="{DynamicResource TabDeviceSystem}" Style="{StaticResource CardTitle}" />
 
-                    <WrapPanel Margin="0,0,0,16">
+                    <WrapPanel Margin="0,0,0,14">
                         <StackPanel Orientation="Horizontal" Margin="0,0,28,8" VerticalAlignment="Center">
                             <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding UseMockHardware}" Margin="0,0,10,0" />
                             <TextBlock Text="{DynamicResource ChkUseMock}" VerticalAlignment="Center" FontWeight="SemiBold" />
@@ -51,7 +86,8 @@
                     <Grid Margin="0,0,0,10">
                         <TextBlock Text="{DynamicResource LblConnectionStatus}" Style="{StaticResource FieldLabel}" FontWeight="SemiBold" />
                         <Button HorizontalAlignment="Right" Height="32" Padding="12,0"
-                                Style="{StaticResource DialogButton}" Command="{Binding RefreshPortsCommand}">
+                                Style="{StaticResource DialogButton}" Command="{Binding RefreshPortsCommand}"
+                                IsEnabled="{Binding UseMockHardware, Converter={StaticResource InverseBoolConverter}}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{DynamicResource Icon.Refresh}" Width="13" Height="13" Stretch="Uniform"
                                       Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,6,0" VerticalAlignment="Center" />
@@ -60,68 +96,166 @@
                         </Button>
                     </Grid>
 
-                    <UniformGrid Columns="4" Margin="0,0,0,8">
-                        <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
-                                BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,10,0">
+                    <Grid Margin="0,0,0,10">
+                        <!-- 实机模式：四路串口配置与诊断 -->
+                        <StackPanel x:Name="RealPortPanel">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding UseMockHardware}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <UniformGrid Columns="4">
+                                <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
+                                        BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,10,0">
+                                    <StackPanel>
+                                        <TextBlock Text="4I4D (IO)" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
+                                        <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com4I4D}" IsEditable="True" Height="32" />
+                                        <TextBlock Text="{Binding Com4I4DStatus.Text}" Foreground="{Binding Com4I4DStatus.Brush}" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,5,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
+                                        BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,10,0">
+                                    <StackPanel>
+                                        <TextBlock Text="871XC / ZWD415" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
+                                        <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com871XC}" IsEditable="True" Height="32" />
+                                        <TextBlock Text="{Binding Com871XCStatus.Text}" Foreground="{Binding Com871XCStatus.Brush}" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,5,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
+                                        BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,10,0">
+                                    <StackPanel>
+                                        <TextBlock Text="218A (Pressure)" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
+                                        <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com218A}" IsEditable="True" Height="32" />
+                                        <TextBlock Text="{Binding Com218AStatus.Text}" Foreground="{Binding Com218AStatus.Brush}" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,5,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
+                                        BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10">
+                                    <StackPanel>
+                                        <TextBlock Text="BDSWL (Env)" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
+                                        <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComDwsp}" IsEditable="True" Height="32" />
+                                        <TextBlock Text="{Binding ComDwspStatus.Text}" Foreground="{Binding ComDwspStatus.Brush}" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,5,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+                            <TextBlock Text="{Binding PortValidationMessage}" Foreground="{Binding PortValidationBrush}"
+                                       FontWeight="SemiBold" TextWrapping="Wrap" ToolTip="{Binding ConnectionErrorTip}" />
+                            <TextBlock Text="{DynamicResource LblPortHint}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        </StackPanel>
+
+                        <!-- 仿真模式：不再展示物理端口缺失告警 -->
+                        <Border x:Name="MockPortPanel" Background="{DynamicResource Brush.PassSurface}"
+                                BorderBrush="{DynamicResource Brush.PassOutline}" BorderThickness="1"
+                                CornerRadius="{StaticResource Radius.Md}" Padding="16,14">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding UseMockHardware}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
                             <StackPanel>
-                                <TextBlock Text="4I4D (IO)" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
-                                <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com4I4D}" IsEditable="True" Height="32" />
-                                <TextBlock Text="{Binding Com4I4DStatus.Text}" Foreground="{Binding Com4I4DStatus.Brush}" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,5,0,0" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="{DynamicResource Icon.Check}" Width="16" Height="16" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.Pass}" Margin="0,0,8,0" />
+                                    <TextBlock Text="{DynamicResource SettingsMockPortsTitle}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.Pass}" />
+                                </StackPanel>
+                                <TextBlock Text="{DynamicResource SettingsMockPortsBody}" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSize.Caption}"
+                                           Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0" />
                             </StackPanel>
                         </Border>
-
-                        <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
-                                BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,10,0">
-                            <StackPanel>
-                                <TextBlock Text="871XC / ZWD415" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
-                                <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com871XC}" IsEditable="True" Height="32" />
-                                <TextBlock Text="{Binding Com871XCStatus.Text}" Foreground="{Binding Com871XCStatus.Brush}" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,5,0,0" />
-                            </StackPanel>
-                        </Border>
-
-                        <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
-                                BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,10,0">
-                            <StackPanel>
-                                <TextBlock Text="218A (Pressure)" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
-                                <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com218A}" IsEditable="True" Height="32" />
-                                <TextBlock Text="{Binding Com218AStatus.Text}" Foreground="{Binding Com218AStatus.Brush}" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,5,0,0" />
-                            </StackPanel>
-                        </Border>
-
-                        <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
-                                BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10">
-                            <StackPanel>
-                                <TextBlock Text="BDSWL (Env)" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
-                                <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComDwsp}" IsEditable="True" Height="32" />
-                                <TextBlock Text="{Binding ComDwspStatus.Text}" Foreground="{Binding ComDwspStatus.Brush}" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,5,0,0" />
-                            </StackPanel>
-                        </Border>
-                    </UniformGrid>
-
-                    <WrapPanel Margin="0,6,0,0">
-                        <TextBlock Text="{Binding PortValidationMessage}" Foreground="{Binding PortValidationBrush}"
-                                   FontWeight="SemiBold" Margin="0,0,20,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding ConnectionSummary}" Foreground="{Binding ConnectionSummaryBrush}"
-                                   ToolTip="{Binding ConnectionErrorTip}" VerticalAlignment="Center" />
-                    </WrapPanel>
+                    </Grid>
                 </StackPanel>
             </Border>
 
-            <!-- 外观、语言与安全 -->
-            <Border Style="{StaticResource Card}" Padding="18,14">
-                <StackPanel>
-                    <TextBlock Text="{DynamicResource GrpAppearanceSecurity}" Style="{StaticResource CardTitle}" />
-                    <WrapPanel VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Margin="0,0,28,8" VerticalAlignment="Center">
-                            <TextBlock Text="{DynamicResource LblLanguageColon}" Style="{StaticResource FieldLabel}" Margin="0,0,10,0" />
-                            <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding SelectedLanguage}" Width="140" Height="32" VerticalContentAlignment="Center">
-                                <ComboBoxItem Content="{DynamicResource LangEnglish}" Tag="en-US" />
-                                <ComboBoxItem Content="{DynamicResource LangChinese}" Tag="zh-CN" />
-                            </ComboBox>
-                        </StackPanel>
+                <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource GrpReportLabel}" Style="{StaticResource CardTitle}" />
 
-                        <Button Style="{StaticResource DialogButton}" Height="34" Padding="14,0" Margin="0,0,12,8"
-                                Click="OnToggleThemeClick">
+                            <TextBlock Text="{DynamicResource LblLabelPrinter}" Style="{StaticResource FieldLabel}" Margin="0,0,0,6" />
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                            <ComboBox Grid.Column="0" ItemsSource="{Binding AvailablePrinters}"
+                                      Text="{Binding LabelPrinterName, UpdateSourceTrigger=PropertyChanged}"
+                                      IsEditable="True"
+                                      Height="32" VerticalContentAlignment="Center"
+                                      ToolTip="{DynamicResource TipLabelPrinter}" />
+                                <Button Grid.Column="1" Width="34" Height="32" Margin="8,0,0,0"
+                                        Style="{StaticResource DialogButton}"
+                                        Command="{Binding RefreshPrintersCommand}"
+                                        ToolTip="{DynamicResource BtnRefreshPorts}">
+                                    <Path Data="{DynamicResource Icon.Refresh}" Width="13" Height="13" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.TextPrimary}" />
+                                </Button>
+                            </Grid>
+
+                            <TextBlock Text="{DynamicResource LblLabelSize}" Style="{StaticResource FieldLabel}" Margin="0,0,0,6" />
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource SettingsLabelWidth}" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
+                                <TextBox Grid.Column="1" Text="{Binding LabelWidthMm, UpdateSourceTrigger=PropertyChanged}"
+                                         MinWidth="88" Height="32" VerticalContentAlignment="Center" TextAlignment="Right" />
+                                <TextBlock Grid.Column="2" Text="×" Margin="10,0" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brush.TextMuted}" />
+                                <TextBlock Grid.Column="3" Text="{DynamicResource SettingsLabelHeight}" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
+                                <TextBox Grid.Column="4" Text="{Binding LabelHeightMm, UpdateSourceTrigger=PropertyChanged}"
+                                         MinWidth="88" Height="32" VerticalContentAlignment="Center" TextAlignment="Right" Margin="0,0,10,0" />
+                                <TextBlock Grid.Column="5" Text="mm" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brush.TextMuted}" />
+                            </Grid>
+                            <TextBlock Text="{DynamicResource SettingsLabelSizeHint}" TextWrapping="Wrap"
+                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,12" />
+
+                            <StackPanel Orientation="Horizontal" ToolTip="{DynamicResource TipAutoPrintLabel}">
+                                <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding AutoPrintLabel}"
+                                              Margin="0,0,10,0" />
+                                <TextBlock Text="{DynamicResource ChkAutoPrintLabel}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- 右：外观、语言与安全 -->
+            <StackPanel Grid.Row="1" Grid.Column="2">
+                <Border Style="{StaticResource Card}" Padding="18,14">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource GrpAppearanceSecurity}" Style="{StaticResource CardTitle}" />
+
+                        <TextBlock Text="{DynamicResource LblLanguageColon}" Style="{StaticResource FieldLabel}" Margin="0,0,0,6" />
+                        <ComboBox x:Name="LanguageBox" SelectedValuePath="Tag" SelectedValue="{Binding SelectedLanguage}"
+                                  Height="32" VerticalContentAlignment="Center" Margin="0,0,0,14"
+                                  SelectionChanged="OnLanguageChanged">
+                            <ComboBoxItem Content="{DynamicResource LangEnglish}" Tag="en-US" />
+                            <ComboBoxItem Content="{DynamicResource LangChinese}" Tag="zh-CN" />
+                            <ComboBoxItem Content="{DynamicResource LangGerman}" Tag="de-DE" />
+                        </ComboBox>
+
+                        <Button Style="{StaticResource DialogButton}" Height="34" Padding="14,0" Margin="0,0,0,10"
+                                HorizontalAlignment="Stretch" Click="OnToggleThemeClick">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{DynamicResource Icon.Moon}" Width="14" Height="14" Stretch="Uniform"
                                       Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,8,0" VerticalAlignment="Center" />
@@ -129,17 +263,45 @@
                             </StackPanel>
                         </Button>
 
-                        <Button Style="{StaticResource DialogButton}" Height="34" Padding="14,0" Margin="0,0,0,8"
-                                Click="OnChangePasswordClick">
+                        <Button Style="{StaticResource DialogButton}" Height="34" Padding="14,0"
+                                HorizontalAlignment="Stretch" Click="OnChangePasswordClick">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{DynamicResource Icon.Lock}" Width="14" Height="14" Stretch="Uniform"
                                       Fill="{DynamicResource Brush.AdminAccent}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                 <TextBlock Text="{DynamicResource BtnAmend}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                    </WrapPanel>
-                </StackPanel>
-            </Border>
-        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource GrpConfigPackage}" Style="{StaticResource CardTitle}" />
+                        <TextBlock Text="{DynamicResource LblConfigPackageHint}" TextWrapping="Wrap"
+                                   FontSize="{DynamicResource FontSize.Caption}"
+                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button Height="34" Padding="14,0" Margin="0,0,10,0" Style="{StaticResource DialogButton}"
+                                    Click="OnExportConfigClick" ToolTip="{DynamicResource TipExportConfig}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{DynamicResource Icon.Export}" Width="14" Height="14" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource BtnExportConfig}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Height="34" Padding="14,0" Style="{StaticResource DialogButton}"
+                                    Click="OnImportConfigClick" ToolTip="{DynamicResource TipImportConfig}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{DynamicResource Icon.FolderOpen}" Width="14" Height="14" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource BtnImportConfig}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </Grid>
     </ScrollViewer>
 </UserControl>

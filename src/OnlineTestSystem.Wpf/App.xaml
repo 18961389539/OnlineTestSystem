@@ -20,6 +20,9 @@
             <conv:InverseBoolConverter x:Key="InverseBoolConverter" />
             <conv:ChannelStateTextConverter x:Key="ChannelStateTextConverter" />
             <conv:ChannelStateBrushConverter x:Key="ChannelStateBrushConverter" />
+            <conv:DeviceNameConverter x:Key="DeviceNameConverter" />
+            <conv:DeviceEventKindConverter x:Key="DeviceEventKindConverter" />
+            <conv:DeviceEventMessageConverter x:Key="DeviceEventMessageConverter" />
             <!-- 全局默认字体：Control.FontFamily 与 TextElement.FontFamily 同源，子控件自动继承 -->
             <Style TargetType="Window">
                 <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Ui}" />

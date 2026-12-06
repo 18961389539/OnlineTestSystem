@@ -17,15 +17,15 @@
     <!-- ===== 文本 ===== -->
     <SolidColorBrush x:Key="Brush.TextInk" Color="#FFFFFFFF" />
     <SolidColorBrush x:Key="Brush.TextPrimary" Color="#FFF1F5F9" />
-    <SolidColorBrush x:Key="Brush.TextSecondary" Color="#FFCBD5E1" />
-    <SolidColorBrush x:Key="Brush.TextMuted" Color="#FF94A3B8" />
-    <SolidColorBrush x:Key="Brush.TextDisabled" Color="#FF64748B" />
+    <SolidColorBrush x:Key="Brush.TextSecondary" Color="#FFE2E8F0" />
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="#FFCBD5E1" />
+    <SolidColorBrush x:Key="Brush.TextDisabled" Color="#FF94A3B8" />
     <SolidColorBrush x:Key="Brush.TextOnDark" Color="#FFFFFFFF" />
 
     <!-- ===== 数值与输入 ===== -->
     <SolidColorBrush x:Key="Brush.ValueText" Color="#FF60A5FA" />
-    <SolidColorBrush x:Key="Brush.EditableSurface" Color="#FF292519" />
-    <SolidColorBrush x:Key="Brush.ElectricSurface" Color="#FF311E26" />
+    <SolidColorBrush x:Key="Brush.EditableSurface" Color="#FF1B2534" />
+    <SolidColorBrush x:Key="Brush.ElectricSurface" Color="#FF1A2432" />
     <SolidColorBrush x:Key="Brush.Required" Color="#FFF87171" />
 
     <!-- ===== 信息蓝 ===== -->
@@ -41,10 +41,10 @@
     <SolidColorBrush x:Key="Brush.ControlPressed" Color="#FF1E3A5F" />
     <SolidColorBrush x:Key="Brush.FocusOutline" Color="#FF60A5FA" />
 
-    <!-- ===== 合格（Okabe-Ito 蓝高对比版） ===== -->
-    <SolidColorBrush x:Key="Brush.Pass" Color="#FF38BDF8" />
-    <SolidColorBrush x:Key="Brush.PassSurface" Color="#FF132D46" />
-    <SolidColorBrush x:Key="Brush.PassOutline" Color="#FF0284C7" />
+    <!-- ===== 合格（Okabe-Ito 蓝绿高对比版） ===== -->
+    <SolidColorBrush x:Key="Brush.Pass" Color="#FF34D399" />
+    <SolidColorBrush x:Key="Brush.PassSurface" Color="#FF0F2E24" />
+    <SolidColorBrush x:Key="Brush.PassOutline" Color="#FF0B5F49" />
 
     <!-- ===== 超差（Okabe-Ito 朱红高对比版） ===== -->
     <SolidColorBrush x:Key="Brush.Fail" Color="#FFFB923C" />
@@ -79,8 +79,8 @@
     <Color x:Key="DarkAccentColor">#FFEA580C</Color>
 
     <Color x:Key="PrimaryTextColor">#FFF1F5F9</Color>
-    <Color x:Key="SecondaryTextColor">#FFCBD5E1</Color>
-    <Color x:Key="ThirdlyTextColor">#FF94A3B8</Color>
+    <Color x:Key="SecondaryTextColor">#FFE2E8F0</Color>
+    <Color x:Key="ThirdlyTextColor">#FFCBD5E1</Color>
     <Color x:Key="ReverseTextColor">#FF0F172A</Color>
     <Color x:Key="TextIconColor">#FFF1F5F9</Color>
     <Color x:Key="TitleColor">#FFF1F5F9</Color>

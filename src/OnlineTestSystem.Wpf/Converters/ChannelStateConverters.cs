@@ -13,9 +13,10 @@ public sealed class ChannelStateTextConverter : IValueConverter
             {
                 DebugChannelState.On => "ON",
                 DebugChannelState.Off => "OFF",
-                _ => "?"
+                // 未连接时用可读文案代替孤零零的"?"，避免被当成排版错误
+                _ => Loc.T("LblChannelUnknown", "N/A")
             }
-            : "?";
+            : Loc.T("LblChannelUnknown", "N/A");
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         => throw new NotSupportedException();
@@ -23,7 +24,7 @@ public sealed class ChannelStateTextConverter : IValueConverter
 
 public sealed class ChannelStateBrushConverter : IValueConverter
 {
-    private static Brush UnknownBrush => ThemeBrush.Get("Brush.Outline", 0xFF9CA3AF);
+    private static Brush UnknownBrush => ThemeBrush.Get("Brush.TextMuted", 0xFF6B7280);
     private static Brush OnBrush => ThemeBrush.Get("Brush.Danger", 0xFFDC2626);
     private static Brush OffBrush => ThemeBrush.Get("Brush.SuccessOutline", 0xFF16A34A);
 

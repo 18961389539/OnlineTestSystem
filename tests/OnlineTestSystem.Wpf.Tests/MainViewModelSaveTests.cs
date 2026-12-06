@@ -26,7 +26,8 @@ using OnlineTestSystem.Wpf.Views;
 
 namespace OnlineTestSystem.Wpf.Tests;
 
-public class MainViewModelSaveTests(WpfDispatcherFixture ui) : IClassFixture<WpfDispatcherFixture>
+[Collection(WpfCollection.Name)]
+public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 {
     [Fact]
     public Task MainWindow_UnshownPreviewDoesNotSaveSerialNumber()
@@ -744,6 +745,9 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui) : IClassFixture<Wpf
             var window = new MainWindow(vm, services);
             var content = (FrameworkElement)window.Content;
             var scroll = (ScrollViewer)window.FindName("MainContentScrollViewer");
+            // 页面本身有 1040px 的 MinWidth；本测试关注“长数值是否撑开单元格”，
+            // 先移除页面级最小宽度，避免它掩盖内容宽度的增长。
+            ((FrameworkElement)scroll.Content).MinWidth = 0;
             for (int i = 0; i < 3; i++)
             {
                 content.Measure(new Size(650, 554));
@@ -751,7 +755,11 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui) : IClassFixture<Wpf
                 content.UpdateLayout();
                 await FlushUiAsync();
             }
-            double initialExtent = scroll.ExtentWidth;
+            var flowRow = Descendants<MeasurementRow>(content).First();
+            var value = Assert.Single(Descendants<TextBlock>(flowRow)
+                .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "Value.DisplayValue"));
+            var cell = (FrameworkElement)VisualTreeHelper.GetParent(value);
+            double initialCellWidth = cell.ActualWidth;
             vm.OpenFlow = MeasuredField.FromValue(1234567890123456, JudgementStatus.Ng);
             for (int i = 0; i < 3; i++)
             {
@@ -759,10 +767,6 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui) : IClassFixture<Wpf
                 await FlushUiAsync();
             }
 
-            var flowRow = Descendants<MeasurementRow>(content).First();
-            var value = Assert.Single(Descendants<TextBlock>(flowRow)
-                .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "Value.DisplayValue"));
-            var cell = (FrameworkElement)VisualTreeHelper.GetParent(value);
             var unit = Descendants<TextBlock>(cell).Last();
             var valueBounds = value.TransformToAncestor(cell).TransformBounds(new Rect(value.RenderSize));
             var unitBounds = unit.TransformToAncestor(cell).TransformBounds(new Rect(unit.RenderSize));
@@ -770,7 +774,8 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui) : IClassFixture<Wpf
             Assert.True(valueBounds.Right <= unitBounds.Left + 0.1);
             Assert.True(unitBounds.Right <= cell.ActualWidth + 0.1);
             Assert.True(scroll.ExtentWidth > scroll.ViewportWidth);
-            Assert.True(scroll.ExtentWidth > initialExtent);
+            Assert.True(cell.ActualWidth > initialCellWidth,
+                $"Expected the measurement cell to grow for a long value: before={initialCellWidth}, after={cell.ActualWidth}.");
             var beforeScroll = cell.TransformToAncestor(scroll).TransformBounds(new Rect(cell.RenderSize));
             scroll.ScrollToHorizontalOffset(Math.Max(0, beforeScroll.Left - 8));
             content.UpdateLayout();
@@ -1092,6 +1097,9 @@ public sealed class WpfDispatcherFixture : IDisposable
                 app.Resources.Add("PassRateBrushConverter", new PassRateBrushConverter());
                 app.Resources.Add("ChannelStateTextConverter", new ChannelStateTextConverter());
                 app.Resources.Add("ChannelStateBrushConverter", new ChannelStateBrushConverter());
+                app.Resources.Add("DeviceNameConverter", new DeviceNameConverter());
+                app.Resources.Add("DeviceEventKindConverter", new DeviceEventKindConverter());
+                app.Resources.Add("DeviceEventMessageConverter", new DeviceEventMessageConverter());
                 _ready.SetResult(app.Dispatcher);
                 app.Run();
             }

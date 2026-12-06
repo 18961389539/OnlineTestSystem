@@ -1,6 +1,7 @@
 <UserControl x:Class="OnlineTestSystem.Wpf.Views.Pages.CalibrationDebugPageView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls">
     <UserControl.Resources>
         <Style x:Key="DeviceConnectionBadge" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
@@ -27,6 +28,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -40,8 +42,11 @@
             </StackPanel>
         </Border>
 
+        <controls:PageGuideView Grid.Row="1" Margin="0,0,0,10" ManualPageIndex="3"
+                                Body="{DynamicResource GuideCalibrationBody}" />
+
         <!-- 左右分栏：左校准系数 / 右硬件与IO开关调试 -->
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="0.95*" MinWidth="360" />
                 <ColumnDefinition Width="12" />
@@ -167,8 +172,14 @@
                                 <Button Content="{DynamicResource BtnLinkCard}" Width="115" Height="34" DockPanel.Dock="Right"
                                         Style="{StaticResource DialogPrimaryButton}"
                                         Command="{Binding LinkCardCommand}" />
-                                <TextBox Text="{Binding IoStatus}" Height="32" Margin="0,0,12,0" IsReadOnly="True"
-                                         VerticalContentAlignment="Center" Background="{DynamicResource Brush.SurfaceMuted}" />
+                                <!-- 连接状态用徽标表达，不用输入框（输入框外观会让人以为可以手动编辑） -->
+                                <Border Style="{StaticResource DeviceConnectionBadge}" Tag="{Binding IsIoConnected}"
+                                        CornerRadius="{StaticResource Radius.Sm}" Padding="10,5" Margin="0,0,12,0"
+                                        HorizontalAlignment="Left">
+                                    <TextBlock Text="{Binding IoStatus}" FontSize="{DynamicResource FontSize.Caption}"
+                                               FontWeight="SemiBold" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                </Border>
                             </DockPanel>
 
                             <TextBlock Text="{DynamicResource GrpOutputNode}" Style="{StaticResource CardTitle}" />
@@ -232,7 +243,8 @@
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource GrpVacuumGauge}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
                                 <Border Style="{StaticResource DeviceConnectionBadge}" Tag="{Binding IsPressureConnected}"
-                                        CornerRadius="{StaticResource Radius.Sm}" Padding="8,4" Margin="0,0,0,8">
+                                        CornerRadius="{StaticResource Radius.Sm}" Padding="8,4" Margin="0,0,0,8" MinWidth="240"
+                                        HorizontalAlignment="Left">
                                     <DockPanel>
                                         <TextBlock Text="{Binding PressureConnectionText}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding PressureLastReadText}" FontSize="{DynamicResource FontSize.CaptionSmall}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
@@ -247,9 +259,9 @@
                                     <TextBlock Text="{Binding PressureUnitLabel}" Margin="8,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <WrapPanel>
-                                    <Button Content="{DynamicResource BtnSwitchVacuumUnit}" Height="30" Padding="10,0" Margin="0,0,6,0"
+                                    <Button Content="{DynamicResource BtnSwitchVacuumUnit}" Height="32" MinWidth="150" Padding="10,0" Margin="0,0,8,0"
                                             Style="{StaticResource DialogButton}" Command="{Binding SwitchUnitCommand}" />
-                                    <Button Content="{DynamicResource BtnReadVacuum}" Height="30" Padding="10,0"
+                                    <Button Content="{DynamicResource BtnReadVacuum}" Height="32" MinWidth="150" Padding="10,0"
                                             Style="{StaticResource DialogPrimaryButton}" Command="{Binding ReadPressureCommand}" />
                                 </WrapPanel>
                             </StackPanel>
@@ -259,22 +271,26 @@
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource GrpThermohygrometer}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
                                 <Border Style="{StaticResource DeviceConnectionBadge}" Tag="{Binding IsEnvironmentConnected}"
-                                        CornerRadius="{StaticResource Radius.Sm}" Padding="8,4" Margin="0,0,0,8">
+                                        CornerRadius="{StaticResource Radius.Sm}" Padding="8,4" Margin="0,0,0,8" MinWidth="240"
+                                        HorizontalAlignment="Left">
                                     <DockPanel>
                                         <TextBlock Text="{Binding EnvironmentConnectionText}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding EnvironmentLastReadText}" FontSize="{DynamicResource FontSize.CaptionSmall}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
                                 </Border>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                    <TextBox Text="{Binding Temperature}" Style="{StaticResource ReadOnlyNumericField}" Width="120" />
+                                    <TextBlock Text="{DynamicResource LblTemperature}" Style="{StaticResource FieldLabel}" Width="88" />
+                                    <TextBox Text="{Binding Temperature}" Style="{StaticResource ReadOnlyNumericField}" Width="110" />
                                     <TextBlock Text="°C" Margin="8,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                    <TextBox Text="{Binding Humidity}" Style="{StaticResource ReadOnlyNumericField}" Width="120" />
+                                    <TextBlock Text="{DynamicResource LblHumidity}" Style="{StaticResource FieldLabel}" Width="88" />
+                                    <TextBox Text="{Binding Humidity}" Style="{StaticResource ReadOnlyNumericField}" Width="110" />
                                     <TextBlock Text="%RH" Margin="8,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <TextBox Text="{Binding AtmosphericPressure}" Style="{StaticResource ReadOnlyNumericField}" Width="120" />
+                                    <TextBlock Text="{DynamicResource LblBaroPressure}" Style="{StaticResource FieldLabel}" Width="88" />
+                                    <TextBox Text="{Binding AtmosphericPressure}" Style="{StaticResource ReadOnlyNumericField}" Width="110" />
                                     <TextBlock Text="kPa" Margin="8,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <Button Content="{DynamicResource BtnReadTempHumi}" Height="30" Padding="12,0" HorizontalAlignment="Left"
@@ -288,7 +304,8 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource GrpElectricMeter}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
                             <Border Style="{StaticResource DeviceConnectionBadge}" Tag="{Binding IsElectricConnected}"
-                                    CornerRadius="{StaticResource Radius.Sm}" Padding="8,4" Margin="0,0,0,10">
+                                    CornerRadius="{StaticResource Radius.Sm}" Padding="8,4" Margin="0,0,0,10" MinWidth="240"
+                                    HorizontalAlignment="Left">
                                 <DockPanel>
                                     <TextBlock Text="{Binding ElectricConnectionText}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" />
                                     <TextBlock Text="{Binding ElectricLastReadText}" FontSize="{DynamicResource FontSize.CaptionSmall}" HorizontalAlignment="Right" />

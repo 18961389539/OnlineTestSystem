@@ -7,7 +7,7 @@
         xmlns:pages="clr-namespace:OnlineTestSystem.Wpf.Views.Pages"
         Title="{DynamicResource AppTitle}"
         Width="1360" Height="820"
-        MinWidth="1024" MinHeight="640"
+        MinWidth="1024" MinHeight="560"
         WindowState="Maximized"
         WindowStyle="None"
         WindowStartupLocation="CenterScreen"
@@ -100,7 +100,8 @@
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0"
+                    <!-- 组 1/3：运行状态（Mock / 硬件连接） -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0"
                                 Visibility="{Binding IsMockMode, Converter={StaticResource BoolToVisibilityConverter}}">
                         <Border Background="{DynamicResource Brush.InfoSurfaceAlt}" BorderBrush="{DynamicResource Brush.InfoOutlineAlt}"
                                 BorderThickness="1" CornerRadius="13" Padding="10,4" Margin="0,0,6,0"
@@ -133,7 +134,7 @@
                     <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
                             BorderThickness="1" CornerRadius="14" Padding="10,4" Margin="0,0,8,0"
                             ToolTip="{Binding HardwareConnectionDetails}"
-                            Visibility="{Binding IsMockMode, Converter={StaticResource InverseBoolConverter}}">
+                            Visibility="{Binding IsMockMode, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Ellipse Width="9" Height="9" Margin="0,0,7,0" VerticalAlignment="Center">
                                 <Ellipse.Style>
@@ -162,8 +163,13 @@
                         </StackPanel>
                     </Border>
 
+                    <Border Width="1" Height="22" Margin="0,0,10,0"
+                            Background="{DynamicResource Brush.Divider}" VerticalAlignment="Center" />
+
+                    <!-- 组 2/3：用户操作（账号 / 语言 / 主题） -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
                     <Button Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0"
-                            Click="OnAdminToggleClick" ToolTip="{DynamicResource AdminSessionTip}">
+                            Click="OnAdminToggleClick" ToolTip="{DynamicResource AuthSwitchUserTip}">
                         <StackPanel Orientation="Horizontal">
                             <Path Width="12" Height="12" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center">
                                 <Path.Style>
@@ -175,18 +181,25 @@
                                                 <Setter Property="Data" Value="{DynamicResource Icon.LockOpen}" />
                                                 <Setter Property="Fill" Value="{DynamicResource Brush.AdminAccent}" />
                                             </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsSessionLocked}" Value="True">
+                                                <Setter Property="Data" Value="{DynamicResource Icon.Lock}" />
+                                                <Setter Property="Fill" Value="{DynamicResource Brush.Warning}" />
+                                            </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Path.Style>
                             </Path>
-                            <TextBlock FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding SessionUserText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextPrimary}" />
+                            <TextBlock Text=" · " FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextMuted}" />
+                            <TextBlock Text="{Binding SessionRoleText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="{DynamicResource RoleOperator}" />
                                         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsAdminUnlocked}" Value="True">
-                                                <Setter Property="Text" Value="{DynamicResource RoleAdmin}" />
                                                 <Setter Property="Foreground" Value="{DynamicResource Brush.AdminAccent}" />
                                                 <Setter Property="FontWeight" Value="SemiBold" />
                                             </DataTrigger>
@@ -224,7 +237,13 @@
                             </Path.Style>
                         </Path>
                     </Button>
+                    </StackPanel>
 
+                    <Border Width="1" Height="22" Margin="0,0,8,0"
+                            Background="{DynamicResource Brush.Divider}" VerticalAlignment="Center" />
+
+                    <!-- 组 3/3：窗口控制 -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Style="{StaticResource TitleBarIconButton}" Click="OnMinimizeClick">
                         <Path Data="{DynamicResource Icon.Minimize}" Width="11" Height="11" Stretch="Uniform"
                               Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
@@ -237,6 +256,7 @@
                         <Path Data="{DynamicResource Icon.Close}" Width="11" Height="11" Stretch="Uniform"
                               Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                     </Button>
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </Border>
@@ -252,17 +272,11 @@
             <Border Grid.Column="0" Background="{DynamicResource Brush.Surface}"
                     BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,1,0"
                     Padding="0,8,0,10">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
+                <!-- 屏幕高度较小时导航可滚动，避免最后一个入口被裁掉 -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
 
-                    <Button Grid.Row="0" Style="{StaticResource NavRailButtonStyle}"
+                    <Button Style="{StaticResource NavRailButtonStyle}"
                             Tag="{Binding IsTestBenchPage}"
                             Click="OnNavTestBenchClick"
                             ToolTip="{DynamicResource NavTestBench}">
@@ -275,7 +289,7 @@
                         </StackPanel>
                     </Button>
 
-                    <Button Grid.Row="1" Style="{StaticResource NavRailButtonStyle}"
+                    <Button Style="{StaticResource NavRailButtonStyle}"
                             Tag="{Binding IsHistoryPage}"
                             IsEnabled="{Binding CanSwitchPage}"
                             Click="OnNavHistoryClick"
@@ -289,7 +303,7 @@
                         </StackPanel>
                     </Button>
 
-                    <Button Grid.Row="2" Style="{StaticResource NavRailButtonStyle}"
+                    <Button Style="{StaticResource NavRailButtonStyle}"
                             Tag="{Binding IsModelSettingsPage}"
                             IsEnabled="{Binding CanSwitchPage}"
                             Click="OnNavModelSettingsClick"
@@ -303,7 +317,7 @@
                         </StackPanel>
                     </Button>
 
-                    <Button Grid.Row="3" Style="{StaticResource NavRailButtonStyle}"
+                    <Button Style="{StaticResource NavRailButtonStyle}"
                             Tag="{Binding IsCalibrationDebugPage}"
                             IsEnabled="{Binding CanSwitchPage}"
                             Click="OnNavCalibrationDebugClick"
@@ -317,7 +331,7 @@
                         </StackPanel>
                     </Button>
 
-                    <Button Grid.Row="4" Style="{StaticResource NavRailButtonStyle}"
+                    <Button Style="{StaticResource NavRailButtonStyle}"
                             Tag="{Binding IsSystemSettingsPage}"
                             IsEnabled="{Binding CanSwitchPage}"
                             Click="OnNavSystemSettingsClick"
@@ -330,7 +344,50 @@
                                        Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                </Grid>
+
+                    <Button Style="{StaticResource NavRailButtonStyle}"
+                            Tag="{Binding IsDeviceOpsPage}"
+                            IsEnabled="{Binding CanSwitchPage}"
+                            Click="OnNavDeviceOpsClick"
+                            ToolTip="{DynamicResource NavDeviceOps}">
+                        <StackPanel>
+                            <Path Data="{DynamicResource Icon.DeviceOps}" Width="20" Height="20" Stretch="Uniform"
+                                  HorizontalAlignment="Center"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                            <TextBlock Text="{DynamicResource NavDeviceOps}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Style="{StaticResource NavRailButtonStyle}"
+                            Tag="{Binding IsQualityPage}"
+                            IsEnabled="{Binding CanSwitchPage}"
+                            Click="OnNavQualityClick"
+                            ToolTip="{DynamicResource NavQuality}">
+                        <StackPanel>
+                            <Path Data="{DynamicResource Icon.Quality}" Width="20" Height="20" Stretch="Uniform"
+                                  HorizontalAlignment="Center"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                            <TextBlock Text="{DynamicResource NavQuality}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Style="{StaticResource NavRailButtonStyle}"
+                            Tag="{Binding IsUsersAuditPage}"
+                            IsEnabled="{Binding CanSwitchPage}"
+                            Click="OnNavUsersAuditClick"
+                            ToolTip="{DynamicResource NavUsers}">
+                        <StackPanel>
+                            <Path Data="{DynamicResource Icon.Users}" Width="20" Height="20" Stretch="Uniform"
+                                  HorizontalAlignment="Center"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                            <TextBlock Text="{DynamicResource NavUsers}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
 
             <!-- 右侧内容区 -->
@@ -340,14 +397,13 @@
                               Visibility="{Binding IsTestBenchPage, Converter={StaticResource BoolToVisibilityConverter}}"
                               HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                               CanContentScroll="False">
-                    <Grid Margin="16,10" MinWidth="1040" MinHeight="600">
+                    <Grid Margin="16,10" MinWidth="900" MinHeight="600">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
+
                         </Grid.RowDefinitions>
 
                         <!-- 硬件告警条 -->
@@ -367,7 +423,7 @@
                                           Fill="{DynamicResource Brush.Danger}" Margin="0,0,10,0" VerticalAlignment="Center" />
                                     <TextBlock Text="{Binding HardwareWarning}" Foreground="{DynamicResource Brush.DangerText}"
                                                FontWeight="SemiBold" FontSize="{DynamicResource FontSize.Body}" TextWrapping="Wrap"
-                                               VerticalAlignment="Center" ToolTip="{Binding HardwareWarning}"
+                                               VerticalAlignment="Center" ToolTip="{Binding HardwareWarningDetail}"
                                                AutomationProperties.Name="{Binding HardwareWarning}" />
                                 </StackPanel>
                             </DockPanel>
@@ -382,6 +438,7 @@
                         <ColumnDefinition Width="1.3*" />
                         <ColumnDefinition Width="1.7*" />
                         <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
@@ -435,15 +492,31 @@
                                        VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
                         </StackPanel>
                     </StackPanel>
+
+                    <Button Grid.Column="5" x:Name="TestBenchGuideButton" Width="30" Height="30" Padding="0"
+                            Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource DialogButton}"
+                            Click="OnTestBenchGuideClick" ToolTip="{DynamicResource LblPageGuideTitle}">
+                        <Path Data="{DynamicResource Icon.Info}" Width="15" Height="15" Stretch="Uniform"
+                              Fill="{DynamicResource Brush.Info}"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Button>
+
+                    <Popup x:Name="TestBenchGuidePopup"
+                           PlacementTarget="{Binding ElementName=TestBenchGuideButton}"
+                           Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+                        <controls:PageGuideView Width="760" ManualPageIndex="0"
+                                                Body="{DynamicResource GuideTestBenchBody}" />
+                    </Popup>
                 </Grid>
             </Border>
+
 
             <!-- Row 2: 三栏工作区 -->
             <Grid Grid.Row="2" MinHeight="480">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.05*" MinWidth="260" />
-                    <ColumnDefinition Width="1.75*" MinWidth="440" />
-                    <ColumnDefinition Width="1.05*" MinWidth="270" />
+                    <ColumnDefinition Width="1.05*" MinWidth="235" />
+                    <ColumnDefinition Width="1.75*" MinWidth="375" />
+                    <ColumnDefinition Width="1.05*" MinWidth="250" />
                 </Grid.ColumnDefinitions>
 
                 <!-- 左：产量统计 -->
@@ -520,10 +593,26 @@
                                 <TextBlock Text="{DynamicResource LblPassRate}" FontSize="{DynamicResource FontSize.BodyStrong}"
                                            FontWeight="SemiBold" Foreground="{DynamicResource Brush.InfoDeep}"
                                            VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{Binding OkPercent}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                           FontSize="{DynamicResource FontSize.Kpi}" FontWeight="Bold"
-                                           Foreground="{Binding OkPercent, Converter={StaticResource PassRateBrushConverter}}"
-                                           VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding OkPercent}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                               FontSize="{DynamicResource FontSize.Kpi}" FontWeight="Bold"
+                                               Foreground="{Binding OkPercent, Converter={StaticResource PassRateBrushConverter}}"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource TxtPassRateWaiting}" FontSize="{DynamicResource FontSize.Caption}"
+                                               Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center"
+                                               Margin="8,0,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasTestStats}" Value="False">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
                             </Grid>
                         </Border>
 
@@ -561,7 +650,36 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Text="{DynamicResource GrpMeasurements}" Style="{StaticResource CardTitle}" />
-                        <StackPanel Grid.Row="1" VerticalAlignment="Center">
+                        <Grid Grid.Row="1">
+                            <!-- 待机：暂无实时测量值，展示上一次测试摘要，避免六行「—」占满卡片 -->
+                            <Border Background="{DynamicResource Brush.InfoSurface}" BorderBrush="{DynamicResource Brush.InfoOutline}"
+                                    BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="20"
+                                    Visibility="{Binding ShowLastTestPanel, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="620">
+                                    <TextBlock Text="{DynamicResource TxtLastTestTitle}" FontSize="{DynamicResource FontSize.Caption}"
+                                               Foreground="{DynamicResource Brush.InfoDeep}" FontWeight="SemiBold"
+                                               Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <TextBlock Text="{Binding LastTestSummaryText}" FontSize="{DynamicResource FontSize.BodyStrong}"
+                                               FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"
+                                               Margin="0,6,0,0" TextWrapping="Wrap"
+                                               Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <TextBlock Text="{Binding LastTestDetailText}" FontSize="{DynamicResource FontSize.Caption}"
+                                               Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0"
+                                               TextWrapping="Wrap" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                               Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <StackPanel Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
+                                        <Path Data="{DynamicResource Icon.Pulse}" Width="28" Height="28" Stretch="Uniform"
+                                              Fill="{DynamicResource Brush.OutlineStrong}" HorizontalAlignment="Center" Margin="0,0,0,12" />
+                                        <TextBlock Text="{DynamicResource TxtNoLastTest}" FontSize="{DynamicResource FontSize.Caption}"
+                                                   Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"
+                                                   TextAlignment="Center" MaxWidth="320" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 测试进行中或已有本次结果：实时六项测量值 -->
+                            <StackPanel VerticalAlignment="Center"
+                                        Visibility="{Binding ShowLastTestPanel, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
                         <controls:MeasurementRow Label="{DynamicResource LblBlastAirVolume}"
                                                  Unit="{Binding FlowUnitText}" Value="{Binding OpenFlow}"
                                                  Upper="{Binding QUp}" Lower="{Binding QLo}" />
@@ -580,7 +698,8 @@
                         <controls:MeasurementRow Label="{DynamicResource LblMaxVacuum}"
                                                  Unit="kPa" Value="{Binding MaxVacuum}"
                                                  Upper="{Binding VacUp}" Lower="{Binding VacLo}" />
-                        </StackPanel>
+                            </StackPanel>
+                        </Grid>
                     </Grid>
                 </Border>
 
@@ -601,7 +720,7 @@
                                         <TextBlock Text="{DynamicResource LblVoltage}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
                                         <DockPanel>
                                             <TextBlock Text="V" DockPanel.Dock="Right" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
-                                            <TextBlock Text="{Binding RtVoltage}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" />
+                                            <TextBlock Text="{Binding RtVoltage}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
                                         </DockPanel>
                                     </StackPanel>
                                 </Border>
@@ -612,7 +731,7 @@
                                         <TextBlock Text="{DynamicResource LblCurrent}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
                                         <DockPanel>
                                             <TextBlock Text="A" DockPanel.Dock="Right" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
-                                            <TextBlock Text="{Binding RtCurrent}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" />
+                                            <TextBlock Text="{Binding RtCurrent}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
                                         </DockPanel>
                                     </StackPanel>
                                 </Border>
@@ -623,7 +742,7 @@
                                         <TextBlock Text="{DynamicResource LblPower}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
                                         <DockPanel>
                                             <TextBlock Text="W" DockPanel.Dock="Right" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
-                                            <TextBlock Text="{Binding RtPower}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" />
+                                            <TextBlock Text="{Binding RtPower}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
                                         </DockPanel>
                                     </StackPanel>
                                 </Border>
@@ -634,7 +753,7 @@
                                         <TextBlock Text="{DynamicResource LblFrequency}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
                                         <DockPanel>
                                             <TextBlock Text="Hz" DockPanel.Dock="Right" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
-                                            <TextBlock Text="{Binding RtFrequency}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" />
+                                            <TextBlock Text="{Binding RtFrequency}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
                                         </DockPanel>
                                     </StackPanel>
                                 </Border>
@@ -644,9 +763,23 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Grid.Row="1" CornerRadius="{DynamicResource Radius.Lg}" BorderThickness="2" Padding="14"
-                            Background="{Binding OverallStatus, Converter={StaticResource JudgementBackgroundConverter}}"
-                            BorderBrush="{Binding OverallStatus, Converter={StaticResource JudgementBrushConverter}}">
+                    <Border Grid.Row="1" CornerRadius="{DynamicResource Radius.Lg}" BorderThickness="2" Padding="14">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding OverallStatus}" Value="Ok">
+                                        <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Pass}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding OverallStatus}" Value="Ng">
+                                        <Setter Property="Background" Value="{DynamicResource Brush.FailSurface}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Fail}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -656,15 +789,26 @@
                             <TextBlock Grid.Row="0" Text="{DynamicResource GrpVerdict}" Style="{StaticResource CardTitle}"
                                        TextAlignment="Center" Margin="0,0,0,4" />
                             <TextBlock x:Name="TxtOverallVerdict" Grid.Row="1" Text="{Binding OverallDisplay}" HorizontalAlignment="Center"
-                                       VerticalAlignment="Center" FontSize="{DynamicResource FontSize.Verdict}" FontWeight="Bold"
-                                       RenderTransformOrigin="0.5,0.5"
-                                       Foreground="{Binding OverallStatus, Converter={StaticResource JudgementBrushConverter}}">
+                                       VerticalAlignment="Center" FontWeight="Bold"
+                                       RenderTransformOrigin="0.5,0.5">
                                 <TextBlock.RenderTransform>
                                     <ScaleTransform ScaleX="1" ScaleY="1" />
                                 </TextBlock.RenderTransform>
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
+                                        <Setter Property="FontSize" Value="{DynamicResource FontSize.Verdict}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
                                         <Style.Triggers>
+                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ok">
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ng">
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                            </DataTrigger>
+                                            <!-- 未测试时不做 96pt 大字，避免破折号变成一整根灰条 -->
+                                            <DataTrigger Binding="{Binding OverallStatus}" Value="NotTested">
+                                                <Setter Property="FontSize" Value="{DynamicResource FontSize.Number}" />
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding OverallStatus}" Value="Ok">
                                                 <DataTrigger.EnterActions>
                                                     <BeginStoryboard>
@@ -705,22 +849,59 @@
                                            FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
                                            TextWrapping="Wrap" LineHeight="20" ToolTip="{Binding NgReasonText}" />
                             </Border>
+
+                            <!-- 未测试时：补上当前机型的测试流程，避免大卡片只有一根破折号 -->
+                            <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                        Margin="0,0,0,12" MaxWidth="300">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding OverallStatus}" Value="NotTested">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <TextBlock Text="{DynamicResource TxtVerdictSopTitle}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           Foreground="{DynamicResource Brush.InfoDeep}" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding WorkflowSummaryText}" FontSize="{DynamicResource FontSize.Caption}"
+                                           Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold"
+                                           TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0" />
+                                <TextBlock Text="{DynamicResource LblVerdictWaiting}" FontSize="{DynamicResource FontSize.Caption}"
+                                           Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"
+                                           TextAlignment="Center" Margin="0,8,0,0" />
+                            </StackPanel>
                         </Grid>
                     </Border>
                 </Grid>
             </Grid>
 
-            <!-- Row 3: 分段式测试流程步骤条 -->
-            <ItemsControl Grid.Row="3" ItemsSource="{Binding WorkflowSteps}" Margin="0,10,0,0">
+            <!-- Row 3: 合并后的步骤条 + 进度 + 状态提示，避免三处分散显示 -->
+            <Border Grid.Row="3" Style="{StaticResource Card}" Padding="14,10" Margin="0,10,0,0"
+                    AutomationProperties.Name="{Binding StepMessage}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ItemsControl ItemsSource="{Binding WorkflowSteps}" HorizontalAlignment="Center">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <UniformGrid Rows="1" />
+                        <StackPanel Orientation="Horizontal" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Border CornerRadius="{StaticResource Radius.Md}" BorderThickness="1"
-                                Padding="10,6" Margin="0,0,8,0">
+                                Padding="14,6" Margin="0,0,8,0" MinWidth="180">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
@@ -788,80 +969,99 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-
-            <!-- Row 4: 测试进度 -->
-            <Grid Grid.Row="4" Margin="0,8,0,4"
-                  Visibility="{Binding HasProgress, Converter={StaticResource BoolToVisibilityConverter}}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Text="{Binding ProgressText}" FontSize="{DynamicResource FontSize.Body}"
-                           FontWeight="Bold" Foreground="{DynamicResource Brush.Info}"
-                           HorizontalAlignment="Center" Margin="0,0,0,4" />
-                <ProgressBar Grid.Row="1" Minimum="0" Maximum="1" Value="{Binding OverallProgress}"
-                             Height="10" Foreground="{DynamicResource Brush.Pass}"
-                             Background="{DynamicResource Brush.Divider}" />
-            </Grid>
-
-            <!-- Row 5: 流程提示 -->
-            <Border Grid.Row="5" Style="{StaticResource Card}" Padding="14,8" Margin="0,0,0,2"
-                    AutomationProperties.Name="{Binding StepMessage}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Ellipse Width="12" Height="12" Margin="2,0,12,0" VerticalAlignment="Center">
-                        <Ellipse.Style>
-                            <Style TargetType="Ellipse">
-                                <Setter Property="Fill" Value="{DynamicResource Brush.TextDisabled}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsTesting}" Value="True">
-                                        <Setter Property="Fill" Value="{DynamicResource Brush.Info}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Ellipse.Style>
-                    </Ellipse>
-
-                    <StackPanel Grid.Column="1">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <TextBlock Text="{Binding ProgressText}" FontSize="{DynamicResource FontSize.Caption}"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding ProgressPercentText}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                       FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
+                                       Foreground="{DynamicResource Brush.Info}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                        </StackPanel>
+                    </Grid>
+                    <ProgressBar Grid.Row="1" Minimum="0" Maximum="1" Value="{Binding OverallProgress}"
+                                 Height="8" Foreground="{DynamicResource Brush.Pass}"
+                                 Background="{DynamicResource Brush.Divider}" Margin="0,10,0,0" />
+                    <StackPanel Grid.Row="2" HorizontalAlignment="Center" Margin="0,10,0,0">
+                <StackPanel HorizontalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Ellipse Width="12" Height="12" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="{DynamicResource Brush.TextDisabled}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsTesting}" Value="True">
+                                            <Setter Property="Fill" Value="{DynamicResource Brush.Info}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
                         <TextBlock Text="{Binding StepMessage}" FontSize="{DynamicResource FontSize.Title}" FontWeight="Bold"
-                                   Foreground="{DynamicResource Brush.TextPrimary}" TextAlignment="Center" />
-                        <TextBlock Text="{DynamicResource LblTestWorkflow}" FontSize="{DynamicResource FontSize.Caption}"
-                                   Foreground="{DynamicResource Brush.TextSecondary}" TextAlignment="Center"
-                                   TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-                        <Border Margin="0,6,0,0" Padding="8,5" CornerRadius="{DynamicResource Radius.Sm}"
-                                Background="{DynamicResource Brush.DangerSurface}"
-                                BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
-                                Visibility="{Binding HasRecordSaveError, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <TextBlock Text="{Binding RecordSaveError}" TextWrapping="Wrap"
-                                       FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource Brush.DangerText}"
-                                       AutomationProperties.Name="{Binding RecordSaveError}"
-                                       AutomationProperties.LiveSetting="Assertive" />
-                        </Border>
+                                   Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <TextBlock Text="{DynamicResource LblTestWorkflow}" FontSize="{DynamicResource FontSize.Caption}"
+                               Foreground="{DynamicResource Brush.TextSecondary}" TextAlignment="Center"
+                               TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                    <Border Margin="0,6,0,0" Padding="8,5" CornerRadius="{DynamicResource Radius.Sm}"
+                            Background="{DynamicResource Brush.DangerSurface}"
+                            BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
+                            Visibility="{Binding HasRecordSaveError, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock Text="{Binding RecordSaveError}" TextWrapping="Wrap"
+                                   FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.DangerText}"
+                                   AutomationProperties.Name="{Binding RecordSaveError}"
+                                   AutomationProperties.LiveSetting="Assertive" />
+                    </Border>
+                </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>
+
         </Grid>
         </ScrollViewer>
 
-                <!-- 2. 历史记录页 -->
-                <pages:HistoryPageView x:Name="HistoryPage" Margin="14,10"
-                                       Visibility="{Binding IsHistoryPage, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <!-- 2. 历史记录页 —— Visibility 绑在外层 Host 上：
+                     页面自身会被赋 DataContext（业务 VM），若直接绑在页面上，绑定源会被替换而永久显示。 -->
+                <Grid x:Name="HistoryHost" Margin="14,10"
+                      Visibility="{Binding IsHistoryPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <pages:HistoryPageView x:Name="HistoryPage" />
+                </Grid>
 
                 <!-- 3. 机种配方页 -->
-                <pages:ModelSettingsPageView x:Name="ModelSettingsPage" Margin="14,10"
-                                             Visibility="{Binding IsModelSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <Grid x:Name="ModelSettingsHost" Margin="14,10"
+                      Visibility="{Binding IsModelSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <pages:ModelSettingsPageView x:Name="ModelSettingsPage" />
+                </Grid>
 
                 <!-- 4. 校准与设备调试页 -->
-                <pages:CalibrationDebugPageView x:Name="CalibrationDebugPage" Margin="14,10"
-                                                Visibility="{Binding IsCalibrationDebugPage, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <Grid x:Name="CalibrationDebugHost" Margin="14,10"
+                      Visibility="{Binding IsCalibrationDebugPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <pages:CalibrationDebugPageView x:Name="CalibrationDebugPage" />
+                </Grid>
 
                 <!-- 5. 系统设置页 -->
-                <pages:SystemSettingsPageView x:Name="SystemSettingsPage" Margin="14,10"
-                                              Visibility="{Binding IsSystemSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <Grid x:Name="SystemSettingsHost" Margin="14,10"
+                      Visibility="{Binding IsSystemSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <pages:SystemSettingsPageView x:Name="SystemSettingsPage" />
+                </Grid>
+
+                <!-- 6. 设备运维页 -->
+                <Grid x:Name="DeviceOpsHost" Margin="14,10"
+                      Visibility="{Binding IsDeviceOpsPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <pages:DeviceOpsPageView x:Name="DeviceOpsPage" />
+                </Grid>
+
+                <!-- 7. 质量统计页 -->
+                <Grid x:Name="QualityHost" Margin="14,10"
+                      Visibility="{Binding IsQualityPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <pages:QualityStatsPageView x:Name="QualityPage" />
+                </Grid>
+
+                <!-- 8. 用户与审计页 -->
+                <Grid x:Name="UsersAuditHost" Margin="14,10"
+                      Visibility="{Binding IsUsersAuditPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <pages:UsersAuditPageView x:Name="UsersAuditPage" />
+                </Grid>
 
                 <!-- 非阻塞轻提示 Toast 容器 -->
                 <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalAlignment="Right" VerticalAlignment="Top"

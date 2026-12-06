@@ -46,6 +46,7 @@ public partial class DeviceDebugViewModel : ObservableObject
     [ObservableProperty] private string _electricLastReadText = string.Empty;
 
     [ObservableProperty] private string _ioStatus = "Disconnected";
+    [ObservableProperty] private bool _isIoConnected;
     [ObservableProperty] private int _selectedChannel = 1;
     [ObservableProperty] private string _debugNotice = string.Empty;
 
@@ -95,7 +96,8 @@ public partial class DeviceDebugViewModel : ObservableObject
         ResetChannelStates();
         DebugNotice = errors.Count == 0
             ? Loc.T(_hw.UseMock ? "MsgDebugMockReady" : "MsgDebugAllReady", _hw.UseMock ? "Mock debug devices connected." : "All debug serial devices connected.")
-            : Loc.T("MsgDebugOffline", "Offline: ") + string.Join(" | ", errors);
+            : Loc.F("MsgDebugOfflineSummary", "{0} device(s) not connected. Check the port settings on System & Ports, then press Link Card / Read again.",
+                errors.Count);
     }
 
     public async Task CleanupAsync()
@@ -107,6 +109,7 @@ public partial class DeviceDebugViewModel : ObservableObject
 
     public void RefreshStatus()
     {
+        IsIoConnected = _hw.IO.IsConnected;
         IoStatus = Loc.T(_hw.IO.IsConnected ? (_hw.UseMock ? "IoMockConnected" : "IoConnected") : "IoDisconnected", _hw.IO.IsConnected ? (_hw.UseMock ? "Mock Connected" : "Connected") : "Disconnected");
         RefreshDeviceConnectionStatuses();
     }
@@ -159,6 +162,7 @@ public partial class DeviceDebugViewModel : ObservableObject
                 var settings = await _repo.GetRuntimeSettingsAsync();
                 await _hw.IO.ConnectAsync(settings.Com4I4D);
             }
+            IsIoConnected = _hw.IO.IsConnected;
             IoStatus = Loc.T(_hw.IO.IsConnected ? (_hw.UseMock ? "IoMockLinkOk" : "IoLinkOk") : "IoConnectFailed", _hw.IO.IsConnected ? (_hw.UseMock ? "Mock Link OK" : "Link OK") : "Connect Failed");
             // 重新链接后硬件实际输出未知，清除本地镜像，避免显示过期状态误导操作。
             if (_hw.IO.IsConnected) ResetChannelStates();
@@ -167,6 +171,7 @@ public partial class DeviceDebugViewModel : ObservableObject
         catch (Exception ex)
         {
             IoStatus = Loc.T("IoConnectFailed", "Connect Failed");
+            IsIoConnected = false;
             DebugNotice = Loc.F("MsgCardError", "4I4D connect error: {0}", ex.Message);
         }
         finally

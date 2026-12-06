@@ -20,7 +20,10 @@ public enum WorkbenchPage
     History,
     ModelSettings,
     CalibrationDebug,
-    SystemSettings
+    SystemSettings,
+    DeviceOps,
+    Quality,
+    UsersAudit
 }
 
 public sealed record WorkflowStepItem(int Number, string Title, string State);
@@ -30,6 +33,13 @@ public partial class MainViewModel : ObservableObject
     private readonly OnlineTestRepository _repo;
     private readonly HardwareManager _hw;
     private readonly TestEngine _engine;
+    private readonly LabelPrintService? _labelPrinter;
+    private readonly DeviceHealthMonitor? _healthMonitor;
+    private readonly SessionService? _session;
+    private readonly AuditLogger? _audit;
+    private readonly PendingTestRecordStore? _pendingStore;
+    private readonly QualityAlertService? _alertService;
+    private readonly SemaphoreSlim _pendingReplayGate = new(1, 1);
 
     public AppRuntimeSettings RuntimeSettings { get; private set; } = new();
     public VacuumModelSetting ActiveModel { get; private set; } = new();
@@ -69,7 +79,11 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private MeasuredField _inletEfficiency = MeasuredField.Empty;
     [ObservableProperty] private MeasuredField _maxVacuum = MeasuredField.Empty;
 
-    [ObservableProperty] private string _overallDisplay = "--";
+    [ObservableProperty] private string _overallDisplay = "—";
+
+    private DateTimeOffset? _lastMeterUpdatedAt;
+    /// <summary>最近一条测试记录：语言切换后据此重算待机摘要文案。</summary>
+    private TestRecord? _lastTestRecord;
     [ObservableProperty] private JudgementStatus _overallStatus = JudgementStatus.NotTested;
     [ObservableProperty] private string _stepMessage = "Waiting Test ……";
     [ObservableProperty] private string _ngReasonText = string.Empty;
@@ -82,13 +96,30 @@ public partial class MainViewModel : ObservableObject
     // 测试进度
     [ObservableProperty] private int _stepIndex;
     [ObservableProperty] private int _totalSteps;
-    [ObservableProperty] private double _overallProgress;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProgressPercentText))]
+    private double _overallProgress;
     [ObservableProperty] private string _progressText = string.Empty;
     [ObservableProperty] private bool _hasProgress;
+    /// <summary>待机时总判定卡片展示当前机型启用的测试流程。</summary>
+    [ObservableProperty] private string _workflowSummaryText = string.Empty;
+    /// <summary>合并后的步骤条直接显示百分比，不再单独占一行进度文案。</summary>
+    public string ProgressPercentText => $"{OverallProgress * 100:0}%";
+
+    // 待机态测量区：暂无实时测量值时展示上一次测试摘要
+    [ObservableProperty] private string _lastTestSummaryText = string.Empty;
+    [ObservableProperty] private string _lastTestDetailText = string.Empty;
+    [ObservableProperty] private bool _hasLastTest;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLastTestPanel))]
+    private bool _hasLiveMeasurements;
+    public bool ShowLastTestPanel => !IsTesting && !HasLiveMeasurements;
 
     // 产量统计 & 条码
     [ObservableProperty] private string _serialNumber = "0";
-    [ObservableProperty] private string _totalNum = "0";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTestStats))]
+    private string _totalNum = "0";
     [ObservableProperty] private string _okNum = "0";
     [ObservableProperty] private string _ngNum = "0";
     [ObservableProperty] private string _okPercent = "0%";
@@ -96,8 +127,12 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _lastBarcode = string.Empty;
     [ObservableProperty] private bool _useBarcode;
 
+    /// <summary>尚无产量时用「— / 待测试」代替 0%，避免被误读为真实良率。</summary>
+    public bool HasTestStats => int.TryParse(TotalNum, out var n) && n > 0;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSwitchPage))]
+    [NotifyPropertyChangedFor(nameof(ShowLastTestPanel))]
     private bool _isTesting;
     public bool CanSwitchPage => !IsTesting;
 
@@ -107,6 +142,9 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsModelSettingsPage))]
     [NotifyPropertyChangedFor(nameof(IsCalibrationDebugPage))]
     [NotifyPropertyChangedFor(nameof(IsSystemSettingsPage))]
+    [NotifyPropertyChangedFor(nameof(IsDeviceOpsPage))]
+    [NotifyPropertyChangedFor(nameof(IsQualityPage))]
+    [NotifyPropertyChangedFor(nameof(IsUsersAuditPage))]
     private WorkbenchPage _currentPage = WorkbenchPage.TestBench;
 
     public bool IsTestBenchPage => CurrentPage == WorkbenchPage.TestBench;
@@ -114,8 +152,18 @@ public partial class MainViewModel : ObservableObject
     public bool IsModelSettingsPage => CurrentPage == WorkbenchPage.ModelSettings;
     public bool IsCalibrationDebugPage => CurrentPage == WorkbenchPage.CalibrationDebug;
     public bool IsSystemSettingsPage => CurrentPage == WorkbenchPage.SystemSettings;
+    public bool IsDeviceOpsPage => CurrentPage == WorkbenchPage.DeviceOps;
+    public bool IsQualityPage => CurrentPage == WorkbenchPage.Quality;
+    public bool IsUsersAuditPage => CurrentPage == WorkbenchPage.UsersAudit;
 
     [ObservableProperty] private bool _isDarkTheme = App.IsDarkTheme;
+
+    /// <summary>当前登录用户与角色，供顶栏用户胶囊显示。</summary>
+    public string SessionUserText { get; private set; } = string.Empty;
+    public string SessionRoleText { get; private set; } = string.Empty;
+    public bool IsSessionLocked { get; private set; }
+
+    /// <summary>管理员权限是否已生效（由会话推导，兼容既有绑定）。</summary>
     [ObservableProperty] private bool _isAdminUnlocked;
     [ObservableProperty] private string _currentLanguageLabel = "EN";
 
@@ -126,6 +174,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isMockMode = true;
     [ObservableProperty] private bool _isMockPoweredOn;
     [ObservableProperty] private string _hardwareWarning = string.Empty;
+    [ObservableProperty] private string _hardwareWarningDetail = string.Empty;
     [ObservableProperty] private bool _hasHardwareWarning;
     [ObservableProperty] private bool _areHardwarePortsConnected;
     [ObservableProperty] private bool _hardwareStatusHealthy;
@@ -138,11 +187,32 @@ public partial class MainViewModel : ObservableObject
     public Func<Task<string?>>? RequestBarcodeHandler { get; set; }
     public Func<Task<bool>>? ConfirmResetHandler { get; set; }
 
-    public MainViewModel(OnlineTestRepository repo, HardwareManager hw, TestEngine engine)
+    public MainViewModel(
+        OnlineTestRepository repo,
+        HardwareManager hw,
+        TestEngine engine,
+        LabelPrintService? labelPrinter = null,
+        DeviceHealthMonitor? healthMonitor = null,
+        SessionService? session = null,
+        AuditLogger? audit = null,
+        PendingTestRecordStore? pendingStore = null,
+        QualityAlertService? alertService = null)
     {
         _repo = repo;
         _hw = hw;
         _engine = engine;
+        _labelPrinter = labelPrinter;
+        _healthMonitor = healthMonitor;
+        _session = session;
+        _audit = audit;
+        _pendingStore = pendingStore;
+        _alertService = alertService;
+
+        if (_session != null)
+        {
+            _session.Changed += RefreshSessionInfo;
+            RefreshSessionInfo();
+        }
 
         _hw.FrameLogged += msg => Log.Information("{HardwareFrame}", msg);
         _engine.LogMessage += msg => Log.Warning("{EngineLog}", msg);
@@ -162,6 +232,10 @@ public partial class MainViewModel : ObservableObject
         report?.Invoke(Loc.T("SplashLoadConfig", "Loading configuration..."), 0.35);
         await ReloadConfigurationAsync();
 
+        // 上次运行期间数据库写不进去的测试记录在这里补存；失败则保留队列，等下次启动/保存再试。
+        report?.Invoke(Loc.T("SplashRetryPending", "Retrying unsaved test results..."), 0.45);
+        await ReplayPendingRecordsAsync();
+
         report?.Invoke(Loc.T("SplashConnectHardware", "Connecting hardware..."), 0.65);
         var errors = await _hw.ApplySettingsAsync(RuntimeSettings, ActiveModel.RotateVol);
         IsLiveElectricAvailable = null;
@@ -178,13 +252,15 @@ public partial class MainViewModel : ObservableObject
         ActiveModel = await _repo.GetActiveModelAsync();
         var (a, b) = await _repo.GetCalibrationProfilesAsync();
         var stats = await _repo.GetShiftStatisticsAsync();
+        var (recent, _) = await _repo.QueryRecordsPagedAsync(HistoryQueryType.All, null, null, null, 1);
 
         _engine.UpdateConfiguration(ActiveModel, RuntimeSettings, a, b);
+        _healthMonitor?.ApplySettings(RuntimeSettings);
 
         IsMockMode = RuntimeSettings.UseMockHardware;
         IsMockPoweredOn = _hw.MockState.CleanerPoweredOn;
         ModelNameText = ActiveModel.ModelName;
-        FlowUnitText = ActiveModel.UnitIsLiterPerSec ? "L/s" : "m3/min";
+        FlowUnitText = ActiveModel.UnitIsLiterPerSec ? "L/s" : "m³/min";
 
         QUp = ActiveModel.QHi.ToString("0.##");
         QLo = ActiveModel.QLo.ToString("0.##");
@@ -198,11 +274,31 @@ public partial class MainViewModel : ObservableObject
         EtaLo = ActiveModel.EfficLo.ToString("0.##");
         VacUp = ActiveModel.VacuumHi.ToString("0.##");
         VacLo = ActiveModel.VacuumLo.ToString("0.##");
-        CurrentLanguageLabel = RuntimeSettings.Language == "zh-CN" ? "中" : "EN";
+        CurrentLanguageLabel = LanguageLabel(RuntimeSettings.Language);
         IsDarkTheme = App.IsDarkTheme;
 
         RefreshWorkflowSteps(0, TestPhase.Idle, JudgementStatus.NotTested);
         ApplyStats(stats);
+        UpdateLastTestFromRecord(recent.FirstOrDefault());
+    }
+
+    /// <summary>把最近一条测试记录格式化为待机摘要，让空着的测量区也有信息价值。</summary>
+    private void UpdateLastTestFromRecord(TestRecord? record)
+    {
+        _lastTestRecord = record;
+        if (record == null)
+        {
+            HasLastTest = false;
+            LastTestSummaryText = string.Empty;
+            LastTestDetailText = string.Empty;
+            return;
+        }
+
+        HasLastTest = true;
+        LastTestSummaryText = Loc.F("TxtLastTestSummary", "上次：{0} · {1} · {2:MM-dd HH:mm}",
+            record.Sn, record.TestValue, record.AddTime);
+        LastTestDetailText = Loc.F("TxtLastTestDetail", "风量 {0:0.00} {1} · 功率 {2:0.00} W · 真空 {3:0.00} kPa",
+            record.TestQ, record.Unit, record.TestOpenPower, record.TestVacuum);
     }
 
     public async Task PauseMonitoringAsync()
@@ -227,12 +323,29 @@ public partial class MainViewModel : ObservableObject
         {
             HasHardwareWarning = false;
             HardwareWarning = string.Empty;
+            HardwareWarningDetail = string.Empty;
         }
         else
         {
             HasHardwareWarning = true;
-            string prefix = Loc.T("MsgHardwareOfflinePrefix", "Serial offline: ");
-            HardwareWarning = prefix + string.Join(" | ", errors);
+
+            // 半层的异常串（"4I4D(COM1): Access to the path 'COM1' is denied."）只适合放日志/悬浮提示，
+            // 顶部告警条给操作员一句能行动的话：哪几个口、可能什么原因、下一步做什么。
+            var devices = new List<string>();
+            foreach (var error in errors)
+            {
+                int colon = error.IndexOf(':');
+                string name = (colon > 0 ? error[..colon] : error).Trim();
+                if (name.Length > 0 && !devices.Contains(name)) devices.Add(name);
+            }
+
+            HardwareWarning = Loc.F(
+                "MsgHardwareOfflineSummary",
+                "{0} serial device(s) unavailable: {1}. Check the cable/driver, or close whatever is holding the port.",
+                devices.Count,
+                string.Join(", ", devices));
+
+            HardwareWarningDetail = Loc.T("MsgHardwareOfflinePrefix", "Serial offline: ") + string.Join(" | ", errors);
         }
 
         UpdateHardwareConnectionStatus();
@@ -296,7 +409,7 @@ public partial class MainViewModel : ObservableObject
         TotalNum = stats.TotalNum.ToString();
         OkNum = stats.OkNum.ToString();
         NgNum = stats.NgNum.ToString();
-        OkPercent = $"{stats.OkPercent}%";
+        OkPercent = stats.TotalNum > 0 ? $"{stats.OkPercent}%" : "—";
         UseBarcode = stats.UseSn;
     }
 
@@ -316,6 +429,7 @@ public partial class MainViewModel : ObservableObject
             IsLiveElectricAvailable = snap.IsLiveElectricAvailable;
             if (snap.LiveElectricUpdatedAt is DateTimeOffset updatedAt)
             {
+                _lastMeterUpdatedAt = updatedAt;
                 LastMeterUpdateText = Loc.F(
                     "TxtLastMeterUpdate",
                     "Meter updated {0}",
@@ -329,6 +443,12 @@ public partial class MainViewModel : ObservableObject
             InletPower = snap.InletPower;
             InletEfficiency = snap.InletEfficiency;
             MaxVacuum = snap.MaxVacuum;
+            HasLiveMeasurements = snap.OpenFlow.Status != JudgementStatus.NotTested
+                || snap.OpenPower.Status != JudgementStatus.NotTested
+                || snap.OpenCurrent.Status != JudgementStatus.NotTested
+                || snap.InletPower.Status != JudgementStatus.NotTested
+                || snap.InletEfficiency.Status != JudgementStatus.NotTested
+                || snap.MaxVacuum.Status != JudgementStatus.NotTested;
 
             OverallDisplay = snap.OverallDisplay;
             OverallStatus = snap.OverallStatus;
@@ -341,7 +461,8 @@ public partial class MainViewModel : ObservableObject
             HasProgress = IsTesting && snap.TotalSteps > 0;
             OverallProgress = HasProgress
                 ? ((snap.StepIndex - 1) + snap.StepProgress) / snap.TotalSteps
-                : 0;
+                // 流程已结束：合并后的进度条常驻显示，完成态应显示 100% 而不是回到 0%
+                : snap.OverallStatus is JudgementStatus.Ok or JudgementStatus.Ng ? 1 : 0;
             ProgressText = BuildProgressText(snap);
 
             RefreshWorkflowSteps(snap.StepIndex, snap.Phase, snap.OverallStatus);
@@ -356,6 +477,64 @@ public partial class MainViewModel : ObservableObject
         WaveformSamples.Add(new WaveformSample(reading.Power, reading.Current));
     }
 
+    /// <summary>语言切换后重算由 C# 拼接的状态文案（顶栏连接状态、流程步骤标题）。</summary>
+    public void RefreshLocalizedText(string? language = null)
+    {
+        // 从系统设置页切换语言时 RuntimeSettings 可能还是旧值，用实际生效的语言回写，
+        // 保证顶栏标签和下一次“循环切换”不会跳错。
+        if (!string.IsNullOrWhiteSpace(language))
+            RuntimeSettings.Language = language;
+        CurrentLanguageLabel = LanguageLabel(RuntimeSettings.Language);
+
+        UpdateHardwareConnectionStatus();
+        LastMeterUpdateText = _lastMeterUpdatedAt is DateTimeOffset t
+            ? Loc.F("TxtLastMeterUpdate", "Meter updated {0}", t.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture))
+            : Loc.T("TxtMeterWaiting", "Waiting for meter data");
+        UpdateLastTestFromRecord(_lastTestRecord);
+        _engine.RefreshLocalizedWaitingMessage();
+        RefreshWorkflowSteps(StepIndex, _engine.CurrentSnapshot.Phase, OverallStatus);
+        OnPropertyChanged(nameof(OverallDisplay));
+        RefreshSessionInfo();
+    }
+
+    /// <summary>会话变化（登录/切换/锁定）后刷新顶栏用户信息与管理员标记。</summary>
+    public void RefreshSessionInfo()
+    {
+        if (_session == null)
+        {
+            SessionUserText = Loc.T("RoleOperator", "Operator");
+            SessionRoleText = string.Empty;
+            IsSessionLocked = false;
+            OnPropertyChanged(nameof(SessionUserText));
+            OnPropertyChanged(nameof(SessionRoleText));
+            OnPropertyChanged(nameof(IsSessionLocked));
+            return;
+        }
+
+        string roleLabel = RoleLabel(_session.Role);
+        string display = _session.IsAuthenticated ? _session.DisplayName : Loc.T("RoleOperator", "Operator");
+
+        // 显示名与角色名相同时（例如播种的 admin）改用账号名，避免顶栏出现「Administrator · Administrator」
+        SessionUserText = _session.IsAuthenticated
+                          && string.Equals(display, roleLabel, StringComparison.OrdinalIgnoreCase)
+            ? _session.UserName
+            : display;
+        SessionRoleText = roleLabel;
+        IsSessionLocked = _session.IsLocked;
+        IsAdminUnlocked = _session.Has(AppPermission.EditSystemSettings);
+
+        OnPropertyChanged(nameof(SessionUserText));
+        OnPropertyChanged(nameof(SessionRoleText));
+        OnPropertyChanged(nameof(IsSessionLocked));
+    }
+
+    private static string RoleLabel(UserRole role) => role switch
+    {
+        UserRole.Administrator => Loc.T("RoleAdministrator", "Administrator"),
+        UserRole.Inspector => Loc.T("RoleInspector", "Inspector"),
+        _ => Loc.T("RoleOperator", "Operator")
+    };
+
     public void RefreshWorkflowSteps(int activeStepIndex, TestPhase phase, JudgementStatus overallStatus)
     {
         var defs = new List<string>(5);
@@ -364,6 +543,8 @@ public partial class MainViewModel : ObservableObject
         if (RuntimeSettings.EnableEta2Test) defs.Add(Loc.T("StepEfficiency2", "Efficiency 2 Test"));
         if (RuntimeSettings.EnableEta3Test) defs.Add(Loc.T("StepEfficiency3", "Efficiency 3 Test"));
         if (RuntimeSettings.EnableVacTest) defs.Add(Loc.T("StepVacuum", "Vacuum Test"));
+
+        WorkflowSummaryText = string.Join("  →  ", defs);
 
         if (defs.Count == 0)
         {
@@ -458,63 +639,212 @@ public partial class MainViewModel : ObservableObject
 
     private async Task OnTestCompletedAsync(TestRecord record)
     {
+        if (IsMockMode)
+        {
+            // Mock 模式绝不写测试记录与产量统计：
+            // 否则产线忘记关模拟，操作工点一下就能「测」出 OK/NG 并污染真实数据与良率。
+            Log.Warning("Mock mode active: TestRecord {RecId} NOT persisted (result={Result})", record.RecId, record.TestValue);
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                LastBarcode = record.Sn;
+                UpdateLastTestFromRecord(record);
+                BarcodeInput = string.Empty;
+                StepMessage = Loc.T("MsgMockNotSaved", "MOCK MODE - result NOT saved");
+                // 模拟台架测试完成后自动断电归位，方便下一次演示
+                _hw.MockState.CleanerPoweredOn = false;
+                IsMockPoweredOn = false;
+                UiNotifier.Info(Loc.T("MsgMockNotSaved", "MOCK MODE - result NOT saved"));
+            });
+            return;
+        }
+
+        // 班次/SN 偏好是次要写入，失败不能让测试记录也跟着不落库。
         try
         {
             await _repo.SaveShiftUseSnAsync(UseBarcode, SerialNumber);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Failed to persist shift SN before saving TestRecord {RecId}", record.RecId);
+        }
 
-            if (IsMockMode)
-            {
-                // Mock 模式绝不写测试记录与产量统计：
-                // 否则产线忘记关模拟，操作工点一下就能「测」出 OK/NG 并污染真实数据与良率。
-                Log.Warning("Mock mode active: TestRecord {RecId} NOT persisted (result={Result})", record.RecId, record.TestValue);
-                Application.Current?.Dispatcher.Invoke(() =>
-                {
-                    LastBarcode = record.Sn;
-                    BarcodeInput = string.Empty;
-                    StepMessage = Loc.T("MsgMockNotSaved", "MOCK MODE - result NOT saved");
-                    // 模拟台架测试完成后自动断电归位，方便下一次演示
-                    _hw.MockState.CleanerPoweredOn = false;
-                    IsMockPoweredOn = false;
-                    UiNotifier.Info(Loc.T("MsgMockNotSaved", "MOCK MODE - result NOT saved"));
-                });
-                return;
-            }
-
+        try
+        {
             var stats = await _repo.RecordTestResultAndUpdateStatsAsync(record);
             Application.Current?.Dispatcher.Invoke(() =>
             {
                 ApplyStats(stats);
                 LastBarcode = record.Sn;
+                UpdateLastTestFromRecord(record);
                 BarcodeInput = string.Empty;
                 StepMessage = Loc.T("MsgDataSaveOk", "Data Save OK");
                 UiNotifier.Success($"{record.Sn} · {record.TestValue}");
+                TryAutoPrintLabel(record);
             });
+
+            // 本次写成功说明库很可能已恢复：顺手把之前积压的记录补掉。
+            _ = ReplayPendingRecordsAsync();
+
+            // 主动预警：记录落库后做一次（幂等的）SPC 扫描，发现新的异常就提醒，不阻塞测试流程。
+            _ = ScanQualityAlertsAsync(record.ModelName);
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Failed to persist TestRecord {RecId} (barcode {Barcode})", record.RecId, record.Sn);
+            int pending = await TryEnqueuePendingAsync(record);
             Application.Current?.Dispatcher.Invoke(() =>
             {
                 // 保存故障独立于实时流程提示，后续测试成功也不能掩盖之前未保存的记录。
-                RecordSaveError = Loc.F(
-                    "MsgRecordSaveFailed",
-                    "Last unsaved record: {0} | Barcode: {1} | Measurement: {2}. Save failed. Contact an administrator and check the logs.",
-                    record.RecId, record.Sn, record.TestValue);
+                RecordSaveError = pending > 0
+                    ? Loc.F(
+                        "MsgRecordQueued",
+                        "Record {0} | Barcode: {1} | Measurement: {2} could not be saved and is queued for retry ({3} pending).",
+                        record.RecId, record.Sn, record.TestValue, pending)
+                    : Loc.F(
+                        "MsgRecordSaveFailed",
+                        "Last unsaved record: {0} | Barcode: {1} | Measurement: {2}. Save failed. Contact an administrator and check the logs.",
+                        record.RecId, record.Sn, record.TestValue);
                 StepMessage = Loc.T("MsgDataSaveFail", "Data Save Fail");
             });
         }
     }
 
+    /// <summary>
+    /// 测试落库后触发一次主动质量预警扫描（仅覆盖近 7 天与当前机型）。
+    /// 扫描是幂等的，只有真正新开/复现的预警才提示，避免每条记录都弹提示。
+    /// </summary>
+    private async Task ScanQualityAlertsAsync(string? modelName)
+    {
+        if (_alertService == null) return;
+
+        try
+        {
+            var query = new QualityQuery(
+                From: DateTime.Today.AddDays(-6),
+                To: DateTime.Today,
+                ModelName: string.IsNullOrWhiteSpace(modelName) ? null : modelName,
+                LineNum: null,
+                GroupBy: QualityGroupBy.Day);
+
+            var result = await _alertService.EvaluateAsync(query);
+            if (result.Created <= 0) return;
+
+            var summary = await _alertService.GetSummaryAsync();
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                if (summary.OpenCritical > 0)
+                    UiNotifier.Warning(Loc.F("QaAlertNewCritical",
+                        "Quality alert: {0} new issue(s) detected, {1} critical. Check the Quality page.",
+                        result.Created, summary.OpenCritical));
+                else
+                    UiNotifier.Info(Loc.F("QaAlertNew",
+                        "Quality alert: {0} new watch item(s) detected.", result.Created));
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Auto quality alert scan failed");
+        }
+    }
+
+    private async Task<int> TryEnqueuePendingAsync(TestRecord record)
+    {
+        if (_pendingStore == null) return 0;
+
+        try
+        {
+            await _pendingStore.EnqueueAsync(record);
+            return _pendingStore.Count();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to queue TestRecord {RecId} for retry", record.RecId);
+            return 0;
+        }
+    }
+
+    /// <summary>补存队列重放。用信号量避免启动补存与测试成功后的补存同时跑。</summary>
+    private async Task ReplayPendingRecordsAsync()
+    {
+        if (_pendingStore == null) return;
+        if (!_pendingReplayGate.Wait(0)) return;
+
+        try
+        {
+            var result = await _pendingStore.ReplayAsync(record => _repo.RecordTestResultAndUpdateStatsAsync(record));
+
+            if (result.Saved > 0)
+            {
+                Log.Information("Replayed {Saved} pending test record(s); {Remaining} remaining",
+                    result.Saved, result.Remaining);
+
+                var stats = await _repo.GetShiftStatisticsAsync();
+                Application.Current?.Dispatcher.Invoke(() =>
+                {
+                    ApplyStats(stats);
+                    if (result.Remaining == 0) RecordSaveError = string.Empty;
+                });
+            }
+            else if (result.Error != null)
+            {
+                Log.Warning(result.Error, "Pending test record replay failed; {Remaining} record(s) left",
+                    result.Remaining);
+            }
+
+            if (result.Remaining > 0)
+            {
+                Application.Current?.Dispatcher.Invoke(() =>
+                {
+                    RecordSaveError = Loc.F(
+                        "MsgRecordQueuePending",
+                        "{0} test result(s) are waiting to be saved. They will be retried automatically.",
+                        result.Remaining);
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Pending test record replay failed");
+        }
+        finally
+        {
+            _pendingReplayGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// 自动打印标签：未配置打印机时静默跳过——产线不能因为没配打印机就在每台产品后弹框。
+    /// 打印在独立 STA 线程执行，打印机脱机也不会阻塞下一次测试。
+    /// </summary>
+    private void TryAutoPrintLabel(TestRecord record)
+    {
+        if (_labelPrinter == null || !RuntimeSettings.AutoPrintLabel) return;
+        if (string.IsNullOrWhiteSpace(RuntimeSettings.LabelPrinterName)) return;
+
+        _labelPrinter.PrintInBackground(
+            record,
+            LabelOptions.From(RuntimeSettings),
+            error => Log.Warning("Auto label print failed for {RecId}: {Error}", record.RecId, error));
+
+        if (_audit != null)
+            _ = _audit.LogAsync(AuditActions.PrintLabel, record.RecId,
+                detail: $"{record.Sn} · {record.ModelName} · {record.TestValue}");
+    }
+
     [RelayCommand]
     private async Task ResetStatsAsync()
     {
-        // 清零整班产量不可撤销：必须由视图层完成二次确认 + 管理员密码校验。
+        // 清零整班产量不可撤销：必须由视图层完成二次确认 + 权限校验。
         // 未注入处理器时（如单测）保持原行为，不阻断自动化流程。
         if (ConfirmResetHandler != null && !await ConfirmResetHandler())
             return;
 
+        var before = await _repo.GetShiftStatisticsAsync();
         var stats = await _repo.ResetShiftStatisticsAsync();
         ApplyStats(stats);
+
+        if (_audit != null)
+            await _audit.LogAsync(AuditActions.ResetShiftStatistics, "shift_statistics", before: before, after: stats);
     }
 
     public Task SaveSerialNumberAsync()
@@ -532,20 +862,35 @@ public partial class MainViewModel : ObservableObject
     private void ToggleTheme()
     {
         IsDarkTheme = !IsDarkTheme;
+
+        // 先只写偏好、不立即换肤：换肤后按钮/下拉框会停留在旧皮肤，必须重启才一致。
         App.ApplyTheme(IsDarkTheme);
-        UiNotifier.Info(Loc.T(IsDarkTheme ? "MsgThemeDark" : "MsgThemeLight", IsDarkTheme ? "Switched to Dark Console theme." : "Switched to Light theme."));
+        (Application.Current as App)?.RequestRestart();
     }
 
     [RelayCommand]
     private async Task ToggleLanguageAsync()
     {
-        string nextLang = RuntimeSettings.Language == "zh-CN" ? "en-US" : "zh-CN";
+        // 顶栏按 英 → 中 → 德 → 英 循环；完整列表在系统设置页。
+        string nextLang = RuntimeSettings.Language switch
+        {
+            "en-US" => "zh-CN",
+            "zh-CN" => "de-DE",
+            _ => "en-US"
+        };
         RuntimeSettings.Language = nextLang;
         await _repo.SaveRuntimeSettingsAsync(RuntimeSettings);
         App.ApplyLanguage(nextLang);
-        CurrentLanguageLabel = nextLang == "zh-CN" ? "中" : "EN";
+        CurrentLanguageLabel = LanguageLabel(nextLang);
         RefreshWorkflowSteps(StepIndex, _engine.CurrentSnapshot.Phase, OverallStatus);
         UpdateHardwareConnectionStatus();
-        UiNotifier.Info(Loc.T("MsgLanguageSwitched", nextLang == "zh-CN" ? "已切换为中文界面" : "Switched to English"));
+        UiNotifier.Info(Loc.T("MsgLanguageSwitched", "Language switched"));
     }
+
+    private static string LanguageLabel(string language) => language switch
+    {
+        "zh-CN" => "中",
+        "de-DE" => "DE",
+        _ => "EN"
+    };
 }

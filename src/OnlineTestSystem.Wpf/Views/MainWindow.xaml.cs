@@ -1,8 +1,11 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
+using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
@@ -14,6 +17,16 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _vm;
     private readonly IServiceProvider _services;
+    private readonly SessionService _session;
+    private readonly AuditLogger? _audit;
+
+    /// <summary>
+    /// 容器里注册了 <see cref="SessionService"/> 才启用登录/权限门禁。
+    /// 缺省（设计器、预览、单元测试自建的空容器）时退化为「不鉴权、不写审计」，
+    /// 避免构造期抛异常，也避免测试里弹模态登录框。
+    /// </summary>
+    private readonly bool _authEnabled;
+    private readonly DispatcherTimer _idleTimer;
     private bool _hasLoaded;
     private bool _allowClose;
     private bool _isSavingBeforeClose;
@@ -23,13 +36,29 @@ public partial class MainWindow : Window
     private ModelSettingsViewModel? _modelSettingsVm;
     private CalibrationViewModel? _calibVm;
     private DeviceDebugViewModel? _debugVm;
+    private DeviceOpsViewModel? _opsVm;
+    private QualityStatsViewModel? _qualityVm;
+    private UsersAuditViewModel? _usersVm;
 
     public MainWindow(MainViewModel vm, IServiceProvider services)
     {
         _vm = vm;
         _services = services;
+        _session = services.GetService<SessionService>() ?? new SessionService();
+        _audit = services.GetService<AuditLogger>();
+        _authEnabled = services.GetService<SessionService>() != null;
         InitializeComponent();
         DataContext = vm;
+
+        // 空闲超时：每 30 秒检查一次，超时后锁定会话（敏感操作需重新登录）
+        _idleTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(30)
+        };
+        _idleTimer.Tick += (_, _) => CheckSessionTimeout();
+        if (_authEnabled) _idleTimer.Start();
+        PreviewMouseDown += (_, _) => _session.Touch();
+        PreviewKeyDown += (_, _) => _session.Touch();
 
         vm.ConfirmVoltageMismatchHandler = diff =>
             Dispatcher.InvokeAsync(() =>
@@ -61,7 +90,7 @@ public partial class MainWindow : Window
                     MessageBoxImage.Warning,
                     MessageBoxResult.No);
                 if (confirm != MessageBoxResult.Yes) return false;
-                return EnsureAdminUnlocked();
+                return EnsurePermission(AppPermission.ResetStatistics);
             }).Task;
 
         Loaded += (_, _) =>
@@ -76,34 +105,147 @@ public partial class MainWindow : Window
                 TxtSn.Focus();
         };
         Closing += OnWindowClosing;
+
+        // 切换语言后，把各 VM 里用 C# 拼接的文案也刷一遍，避免中英混排。
+        App.LanguageChanged += OnLanguageChanged;
+
     }
 
-    private bool EnsureAdminUnlocked()
+    private void OnLanguageChanged(string language)
     {
-        if (_vm.IsAdminUnlocked) return true;
-        var repo = _services.GetRequiredService<OnlineTestRepository>();
-        var login = new LoginWindow(repo) { Owner = this };
-        if (login.ShowDialog() == true && login.IsAuthenticated)
+        try
         {
-            _vm.IsAdminUnlocked = true;
-            if (_modelSettingsVm != null) _modelSettingsVm.IsAdminLoggedIn = true;
-            UiNotifier.Success(Loc.T("MsgAdminUnlocked", "Administrator mode unlocked."));
+            _vm.RefreshLocalizedText(language);
+            _modelSettingsVm?.RefreshLocalizedText();
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Refresh localized text failed");
+        }
+    }
+
+    // ── 最大化时贴合"工作区"而不是整块屏幕 ──────────────────────────────
+    // WindowStyle=None + WindowChrome 下，系统默认把窗口最大化到显示器全尺寸，
+    // 任务栏会盖住页面最底部（实测 1216px vs 工作区 1140px）。用 WM_GETMINMAXINFO
+    // 把最大尺寸/位置钳到 rcWork，底部流程步骤条才不会被任务栏吃掉。
+    private const int WM_GETMINMAXINFO = 0x0024;
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X; public int Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MINMAXINFO
+    {
+        public POINT Reserved;
+        public POINT MaxSize;
+        public POINT MaxPosition;
+        public POINT MinTrackSize;
+        public POINT MaxTrackSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var handle = new WindowInteropHelper(this).Handle;
+        HwndSource.FromHwnd(handle)?.AddHook(WindowProc);
+    }
+
+    private IntPtr WindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != WM_GETMINMAXINFO) return IntPtr.Zero;
+
+        var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+        var monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (GetMonitorInfo(monitor, ref info))
+        {
+            var work = info.rcWork;
+            var screen = info.rcMonitor;
+
+            // MaxPosition 是相对显示器左上角的偏移量
+            mmi.MaxPosition.X = work.Left - screen.Left;
+            mmi.MaxPosition.Y = work.Top - screen.Top;
+
+            int width = Math.Max(320, work.Right - work.Left);
+            int height = Math.Max(240, work.Bottom - work.Top);
+            mmi.MaxSize.X = width;
+            mmi.MaxSize.Y = height;
+            mmi.MaxTrackSize.X = width;
+            mmi.MaxTrackSize.Y = height;
+
+            Marshal.StructureToPtr(mmi, lParam, true);
+            handled = true;
+        }
+        return IntPtr.Zero;
+    }
+
+    private void CheckSessionTimeout()
+    {
+        if (!_authEnabled || !_session.IsExpired) return;
+
+        _session.Lock();
+        _ = _audit?.LogAsync(AuditActions.SessionTimeout, _session.UserName,
+            detail: $"idle over {_session.TimeoutMinutes} min");
+        UiNotifier.Info(Loc.T("AuthSessionLocked", "Session locked after inactivity. Sign in again for privileged actions."));
+    }
+
+    /// <summary>权限门禁：当前会话有权限直接放行，否则弹出登录框，登录后复核一次。</summary>
+    private bool EnsurePermission(AppPermission permission)
+    {
+        if (!_authEnabled || _session.Has(permission))
+        {
+            _session.Touch();
             return true;
         }
+
+        var accounts = _services.GetService<UserAccountService>();
+        if (accounts == null) return false;
+        var login = new LoginWindow(accounts, _session) { Owner = this };
+        login.ShowDialog();
+        _session.Touch();
+
+        if (_session.Has(permission)) return true;
+
+        UiNotifier.Warning(Loc.T("AuthPermissionDenied", "The signed-in account is not allowed to do this."));
         return false;
     }
 
+    private bool EnsureAnyPermission(AppPermission permissions) => EnsurePermission(permissions);
+
+    private bool EnsureAdminUnlocked() => EnsurePermission(AppPermission.EditSystemSettings);
+
     private void OnAdminToggleClick(object sender, RoutedEventArgs e)
     {
-        if (_vm.IsAdminUnlocked)
+        if (!_authEnabled) return;
+
+        // 用户胶囊：切换账号 / 解锁会话
+        var accounts = _services.GetService<UserAccountService>();
+        if (accounts == null) return;
+        var login = new LoginWindow(accounts, _session) { Owner = this };
+        if (login.ShowDialog() == true && login.IsAuthenticated)
         {
-            _vm.IsAdminUnlocked = false;
-            if (_modelSettingsVm != null) _modelSettingsVm.IsAdminLoggedIn = false;
-            UiNotifier.Info(Loc.T("MsgAdminLocked", "Switched to Operator mode."));
-        }
-        else
-        {
-            EnsureAdminUnlocked();
+            _session.Touch();
+            UiNotifier.Success(Loc.F("AuthSignedInAs", "Signed in as {0} ({1}).",
+                _session.DisplayName, _session.RoleName));
         }
     }
 
@@ -151,19 +293,26 @@ public partial class MainWindow : Window
             case WorkbenchPage.ModelSettings:
                 await EnsureModelSettingsLoadedAsync();
                 ModelSettingsPage.DataContext = _modelSettingsVm;
-                ModelSettingsPage.EnsureAdminUnlocked = EnsureAdminUnlocked;
+                ModelSettingsPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.EditModels);
                 ModelSettingsPage.OnModelSettingsCommittedAsync = () => _vm.ReloadConfigurationAsync();
                 break;
 
             case WorkbenchPage.SystemSettings:
                 await EnsureModelSettingsLoadedAsync();
                 SystemSettingsPage.DataContext = _modelSettingsVm;
-                SystemSettingsPage.EnsureAdminUnlocked = EnsureAdminUnlocked;
+                SystemSettingsPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.EditSystemSettings);
                 SystemSettingsPage.ToggleThemeRequested = () => _vm.ToggleThemeCommand.Execute(null);
                 SystemSettingsPage.ChangePasswordRequested = () =>
                 {
-                    var repo = _services.GetRequiredService<OnlineTestRepository>();
-                    new ChangePasswordWindow(repo) { Owner = this }.ShowDialog();
+                    if (!_authEnabled) return;
+                    if (!_session.IsAuthenticated)
+                    {
+                        EnsurePermission(AppPermission.RunTest);
+                        return;
+                    }
+                    var accounts = _services.GetService<UserAccountService>();
+                    if (accounts == null || _session.CurrentUser == null) return;
+                    new ChangePasswordWindow(accounts, _session.CurrentUser.Id) { Owner = this }.ShowDialog();
                 };
                 SystemSettingsPage.OnSettingsSavedAsync = () => _vm.ReloadConfigurationAsync();
                 break;
@@ -171,11 +320,32 @@ public partial class MainWindow : Window
             case WorkbenchPage.CalibrationDebug:
                 _calibVm ??= _services.GetRequiredService<CalibrationViewModel>();
                 _debugVm ??= _services.GetRequiredService<DeviceDebugViewModel>();
-                CalibrationDebugPage.EnsureAdminUnlocked = EnsureAdminUnlocked;
+                CalibrationDebugPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.EditCalibration);
                 CalibrationDebugPage.BindViewModels(_calibVm, _debugVm);
                 double.TryParse(_vm.RtVoltage, out double liveV);
                 await _calibVm.LoadAsync(liveV, _vm.ActiveModel.RotateVol);
                 await _debugVm.InitializeAsync();
+                break;
+
+            case WorkbenchPage.DeviceOps:
+                // 运维页不暂停监控：它本身就在看设备健康
+                _opsVm ??= _services.GetRequiredService<DeviceOpsViewModel>();
+                DeviceOpsPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.Maintenance);
+                DeviceOpsPage.Bind(_opsVm);
+                await _opsVm.ActivateAsync();
+                break;
+
+            case WorkbenchPage.Quality:
+                // 质量统计只读库，不占硬件，也不需要暂停监控
+                _qualityVm ??= _services.GetRequiredService<QualityStatsViewModel>();
+                QualityPage.Bind(_qualityVm);
+                await _qualityVm.ActivateAsync();
+                break;
+
+            case WorkbenchPage.UsersAudit:
+                _usersVm ??= _services.GetRequiredService<UsersAuditViewModel>();
+                UsersAuditPage.Bind(_usersVm);
+                await _usersVm.ActivateAsync();
                 break;
         }
 
@@ -196,9 +366,11 @@ public partial class MainWindow : Window
         if (_modelSettingsVm == null)
         {
             _modelSettingsVm = _services.GetRequiredService<ModelSettingsViewModel>();
+            await _modelSettingsVm.LoadAsync();
         }
+
+        // 只在首次进入时加载：每次进页面都 LoadAsync 会把用户尚未保存的串口选择/参数清空。
         _modelSettingsVm.IsAdminLoggedIn = _vm.IsAdminUnlocked;
-        await _modelSettingsVm.LoadAsync();
     }
 
     private async Task<bool> ConfirmSaveDirtySettingsAsync()
@@ -213,24 +385,29 @@ public partial class MainWindow : Window
             MessageBoxImage.Question);
         if (choice == MessageBoxResult.Cancel) return false;
         if (choice == MessageBoxResult.No) return true;
-        if (!EnsureAdminUnlocked()) return false;
+        if (!EnsureAnyPermission(AppPermission.EditModels | AppPermission.EditSystemSettings)) return false;
         if (!_modelSettingsVm.ValidateModelFields(out var error))
         {
             _modelSettingsVm.ShowValidationNotice(error);
             UiNotifier.ShowDialog(this, error, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
-        await _modelSettingsVm.PersistActiveRuntimeAsync();
+        if (!await _modelSettingsVm.PersistActiveRuntimeAsync()) return false;
         await _vm.ReloadConfigurationAsync();
         UiNotifier.Success(Loc.T("MsgCombinationSaved", "Settings saved."));
         return true;
     }
+
+    private void OnTestBenchGuideClick(object sender, RoutedEventArgs e) => TestBenchGuidePopup.IsOpen = !TestBenchGuidePopup.IsOpen;
 
     private async void OnNavTestBenchClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.TestBench);
     private async void OnNavHistoryClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.History);
     private async void OnNavModelSettingsClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.ModelSettings);
     private async void OnNavCalibrationDebugClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.CalibrationDebug);
     private async void OnNavSystemSettingsClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.SystemSettings);
+    private async void OnNavDeviceOpsClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.DeviceOps);
+    private async void OnNavQualityClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.Quality);
+    private async void OnNavUsersAuditClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.UsersAudit);
 
     private void OnWindowStateChanged(object? sender, EventArgs e) => UpdateMaximizeVisual();
 
@@ -253,6 +430,8 @@ public partial class MainWindow : Window
 
     private async void OnWindowClosing(object? sender, CancelEventArgs e)
     {
+        App.LanguageChanged -= OnLanguageChanged;
+        _idleTimer.Stop();
         if (!_hasLoaded || _allowClose) return;
         if (_isSavingBeforeClose)
         {

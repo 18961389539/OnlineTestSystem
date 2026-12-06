@@ -8,6 +8,8 @@ using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
+using OnlineTestSystem.Wpf.Services;
+using Serilog;
 
 namespace OnlineTestSystem.Wpf.ViewModels;
 
@@ -16,10 +18,17 @@ public partial class ModelSettingsViewModel : ObservableObject
     private readonly OnlineTestRepository _repo;
     private readonly LegacyImporter _importer;
     private readonly HardwareManager? _hardware;
+    private readonly LabelPrintService? _labelPrinter;
+    private readonly AuditLogger? _audit;
     private readonly HashSet<string> _detectedPorts = new(StringComparer.OrdinalIgnoreCase);
 
     public ObservableCollection<VacuumModelSetting> Models { get; } = new();
+    /// <summary>机种表为空时展示统一空状态，并提供重新查询入口。</summary>
+    public bool HasModels => Models.Count > 0;
     public ObservableCollection<string> AvailablePorts { get; } = new();
+
+    /// <summary>系统已安装的打印队列，供标签打印机下拉选择。</summary>
+    public ObservableCollection<string> AvailablePrinters { get; } = new();
 
     /// <summary>单个串口的配置诊断结果（文案 + 颜色），随配置变化实时刷新。</summary>
     public sealed record PortStatus(string Text, Brush Brush);
@@ -83,7 +92,7 @@ public partial class ModelSettingsViewModel : ObservableObject
             }
         }
     }
-    public string FlowUnitLabel => UnitIsLiterPerSec ? "L/s" : "m3/min";
+    public string FlowUnitLabel => UnitIsLiterPerSec ? "L/s" : "m³/min";
 
     partial void OnUnitIsLiterPerSecChanged(bool value)
     {
@@ -100,6 +109,13 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private bool _enableTempHumiSensor;
     [ObservableProperty] private bool _legacyDivideMaxHBy3 = true;
     [ObservableProperty] private string _selectedLanguage = "en-US";
+
+    // 报告与标签
+    [ObservableProperty] private string _labelPrinterName = string.Empty;
+    [ObservableProperty] private double _labelWidthMm = 60;
+    [ObservableProperty] private double _labelHeightMm = 40;
+    [ObservableProperty] private bool _autoPrintLabel;
+
     [ObservableProperty] private string _statusNotice = string.Empty;
     [ObservableProperty] private Brush _statusNoticeBrush = Brushes.Gray;
 
@@ -117,11 +133,20 @@ public partial class ModelSettingsViewModel : ObservableObject
     private bool _isLoading;
     public bool IsDirty { get; private set; }
 
-    public ModelSettingsViewModel(OnlineTestRepository repo, LegacyImporter importer, HardwareManager? hardware = null)
+    public ModelSettingsViewModel(
+        OnlineTestRepository repo,
+        LegacyImporter importer,
+        HardwareManager? hardware = null,
+        LabelPrintService? labelPrinter = null,
+        AuditLogger? audit = null)
     {
         _repo = repo;
         _importer = importer;
         _hardware = hardware;
+        _labelPrinter = labelPrinter;
+        _audit = audit;
+
+        Models.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasModels));
 
         ModelView = CollectionViewSource.GetDefaultView(Models);
         ModelView.Filter = obj =>
@@ -144,9 +169,10 @@ public partial class ModelSettingsViewModel : ObservableObject
                 nameof(ModelFilter) or nameof(SelectedModelRow) or nameof(IsAdminLoggedIn) or nameof(StatusNotice) or nameof(StatusNoticeBrush) or
                 nameof(FlowUnitLabel) or nameof(UnitIsM3PerMin) or nameof(PortValidationMessage) or
                 nameof(PortValidationBrush) or nameof(ConnectionSummary) or nameof(ConnectionErrorTip) or nameof(ConnectionSummaryBrush) or
-                nameof(Com4I4DStatus) or nameof(Com871XCStatus) or nameof(Com218AStatus) or nameof(ComDwspStatus)))
+                nameof(Com4I4DStatus) or nameof(Com871XCStatus) or nameof(Com218AStatus) or nameof(ComDwspStatus) or nameof(IsDirty)))
             {
                 IsDirty = true;
+                OnPropertyChanged(nameof(IsDirty));
             }
         };
     }
@@ -180,10 +206,17 @@ public partial class ModelSettingsViewModel : ObservableObject
             LegacyDivideMaxHBy3 = runtime.LegacyDivideMaxHBy3;
             SelectedLanguage = runtime.Language;
 
+            LabelPrinterName = runtime.LabelPrinterName ?? string.Empty;
+            LabelWidthMm = runtime.LabelWidthMm > 0 ? runtime.LabelWidthMm : 60;
+            LabelHeightMm = runtime.LabelHeightMm > 0 ? runtime.LabelHeightMm : 40;
+            AutoPrintLabel = runtime.AutoPrintLabel;
+            RefreshPrinters();
+
             await QueryModelsAsync();
             RefreshDetectedPorts(); // 把 DB 里配置但当前未检测到的端口补回下拉，避免选中项丢失
             RefreshPortDiagnostics();
             IsDirty = false;
+            OnPropertyChanged(nameof(IsDirty));
         }
         finally
         {
@@ -285,8 +318,33 @@ public partial class ModelSettingsViewModel : ObservableObject
             error = Loc.T("ValLimits", "Lower limit (Lo) cannot exceed upper limit (Hi).");
             return false;
         }
+        if (LabelWidthMm is < 20 or > 150 || LabelHeightMm is < 15 or > 150)
+        {
+            error = Loc.T("ValLabelSize", "Label size must be 20-150 mm wide and 15-150 mm high.");
+            return false;
+        }
         error = string.Empty;
         return true;
+    }
+
+    /// <summary>刷新打印队列列表；打印服务不可用时保留手输的队列名。</summary>
+    [RelayCommand]
+    public void RefreshPrinters()
+    {
+        if (_labelPrinter == null) return;
+
+        string current = LabelPrinterName;
+        var printers = _labelPrinter.GetInstalledPrinters();
+
+        AvailablePrinters.Clear();
+        foreach (var name in printers) AvailablePrinters.Add(name);
+
+        // 配置了但当前未安装的打印机补回列表，避免打开页面就被清空
+        if (!string.IsNullOrWhiteSpace(current)
+            && !AvailablePrinters.Any(x => string.Equals(x, current, StringComparison.OrdinalIgnoreCase)))
+        {
+            AvailablePrinters.Insert(0, current);
+        }
     }
 
     // ---- 串口配置诊断 ----
@@ -337,6 +395,13 @@ public partial class ModelSettingsViewModel : ObservableObject
     /// <summary>保存前拦截端口配置错误，避免"下次启动才知道填错"。</summary>
     public bool ValidatePortSettings(out string error)
     {
+        // 仿真模式不依赖物理串口，COM 配置只作为下次切回实机时的预配置保留。
+        if (UseMockHardware)
+        {
+            error = string.Empty;
+            return true;
+        }
+
         var bad = CheckPorts().FirstOrDefault(c => c.State is "Empty" or "Invalid" or "Duplicate");
         if (bad == null)
         {
@@ -398,14 +463,43 @@ public partial class ModelSettingsViewModel : ObservableObject
     [RelayCommand]
     public void RefreshPorts()
     {
+        if (UseMockHardware)
+        {
+            RefreshPortDiagnostics();
+            SetStatusNotice(Loc.T("MsgMockPortsRefreshed", "Mock hardware is active; no serial port scan is needed."));
+            return;
+        }
+
         var succeeded = RefreshDetectedPorts();
         RefreshPortDiagnostics();
         if (succeeded)
             SetStatusNotice(Loc.F("MsgPortsRefreshed", "Serial ports refreshed: {0} detected.", _detectedPorts.Count));
     }
 
+    /// <summary>语言切换后刷新由 C# 计算的文案（端口状态、汇总行、风量单位）。</summary>
+    public void RefreshLocalizedText()
+    {
+        RefreshPortDiagnostics();
+        OnPropertyChanged(nameof(FlowUnitLabel));
+    }
+
     private void RefreshPortDiagnostics()
     {
+        if (UseMockHardware)
+        {
+            var mockStatus = new PortStatus(Loc.T("PortStatusMock", "● simulated"), OkBrush);
+            Com4I4DStatus = mockStatus;
+            Com871XCStatus = mockStatus;
+            Com218AStatus = mockStatus;
+            ComDwspStatus = mockStatus;
+            PortValidationMessage = Loc.T("MsgMockPortConfig", "Mock hardware is active — all four devices are simulated; no wiring or serial ports are required.");
+            PortValidationBrush = OkBrush;
+            ConnectionSummary = Loc.T("MockConnectionSummary", "4 simulated devices online");
+            ConnectionSummaryBrush = OkBrush;
+            ConnectionErrorTip = string.Empty;
+            return;
+        }
+
         var checks = CheckPorts();
         Com4I4DStatus = StatusFor(checks[0]);
         Com871XCStatus = StatusFor(checks[1]);
@@ -474,10 +568,36 @@ public partial class ModelSettingsViewModel : ObservableObject
         if (!ValidateModelFields(out var error)) { SetStatusNotice(error, isError: true); return false; }
         if (!ValidatePortSettings(out var portError)) { SetStatusNotice(portError, isError: true); return false; }
         var model = BuildModelFromFields();
-        await _repo.SaveOrUpdateModelAsync(model);
-        await PersistActiveRuntimeAsync();
+        var beforeModel = await _repo.GetModelByNameAsync(model.ModelName);
+        var beforeSettings = await _repo.GetRuntimeSettingsAsync();
+        var settings = BuildRuntimeSettings(await _repo.GetRuntimeSettingsAsync());
+
+        var audits = new List<AuditEntry>();
+        if (_audit != null)
+        {
+            audits.Add(_audit.Create(AuditActions.SaveModel, model.ModelName, beforeModel, model));
+            audits.Add(_audit.Create(AuditActions.SaveRuntimeSettings, "runtime_settings", beforeSettings, settings));
+        }
+
+        try
+        {
+            await _repo.SaveModelConfigurationAsync(model, settings, UseBarcode, audits);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Save model configuration failed");
+            SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message), isError: true);
+            return false;
+        }
+
         await QueryModelsAsync();
+        App.ApplyLanguage(SelectedLanguage);
+        IsDirty = false;
+        OnPropertyChanged(nameof(IsDirty));
         SetStatusNotice(Loc.F("MsgModelSaved", "Saved model: {0}", model.ModelName));
+
+        if (_audit != null && audits.Count > 0)
+            await _audit.AnchorAsync(audits[^1]);
         return true;
     }
 
@@ -487,7 +607,21 @@ public partial class ModelSettingsViewModel : ObservableObject
         if (SelectedModelRow == null) return;
         string deletedName = SelectedModelRow.ModelName;
         int deletedId = SelectedModelRow.Id;
-        await _repo.DeleteModelAsync(deletedId);
+        var before = await _repo.GetModelByNameAsync(deletedName);
+        var audit = _audit?.Create(AuditActions.DeleteModel, deletedName, before);
+
+        try
+        {
+            if (!await _repo.DeleteModelWithAuditAsync(deletedId, audit))
+                return;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Delete model {Model} failed", deletedName);
+            SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message), isError: true);
+            return;
+        }
+
         await QueryModelsAsync();
         if (string.Equals(ModelName.Trim(), deletedName, StringComparison.OrdinalIgnoreCase))
         {
@@ -497,6 +631,7 @@ public partial class ModelSettingsViewModel : ObservableObject
             {
                 ApplyModelToFields(active);
                 IsDirty = false;
+                OnPropertyChanged(nameof(IsDirty));
             }
             finally
             {
@@ -504,6 +639,9 @@ public partial class ModelSettingsViewModel : ObservableObject
             }
         }
         SetStatusNotice(Loc.F("MsgModelDeleted", "Deleted model: {0}", deletedName));
+
+        if (_audit != null && audit != null)
+            await _audit.AnchorAsync(audit);
     }
 
     [RelayCommand]
@@ -523,7 +661,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         }
         if (!ValidateModelFields(out var error)) { SetStatusNotice(error, isError: true); return false; }
         if (!ValidatePortSettings(out var portError)) { SetStatusNotice(portError, isError: true); return false; }
-        await PersistActiveRuntimeAsync();
+        if (!await PersistActiveRuntimeAsync()) return false;
         SetStatusNotice(Loc.F("MsgModelSelected", "Selected active model: {0}", ModelName));
         return true;
     }
@@ -533,7 +671,7 @@ public partial class ModelSettingsViewModel : ObservableObject
     {
         if (!ValidateModelFields(out var error)) { SetStatusNotice(error, isError: true); return false; }
         if (!ValidatePortSettings(out var portError)) { SetStatusNotice(portError, isError: true); return false; }
-        await PersistActiveRuntimeAsync();
+        if (!await PersistActiveRuntimeAsync()) return false;
         SetStatusNotice(Loc.T("MsgCombinationSaved", "Test combination & runtime settings saved."));
         return true;
     }
@@ -546,9 +684,36 @@ public partial class ModelSettingsViewModel : ObservableObject
         StatusNoticeBrush = isError ? ErrorBrush : OkBrush;
     }
 
-    public async Task PersistActiveRuntimeAsync()
+    public async Task<bool> PersistActiveRuntimeAsync()
     {
-        var current = await _repo.GetRuntimeSettingsAsync();
+        // 快照必须在改字段之前另取一份：仓储返回的是 AsNoTracking 实例，可安全当作「修改前」
+        var before = await _repo.GetRuntimeSettingsAsync();
+        var current = BuildRuntimeSettings(await _repo.GetRuntimeSettingsAsync());
+        var audit = _audit?.Create(AuditActions.SaveRuntimeSettings, "runtime_settings", before, current);
+
+        try
+        {
+            await _repo.SaveModelConfigurationAsync(
+                BuildModelFromFields(), current, UseBarcode, audit == null ? null : new[] { audit });
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Persist runtime settings failed");
+            SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message), isError: true);
+            return false;
+        }
+
+        App.ApplyLanguage(SelectedLanguage);
+        IsDirty = false;
+        OnPropertyChanged(nameof(IsDirty));
+
+        if (_audit != null && audit != null)
+            await _audit.AnchorAsync(audit);
+        return true;
+    }
+
+    private AppRuntimeSettings BuildRuntimeSettings(AppRuntimeSettings current)
+    {
         current.ActiveModelName = ModelName.Trim();
         current.EnableOpenTest = EnableOpenTest;
         current.EnableEta1Test = EnableEta1Test;
@@ -563,12 +728,11 @@ public partial class ModelSettingsViewModel : ObservableObject
         current.EnableTempHumiSensor = EnableTempHumiSensor;
         current.LegacyDivideMaxHBy3 = LegacyDivideMaxHBy3;
         current.Language = SelectedLanguage;
-
-        await _repo.SaveRuntimeSettingsAsync(current);
-        await _repo.SaveShiftUseSnAsync(UseBarcode);
-        await _repo.SaveOrUpdateModelAsync(BuildModelFromFields());
-        App.ApplyLanguage(SelectedLanguage);
-        IsDirty = false;
+        current.LabelPrinterName = LabelPrinterName?.Trim() ?? string.Empty;
+        current.LabelWidthMm = LabelWidthMm;
+        current.LabelHeightMm = LabelHeightMm;
+        current.AutoPrintLabel = AutoPrintLabel;
+        return current;
     }
 
     public async Task<LegacyImportResult> ImportLegacyAsync(string folderPath)

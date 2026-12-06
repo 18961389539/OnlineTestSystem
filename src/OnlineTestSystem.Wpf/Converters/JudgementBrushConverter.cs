@@ -82,11 +82,13 @@ public sealed class PassRateBrushConverter : IValueConverter
     private static Brush HighBrush => ThemeBrush.Get("Brush.Pass", 0xFF0072B2);
     private static Brush MidBrush => ThemeBrush.Get("Brush.WarningStrong", 0xFFBA7517);
     private static Brush LowBrush => ThemeBrush.Get("Brush.Fail", 0xFFD55E00);
+    private static Brush NeutralBrush => ThemeBrush.Get("Brush.TextMuted", 0xFF374151);
 
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         string text = value?.ToString() ?? string.Empty;
-        if (!double.TryParse(text.TrimEnd('%'), NumberStyles.Any, culture, out double rate)) return LowBrush;
+        // "—" 表示尚无产量，用中性色而不是当成 0% 报警
+        if (!double.TryParse(text.TrimEnd('%'), NumberStyles.Any, culture, out double rate)) return NeutralBrush;
         return rate >= 95 ? HighBrush : rate >= 80 ? MidBrush : LowBrush;
     }
 

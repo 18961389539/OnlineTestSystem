@@ -85,6 +85,17 @@ public class TestRecord
     public double TestVacuum3 { get; set; }
 
     public string Unit { get; set; } = "L/s";
+
+    // ── 报告与追溯所需的现场快照 ────────────────────────────────────────
+    // IEC 计算依赖温湿度与大气压，但此前只用于实时计算、从未落库；
+    // 事后既无法复算也无法在报告里说明测试条件。以下四项随记录冻结。
+
+    public double EnvTempC { get; set; }
+    public double EnvHumiRh { get; set; }
+    public double EnvPressureKpa { get; set; }
+
+    /// <summary>测试当时的上下限 / 启用步骤 / 标定档快照（JSON）。空串表示旧数据无快照。</summary>
+    public string SpecSnapshotJson { get; set; } = string.Empty;
 }
 
 public class CalibrationProfile
@@ -148,4 +159,31 @@ public class AppRuntimeSettings
     public double DcVoltageThreshold { get; set; } = 60.0;
     public double DcSeriesMultiplier { get; set; } = 2.0;
     public string Language { get; set; } = "en-US";
+
+    // ── 报告与标签 ──────────────────────────────────────────────────────
+
+    /// <summary>标签打印机名称（Windows 队列名）。空串表示打印时再选择。</summary>
+    public string LabelPrinterName { get; set; } = string.Empty;
+    public double LabelWidthMm { get; set; } = 60;
+    public double LabelHeightMm { get; set; } = 40;
+    public bool AutoPrintLabel { get; set; }
+
+    // ── 设备运维 ────────────────────────────────────────────────────────
+
+    /// <summary>串口掉线后是否自动重连（测试进行中不会重连，避免打断采样）。</summary>
+    public bool AutoReconnect { get; set; } = true;
+
+    /// <summary>启动时若距上次备份超过 24 小时，自动备份一次数据库。</summary>
+    public bool AutoBackup { get; set; } = true;
+
+    /// <summary>备份保留份数，超出后删除最旧的。</summary>
+    public int BackupRetention { get; set; } = 14;
+
+    // ── 账号与审计 ──────────────────────────────────────────────────────
+
+    /// <summary>无操作多少分钟后锁定会话，敏感操作需重新登录。0 表示不锁定。</summary>
+    public int SessionTimeoutMinutes { get; set; } = 15;
+
+    /// <summary>审计记录保留天数；0 表示永久保留。清理前会更新锚定基线。</summary>
+    public int AuditRetentionDays { get; set; }
 }
