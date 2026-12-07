@@ -143,11 +143,13 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Margin="0,0,10,0">
                                         <TextBlock Text="{DynamicResource LblAirVolumeColon}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                    Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
-                                        <TextBox Text="{Binding QTime}" Height="30" VerticalContentAlignment="Center"
+                                        <TextBox Text="{Binding QTime, UpdateSourceTrigger=PropertyChanged}" Height="30" VerticalContentAlignment="Center"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblAirVolumeColon}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelTimeDetail}"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}" />
@@ -155,16 +157,36 @@
                                     <StackPanel Grid.Column="1" Margin="0,0,10,0">
                                         <TextBlock Text="{DynamicResource LblVacuumColon}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                    Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
-                                        <TextBox Text="{Binding VacTime}" Height="30" VerticalContentAlignment="Center"
+                                        <TextBox Text="{Binding VacTime, UpdateSourceTrigger=PropertyChanged}" Height="30" VerticalContentAlignment="Center"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblVacuumColon}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelTimeDetail}"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="2">
+                                    <StackPanel Grid.Column="2" Margin="0,0,10,0">
                                         <TextBlock Text="{DynamicResource LblEfficiency1Colon}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                    Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
-                                        <TextBox Text="{Binding EtaTime}" Height="30" VerticalContentAlignment="Center"
+                                        <TextBox Text="{Binding EtaTime, UpdateSourceTrigger=PropertyChanged}" Height="30" VerticalContentAlignment="Center"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblEfficiency1Colon}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelTimeDetail}"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="3" Margin="0,0,10,0" IsEnabled="{Binding EnableEta2Test}">
+                                        <TextBlock Text="{DynamicResource LblEfficiency2Colon}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="EtaTime2Box" Text="{Binding EtaTime2, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsEnabled="{Binding EnableEta2Test}"
+                                                 Height="30" VerticalContentAlignment="Center"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblEfficiency2Colon}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelTimeDetail}"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4" IsEnabled="{Binding EnableEta3Test}">
+                                        <TextBlock Text="{DynamicResource LblEfficiency3Colon}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="EtaTime3Box" Text="{Binding EtaTime3, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsEnabled="{Binding EnableEta3Test}"
+                                                 Height="30" VerticalContentAlignment="Center"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblEfficiency3Colon}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelTimeDetail}"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}" />
                                     </StackPanel>
@@ -206,6 +228,32 @@
                                             <TextBlock Text="{DynamicResource LblEff1Hole}" Style="{StaticResource FormRowLabel}" />
                                             <TextBox Grid.Column="1" Text="{Binding PHosize}" Height="30" FontFamily="{DynamicResource FontFamily.Numeric}" TextAlignment="Center"
                                                      controls:ToolTipAssistant.Title="{DynamicResource LblEff1Hole}"
+                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipModelHoleDetail}" />
+                                            <TextBlock Grid.Column="2" Text="mm" Style="{StaticResource FieldLabel}" Foreground="{DynamicResource Brush.TextMuted}" Margin="8,0,0,0" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,8" IsEnabled="{Binding EnableEta2Test}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" /><ColumnDefinition Width="78" /><ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource LblEff2Hole}" Style="{StaticResource FormRowLabel}" />
+                                            <TextBox x:Name="PHosize2Box" Grid.Column="1"
+                                                     Text="{Binding PHosize2, UpdateSourceTrigger=PropertyChanged}"
+                                                     IsEnabled="{Binding EnableEta2Test}"
+                                                     Height="30" FontFamily="{DynamicResource FontFamily.Numeric}" TextAlignment="Center"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblEff2Hole}"
+                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipModelHoleDetail}" />
+                                            <TextBlock Grid.Column="2" Text="mm" Style="{StaticResource FieldLabel}" Foreground="{DynamicResource Brush.TextMuted}" Margin="8,0,0,0" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,8" IsEnabled="{Binding EnableEta3Test}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" /><ColumnDefinition Width="78" /><ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource LblEff3Hole}" Style="{StaticResource FormRowLabel}" />
+                                            <TextBox x:Name="PHosize3Box" Grid.Column="1"
+                                                     Text="{Binding PHosize3, UpdateSourceTrigger=PropertyChanged}"
+                                                     IsEnabled="{Binding EnableEta3Test}"
+                                                     Height="30" FontFamily="{DynamicResource FontFamily.Numeric}" TextAlignment="Center"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblEff3Hole}"
                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipModelHoleDetail}" />
                                             <TextBlock Grid.Column="2" Text="mm" Style="{StaticResource FieldLabel}" Foreground="{DynamicResource Brush.TextMuted}" Margin="8,0,0,0" />
                                         </Grid>

@@ -243,9 +243,9 @@ public class TestEngineMockTests
     }
 
     /// <summary>
-    /// 未启用步骤的时长/孔径留 0 是合法占位：配方页里根本没有 Eta2/Eta3 的输入控件，
-    /// 这些值只能来自配置包导入或旧版 ini。若在**启动装载**时就无条件校验，
-    /// 这类配方会直接让应用起不来（App 启动失败即 Shutdown(-1)），现场无从自救。
+    /// 未启用步骤的时长/孔径留 0 是合法占位，旧版 ini 或历史配方中仍会出现。
+    /// 若在**启动装载**时就无条件校验，这类配方会直接让应用起不来，
+    /// 无法进入页面修复；启用步骤时则必须同时提供有效参数。
     /// </summary>
     [Fact]
     public void UpdateConfiguration_ToleratesZeroedParametersOfDisabledSteps()

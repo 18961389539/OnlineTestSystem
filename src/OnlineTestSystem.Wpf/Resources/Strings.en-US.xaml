@@ -131,10 +131,14 @@
     <sys:String x:Key="LblAirVolumeColon">Air Volume:</sys:String>
     <sys:String x:Key="LblVacuumColon">Vacuum:</sys:String>
     <sys:String x:Key="LblEfficiency1Colon">Efficiency 1:</sys:String>
+    <sys:String x:Key="LblEfficiency2Colon">Efficiency 2:</sys:String>
+    <sys:String x:Key="LblEfficiency3Colon">Efficiency 3:</sys:String>
     <sys:String x:Key="ChkUseBarcode">Use Barcode</sys:String>
     <sys:String x:Key="GrpSetParameters">Set Parameters</sys:String>
     <sys:String x:Key="LblFullOpenPower">Full Open Power</sys:String>
     <sys:String x:Key="LblEff1Hole">Efficiency 1 Hole</sys:String>
+    <sys:String x:Key="LblEff2Hole">Efficiency 2 Hole</sys:String>
+    <sys:String x:Key="LblEff3Hole">Efficiency 3 Hole</sys:String>
     <sys:String x:Key="LblOnCurrent">On Current</sys:String>
     <sys:String x:Key="LblOpenAperture">Open Aperture</sys:String>
     <sys:String x:Key="LblAlarmDuration">Alarm Duration</sys:String>
@@ -322,6 +326,8 @@
     <sys:String x:Key="ValModelNameRequired">Model Name is required.</sys:String>
     <sys:String x:Key="ValRatedVoltage">Rated Voltage must be greater than 0.</sys:String>
     <sys:String x:Key="ValAperture">Open Aperture and Efficiency1 Hole must be greater than 0.</sys:String>
+    <sys:String x:Key="ValEta2Settings">When Efficiency 2 is enabled, its test time must be at least 1s and its hole must be greater than 0.</sys:String>
+    <sys:String x:Key="ValEta3Settings">When Efficiency 3 is enabled, its test time must be at least 1s and its hole must be greater than 0.</sys:String>
     <sys:String x:Key="ValTestTimes">Test times must be &gt;= 1s and Alarm Duration &gt;= 0s.</sys:String>
     <sys:String x:Key="ValNoTestSteps">Enable at least one test step.</sys:String>
     <sys:String x:Key="ValLimits">Lower limit (Lo) cannot exceed upper limit (Hi).</sys:String>
@@ -365,6 +371,8 @@
     <sys:String x:Key="MsgModelDeleted">Deleted model: {0}</sys:String>
     <sys:String x:Key="MsgModelSelected">Selected active model: {0}</sys:String>
     <sys:String x:Key="MsgCombinationSaved">Test combination &amp; runtime settings saved.</sys:String>
+    <sys:String x:Key="MsgRecipeSettingsSaved">Recipe settings saved.</sys:String>
+    <sys:String x:Key="MsgSystemSettingsSaved">System settings saved.</sys:String>
     <sys:String x:Key="MsgHistoryPaged">Showing latest {0} of {1} record(s). Use Load more for older rows; table search only filters loaded records.</sys:String>
     <sys:String x:Key="MsgHistoryResultScope">Visible {0} · Loaded {1} · Query hits {2} (OK {3} / NG {4})</sys:String>
     <sys:String x:Key="MsgHistoryLoadMoreFailed">Failed to load more records: {0}</sys:String>
@@ -438,6 +446,9 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="MsgSaveSnFailed">Failed to save the serial number. The application will remain open.
 {0}</sys:String>
     <sys:String x:Key="MsgForceExitUnsafeOutputs">Outputs could not be confirmed OFF:&#10;{0}&#10;&#10;Keep the test bench powered off. Close the application anyway?</sys:String>
+    <sys:String x:Key="TitleHardwareSafety">Hardware Safety</sys:String>
+    <sys:String x:Key="MsgUnsafeOutputsNavBody">Outputs could not be confirmed OFF:&#10;{0}&#10;&#10;Monitoring will stay paused and hardware will be disconnected. Keep the test bench powered off. Continue anyway?</sys:String>
+    <sys:String x:Key="MsgResumeUnsafeOutputs">Outputs were not confirmed OFF when monitoring was paused. Check the bench and power it on only when it is safe. Resume monitoring now?</sys:String>
     <sys:String x:Key="MsgConfirmDeleteModel">Confirm delete model '{0}'?</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">At least one test model must remain configured.</sys:String>
     <sys:String x:Key="MsgSelectLegacyFolder">Select Legacy VB6 Project Folder (with .ini and .sql)</sys:String>

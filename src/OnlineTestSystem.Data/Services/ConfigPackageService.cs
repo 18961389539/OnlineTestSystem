@@ -150,13 +150,18 @@ public sealed class ConfigPackageService
                 issues.Add(new ConfigValidationIssue("CfgErrModelLimits", name));
             }
 
-            if (model.QTime < 1 || model.EtaTime < 1 || model.EtaTime2 < 1 || model.EtaTime3 < 1
+            if (model.QTime < 1 || model.EtaTime < 1
+                || (model.EnableEta2Test && model.EtaTime2 < 1)
+                || (model.EnableEta3Test && model.EtaTime3 < 1)
                 || model.VacTime < 1 || model.NgTime < 0)
             {
                 issues.Add(new ConfigValidationIssue("CfgErrModelTimes", name));
             }
 
-            if (model.PHosize <= 0 || model.PHosize2 <= 0 || model.PHosize3 <= 0 || model.OpenHosize <= 0)
+            if (model.PHosize <= 0
+                || (model.EnableEta2Test && model.PHosize2 <= 0)
+                || (model.EnableEta3Test && model.PHosize3 <= 0)
+                || model.OpenHosize <= 0)
                 issues.Add(new ConfigValidationIssue("CfgErrModelHoles", name));
 
             if (model.RotateVol <= 0)

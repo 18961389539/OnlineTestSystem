@@ -95,7 +95,7 @@ public partial class ModelSettingsWindow : Window
             _vm.ShowValidationNotice(error);
             return;
         }
-        if (!await _vm.PersistActiveRuntimeAsync()) return;
+        if (!await _vm.SaveModelAsync()) return;
         var dbgVm = _services.GetRequiredService<DeviceDebugViewModel>();
         var win = new DeviceDebugWindow(dbgVm) { Owner = this };
         win.ShowDialog();
@@ -175,7 +175,7 @@ public partial class ModelSettingsWindow : Window
         }
 
         e.Cancel = true;
-        if (!await _vm.PersistActiveRuntimeAsync()) return;
+        if (!await _vm.SaveModelAsync()) return;
         _allowClose = true;
         Close();
     }

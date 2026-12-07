@@ -11,6 +11,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
@@ -37,9 +38,11 @@ public partial class MainWindow : Window
     private bool _allowClose;
     private bool _isSavingBeforeClose;
     private bool _monitoringPausedByNav;
+    private bool _navResumeBlockedBySafety;
 
     private HistoryQueryViewModel? _historyVm;
     private ModelSettingsViewModel? _modelSettingsVm;
+    private SystemSettingsViewModel? _systemSettingsVm;
     private CalibrationViewModel? _calibVm;
     private DeviceDebugViewModel? _debugVm;
     private DeviceOpsViewModel? _opsVm;
@@ -126,6 +129,7 @@ public partial class MainWindow : Window
         {
             _vm.RefreshLocalizedText(language);
             _modelSettingsVm?.RefreshLocalizedText();
+            _systemSettingsVm?.RefreshLocalizedText();
         }
         catch (Exception ex)
         {
@@ -237,8 +241,6 @@ public partial class MainWindow : Window
         UiNotifier.Warning(Loc.T("AuthPermissionDenied", "The signed-in account is not allowed to do this."));
         return false;
     }
-
-    private bool EnsureAnyPermission(AppPermission permissions) => EnsurePermission(permissions);
 
     private bool EnsureAdminUnlocked() => EnsurePermission(AppPermission.EditSystemSettings);
 
@@ -433,16 +435,36 @@ public partial class MainWindow : Window
             await _debugVm.CleanupAsync();
         }
 
-        if (_vm.CurrentPage is WorkbenchPage.ModelSettings or WorkbenchPage.SystemSettings
-            && _modelSettingsVm is { IsDirty: true })
+        if ((_vm.CurrentPage == WorkbenchPage.ModelSettings && _modelSettingsVm is { IsDirty: true })
+            || (_vm.CurrentPage == WorkbenchPage.SystemSettings && _systemSettingsVm is { IsDirty: true }))
         {
             if (!await ConfirmSaveDirtySettingsAsync()) return;
         }
 
-        bool targetNeedsHardwareExclusive = target is WorkbenchPage.ModelSettings or WorkbenchPage.CalibrationDebug or WorkbenchPage.SystemSettings;
+        // 配方页只改数据库，不碰串口/IO，不需要为了切机种而停机；
+        // 只有会接管硬件的标定调试页和系统设置页才要求独占停机。
+        bool targetNeedsHardwareExclusive = target is WorkbenchPage.CalibrationDebug or WorkbenchPage.SystemSettings;
         if (targetNeedsHardwareExclusive && !_monitoringPausedByNav)
         {
-            await _vm.PauseMonitoringAsync();
+            try
+            {
+                await _vm.PauseMonitoringAsync();
+            }
+            catch (HardwareSafetyException ex)
+            {
+                Log.Warning(ex, "Outputs could not be confirmed OFF when switching to {Page}", target);
+                var proceed = UiNotifier.ShowDialog(
+                    this,
+                    Loc.F("MsgUnsafeOutputsNavBody",
+                        "Outputs could not be confirmed OFF:\n{0}\n\nThe bench will stay powered down and monitoring will remain paused. Continue anyway?",
+                        ex.Message),
+                    Loc.T("TitleHardwareSafety", "Hardware Safety"),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No) == MessageBoxResult.Yes;
+                if (!proceed) return;
+                _navResumeBlockedBySafety = true;
+            }
             _monitoringPausedByNav = true;
         }
 
@@ -462,8 +484,8 @@ public partial class MainWindow : Window
                 break;
 
             case WorkbenchPage.SystemSettings:
-                await EnsureModelSettingsLoadedAsync();
-                SystemSettingsPage.DataContext = _modelSettingsVm;
+                await EnsureSystemSettingsLoadedAsync();
+                SystemSettingsPage.DataContext = _systemSettingsVm;
                 SystemSettingsPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.EditSystemSettings);
                 SystemSettingsPage.ToggleThemeRequested = RequestThemeChangeAsync;
                 SystemSettingsPage.ChangePasswordRequested = () =>
@@ -478,7 +500,16 @@ public partial class MainWindow : Window
                     if (accounts == null || _session.CurrentUser == null) return;
                     new ChangePasswordWindow(accounts, _session.CurrentUser.Id) { Owner = this }.ShowDialog();
                 };
-                SystemSettingsPage.OnSettingsSavedAsync = () => _vm.TryReloadConfigurationAsync();
+                SystemSettingsPage.OnSettingsSavedAsync = async () =>
+                {
+                    await _vm.TryReloadConfigurationAsync();
+                    if (_modelSettingsVm != null) await _modelSettingsVm.LoadAsync();
+                    if (_systemSettingsVm != null)
+                    {
+                        await _systemSettingsVm.LoadAsync();
+                        App.ApplyLanguage(_systemSettingsVm.SelectedLanguage);
+                    }
+                };
                 break;
 
             case WorkbenchPage.CalibrationDebug:
@@ -519,6 +550,24 @@ public partial class MainWindow : Window
         if (!targetNeedsHardwareExclusive && _monitoringPausedByNav)
         {
             _monitoringPausedByNav = false;
+            if (_navResumeBlockedBySafety)
+            {
+                var resume = UiNotifier.ShowDialog(
+                    this,
+                    Loc.T("MsgResumeUnsafeOutputs",
+                        "Outputs were not confirmed OFF when monitoring was paused. Check the bench and power it on only when it is safe. Resume monitoring now?"),
+                    Loc.T("TitleHardwareSafety", "Hardware Safety"),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No) == MessageBoxResult.Yes;
+                if (!resume)
+                {
+                    // 尚未确认安全：继续保持停机，绝不自动恢复监控。
+                    _monitoringPausedByNav = true;
+                    return;
+                }
+                _navResumeBlockedBySafety = false;
+            }
             await _vm.ResumeMonitoringAsync();
         }
 
@@ -559,13 +608,25 @@ public partial class MainWindow : Window
             await _modelSettingsVm.LoadAsync();
         }
 
-        // 只在首次进入时加载：每次进页面都 LoadAsync 会把用户尚未保存的串口选择/参数清空。
-        _modelSettingsVm.IsAdminLoggedIn = _vm.IsAdminUnlocked;
+        _modelSettingsVm.IsAdminLoggedIn = !_authEnabled || _session.Has(AppPermission.EditModels);
+    }
+
+    private async Task EnsureSystemSettingsLoadedAsync()
+    {
+        if (_systemSettingsVm == null)
+        {
+            _systemSettingsVm = _services.GetRequiredService<SystemSettingsViewModel>();
+            await _systemSettingsVm.LoadAsync();
+        }
     }
 
     private async Task<bool> ConfirmSaveDirtySettingsAsync()
     {
-        if (_modelSettingsVm == null || !_modelSettingsVm.IsDirty) return true;
+        bool isModelPage = _vm.CurrentPage == WorkbenchPage.ModelSettings
+                           && _modelSettingsVm is { IsDirty: true };
+        bool isSystemPage = _vm.CurrentPage == WorkbenchPage.SystemSettings
+                            && _systemSettingsVm is { IsDirty: true };
+        if (!isModelPage && !isSystemPage) return true;
 
         var choice = UiNotifier.ShowDialog(
             this,
@@ -574,17 +635,47 @@ public partial class MainWindow : Window
             MessageBoxButton.YesNoCancel,
             MessageBoxImage.Question);
         if (choice == MessageBoxResult.Cancel) return false;
-        if (choice == MessageBoxResult.No) return true;
-        if (!EnsureAnyPermission(AppPermission.EditModels | AppPermission.EditSystemSettings)) return false;
-        if (!_modelSettingsVm.ValidateModelFields(out var error))
+        if (choice == MessageBoxResult.No)
         {
-            _modelSettingsVm.ShowValidationNotice(error);
-            UiNotifier.ShowDialog(this, error, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
-            return false;
+            if (isModelPage && _modelSettingsVm != null)
+                await _modelSettingsVm.DiscardChangesAsync();
+            if (isSystemPage && _systemSettingsVm != null)
+            {
+                await _systemSettingsVm.DiscardChangesAsync();
+                App.ApplyLanguage(_systemSettingsVm.SelectedLanguage);
+            }
+            return true;
         }
-        if (!await _modelSettingsVm.PersistActiveRuntimeAsync()) return false;
+
+        if (isModelPage)
+        {
+            if (!EnsurePermission(AppPermission.EditModels)) return false;
+            if (_modelSettingsVm == null) return false;
+            if (!_modelSettingsVm.ValidateModelFields(out var modelError))
+            {
+                _modelSettingsVm.ShowValidationNotice(modelError);
+                UiNotifier.ShowDialog(this, modelError, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            if (!await _modelSettingsVm.SaveModelAsync()) return false;
+        }
+        else
+        {
+            if (!EnsurePermission(AppPermission.EditSystemSettings)) return false;
+            if (_systemSettingsVm == null) return false;
+            if (!_systemSettingsVm.ValidatePortSettings(out var systemError))
+            {
+                _systemSettingsVm.ShowValidationNotice(systemError);
+                UiNotifier.ShowDialog(this, systemError, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            if (!await _systemSettingsVm.SaveAsync()) return false;
+        }
+
         if (!await _vm.TryReloadConfigurationAsync()) return false;
-        UiNotifier.Success(Loc.T("MsgCombinationSaved", "Settings saved."));
+        UiNotifier.Success(isModelPage
+            ? Loc.T("MsgRecipeSettingsSaved", "Recipe settings saved.")
+            : Loc.T("MsgSystemSettingsSaved", "System settings saved."));
         return true;
     }
 
@@ -657,6 +748,12 @@ public partial class MainWindow : Window
                     return;
                 }
             }
+        }
+
+        if (!await ConfirmSaveDirtySettingsAsync())
+        {
+            e.Cancel = true;
+            return;
         }
 
         e.Cancel = true;

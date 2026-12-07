@@ -1,13 +1,11 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.IO.Ports;
 using System.Windows.Data;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
-using OnlineTestSystem.Hardware;
 using OnlineTestSystem.Wpf.Services;
 using Serilog;
 
@@ -17,21 +15,11 @@ public partial class ModelSettingsViewModel : ObservableObject
 {
     private readonly OnlineTestRepository _repo;
     private readonly LegacyImporter _importer;
-    private readonly HardwareManager? _hardware;
-    private readonly LabelPrintService? _labelPrinter;
     private readonly AuditLogger? _audit;
-    private readonly HashSet<string> _detectedPorts = new(StringComparer.OrdinalIgnoreCase);
 
     public ObservableCollection<VacuumModelSetting> Models { get; } = new();
     /// <summary>机种表为空时展示统一空状态，并提供重新查询入口。</summary>
     public bool HasModels => Models.Count > 0;
-    public ObservableCollection<string> AvailablePorts { get; } = new();
-
-    /// <summary>系统已安装的打印队列，供标签打印机下拉选择。</summary>
-    public ObservableCollection<string> AvailablePrinters { get; } = new();
-
-    /// <summary>单个串口的配置诊断结果（文案 + 颜色），随配置变化实时刷新。</summary>
-    public sealed record PortStatus(string Text, Brush Brush);
 
     /// <summary>机型列表的过滤视图，DataGrid 绑定它而非原始集合。</summary>
     public ICollectionView ModelView { get; }
@@ -50,6 +38,8 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private double _openPowerHi;
     [ObservableProperty] private double _p2Lo;
     [ObservableProperty] private double _p2Hi;
+    [ObservableProperty] private double _p3Lo;
+    [ObservableProperty] private double _p3Hi;
     [ObservableProperty] private double _pHosize;
     [ObservableProperty] private double _pHosize2;
     [ObservableProperty] private double _pHosize3;
@@ -121,38 +111,15 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     public sealed record CalibrationOption(string Key, string Label);
 
-    // 现代化附加配置（串口/模拟模式/语言）
-    [ObservableProperty] private bool _useMockHardware = true;
-    [ObservableProperty] private string _com4I4D = "COM1";
-    [ObservableProperty] private string _com871XC = "COM2";
-    [ObservableProperty] private string _com218A = "COM3";
-    [ObservableProperty] private string _comDwsp = "COM4";
-    [ObservableProperty] private bool _enableTempHumiSensor;
     [ObservableProperty] private bool _legacyDivideMaxHBy3 = true;
-    [ObservableProperty] private string _selectedLanguage = "en-US";
 
-    // 报告与标签
-    [ObservableProperty] private string _labelPrinterName = string.Empty;
+    // 报告与标签（随配方保存）
     [ObservableProperty] private double _labelWidthMm = 60;
     [ObservableProperty] private double _labelHeightMm = 40;
     [ObservableProperty] private bool _autoPrintLabel;
-    [ObservableProperty] private bool _isResultSoundEnabled = App.IsResultSoundEnabled;
-
-    partial void OnIsResultSoundEnabledChanged(bool value) => App.SetResultSoundEnabled(value);
 
     [ObservableProperty] private string _statusNotice = string.Empty;
     [ObservableProperty] private Brush _statusNoticeBrush = Brushes.Gray;
-
-    // 串口诊断（只读展示，不参与 Dirty 判定）
-    [ObservableProperty] private PortStatus _com4I4DStatus = new(string.Empty, Brushes.Gray);
-    [ObservableProperty] private PortStatus _com871XCStatus = new(string.Empty, Brushes.Gray);
-    [ObservableProperty] private PortStatus _com218AStatus = new(string.Empty, Brushes.Gray);
-    [ObservableProperty] private PortStatus _comDwspStatus = new(string.Empty, Brushes.Gray);
-    [ObservableProperty] private string _portValidationMessage = string.Empty;
-    [ObservableProperty] private Brush _portValidationBrush = Brushes.Gray;
-    [ObservableProperty] private string _connectionSummary = string.Empty;
-    [ObservableProperty] private string _connectionErrorTip = string.Empty;
-    [ObservableProperty] private Brush _connectionSummaryBrush = Brushes.Gray;
 
     private bool _isLoading;
     public bool IsDirty { get; private set; }
@@ -160,14 +127,10 @@ public partial class ModelSettingsViewModel : ObservableObject
     public ModelSettingsViewModel(
         OnlineTestRepository repo,
         LegacyImporter importer,
-        HardwareManager? hardware = null,
-        LabelPrintService? labelPrinter = null,
         AuditLogger? audit = null)
     {
         _repo = repo;
         _importer = importer;
-        _hardware = hardware;
-        _labelPrinter = labelPrinter;
         _audit = audit;
 
         Models.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasModels));
@@ -184,19 +147,9 @@ public partial class ModelSettingsViewModel : ObservableObject
 
         PropertyChanged += (_, e) =>
         {
-            // 改串口配置/启用状态立即刷新诊断与连接状态，让用户保存前就看到问题。
-            if (e.PropertyName is nameof(Com4I4D) or nameof(Com871XC) or nameof(Com218A)
-                or nameof(ComDwsp) or nameof(EnableTempHumiSensor) or nameof(UseMockHardware))
-            {
-                RefreshPortDiagnostics();
-            }
-
             if (!_isLoading && e.PropertyName is not (
                 nameof(ModelFilter) or nameof(SelectedModelRow) or nameof(IsAdminLoggedIn) or nameof(StatusNotice) or nameof(StatusNoticeBrush) or
-                nameof(FlowUnitLabel) or nameof(UnitIsM3PerMin) or nameof(PortValidationMessage) or
-                nameof(PortValidationBrush) or nameof(ConnectionSummary) or nameof(ConnectionErrorTip) or nameof(ConnectionSummaryBrush) or
-                nameof(Com4I4DStatus) or nameof(Com871XCStatus) or nameof(Com218AStatus) or nameof(ComDwspStatus)
-                or nameof(IsResultSoundEnabled) or nameof(IsDirty)))
+                nameof(FlowUnitLabel) or nameof(UnitIsM3PerMin) or nameof(IsDirty)))
             {
                 IsDirty = true;
                 OnPropertyChanged(nameof(IsDirty));
@@ -209,30 +162,13 @@ public partial class ModelSettingsViewModel : ObservableObject
         _isLoading = true;
         try
         {
-            RefreshDetectedPorts();
-
             var active = await _repo.GetActiveModelAsync();
-            var runtime = await _repo.GetRuntimeSettingsAsync();
 
             // 测试项开关 / 真空口径 / DC 缩放 / 条码 / 标签尺寸 / 标定档绑定
             // 自 v2 起全部随配方走，因此统一由 ApplyModelToFields 填表。
             ApplyModelToFields(active);
 
-            UseMockHardware = runtime.UseMockHardware;
-            Com4I4D = runtime.Com4I4D;
-            Com871XC = runtime.Com871XC;
-            Com218A = runtime.Com218A;
-            ComDwsp = runtime.ComDwsp;
-            EnableTempHumiSensor = runtime.EnableTempHumiSensor;
-            SelectedLanguage = runtime.Language;
-
-            // 打印机队列属于工位（一台机器一台标签机）；尺寸属于配方。
-            LabelPrinterName = runtime.LabelPrinterName ?? string.Empty;
-            RefreshPrinters();
-
             await QueryModelsAsync();
-            RefreshDetectedPorts(); // 把 DB 里配置但当前未检测到的端口补回下拉，避免选中项丢失
-            RefreshPortDiagnostics();
             IsDirty = false;
             OnPropertyChanged(nameof(IsDirty));
         }
@@ -250,6 +186,8 @@ public partial class ModelSettingsViewModel : ObservableObject
         OpenPowerHi = m.OpenPowerHi;
         P2Lo = m.P2Lo;
         P2Hi = m.P2Hi;
+        P3Lo = m.P3Lo;
+        P3Hi = m.P3Hi;
         PHosize = m.PHosize;
         PHosize2 = m.PHosize2;
         PHosize3 = m.PHosize3;
@@ -301,6 +239,8 @@ public partial class ModelSettingsViewModel : ObservableObject
         OpenPowerHi = OpenPowerHi,
         P2Lo = P2Lo,
         P2Hi = P2Hi,
+        P3Lo = P3Lo,
+        P3Hi = P3Hi,
         PHosize = PHosize,
         PHosize2 = PHosize2,
         PHosize3 = PHosize3,
@@ -356,14 +296,27 @@ public partial class ModelSettingsViewModel : ObservableObject
             error = Loc.T("ValNoTestSteps", "Enable at least one test step.");
             return false;
         }
-        if (RotateVol <= 0)
+        if (!double.IsFinite(RotateVol) || RotateVol <= 0)
         {
             error = Loc.T("ValRatedVoltage", "Rated Voltage must be greater than 0.");
             return false;
         }
-        if (OpenHosize <= 0 || PHosize <= 0)
+        if (!double.IsFinite(OpenHosize) || OpenHosize <= 0
+            || !double.IsFinite(PHosize) || PHosize <= 0)
         {
             error = Loc.T("ValAperture", "Open Aperture and Efficiency1 Hole must be greater than 0.");
+            return false;
+        }
+        if (EnableEta2Test
+            && (EtaTime2 < 1 || !double.IsFinite(PHosize2) || PHosize2 <= 0))
+        {
+            error = Loc.T("ValEta2Settings", "Efficiency 2 test time must be at least 1s and its hole must be greater than 0.");
+            return false;
+        }
+        if (EnableEta3Test
+            && (EtaTime3 < 1 || !double.IsFinite(PHosize3) || PHosize3 <= 0))
+        {
+            error = Loc.T("ValEta3Settings", "Efficiency 3 test time must be at least 1s and its hole must be greater than 0.");
             return false;
         }
         if (QTime < 1 || EtaTime < 1 || VacTime < 1 || NgTime < 0)
@@ -371,18 +324,24 @@ public partial class ModelSettingsViewModel : ObservableObject
             error = Loc.T("ValTestTimes", "Test times must be >= 1s and Alarm Duration >= 0s.");
             return false;
         }
-        if (OpenPowerLo > OpenPowerHi || QLo > QHi || OpenCurLo > OpenCurHi ||
-            P2Lo > P2Hi || EfficLo > EfficHi || VacuumLo > VacuumHi)
+        if (IsInvalidRange(OpenPowerLo, OpenPowerHi)
+            || IsInvalidRange(QLo, QHi)
+            || IsInvalidRange(OpenCurLo, OpenCurHi)
+            || IsInvalidRange(P2Lo, P2Hi)
+            || IsInvalidRange(EfficLo, EfficHi)
+            || IsInvalidRange(VacuumLo, VacuumHi))
         {
             error = Loc.T("ValLimits", "Lower limit (Lo) cannot exceed upper limit (Hi).");
             return false;
         }
-        if (LabelWidthMm is < 20 or > 150 || LabelHeightMm is < 15 or > 150)
+        if (!double.IsFinite(LabelWidthMm) || LabelWidthMm is < 20 or > 150
+            || !double.IsFinite(LabelHeightMm) || LabelHeightMm is < 15 or > 150)
         {
             error = Loc.T("ValLabelSize", "Label size must be 20-150 mm wide and 15-150 mm high.");
             return false;
         }
-        if (DcVoltageThreshold <= 0 || DcSeriesMultiplier < 1)
+        if (!double.IsFinite(DcVoltageThreshold) || DcVoltageThreshold <= 0
+            || !double.IsFinite(DcSeriesMultiplier) || DcSeriesMultiplier < 1)
         {
             error = Loc.T("ValDcSettings", "DC threshold must be greater than 0 and series multiplier must be at least 1.");
             return false;
@@ -404,236 +363,14 @@ public partial class ModelSettingsViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>刷新打印队列列表；打印服务不可用时保留手输的队列名。</summary>
-    [RelayCommand]
-    public void RefreshPrinters()
-    {
-        if (_labelPrinter == null) return;
+    private static bool IsInvalidRange(double lower, double upper)
+        => !double.IsFinite(lower) || !double.IsFinite(upper) || lower > upper;
 
-        string current = LabelPrinterName;
-        var printers = _labelPrinter.GetInstalledPrinters();
-
-        AvailablePrinters.Clear();
-        foreach (var name in printers) AvailablePrinters.Add(name);
-
-        // 配置了但当前未安装的打印机补回列表，避免打开页面就被清空
-        if (!string.IsNullOrWhiteSpace(current)
-            && !AvailablePrinters.Any(x => string.Equals(x, current, StringComparison.OrdinalIgnoreCase)))
-        {
-            AvailablePrinters.Insert(0, current);
-        }
-    }
-
-    // ---- 串口配置诊断 ----
-    private static Brush OkBrush => ThemeBrush.Get("Brush.Pass", 0xFF0072B2);            // 蓝：正常
-    private static Brush WarnBrush => ThemeBrush.Get("Brush.Warning", 0xFFB45309);       // 琥珀：未检测到
-    private static Brush ErrorBrush => ThemeBrush.Get("Brush.Fail", 0xFFD55E00);         // 朱红：配置错误
-    private static Brush IdleBrush => ThemeBrush.Get("Brush.TextDisabled", 0xFF6B7280);  // 灰：未启用/未知
-
-    private sealed record PortCheck(string Device, string Port, string State, string? Detail);
-
-    private static bool IsValidPortName(string port) =>
-        (port.StartsWith("COM", StringComparison.OrdinalIgnoreCase) && int.TryParse(port[3..], out var n) && n > 0)
-        || port.StartsWith("/dev/", StringComparison.OrdinalIgnoreCase);
-
-    private static bool ContainsPort(IEnumerable<string> source, string port) =>
-        source.Any(x => string.Equals(x, port, StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>四路串口统一检查：空值/格式/重复是硬错误，未检测到只警告（允许预配置未插上的设备）。</summary>
-    private List<PortCheck> CheckPorts()
-    {
-        var result = new List<PortCheck>(4);
-        var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var defs = new (string Device, string Value, bool Required)[]
-        {
-            ("4I4D", Com4I4D, true),
-            ("871XC", Com871XC, true),
-            ("218A", Com218A, true),
-            ("BDSWL", ComDwsp, EnableTempHumiSensor)
-        };
-
-        foreach (var (device, value, required) in defs)
-        {
-            if (!required) { result.Add(new PortCheck(device, string.Empty, "Disabled", null)); continue; }
-            var port = (value ?? string.Empty).Trim();
-            if (port.Length == 0) { result.Add(new PortCheck(device, port, "Empty", null)); continue; }
-            if (!IsValidPortName(port)) { result.Add(new PortCheck(device, port, "Invalid", null)); continue; }
-            if (owners.TryGetValue(port, out var first))
-            {
-                result.Add(new PortCheck(device, port, "Duplicate", first));
-                continue;
-            }
-            owners[port] = device;
-            result.Add(new PortCheck(device, port, _detectedPorts.Contains(port) ? "Ok" : "Missing", null));
-        }
-        return result;
-    }
-
-    /// <summary>保存前拦截端口配置错误，避免"下次启动才知道填错"。</summary>
-    public bool ValidatePortSettings(out string error)
-    {
-        // 仿真模式不依赖物理串口，COM 配置只作为下次切回实机时的预配置保留。
-        if (UseMockHardware)
-        {
-            error = string.Empty;
-            return true;
-        }
-
-        var bad = CheckPorts().FirstOrDefault(c => c.State is "Empty" or "Invalid" or "Duplicate");
-        if (bad == null)
-        {
-            error = string.Empty;
-            return true;
-        }
-        error = bad.State switch
-        {
-            "Empty" => Loc.F("ValPortEmpty", "{0}: serial port is not configured.", bad.Device),
-            "Invalid" => Loc.F("ValPortInvalid", "{0}: invalid port name '{1}'.", bad.Device, bad.Port),
-            _ => Loc.F("ValPortDuplicate", "{0}: port '{1}' is already used by {2}.", bad.Device, bad.Port, bad.Detail ?? string.Empty)
-        };
-        return false;
-    }
-
-    private PortStatus StatusFor(PortCheck c) => c.State switch
-    {
-        "Ok" => new PortStatus(Loc.T("PortStatusOk", "✓ available"), OkBrush),
-        "Missing" => new PortStatus(Loc.T("PortStatusMissing", "! not detected"), WarnBrush),
-        "Empty" => new PortStatus(Loc.T("PortStatusEmpty", "✗ not configured"), ErrorBrush),
-        "Invalid" => new PortStatus(Loc.T("PortStatusInvalid", "✗ invalid name"), ErrorBrush),
-        "Duplicate" => new PortStatus(Loc.F("PortStatusDuplicate", "✗ duplicate of {0}", c.Detail ?? string.Empty), ErrorBrush),
-        _ => new PortStatus(Loc.T("PortStatusDisabled", "— disabled"), IdleBrush)
-    };
-
-    private bool RefreshDetectedPorts()
-    {
-        string[] detected;
-        var succeeded = true;
-        try
-        {
-            detected = SerialPort.GetPortNames();
-        }
-        catch (Exception ex)
-        {
-            detected = Array.Empty<string>();
-            succeeded = false;
-            SetStatusNotice(Loc.F("MsgPortEnumFailed", "Failed to enumerate serial ports: {0}", ex.Message), isError: true);
-        }
-
-        _detectedPorts.Clear();
-        foreach (var p in detected)
-            if (!string.IsNullOrWhiteSpace(p)) _detectedPorts.Add(p.Trim());
-
-        // 实际检测到的 + 已配置但当前未检测的（保留选中项）+ COM1~COM6 常用兜底
-        var configured = new[] { Com4I4D, Com871XC, Com218A, ComDwsp }
-            .Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToArray();
-        AvailablePorts.Clear();
-        foreach (var p in _detectedPorts.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
-            if (!ContainsPort(AvailablePorts, p)) AvailablePorts.Add(p);
-        foreach (var p in configured)
-            if (!ContainsPort(AvailablePorts, p)) AvailablePorts.Add(p);
-        foreach (var fallback in new[] { "COM1", "COM2", "COM3", "COM4", "COM5", "COM6" })
-            if (!ContainsPort(AvailablePorts, fallback)) AvailablePorts.Add(fallback);
-
-        return succeeded;
-    }
-
-    [RelayCommand]
-    public void RefreshPorts()
-    {
-        if (UseMockHardware)
-        {
-            RefreshPortDiagnostics();
-            SetStatusNotice(Loc.T("MsgMockPortsRefreshed", "Mock hardware is active; no serial port scan is needed."));
-            return;
-        }
-
-        var succeeded = RefreshDetectedPorts();
-        RefreshPortDiagnostics();
-        if (succeeded)
-            SetStatusNotice(Loc.F("MsgPortsRefreshed", "Serial ports refreshed: {0} detected.", _detectedPorts.Count));
-    }
-
-    /// <summary>语言切换后刷新由 C# 计算的文案（端口状态、汇总行、风量单位）。</summary>
+    /// <summary>语言切换后刷新由 C# 计算的配方文案。</summary>
     public void RefreshLocalizedText()
     {
-        RefreshPortDiagnostics();
         OnPropertyChanged(nameof(FlowUnitLabel));
-        // 标定档下拉的文案是构造时固化的（CalibrationOption.Label），
-        // 只走保存路径重算会漏掉「系统设置页/顶部语言下拉切语言」这条入口，
-        // 统一挂到这里，由 MainWindow 的 LanguageChanged 一次性触发。
         RefreshCalibrationOptionLabels();
-    }
-
-    private void RefreshPortDiagnostics()
-    {
-        if (UseMockHardware)
-        {
-            var mockStatus = new PortStatus(Loc.T("PortStatusMock", "● simulated"), OkBrush);
-            Com4I4DStatus = mockStatus;
-            Com871XCStatus = mockStatus;
-            Com218AStatus = mockStatus;
-            ComDwspStatus = mockStatus;
-            PortValidationMessage = Loc.T("MsgMockPortConfig", "Mock hardware is active — all four devices are simulated; no wiring or serial ports are required.");
-            PortValidationBrush = OkBrush;
-            ConnectionSummary = Loc.T("MockConnectionSummary", "4 simulated devices online");
-            ConnectionSummaryBrush = OkBrush;
-            ConnectionErrorTip = string.Empty;
-            return;
-        }
-
-        var checks = CheckPorts();
-        Com4I4DStatus = StatusFor(checks[0]);
-        Com871XCStatus = StatusFor(checks[1]);
-        Com218AStatus = StatusFor(checks[2]);
-        ComDwspStatus = StatusFor(checks[3]);
-
-        var bad = checks.FirstOrDefault(c => c.State is "Empty" or "Invalid" or "Duplicate");
-        int missing = checks.Count(c => c.State == "Missing");
-        if (bad != null)
-        {
-            PortValidationMessage = Loc.F("MsgPortConfigError", "✗ {0}: check serial port configuration", bad.Device);
-            PortValidationBrush = ErrorBrush;
-        }
-        else if (missing > 0)
-        {
-            // 每个端口卡片已经显示“未检测到”，这里不再重复一条琥珀色汇总，避免同一故障出现三层提示。
-            PortValidationMessage = string.Empty;
-            PortValidationBrush = WarnBrush;
-        }
-        else
-        {
-            PortValidationMessage = Loc.T("MsgPortConfigOk", "✓ Serial port configuration OK");
-            PortValidationBrush = OkBrush;
-        }
-
-        // 当前连接状态：直接读硬件管理器里 4 个设备的实时 IsConnected
-        if (_hardware == null)
-        {
-            ConnectionSummary = string.Empty;
-            ConnectionErrorTip = string.Empty;
-            ConnectionSummaryBrush = IdleBrush;
-            return;
-        }
-
-        string Mark(bool connected, bool enabled = true) => !enabled
-            ? Loc.T("PortDisabledMark", "— disabled")
-            : connected ? Loc.T("PortOnlineMark", "● online") : Loc.T("PortOfflineMark", "○ offline");
-
-        bool allOnline = _hardware.IO.IsConnected && _hardware.Pressure.IsConnected && _hardware.Electric.IsConnected
-                         && (!EnableTempHumiSensor || _hardware.TempHumi.IsConnected);
-        var parts = new[]
-        {
-            $"4I4D {Mark(_hardware.IO.IsConnected)}",
-            $"218A {Mark(_hardware.Pressure.IsConnected)}",
-            $"871XC {Mark(_hardware.Electric.IsConnected)}",
-            $"BDSWL {Mark(_hardware.TempHumi.IsConnected, EnableTempHumiSensor)}"
-        };
-        string prefix = _hardware.UseMock ? Loc.T("MockStatusPrefix", "Mock: ") : string.Empty;
-        ConnectionSummary = prefix + string.Join("   ", parts);
-        ConnectionSummaryBrush = allOnline ? OkBrush : ErrorBrush;
-        ConnectionErrorTip = _hardware.LastConnectionErrors.Count == 0
-            ? Loc.T("MsgNoConnectionErrors", "No connection errors at last startup.")
-            : string.Join("\n", _hardware.LastConnectionErrors);
     }
 
     [RelayCommand]
@@ -648,40 +385,8 @@ public partial class ModelSettingsViewModel : ObservableObject
     public async Task<bool> SaveModelAsync()
     {
         if (!ValidateModelFields(out var error)) { SetStatusNotice(error, isError: true); return false; }
-        if (!ValidatePortSettings(out var portError)) { SetStatusNotice(portError, isError: true); return false; }
-        var model = BuildModelFromFields();
-        var beforeModel = await _repo.GetModelByNameAsync(model.ModelName);
-        var beforeSettings = await _repo.GetRuntimeSettingsAsync();
-        var settings = BuildRuntimeSettings(await _repo.GetRuntimeSettingsAsync());
-
-        var audits = new List<AuditEntry>();
-        if (_audit != null)
-        {
-            audits.Add(_audit.Create(AuditActions.SaveModel, model.ModelName, beforeModel, model));
-            audits.Add(_audit.Create(AuditActions.SaveRuntimeSettings, "runtime_settings", beforeSettings, settings));
-        }
-
-        try
-        {
-            await _repo.SaveModelConfigurationAsync(model, settings, audits);
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Save model configuration failed");
-            SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message), isError: true);
-            return false;
-        }
-
-        await QueryModelsAsync();
-        App.ApplyLanguage(SelectedLanguage);
-        // 资源字典刚换过，下拉文案要跟着重算（否则仍是切语言前的旧文案）
-        RefreshCalibrationOptionLabels();
-        IsDirty = false;
-        OnPropertyChanged(nameof(IsDirty));
-        SetStatusNotice(Loc.F("MsgModelSaved", "Saved model: {0}", model.ModelName));
-
-        if (_audit != null && audits.Count > 0)
-            await _audit.AnchorAsync(audits[^1]);
+        if (!await PersistActiveModelAsync()) return false;
+        SetStatusNotice(Loc.F("MsgModelSaved", "Saved model: {0}", ModelName.Trim()));
         return true;
     }
 
@@ -751,8 +456,7 @@ public partial class ModelSettingsViewModel : ObservableObject
             }
         }
         if (!ValidateModelFields(out var error)) { SetStatusNotice(error, isError: true); return false; }
-        if (!ValidatePortSettings(out var portError)) { SetStatusNotice(portError, isError: true); return false; }
-        if (!await PersistActiveRuntimeAsync()) return false;
+        if (!await PersistActiveModelAsync()) return false;
         SetStatusNotice(Loc.F("MsgModelSelected", "Selected active model: {0}", ModelName));
         return true;
     }
@@ -761,13 +465,14 @@ public partial class ModelSettingsViewModel : ObservableObject
     public async Task<bool> ConfirmCombinationAsync()
     {
         if (!ValidateModelFields(out var error)) { SetStatusNotice(error, isError: true); return false; }
-        if (!ValidatePortSettings(out var portError)) { SetStatusNotice(portError, isError: true); return false; }
-        if (!await PersistActiveRuntimeAsync()) return false;
-        SetStatusNotice(Loc.T("MsgCombinationSaved", "Test combination & runtime settings saved."));
+        if (!await PersistActiveModelAsync()) return false;
+        SetStatusNotice(Loc.T("MsgRecipeSettingsSaved", "Recipe settings saved."));
         return true;
     }
 
     public void ShowValidationNotice(string message) => SetStatusNotice(message, isError: true);
+
+    public async Task DiscardChangesAsync() => await LoadAsync();
 
     private void PopulateCalibrationOptions()
     {
@@ -794,57 +499,48 @@ public partial class ModelSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDirty));
     }
 
+    private static Brush OkBrush => ThemeBrush.Get("Brush.Pass", 0xFF0072B2);
+    private static Brush ErrorBrush => ThemeBrush.Get("Brush.Fail", 0xFFD55E00);
+
     private void SetStatusNotice(string message, bool isError = false)
     {
         StatusNotice = message;
         StatusNoticeBrush = isError ? ErrorBrush : OkBrush;
     }
 
-    public async Task<bool> PersistActiveRuntimeAsync()
+    private async Task<bool> PersistActiveModelAsync()
     {
-        // 快照必须在改字段之前另取一份：仓储返回的是 AsNoTracking 实例，可安全当作「修改前」
-        var before = await _repo.GetRuntimeSettingsAsync();
-        var current = BuildRuntimeSettings(await _repo.GetRuntimeSettingsAsync());
-        var audit = _audit?.Create(AuditActions.SaveRuntimeSettings, "runtime_settings", before, current);
+        var model = BuildModelFromFields();
+        var beforeModel = await _repo.GetModelByNameAsync(model.ModelName);
+        var beforeSettings = await _repo.GetRuntimeSettingsAsync();
+        var afterSettings = await _repo.GetRuntimeSettingsAsync();
+        afterSettings.ActiveModelName = model.ModelName;
+
+        var audits = new List<AuditEntry>();
+        if (_audit != null)
+        {
+            audits.Add(_audit.Create(AuditActions.SaveModel, model.ModelName, beforeModel, model));
+            audits.Add(_audit.Create(AuditActions.SaveRuntimeSettings, "runtime_settings", beforeSettings, afterSettings));
+        }
 
         try
         {
-            await _repo.SaveModelConfigurationAsync(
-                BuildModelFromFields(),
-                current,
-                audit == null ? null : new[] { audit });
+            await _repo.SaveModelConfigurationAsync(model, model.ModelName, audits);
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Persist runtime settings failed");
+            Log.Error(ex, "Save active model configuration failed");
             SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message), isError: true);
             return false;
         }
 
-        App.ApplyLanguage(SelectedLanguage);
-        RefreshCalibrationOptionLabels();
+        await QueryModelsAsync();
         IsDirty = false;
         OnPropertyChanged(nameof(IsDirty));
 
-        if (_audit != null && audit != null)
-            await _audit.AnchorAsync(audit);
+        if (_audit != null && audits.Count > 0)
+            await _audit.AnchorAsync(audits[^1]);
         return true;
-    }
-
-    private AppRuntimeSettings BuildRuntimeSettings(AppRuntimeSettings current)
-    {
-        // 只写真正的工位级设置；测试项开关 / 真空口径 / DC 缩放 / 条码 / 标签尺寸
-        // 已归配方（BuildModelFromFields），这里再写会造出第二个真源。
-        current.ActiveModelName = ModelName.Trim();
-        current.UseMockHardware = UseMockHardware;
-        current.Com4I4D = Com4I4D;
-        current.Com871XC = Com871XC;
-        current.Com218A = Com218A;
-        current.ComDwsp = ComDwsp;
-        current.EnableTempHumiSensor = EnableTempHumiSensor;
-        current.Language = SelectedLanguage;
-        current.LabelPrinterName = LabelPrinterName?.Trim() ?? string.Empty;
-        return current;
     }
 
     public async Task<LegacyImportResult> ImportLegacyAsync(string folderPath)

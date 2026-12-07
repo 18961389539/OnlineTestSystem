@@ -131,10 +131,14 @@
     <sys:String x:Key="LblAirVolumeColon">风量时间:</sys:String>
     <sys:String x:Key="LblVacuumColon">真空度时间:</sys:String>
     <sys:String x:Key="LblEfficiency1Colon">效率1时间:</sys:String>
+    <sys:String x:Key="LblEfficiency2Colon">效率2时间:</sys:String>
+    <sys:String x:Key="LblEfficiency3Colon">效率3时间:</sys:String>
     <sys:String x:Key="ChkUseBarcode">启用条码</sys:String>
     <sys:String x:Key="GrpSetParameters">上下限与规格参数</sys:String>
     <sys:String x:Key="LblFullOpenPower">全开功率</sys:String>
     <sys:String x:Key="LblEff1Hole">效率1孔径</sys:String>
+    <sys:String x:Key="LblEff2Hole">效率2孔径</sys:String>
+    <sys:String x:Key="LblEff3Hole">效率3孔径</sys:String>
     <sys:String x:Key="LblOnCurrent">全开电流</sys:String>
     <sys:String x:Key="LblOpenAperture">全开孔径</sys:String>
     <sys:String x:Key="LblAlarmDuration">报警时长</sys:String>
@@ -322,6 +326,8 @@
     <sys:String x:Key="ValModelNameRequired">机种名不能为空。</sys:String>
     <sys:String x:Key="ValRatedVoltage">额定电压必须大于 0。</sys:String>
     <sys:String x:Key="ValAperture">全开孔径和效率1孔径必须大于 0。</sys:String>
+    <sys:String x:Key="ValEta2Settings">启用效率2时，测试时间必须 ≥ 1 秒且孔径必须大于 0。</sys:String>
+    <sys:String x:Key="ValEta3Settings">启用效率3时，测试时间必须 ≥ 1 秒且孔径必须大于 0。</sys:String>
     <sys:String x:Key="ValTestTimes">测试时间必须 ≥ 1 秒，报警持续时间必须 ≥ 0 秒。</sys:String>
     <sys:String x:Key="ValNoTestSteps">请至少启用一个测试项目。</sys:String>
     <sys:String x:Key="ValLimits">下限（Lo）不能大于上限（Hi）。</sys:String>
@@ -365,6 +371,8 @@
     <sys:String x:Key="MsgModelDeleted">已删除机种：{0}</sys:String>
     <sys:String x:Key="MsgModelSelected">已选为当前机种：{0}</sys:String>
     <sys:String x:Key="MsgCombinationSaved">测试组合与运行设置已保存。</sys:String>
+    <sys:String x:Key="MsgRecipeSettingsSaved">配方设置已保存。</sys:String>
+    <sys:String x:Key="MsgSystemSettingsSaved">系统设置已保存。</sys:String>
     <sys:String x:Key="MsgHistoryPaged">显示最新 {0} / {1} 条记录。可点“加载更多”继续加载；表内筛选仅针对已加载记录。</sys:String>
     <sys:String x:Key="MsgHistoryResultScope">可见 {0} · 已加载 {1} · 查询命中 {2}（OK {3} / NG {4}）</sys:String>
     <sys:String x:Key="MsgHistoryLoadMoreFailed">加载更多记录失败：{0}</sys:String>
@@ -438,6 +446,9 @@
     <sys:String x:Key="MsgSaveSnFailed">保存流水号失败，程序将保持运行。
 {0}</sys:String>
     <sys:String x:Key="MsgForceExitUnsafeOutputs">无法确认全部输出已复位关闭：&#10;{0}&#10;&#10;请保持测试台断电。是否仍强制关闭程序？</sys:String>
+    <sys:String x:Key="TitleHardwareSafety">硬件安全</sys:String>
+    <sys:String x:Key="MsgUnsafeOutputsNavBody">无法确认全部输出已关闭：&#10;{0}&#10;&#10;监控将保持暂停并断开硬件，请保持测试台断电。是否仍进入该页面？</sys:String>
+    <sys:String x:Key="MsgResumeUnsafeOutputs">此前暂停监控时未能确认输出全部关闭。请先检查测试台，仅在确认安全后上电。是否现在恢复监控？</sys:String>
     <sys:String x:Key="MsgConfirmDeleteModel">确认删除机种“{0}”？</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">至少必须保留一个已配置的测试机种。</sys:String>
     <sys:String x:Key="MsgSelectLegacyFolder">选择旧版 VB6 工程目录（含 .ini 与 .sql）</sys:String>

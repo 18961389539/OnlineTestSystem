@@ -210,6 +210,35 @@ public class ConfigPackageTests : IDisposable
     }
 
     [Fact]
+    public void Validate_ChecksEta23ParametersOnlyWhenEnabled()
+    {
+        var model = new VacuumModelSetting
+        {
+            ModelName = "OPTIONAL-ETA",
+            EnableEta2Test = false,
+            EnableEta3Test = false,
+            EtaTime2 = 0,
+            EtaTime3 = 0,
+            PHosize2 = 0,
+            PHosize3 = 0
+        };
+        var package = new ConfigPackage
+        {
+            Models = new List<VacuumModelSetting> { model },
+            Calibrations = new List<CalibrationProfile>()
+        };
+
+        var disabledIssues = ConfigPackageService.Validate(package);
+        Assert.DoesNotContain(disabledIssues, x => x.Code == "CfgErrModelTimes");
+        Assert.DoesNotContain(disabledIssues, x => x.Code == "CfgErrModelHoles");
+
+        model.EnableEta2Test = true;
+        var enabledIssues = ConfigPackageService.Validate(package);
+        Assert.Contains(enabledIssues, x => x.Code == "CfgErrModelTimes");
+        Assert.Contains(enabledIssues, x => x.Code == "CfgErrModelHoles");
+    }
+
+    [Fact]
     public async Task Read_RejectsBrokenJson()
     {
         string path = Path.Combine(_tempDir, "broken.otspkg");

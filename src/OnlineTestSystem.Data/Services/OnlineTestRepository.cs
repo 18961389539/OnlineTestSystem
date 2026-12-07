@@ -95,20 +95,31 @@ public sealed class OnlineTestRepository
     }
 
     /// <summary>
-    /// 配方保存：机型、运行时设置与审计共用一次 SaveChanges。
-    /// 审计写失败时整个事务回滚，不会出现“配方已改、审计没记”的单独生效。
+    /// 配方保存：机型、当前机型名与审计共用一次 SaveChanges。
+    /// 工位级运行设置不经此入口写入，避免配方页覆盖串口、语言或打印机配置。
     /// 条码开关随配方走，因此不再单独写 shift_statistics。
     /// </summary>
     public async Task SaveModelConfigurationAsync(
         VacuumModelSetting model,
-        AppRuntimeSettings settings,
+        string activeModelName,
         IReadOnlyList<AuditEntry>? audits,
         CancellationToken ct = default)
     {
         using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         await ApplyModelAsync(db, model, ct);
-        await ApplyRuntimeSettingsAsync(db, settings, ct);
+
+        var runtime = await db.RuntimeSettings.FirstOrDefaultAsync(ct);
+        if (runtime == null)
+        {
+            runtime = new AppRuntimeSettings { ActiveModelName = activeModelName };
+            db.RuntimeSettings.Add(runtime);
+        }
+        else
+        {
+            runtime.ActiveModelName = activeModelName;
+        }
+
         await AttachAuditsAsync(db, audits, ct);
         await db.SaveChangesAsync(ct);
     }

@@ -131,10 +131,14 @@
     <sys:String x:Key="LblAirVolumeColon">Luftvolumen:</sys:String>
     <sys:String x:Key="LblVacuumColon">Vakuum:</sys:String>
     <sys:String x:Key="LblEfficiency1Colon">Wirkungsgrad 1:</sys:String>
+    <sys:String x:Key="LblEfficiency2Colon">Wirkungsgrad 2:</sys:String>
+    <sys:String x:Key="LblEfficiency3Colon">Wirkungsgrad 3:</sys:String>
     <sys:String x:Key="ChkUseBarcode">Barcode verwenden</sys:String>
     <sys:String x:Key="GrpSetParameters">Parameter einstellen</sys:String>
     <sys:String x:Key="LblFullOpenPower">Leistung voll geöffnet</sys:String>
     <sys:String x:Key="LblEff1Hole">Wirkungsgrad-1-Bohrung</sys:String>
+    <sys:String x:Key="LblEff2Hole">Wirkungsgrad-2-Bohrung</sys:String>
+    <sys:String x:Key="LblEff3Hole">Wirkungsgrad-3-Bohrung</sys:String>
     <sys:String x:Key="LblOnCurrent">Einschaltstrom</sys:String>
     <sys:String x:Key="LblOpenAperture">Öffnungsquerschnitt</sys:String>
     <sys:String x:Key="LblAlarmDuration">Alarmdauer</sys:String>
@@ -321,6 +325,8 @@
     <sys:String x:Key="ValModelNameRequired">Modellname ist erforderlich.</sys:String>
     <sys:String x:Key="ValRatedVoltage">Nennspannung muss größer als 0 sein.</sys:String>
     <sys:String x:Key="ValAperture">Öffnungsquerschnitt und Wirkungsgrad-1-Bohrung müssen größer als 0 sein.</sys:String>
+    <sys:String x:Key="ValEta2Settings">Wenn Wirkungsgrad 2 aktiviert ist, muss die Prüfzeit mindestens 1 s und die Bohrung größer als 0 sein.</sys:String>
+    <sys:String x:Key="ValEta3Settings">Wenn Wirkungsgrad 3 aktiviert ist, muss die Prüfzeit mindestens 1 s und die Bohrung größer als 0 sein.</sys:String>
     <sys:String x:Key="ValTestTimes">Prüfzeiten müssen &gt;= 1 s und die Alarmdauer &gt;= 0 s sein.</sys:String>
     <sys:String x:Key="ValNoTestSteps">Mindestens einen Testschritt aktivieren.</sys:String>
     <sys:String x:Key="ValLimits">Untergrenze (Lo) darf die Obergrenze (Hi) nicht überschreiten.</sys:String>
@@ -364,6 +370,8 @@
     <sys:String x:Key="MsgModelDeleted">Modell gelöscht: {0}</sys:String>
     <sys:String x:Key="MsgModelSelected">Aktives Modell: {0}</sys:String>
     <sys:String x:Key="MsgCombinationSaved">Testkombination &amp; Laufzeiteinstellungen gespeichert.</sys:String>
+    <sys:String x:Key="MsgRecipeSettingsSaved">Rezept Einstellungen gespeichert.</sys:String>
+    <sys:String x:Key="MsgSystemSettingsSaved">Systemeinstellungen gespeichert.</sys:String>
     <sys:String x:Key="MsgHistoryPaged">Neueste {0} von {1} Datensätzen. Mit „Mehr laden“ weitere Zeilen laden; die Tabellensuche filtert nur geladene Datensätze.</sys:String>
     <sys:String x:Key="MsgHistoryResultScope">Sichtbar {0} · Geladen {1} · Treffer {2} (OK {3} / NG {4})</sys:String>
     <sys:String x:Key="MsgHistoryLoadMoreFailed">Weitere Datensätze konnten nicht geladen werden: {0}</sys:String>
@@ -431,6 +439,9 @@
     <sys:String x:Key="MsgConfirmExit">Eine Prüfung läuft. Anhalten und beenden?</sys:String>
     <sys:String x:Key="MsgSaveSnFailed">Seriennummer konnte nicht gespeichert werden. Die Anwendung bleibt geöffnet.&#10;{0}</sys:String>
     <sys:String x:Key="MsgForceExitUnsafeOutputs">Ausgänge konnten nicht sicher als AUS bestätigt werden:&#10;{0}&#10;&#10;Prüfstand ausgeschaltet lassen. Anwendung trotzdem schließen?</sys:String>
+    <sys:String x:Key="TitleHardwareSafety">Hardwaresicherheit</sys:String>
+    <sys:String x:Key="MsgUnsafeOutputsNavBody">Ausgänge konnten nicht sicher als AUS bestätigt werden:&#10;{0}&#10;&#10;Die Überwachung bleibt angehalten und die Hardware wird getrennt. Prüfstand ausgeschaltet lassen. Trotzdem fortfahren?</sys:String>
+    <sys:String x:Key="MsgResumeUnsafeOutputs">Beim Anhalten der Überwachung konnten die Ausgänge nicht als AUS bestätigt werden. Prüfen Sie den Prüfstand und schalten Sie ihn erst bei Sicherheit wieder ein. Überwachung jetzt fortsetzen?</sys:String>
     <sys:String x:Key="MsgConfirmDeleteModel">Modell „{0}“ löschen?</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">Mindestens ein Prüfmodell muss konfiguriert bleiben.</sys:String>
     <sys:String x:Key="MsgSelectLegacyFolder">Altbestand-VB6-Projektordner auswählen (mit .ini und .sql)</sys:String>

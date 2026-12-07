@@ -29,9 +29,9 @@ public partial class SystemSettingsPageView : UserControl
 
     private async Task SaveSystemSettingsAsync()
     {
-        if (DataContext is not ModelSettingsViewModel vm) return;
+        if (DataContext is not SystemSettingsViewModel vm) return;
         if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
-        if (await vm.ConfirmCombinationAsync())
+        if (await vm.SaveAsync())
         {
             UiNotifier.Success(vm.StatusNotice);
             if (OnSettingsSavedAsync != null) await OnSettingsSavedAsync();
@@ -148,8 +148,10 @@ public partial class SystemSettingsPageView : UserControl
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
 
-            if (OnSettingsSavedAsync != null) await OnSettingsSavedAsync();
-            if (DataContext is ModelSettingsViewModel vm) await vm.LoadAsync();
+            if (OnSettingsSavedAsync != null)
+                await OnSettingsSavedAsync();
+            else if (DataContext is SystemSettingsViewModel vm)
+                await vm.LoadAsync();
         }
         catch (Exception ex)
         {
@@ -179,7 +181,7 @@ public partial class SystemSettingsPageView : UserControl
     private void OnLanguageChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded) return;
-        if (DataContext is not ModelSettingsViewModel vm) return;
+        if (DataContext is not SystemSettingsViewModel vm) return;
         if (string.IsNullOrWhiteSpace(vm.SelectedLanguage)) return;
         App.ApplyLanguage(vm.SelectedLanguage);
     }

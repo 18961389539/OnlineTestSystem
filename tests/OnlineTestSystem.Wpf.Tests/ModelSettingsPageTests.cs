@@ -49,14 +49,25 @@ public class ModelSettingsPageTests : IDisposable
             await vm.LoadAsync();
 
             var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
 
             // 「测试口径与标签」在第二个页签里：TabControl 未选中的内容不会实例化，必须先切过去
             var tabs = Descendants(page).OfType<TabControl>().First();
             Assert.Equal(2, tabs.Items.Count);
+
+            var eta2TimeBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "EtaTime2Box");
+            var eta3TimeBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "EtaTime3Box");
+            var eta2HoleBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "PHosize2Box");
+            var eta3HoleBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "PHosize3Box");
+            Assert.False(eta2TimeBox.IsEnabled);
+            Assert.False(eta3TimeBox.IsEnabled);
+            Assert.False(eta2HoleBox.IsEnabled);
+            Assert.False(eta3HoleBox.IsEnabled);
+
             tabs.SelectedIndex = 1;
 
-            page.Measure(new Size(1400, 900));
-            page.Arrange(new Rect(0, 0, 1400, 900));
             page.UpdateLayout();
 
             // 页面里必须真的存在「标定档」下拉，且选项覆盖 Auto / Amend3a / Amend3b
@@ -103,6 +114,22 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Contains("Amend9", error);
 
             vm.CalibrationProfileKey = "Amend3b";
+            Assert.True(vm.ValidateModelFields(out _));
+
+            vm.EnableEta2Test = true;
+            vm.EtaTime2 = 0;
+            vm.PHosize2 = 0;
+            Assert.False(vm.ValidateModelFields(out _));
+            vm.EtaTime2 = 1;
+            vm.PHosize2 = 16;
+            Assert.True(vm.ValidateModelFields(out _));
+
+            vm.EnableEta3Test = true;
+            vm.EtaTime3 = 0;
+            vm.PHosize3 = 0;
+            Assert.False(vm.ValidateModelFields(out _));
+            vm.EtaTime3 = 1;
+            vm.PHosize3 = 23;
             Assert.True(vm.ValidateModelFields(out _));
 
             // 引擎 ResolveCalibrationProfile 是 OrdinalIgnoreCase 匹配的，
@@ -158,6 +185,14 @@ public class ModelSettingsPageTests : IDisposable
             vm.AutoPrintLabel = true;
             vm.UseBarcode = true;
             vm.CalibrationProfileKey = "Amend3b";
+            vm.EnableEta2Test = true;
+            vm.EtaTime2 = 8;
+            vm.PHosize2 = 16;
+            vm.EnableEta3Test = true;
+            vm.EtaTime3 = 9;
+            vm.PHosize3 = 23;
+            vm.P3Lo = 50;
+            vm.P3Hi = 750;
 
             var model = vm.BuildModelFromFields();
             Assert.True(model.EnableEta1Test);
@@ -169,6 +204,14 @@ public class ModelSettingsPageTests : IDisposable
             Assert.True(model.AutoPrintLabel);
             Assert.True(model.UseBarcode);
             Assert.Equal("Amend3b", model.CalibrationProfileKey);
+            Assert.True(model.EnableEta2Test);
+            Assert.Equal(8, model.EtaTime2);
+            Assert.Equal(16, model.PHosize2);
+            Assert.True(model.EnableEta3Test);
+            Assert.Equal(9, model.EtaTime3);
+            Assert.Equal(23, model.PHosize3);
+            Assert.Equal(50, model.P3Lo);
+            Assert.Equal(750, model.P3Hi);
 
             await repo.SaveOrUpdateModelAsync(model);
             await using (var db = await _factory.CreateDbContextAsync())
@@ -192,6 +235,55 @@ public class ModelSettingsPageTests : IDisposable
             // Auto 在落库时必须是空串（引擎据此按实测电压自动选档）
             vm.CalibrationProfileKey = ModelSettingsViewModel.AutoCalibrationKey;
             Assert.Equal(string.Empty, vm.BuildModelFromFields().CalibrationProfileKey);
+        });
+
+    [Fact]
+    public Task ModelAndSystemSettings_SaveAndDirtyStateAreIndependent()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var modelVm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var systemVm = new SystemSettingsViewModel(repo);
+            await modelVm.LoadAsync();
+            await systemVm.LoadAsync();
+
+            double savedQHi = modelVm.QHi;
+            modelVm.QHi = savedQHi + 1;
+            systemVm.UseMockHardware = true;
+            systemVm.Com4I4D = "COM9";
+
+            Assert.True(modelVm.IsDirty);
+            Assert.True(systemVm.IsDirty);
+            Assert.True(await modelVm.SaveModelAsync());
+
+            var runtimeAfterRecipeSave = await repo.GetRuntimeSettingsAsync();
+            Assert.False(modelVm.IsDirty);
+            Assert.True(systemVm.IsDirty);
+            Assert.Equal("COM1", runtimeAfterRecipeSave.Com4I4D);
+            Assert.False(runtimeAfterRecipeSave.UseMockHardware);
+            Assert.Equal(savedQHi + 1,
+                (await repo.GetModelByNameAsync(modelVm.ModelName))!.QHi);
+
+            modelVm.QHi = savedQHi + 2;
+            Assert.True(modelVm.IsDirty);
+            Assert.True(await systemVm.SaveAsync());
+
+            var runtimeAfterSystemSave = await repo.GetRuntimeSettingsAsync();
+            Assert.False(systemVm.IsDirty);
+            Assert.True(modelVm.IsDirty);
+            Assert.Equal("COM9", runtimeAfterSystemSave.Com4I4D);
+            Assert.True(runtimeAfterSystemSave.UseMockHardware);
+            Assert.Equal(savedQHi + 1,
+                (await repo.GetModelByNameAsync(modelVm.ModelName))!.QHi);
+
+            await modelVm.DiscardChangesAsync();
+            Assert.Equal(savedQHi + 1, modelVm.QHi);
+            Assert.False(modelVm.IsDirty);
+
+            systemVm.LabelPrinterName = "Temporary printer";
+            await systemVm.DiscardChangesAsync();
+            Assert.Equal(string.Empty, systemVm.LabelPrinterName);
+            Assert.False(systemVm.IsDirty);
         });
 
     /// <summary>逻辑树递归：DataTemplate 里的控件也在其中，够用来断言控件已实例化。</summary>

@@ -132,6 +132,7 @@ public partial class App : Application
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<ApplicationLifetimeService>();
         services.AddTransient<ModelSettingsViewModel>();
+        services.AddTransient<SystemSettingsViewModel>();
         services.AddTransient<CalibrationViewModel>();
         services.AddTransient<HistoryQueryViewModel>();
         services.AddTransient<DeviceDebugViewModel>();

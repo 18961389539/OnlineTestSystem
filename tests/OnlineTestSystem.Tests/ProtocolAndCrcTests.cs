@@ -19,6 +19,22 @@ public class ProtocolAndCrcTests
     }
 
     [Fact]
+    public void HhcR4I4DAllOffStatus_AcceptsOnlyFourLowCoilsOff()
+    {
+        // 设备手册回读示例：01 01 01 00 51 88（四路线圈都释放）
+        Assert.True(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("010101005188")));
+
+        // 任一路仍闭合都不能确认安全；高 4 位不属于这四路，不应误判为不安全
+        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("010101019048")));
+        Assert.True(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("010101105044")));
+
+        // CRC 错误 / 功能码错误 / 截断帧一律不认
+        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("010101005189")));
+        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("01020100A188")));
+        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("01010100")));
+    }
+
+    [Fact]
     public void Zwd415ParseResponse_ParsesBigEndianFloats()
     {
         // 构造 25 字节返回帧：V=220.0, I=3.5, P=770.0, PF=50.0
