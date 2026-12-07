@@ -115,6 +115,9 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private double _labelWidthMm = 60;
     [ObservableProperty] private double _labelHeightMm = 40;
     [ObservableProperty] private bool _autoPrintLabel;
+    [ObservableProperty] private bool _isResultSoundEnabled = App.IsResultSoundEnabled;
+
+    partial void OnIsResultSoundEnabledChanged(bool value) => App.SetResultSoundEnabled(value);
 
     [ObservableProperty] private string _statusNotice = string.Empty;
     [ObservableProperty] private Brush _statusNoticeBrush = Brushes.Gray;
@@ -169,7 +172,8 @@ public partial class ModelSettingsViewModel : ObservableObject
                 nameof(ModelFilter) or nameof(SelectedModelRow) or nameof(IsAdminLoggedIn) or nameof(StatusNotice) or nameof(StatusNoticeBrush) or
                 nameof(FlowUnitLabel) or nameof(UnitIsM3PerMin) or nameof(PortValidationMessage) or
                 nameof(PortValidationBrush) or nameof(ConnectionSummary) or nameof(ConnectionErrorTip) or nameof(ConnectionSummaryBrush) or
-                nameof(Com4I4DStatus) or nameof(Com871XCStatus) or nameof(Com218AStatus) or nameof(ComDwspStatus) or nameof(IsDirty)))
+                nameof(Com4I4DStatus) or nameof(Com871XCStatus) or nameof(Com218AStatus) or nameof(ComDwspStatus)
+                or nameof(IsResultSoundEnabled) or nameof(IsDirty)))
             {
                 IsDirty = true;
                 OnPropertyChanged(nameof(IsDirty));
@@ -515,7 +519,8 @@ public partial class ModelSettingsViewModel : ObservableObject
         }
         else if (missing > 0)
         {
-            PortValidationMessage = Loc.F("MsgPortConfigWarning", "⚠ {0} port(s) not detected — check wiring or refresh", missing);
+            // 每个端口卡片已经显示“未检测到”，这里不再重复一条琥珀色汇总，避免同一故障出现三层提示。
+            PortValidationMessage = string.Empty;
             PortValidationBrush = WarnBrush;
         }
         else

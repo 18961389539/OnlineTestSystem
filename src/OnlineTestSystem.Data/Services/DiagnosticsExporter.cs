@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 
@@ -12,6 +14,9 @@ namespace OnlineTestSystem.Data.Services;
 /// </summary>
 public sealed class DiagnosticsExporter
 {
+    /// <summary>单个日志文件最多打包 20MB 尾部，避免诊断包被大日志撑到数百 MB。</summary>
+    private const long MaxLogBytesPerFile = 20 * 1024 * 1024;
+
     private readonly OnlineTestRepository _repo;
     private readonly ConfigPackageService _config;
     private readonly DatabaseBackupService _database;
@@ -67,11 +72,26 @@ public sealed class DiagnosticsExporter
 
             string appSettings = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
             if (File.Exists(appSettings))
-                zip.CreateEntryFromFile(appSettings, "appsettings.json");
+            {
+                string sanitizedPath = Path.Combine(tempDir, "appsettings.sanitized.json");
+                await File.WriteAllTextAsync(
+                    sanitizedPath, await BuildSanitizedAppSettingsAsync(appSettings, ct), new UTF8Encoding(false), ct);
+                zip.CreateEntryFromFile(sanitizedPath, "appsettings.sanitized.json");
+            }
 
-            // 只带最近两个日志文件：够定位当前问题，又不至于把 zip 撑到几百 MB
+            // 只带最近两个日志文件，且每个只取尾部 20MB：够定位当前问题，又不至于把 zip 撑到几百 MB
             foreach (var log in LogTailReader.ListLogFiles(logDirectory).Take(2))
-                zip.CreateEntryFromFile(log, "logs/" + Path.GetFileName(log));
+            {
+                string entryName = "logs/" + Path.GetFileName(log);
+                using var source = new FileStream(
+                    log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                long start = Math.Max(0, source.Length - MaxLogBytesPerFile);
+                source.Seek(start, SeekOrigin.Begin);
+
+                var entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
+                using var destination = entry.Open();
+                source.CopyTo(destination);
+            }
         }
         finally
         {
@@ -79,6 +99,24 @@ public sealed class DiagnosticsExporter
         }
 
         return zipPath;
+    }
+
+    /// <summary>只保留排查需要的路径配置，移除 Security 等可能暴露部署策略的节点。</summary>
+    private static async Task<string> BuildSanitizedAppSettingsAsync(string path, CancellationToken ct)
+    {
+        string json = await File.ReadAllTextAsync(path, ct);
+        var source = JsonNode.Parse(json);
+        var result = new JsonObject();
+        if (source != null)
+        {
+            foreach (string section in new[] { "Database", "Logging", "Export" })
+            {
+                if (source[section] is { } node)
+                    result[section] = node.DeepClone();
+            }
+        }
+
+        return result.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 
     private static string BuildEventsCsv(IReadOnlyList<DeviceEvent> events, DiagnosticsCsvLabels? labels)

@@ -29,6 +29,8 @@ public sealed class DeviceHealthMonitor : IAsyncDisposable
     private readonly Dictionary<DeviceKind, DateTime> _nextRetry = new();
     private readonly Dictionary<DeviceKind, int> _retryStep = new();
     private readonly Dictionary<DeviceKind, DateTime> _lastErrorEvent = new();
+    private readonly Dictionary<DeviceKind, DateTime> _lastNoDataEvent = new();
+    private readonly Dictionary<(DeviceKind Device, DeviceEventKind Kind), DateTime> _lastStateEvent = new();
     private readonly Dictionary<string, DeviceKind> _portMap = new(StringComparer.OrdinalIgnoreCase);
 
     private AppRuntimeSettings _settings = new();
@@ -103,7 +105,9 @@ public sealed class DeviceHealthMonitor : IAsyncDisposable
                         state.LastChangedAt,
                         state.DisconnectCount,
                         state.ErrorCount,
-                        state.LastError);
+                        state.LastError,
+                        DeviceFreshnessEvaluator.Evaluate(
+                            state.IsConnected, _engine.IsTesting, state.LastFrameAt, DateTimeOffset.Now));
                 })
                 .ToList();
         }
@@ -135,9 +139,17 @@ public sealed class DeviceHealthMonitor : IAsyncDisposable
             results.Add(result);
 
             if (result.Success)
+            {
+                lock (_gate)
+                {
+                    GetOrCreate(device).LastError = string.Empty;
+                }
                 await WriteEventAsync(device, DeviceEventKind.Reconnected, "self-test: " + result.Message, ct);
+            }
             else
+            {
                 await WriteEventAsync(device, DeviceEventKind.Error, "self-test: " + result.Message, ct);
+            }
         }
 
         return results;
@@ -171,16 +183,22 @@ public sealed class DeviceHealthMonitor : IAsyncDisposable
                         if (connected)
                         {
                             _retryStep[device] = 0;
-                            await WriteEventAsync(device, DeviceEventKind.Reconnected, "device online", ct);
+                            lock (_gate)
+                            {
+                                GetOrCreate(device).LastError = string.Empty;
+                            }
+                            await WriteStateEventAsync(device, DeviceEventKind.Reconnected, "device online", ct);
                         }
                         else if (!_firstPass)
                         {
-                            await WriteEventAsync(device, DeviceEventKind.Disconnected, "device offline", ct);
+                            await WriteStateEventAsync(device, DeviceEventKind.Disconnected, "device offline", ct);
                         }
                     }
 
                     if (!connected)
                         await TryAutoReconnectAsync(device, ct);
+
+                    await CheckNoDataAsync(device, ct);
                 }
 
                 _firstPass = false;
@@ -225,6 +243,10 @@ public sealed class DeviceHealthMonitor : IAsyncDisposable
         if (result.Success)
         {
             _retryStep[device] = 0;
+            lock (_gate)
+            {
+                GetOrCreate(device).LastError = string.Empty;
+            }
             await WriteEventAsync(device, DeviceEventKind.Reconnected, "auto reconnect: " + result.Message, ct);
             return;
         }
@@ -244,6 +266,36 @@ public sealed class DeviceHealthMonitor : IAsyncDisposable
         await WriteEventAsync(device, DeviceEventKind.Error, "auto reconnect failed: " + result.Message, ct);
     }
 
+    private async Task CheckNoDataAsync(DeviceKind device, CancellationToken ct)
+    {
+        if (!_engine.IsTesting) return;
+
+        bool stale;
+        lock (_gate)
+        {
+            var state = GetOrCreate(device);
+            stale = state.IsConnected
+                    && DeviceFreshnessEvaluator.Evaluate(true, true, state.LastFrameAt, DateTimeOffset.Now)
+                       == DeviceDataFreshness.Stale;
+        }
+        if (!stale) return;
+
+        // 同一设备 5 分钟内最多记一条，避免设备长时间无应答时刷屏。
+        DateTime now = DateTime.Now;
+        lock (_gate)
+        {
+            if (_lastNoDataEvent.TryGetValue(device, out var last) && now - last < TimeSpan.FromMinutes(5))
+                return;
+            _lastNoDataEvent[device] = now;
+        }
+
+        await WriteEventAsync(
+            device,
+            DeviceEventKind.NoData,
+            $"no data for over {(int)DeviceFreshnessEvaluator.StaleAfter.TotalSeconds}s during test",
+            ct);
+    }
+
     private void OnFrameLogged(string message)
     {
         // 形如 "RX[COM3]: ..."；只有收到应答才算通信正常
@@ -259,7 +311,27 @@ public sealed class DeviceHealthMonitor : IAsyncDisposable
             if (!_portMap.TryGetValue(port, out device)) return;
             var state = GetOrCreate(device);
             state.LastFrameAt = DateTimeOffset.Now;
+            _lastNoDataEvent.Remove(device);
         }
+    }
+
+    /// <summary>断线/恢复事件每设备每 30 秒最多一条，避免接触不良时事件表被刷屏。</summary>
+    private async Task WriteStateEventAsync(
+        DeviceKind device,
+        DeviceEventKind kind,
+        string message,
+        CancellationToken ct)
+    {
+        DateTime now = DateTime.Now;
+        lock (_gate)
+        {
+            var key = (device, kind);
+            if (_lastStateEvent.TryGetValue(key, out var last) && now - last < TimeSpan.FromSeconds(30))
+                return;
+            _lastStateEvent[key] = now;
+        }
+
+        await WriteEventAsync(device, kind, message, ct);
     }
 
     private async Task WriteEventAsync(DeviceKind device, DeviceEventKind kind, string message, CancellationToken ct)

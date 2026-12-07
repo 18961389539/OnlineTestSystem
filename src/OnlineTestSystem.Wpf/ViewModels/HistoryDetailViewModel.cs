@@ -238,7 +238,7 @@ public partial class HistoryDetailViewModel : ObservableObject
 
             SameSnRecords.Add(new DetailHistoryItem
             {
-                TimeText = item.AddTime.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture),
+                TimeText = item.AddTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
                 Result = item.TestValue,
                 QText = flow != null
                     ? $"{flow.Value.ToString("0.##", CultureInfo.InvariantCulture)} {flow.Unit}".TrimEnd()

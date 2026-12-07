@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Data.Db;
 
@@ -13,12 +14,17 @@ public sealed record RestoreVerificationResult(
     int AuditCount,
     int UserCount);
 
+public sealed record RestoreExecutionResult(bool Success, string PreRestorePath, string? Error);
+
 /// <summary>
 /// 备份恢复演练：把备份复制到独立目录，再按应用启动路径打开（含迁移与种子），
 /// 核对测试记录、机型配方与审计记录。全程只操作副本，不覆盖生产库。
 /// </summary>
 public sealed class DatabaseRestoreService
 {
+    /// <summary>恢复演练副本保留数量；超过后按最后写入时间清理最旧的。</summary>
+    private const int KeepRestoreCopies = 3;
+
     public async Task<RestoreVerificationResult> VerifyAsync(
         string backupPath,
         string restoreRoot,
@@ -77,6 +83,102 @@ public sealed class DatabaseRestoreService
         {
             return Failed(restoredPath, $"{stage}: {ex.Message}");
         }
+        finally
+        {
+            PruneRestoreCopies(restoreRoot, KeepRestoreCopies);
+        }
+    }
+
+    /// <summary>
+    /// 从备份恢复生产库。恢复前先用 SQLite BackupDatabase 生成当前库的一致性副本，
+    /// 恢复成功后必须重启应用；恢复前会先对备份做完整性和业务表验证。
+    /// </summary>
+    public async Task<RestoreExecutionResult> RestoreToProductionAsync(
+        string backupPath,
+        string productionPath,
+        string restoreRoot,
+        string preRestoreDirectory,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            var verification = await VerifyAsync(backupPath, restoreRoot, ct);
+            if (!verification.Success)
+                return new RestoreExecutionResult(false, string.Empty, verification.Error);
+
+            if (string.IsNullOrWhiteSpace(productionPath) || !File.Exists(productionPath))
+                return new RestoreExecutionResult(false, string.Empty, "Production database does not exist.");
+
+            Directory.CreateDirectory(preRestoreDirectory);
+            string preRestorePath = Path.Combine(
+                preRestoreDirectory, $"PreRestore_{DateTime.Now:yyyyMMdd_HHmmss_fff}.db");
+
+            using (var source = new SqliteConnection($"Data Source={productionPath}"))
+            using (var destination = new SqliteConnection($"Data Source={preRestorePath}"))
+            {
+                source.Open();
+                destination.Open();
+                source.BackupDatabase(destination);
+            }
+
+            SqliteConnection.ClearAllPools();
+            TryDelete(productionPath + "-wal");
+            TryDelete(productionPath + "-shm");
+
+            string temporary = productionPath + ".restore_tmp";
+            File.Copy(backupPath, temporary, overwrite: true);
+            if (File.Exists(productionPath))
+                File.Replace(temporary, productionPath, null, ignoreMetadataErrors: true);
+            else
+                File.Move(temporary, productionPath);
+
+            return new RestoreExecutionResult(true, preRestorePath, null);
+        }
+        catch (Exception ex)
+        {
+            return new RestoreExecutionResult(false, string.Empty, ex.Message);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch
+        {
+            // WAL/SHM 文件被占用时保留，由下次启动的 SQLite 自行处理。
+        }
+    }
+
+    /// <summary>只保留最近 keep 份 Restore_* 副本，返回删除数量。</summary>
+    public static int PruneRestoreCopies(string restoreRoot, int keep = KeepRestoreCopies)
+    {
+        if (string.IsNullOrWhiteSpace(restoreRoot) || !Directory.Exists(restoreRoot))
+            return 0;
+
+        var directories = new DirectoryInfo(restoreRoot)
+            .EnumerateDirectories("Restore_*", SearchOption.TopDirectoryOnly)
+            .OrderByDescending(x => x.LastWriteTimeUtc)
+            .Skip(Math.Max(1, keep))
+            .ToList();
+
+        int deleted = 0;
+        foreach (var directory in directories)
+        {
+            try
+            {
+                directory.Delete(recursive: true);
+                deleted++;
+            }
+            catch
+            {
+                // 副本被占用或权限不足时保留，下次再清。
+            }
+        }
+
+        return deleted;
     }
 
     private static RestoreVerificationResult Failed(string restoredPath, string error)

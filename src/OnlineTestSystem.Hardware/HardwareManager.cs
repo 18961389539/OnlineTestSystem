@@ -15,13 +15,16 @@ public sealed class HardwareManager : IAsyncDisposable
     private readonly MockIOController _mockIo;
     private readonly MockPressureMeter _mockPressure;
     private readonly MockElectricMeter _mockElectric;
-    private readonly MockTempHumiSensor _mockTempHumi = new();
+    private readonly MockTempHumiSensor _mockTempHumi;
 
     public MockHardwareState MockState { get; } = new();
     public bool UseMock { get; private set; } = true;
     public IReadOnlyList<string> LastConnectionErrors { get; private set; } = Array.Empty<string>();
 
     private AppRuntimeSettings? _lastSettings;
+
+    /// <summary>测试执行期间占用的门闩：自动/手动重连在测试中必须被拒绝。</summary>
+    private readonly SemaphoreSlim _testGate = new(1, 1);
 
     public IIOController IO { get; }
     public IPressureMeter Pressure { get; }
@@ -35,6 +38,7 @@ public sealed class HardwareManager : IAsyncDisposable
         _mockIo = new MockIOController(MockState);
         _mockPressure = new MockPressureMeter(MockState);
         _mockElectric = new MockElectricMeter(MockState);
+        _mockTempHumi = new MockTempHumiSensor(MockState);
 
         _realIo.FrameLogged += msg => FrameLogged?.Invoke(msg);
         _realPressure.FrameLogged += msg => FrameLogged?.Invoke(msg);
@@ -149,9 +153,17 @@ public sealed class HardwareManager : IAsyncDisposable
         _ => false
     };
 
+    /// <summary>测试期间持有该作用域，阻止重连打断采样；释放后重新允许重连。</summary>
+    public IDisposable BeginTestScope()
+    {
+        _testGate.Wait();
+        return new TestScope(this);
+    }
+
     /// <summary>
     /// 只重连单个设备，不动其他通道。自动重连不能调用 ApplySettingsAsync：
     /// 那会把四个设备全部断开重开，正在采样的通道会被打断。
+    /// 测试作用域持有期间直接返回 busy，避免检查与重连之间的竞态。
     /// </summary>
     public async Task<DeviceReconnectResult> ReconnectAsync(DeviceKind device, CancellationToken ct = default)
     {
@@ -164,37 +176,59 @@ public sealed class HardwareManager : IAsyncDisposable
         if (IsConnected(device))
             return new DeviceReconnectResult(device, true, "already connected");
 
+        if (!_testGate.Wait(0))
+            return new DeviceReconnectResult(device, false, "test in progress");
+
         try
         {
-            switch (device)
+            try
             {
-                case DeviceKind.Io:
-                    await _realIo.ConnectAsync(_lastSettings.Com4I4D, ct);
-                    break;
+                switch (device)
+                {
+                    case DeviceKind.Io:
+                        await _realIo.ConnectAsync(_lastSettings.Com4I4D, ct);
+                        break;
 
-                case DeviceKind.Pressure:
-                    await _realPressure.ConnectAsync(_lastSettings.Com218A, ct);
-                    // 单位必须回到 kPa，否则气动量全部错且无告警
-                    if (!await _realPressure.SwitchUnitAsync(PressureUnit.KPa, ct))
-                        throw new InvalidOperationException("Switch unit to kPa failed");
-                    break;
+                    case DeviceKind.Pressure:
+                        await _realPressure.ConnectAsync(_lastSettings.Com218A, ct);
+                        // 单位必须回到 kPa，否则气动量全部错且无告警
+                        if (!await _realPressure.SwitchUnitAsync(PressureUnit.KPa, ct))
+                            throw new InvalidOperationException("Switch unit to kPa failed");
+                        break;
 
-                case DeviceKind.Electric:
-                    await _realElectric.ConnectAsync(_lastSettings.Com871XC, ct);
-                    break;
+                    case DeviceKind.Electric:
+                        await _realElectric.ConnectAsync(_lastSettings.Com871XC, ct);
+                        break;
 
-                case DeviceKind.TempHumi:
-                    await _realTempHumi.ConnectAsync(_lastSettings.ComDwsp, ct);
-                    break;
+                    case DeviceKind.TempHumi:
+                        await _realTempHumi.ConnectAsync(_lastSettings.ComDwsp, ct);
+                        break;
+                }
+
+                bool ok = IsConnected(device);
+                return new DeviceReconnectResult(device, ok, ok ? "reconnected" : "no response");
             }
-
-            bool ok = IsConnected(device);
-            return new DeviceReconnectResult(device, ok, ok ? "reconnected" : "no response");
+            catch (Exception ex)
+            {
+                FrameLogged?.Invoke($"RECONNECT_ERR[{device}]: {ex.Message}");
+                return new DeviceReconnectResult(device, false, ex.Message);
+            }
         }
-        catch (Exception ex)
+        finally
         {
-            FrameLogged?.Invoke($"RECONNECT_ERR[{device}]: {ex.Message}");
-            return new DeviceReconnectResult(device, false, ex.Message);
+            _testGate.Release();
+        }
+    }
+
+    private sealed class TestScope(HardwareManager owner) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            owner._testGate.Release();
         }
     }
 

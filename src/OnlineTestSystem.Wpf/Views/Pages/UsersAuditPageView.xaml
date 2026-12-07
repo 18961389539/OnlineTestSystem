@@ -1,8 +1,9 @@
-<UserControl x:Class="OnlineTestSystem.Wpf.Views.Pages.UsersAuditPageView"
+﻿<UserControl x:Class="OnlineTestSystem.Wpf.Views.Pages.UsersAuditPageView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:OnlineTestSystem.Wpf"
-             xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls">
+             xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls"
+             KeyDown="OnKeyDown">
     <UserControl.Resources>
         <Style x:Key="UaCell" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -29,7 +30,6 @@
     <Grid Margin="16,10" MinWidth="900">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -50,12 +50,16 @@
                         <TextBlock Text="{DynamicResource UaSubtitle}" FontSize="{DynamicResource FontSize.Caption}"
                                    Foreground="{DynamicResource Brush.TextMuted}" Margin="0,3,0,0" />
                     </StackPanel>
+                    <controls:PageGuideButton Body="{DynamicResource GuideUsersBody}" ManualPageIndex="7"
+                                              Margin="10,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
 
                 <Grid HorizontalAlignment="Right" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal"
                                 Visibility="{Binding ShowAccountsActions, Converter={StaticResource BoolToVisibilityConverter}}">
                         <Button Height="34" Padding="14,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                controls:ToolTipAssistant.Title="{DynamicResource BtnRefresh}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipUaRefreshUsersDetail}"
                                 Command="{Binding RefreshUsersCommand}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{DynamicResource Icon.Refresh}" Width="14" Height="14" Stretch="Uniform"
@@ -63,7 +67,9 @@
                                 <TextBlock Text="{DynamicResource BtnRefresh}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Height="34" Padding="16,0" Style="{StaticResource DialogPrimaryButton}"
+                        <Button x:Name="NewUserButton" Height="34" Padding="16,0" Style="{StaticResource DialogPrimaryButton}"
+                                controls:ToolTipAssistant.Title="{DynamicResource UaGrpNewUser}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipUaNewUserDetail}"
                                 Command="{Binding ShowNewUserFormCommand}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{DynamicResource Icon.Users}" Width="14" Height="14" Stretch="Uniform"
@@ -76,6 +82,8 @@
                     <StackPanel Orientation="Horizontal"
                                 Visibility="{Binding ShowAuditActions, Converter={StaticResource BoolToVisibilityConverter}}">
                         <Button Height="34" Padding="14,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                controls:ToolTipAssistant.Title="{DynamicResource UaExport}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipCommonExportDetail}"
                                 Command="{Binding ExportAuditCsvCommand}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{DynamicResource Icon.Export}" Width="14" Height="14" Stretch="Uniform"
@@ -84,6 +92,8 @@
                             </StackPanel>
                         </Button>
                         <Button Height="34" Padding="16,0" Style="{StaticResource DialogPrimaryButton}"
+                                controls:ToolTipAssistant.Title="{DynamicResource BtnRefresh}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipCommonRefreshDetail}"
                                 Command="{Binding RefreshAuditCommand}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{DynamicResource Icon.Refresh}" Width="14" Height="14" Stretch="Uniform"
@@ -96,22 +106,20 @@
             </Grid>
         </Border>
 
-        <controls:PageGuideView Grid.Row="1" Margin="0,0,0,12" ManualPageIndex="7"
-                                Body="{DynamicResource GuideUsersBody}" />
-
         <!-- 主体：账号管理 / 审计日志两个标签，标签可见性与默认标签由权限决定 -->
-        <TabControl Grid.Row="2" Margin="0,2,0,0" SelectedIndex="{Binding SelectedTabIndex}"
+        <TabControl Grid.Row="1" Margin="0,2,0,0" SelectedIndex="{Binding SelectedTabIndex}"
                     Visibility="{Binding HasAnyAdminAccess, Converter={StaticResource BoolToVisibilityConverter}}">
 
             <TabItem Header="{DynamicResource UaTabUsers}"
+                     controls:ToolTipAssistant.Title="{DynamicResource UaTabUsers}"
+                     controls:ToolTipAssistant.Detail="{DynamicResource TipUaTabUsersDetail}"
                      Visibility="{Binding IsAccountsTabVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <!-- 用户：内容限宽，避免表单在大屏上过度拉伸 -->
-                    <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,12,0,0" MaxWidth="1000">
+                    <!-- 用户：与审计标签同为整页宽度，切换标签时内容不会左右跳动；
+                         高度贴合内容，避免少量账号时出现整块空白卡片 -->
+                    <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,12,0,0" VerticalAlignment="Top">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                                <Border Width="3" Height="14" CornerRadius="1.5" Margin="0,0,8,0"
-                                        Background="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
                                 <TextBlock Text="{DynamicResource UaGrpUsers}" Style="{StaticResource CardTitle}" Margin="0" />
                                 <Border Background="{DynamicResource Brush.InfoSurface}"
                                         BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
@@ -122,6 +130,8 @@
                             </StackPanel>
 
                             <DataGrid ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}"
+                                      controls:ToolTipAssistant.Title="{DynamicResource UaGrpUsers}"
+                                      controls:ToolTipAssistant.Detail="{DynamicResource TipUaUsersGridDetail}"
                                       Visibility="{Binding HasUsers, Converter={StaticResource BoolToVisibilityConverter}}"
                                       AutoGenerateColumns="False" IsReadOnly="True"
                                       CanUserAddRows="False" SelectionMode="Single"
@@ -131,13 +141,14 @@
                                       AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
                                       AlternationCount="2" BorderThickness="0"
                                       HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                                      ColumnHeaderHeight="32" RowHeight="30" Height="200">
+                                      ColumnHeaderHeight="34" RowHeight="34" MaxHeight="200">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColUserName]}" Width="95"
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColUserName]}" Width="110"
                                                         Binding="{Binding UserName}" ElementStyle="{StaticResource UaCell}" />
-                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColDisplayName]}" Width="115"
+                                    <!-- 显示名可能较长（如 Quality Inspector），过窄会被截成 Quality Inspe… -->
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColDisplayName]}" Width="160"
                                                         Binding="{Binding DisplayName}" ElementStyle="{StaticResource UaCell}" />
-                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColRole]}" Width="110"
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColRole]}" Width="120"
                                                         Binding="{Binding RoleText}" ElementStyle="{StaticResource UaCell}" />
                                     <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColStatus]}" Width="100">
                                         <DataGridTemplateColumn.CellTemplate>
@@ -179,7 +190,7 @@
                                 </DataGrid.Columns>
                             </DataGrid>
 
-                            <controls:EmptyStateView Height="200"
+                            <controls:EmptyStateView Height="140"
                                                      Icon="{DynamicResource Icon.Users}"
                                                      Title="{DynamicResource UaUsersEmptyTitle}"
                                                      ActionText="{DynamicResource UaUsersEmptyAction}"
@@ -204,9 +215,13 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{DynamicResource UaColDisplayName}" Style="{StaticResource UaLabel}" />
                                         <TextBox Grid.Column="1" Text="{Binding EditDisplayName, UpdateSourceTrigger=PropertyChanged}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource UaColDisplayName}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCommonTextInputDetail}"
                                                  Height="30" VerticalContentAlignment="Center" Margin="0,0,10,0" />
                                         <TextBlock Grid.Column="2" Text="{DynamicResource UaColRole}" Style="{StaticResource UaLabel}" />
                                         <ComboBox Grid.Column="3" ItemsSource="{Binding RoleOptions}" SelectedItem="{Binding EditRole}"
+                                                  controls:ToolTipAssistant.Title="{DynamicResource UaColRole}"
+                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipUaRoleDetail}"
                                                   DisplayMemberPath="Display" Height="30" VerticalContentAlignment="Center" />
                                     </Grid>
 
@@ -218,9 +233,13 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{DynamicResource UaColStatus}" Style="{StaticResource UaLabel}" />
                                         <ToggleButton Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                                      controls:ToolTipAssistant.Title="{DynamicResource UaColStatus}"
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipUaStatusToggleDetail}"
                                                       IsChecked="{Binding EditIsActive}" Margin="0,0,10,0" />
                                         <Button Grid.Column="2" Height="30" Padding="14,0" HorizontalAlignment="Right"
                                                 Style="{StaticResource DialogPrimaryButton}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource UaBtnSaveUser}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipUaSaveUserDetail}"
                                                 Command="{Binding SaveUserCommand}"
                                                 Content="{DynamicResource UaBtnSaveUser}" />
                                     </Grid>
@@ -234,72 +253,38 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{DynamicResource UaNewPassword}" Style="{StaticResource UaLabel}" />
                                         <TextBox Grid.Column="1" Text="{Binding ResetPassword, UpdateSourceTrigger=PropertyChanged}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource UaNewPassword}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipUaResetPwdDetail}"
                                                  Height="30" VerticalContentAlignment="Center" Margin="0,0,10,0" />
                                         <Button Grid.Column="2" Height="30" Padding="12,0" Margin="0,0,8,0"
                                                 Style="{StaticResource DialogButton}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource UaBtnResetPwd}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipUaResetPwdActionDetail}"
                                                 Command="{Binding ResetUserPasswordCommand}"
                                                 Content="{DynamicResource UaBtnResetPwd}" />
                                         <Button Grid.Column="3" Height="30" Padding="12,0"
                                                 Style="{StaticResource DialogDangerButton}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource UaBtnDeleteUser}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipUaDeleteUserDetail}"
                                                 Command="{Binding DeleteUserCommand}"
                                                 Content="{DynamicResource UaBtnDeleteUser}" />
                                     </Grid>
                                 </StackPanel>
                             </Grid>
 
-                            <!-- 新增账号默认折叠，点击页头才展开 -->
-                            <Expander Margin="0,12,0,0" IsExpanded="{Binding IsNewUserExpanded}"
-                                      IsEnabled="{Binding CanManageUsers}" Header="{DynamicResource UaGrpNewUser}">
-                                <StackPanel Margin="0,10,0,0">
-                                    <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="96" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="96" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{DynamicResource UaColUserName}" Style="{StaticResource UaLabel}" />
-                                        <TextBox Grid.Column="1" Text="{Binding NewUserName, UpdateSourceTrigger=PropertyChanged}"
-                                                 Height="30" VerticalContentAlignment="Center" Margin="0,0,10,0" />
-                                        <TextBlock Grid.Column="2" Text="{DynamicResource UaColDisplayName}" Style="{StaticResource UaLabel}" />
-                                        <TextBox Grid.Column="3" Text="{Binding NewDisplayName, UpdateSourceTrigger=PropertyChanged}"
-                                                 Height="30" VerticalContentAlignment="Center" />
-                                    </Grid>
 
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="96" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="96" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{DynamicResource UaColRole}" Style="{StaticResource UaLabel}" />
-                                        <ComboBox Grid.Column="1" ItemsSource="{Binding RoleOptions}" SelectedItem="{Binding NewRole}"
-                                                  DisplayMemberPath="Display" Height="30" VerticalContentAlignment="Center"
-                                                  Margin="0,0,10,0" />
-                                        <TextBlock Grid.Column="2" Text="{DynamicResource UaNewPassword}" Style="{StaticResource UaLabel}" />
-                                        <TextBox Grid.Column="3" Text="{Binding NewPassword, UpdateSourceTrigger=PropertyChanged}"
-                                                 Height="30" VerticalContentAlignment="Center" Margin="0,0,10,0" />
-                                        <Button Grid.Column="4" Height="30" Padding="14,0"
-                                                Style="{StaticResource DialogPrimaryButton}"
-                                                Command="{Binding CreateUserCommand}"
-                                                Content="{DynamicResource UaBtnCreateUser}" />
-                                    </Grid>
-
-                                    <TextBlock Text="{DynamicResource AuthPwdRule}" Style="{StaticResource UaHint}" Margin="0,8,0,0" />
-                                </StackPanel>
-                            </Expander>
                         </StackPanel>
                     </Border>
                 </ScrollViewer>
             </TabItem>
 
             <TabItem Header="{DynamicResource UaTabAudit}"
+                     controls:ToolTipAssistant.Title="{DynamicResource UaTabAudit}"
+                     controls:ToolTipAssistant.Detail="{DynamicResource TipUaTabAuditDetail}"
                      Visibility="{Binding IsAuditTabVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <!-- 审计：使用整页宽度 -->
-                    <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,12,0,0">
+                    <!-- 审计：使用整页宽度，高度贴合内容 -->
+                    <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,12,0,0" VerticalAlignment="Top">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -311,8 +296,6 @@
                             </Grid.RowDefinitions>
 
                             <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                                <Border Width="3" Height="14" CornerRadius="1.5" Margin="0,0,8,0"
-                                        Background="{DynamicResource Brush.Warning}" VerticalAlignment="Center" />
                                 <TextBlock Text="{DynamicResource UaGrpAudit}" Style="{StaticResource CardTitle}" Margin="0" />
                                 <Border Background="{DynamicResource Brush.InfoSurface}"
                                         BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
@@ -325,6 +308,8 @@
                             <!-- 完整性校验与保留策略 -->
                             <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
                                 <Button Height="30" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource UaBtnVerifyIntegrity}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipUaVerifyDetail}"
                                         Command="{Binding VerifyAuditIntegrityCommand}"
                                         Content="{DynamicResource UaBtnVerifyIntegrity}" />
                                 <TextBlock Text="{Binding AuditIntegrityText}" VerticalAlignment="Center" MaxWidth="300"
@@ -333,9 +318,15 @@
                                 <TextBlock Text="{DynamicResource UaLblRetention}" Style="{StaticResource UaLabel}"
                                            VerticalAlignment="Center" />
                                 <TextBox Text="{Binding AuditRetentionDays, UpdateSourceTrigger=PropertyChanged}"
-                                         Width="56" Height="30" Margin="0,0,8,0"
+                                         controls:ToolTipAssistant.Title="{DynamicResource UaLblRetention}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipUaRetentionDetail}"
+                                         Width="56" Height="30" Margin="0,0,6,0"
                                          VerticalContentAlignment="Center" TextAlignment="Center" />
+                                <TextBlock Text="{DynamicResource UaLblRetentionHint}" Style="{StaticResource UaHint}"
+                                           VerticalAlignment="Center" Margin="0,0,12,0" />
                                 <Button Height="30" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource UaBtnSavePolicy}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipUaSavePolicyDetail}"
                                         Command="{Binding SaveAuditPolicyCommand}"
                                         Content="{DynamicResource UaBtnSavePolicy}" />
                                 <TextBlock Text="{Binding AuditPolicyText}" VerticalAlignment="Center" MaxWidth="300"
@@ -347,23 +338,35 @@
                             <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8">
                                 <TextBlock Text="{DynamicResource QaFrom}" Style="{StaticResource UaLabel}" />
                                 <DatePicker SelectedDate="{Binding AuditFrom}" Width="124" Height="30"
+                                            controls:ToolTipAssistant.Title="{DynamicResource QaFrom}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipCommonDateFromDetail}"
                                             VerticalContentAlignment="Center" Margin="0,0,12,0" />
                                 <TextBlock Text="{DynamicResource QaTo}" Style="{StaticResource UaLabel}" />
                                 <DatePicker SelectedDate="{Binding AuditTo}" Width="124" Height="30"
+                                            controls:ToolTipAssistant.Title="{DynamicResource QaTo}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipCommonDateToDetail}"
                                             VerticalContentAlignment="Center" Margin="0,0,12,0" />
                                 <TextBlock Text="{DynamicResource UaColUserName}" Style="{StaticResource UaLabel}" />
                                 <TextBox Text="{Binding AuditUserFilter, UpdateSourceTrigger=PropertyChanged}"
+                                         controls:ToolTipAssistant.Title="{DynamicResource UaColUserName}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipUaAuditUserFilterDetail}"
                                          Width="110" Height="30" VerticalContentAlignment="Center" Margin="0,0,12,0" />
                                 <TextBlock Text="{DynamicResource UaColAction}" Style="{StaticResource UaLabel}" />
                                 <ComboBox ItemsSource="{Binding ActionOptions}" SelectedItem="{Binding AuditActionFilter}"
+                                          controls:ToolTipAssistant.Title="{DynamicResource UaColAction}"
+                                          controls:ToolTipAssistant.Detail="{DynamicResource TipCommonComboDetail}"
                                           DisplayMemberPath="Display" Width="170" Height="30"
                                           VerticalContentAlignment="Center" Margin="0,0,12,0" />
                                 <Button Height="30" Padding="12,0" Style="{StaticResource DialogButton}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource UaBtnQuery}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCommonQueryDetail}"
                                         Command="{Binding RefreshAuditCommand}"
                                         Content="{DynamicResource UaBtnQuery}" />
                             </StackPanel>
 
                             <DataGrid Grid.Row="3" ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}"
+                                      controls:ToolTipAssistant.Title="{DynamicResource UaGrpAudit}"
+                                      controls:ToolTipAssistant.Detail="{DynamicResource TipUaAuditGridDetail}"
                                       Visibility="{Binding HasEntries, Converter={StaticResource BoolToVisibilityConverter}}"
                                       AutoGenerateColumns="False" IsReadOnly="True"
                                       CanUserAddRows="False" SelectionMode="Single"
@@ -373,9 +376,9 @@
                                       AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
                                       AlternationCount="2" BorderThickness="0"
                                       HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                                      ColumnHeaderHeight="32" RowHeight="30" Height="250">
+                                      ColumnHeaderHeight="34" RowHeight="34" Height="272">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColTime]}" Width="132"
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColTime]}" Width="158"
                                                         Binding="{Binding TimeText}" ElementStyle="{StaticResource UaCellMuted}" />
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColUserName]}" Width="90"
                                                         Binding="{Binding UserText}" ElementStyle="{StaticResource UaCell}" />
@@ -390,18 +393,23 @@
                                 </DataGrid.Columns>
                             </DataGrid>
 
-                            <controls:EmptyStateView Grid.Row="3" Height="250"
+                            <controls:EmptyStateView Grid.Row="3" Height="160"
                                                      Icon="{DynamicResource Icon.History}"
                                                      Title="{DynamicResource UaAuditEmptyTitle}"
                                                      ActionText="{DynamicResource UaAuditEmptyAction}"
                                                      ActionCommand="{Binding RefreshAuditCommand}"
                                                      Visibility="{Binding HasEntries, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
 
-                            <!-- 详情：字段级前后值 -->
-                            <TextBlock Grid.Row="4" Text="{DynamicResource UaGrpDetail}" Style="{StaticResource CardTitle}"
-                                       Margin="0,12,0,6" />
+                            <!-- 详情：未选中时只占一行提示，选中后才展开字段级前后值 -->
+                            <Grid Grid.Row="4" Margin="0,12,0,6">
+                                <TextBlock Text="{DynamicResource UaGrpDetail}" Style="{StaticResource CardTitle}" Margin="0"
+                                           Visibility="{Binding HasSelectedEntry, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <TextBlock Text="{DynamicResource UaNoSelectionHint}" Style="{StaticResource UaHint}"
+                                           Visibility="{Binding HasSelectedEntry, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                            </Grid>
 
-                            <StackPanel Grid.Row="5">
+                            <StackPanel Grid.Row="5"
+                                        Visibility="{Binding HasSelectedEntry, Converter={StaticResource BoolToVisibilityConverter}}">
                                 <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
                                         BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="10,8"
                                         Margin="0,0,0,8"
@@ -429,6 +437,8 @@
 
                                 <Grid Height="190">
                                     <DataGrid ItemsSource="{Binding SelectedChanges}"
+                                              controls:ToolTipAssistant.Title="{DynamicResource UaGrpDetail}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipUaChangesGridDetail}"
                                               Visibility="{Binding HasSelectedChanges, Converter={StaticResource BoolToVisibilityConverter}}"
                                               AutoGenerateColumns="False" IsReadOnly="True"
                                               CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
@@ -448,11 +458,6 @@
                                         </DataGrid.Columns>
                                     </DataGrid>
 
-                                    <controls:EmptyStateView Icon="{DynamicResource Icon.History}"
-                                                             Title="{DynamicResource UaNoSelectionTitle}"
-                                                             Description="{DynamicResource UaNoSelectionHint}"
-                                                             IsCompact="True"
-                                                             Visibility="{Binding HasSelectedEntry, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
                                     <controls:EmptyStateView Icon="{DynamicResource Icon.Check}"
                                                              Title="{DynamicResource UaNoChangesTitle}"
                                                              Description="{DynamicResource UaNoChangesHint}"
@@ -467,11 +472,83 @@
         </TabControl>
 
         <!-- 无用户管理或审计查看权限时的兜底空状态 -->
-        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="24"
+        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="24"
                 Visibility="{Binding HasAnyAdminAccess, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
             <controls:EmptyStateView Icon="{DynamicResource Icon.Users}"
                                      Title="{DynamicResource UaNoPermissionTitle}"
                                      Description="{DynamicResource UaNoPermissionHint}" />
         </Border>
+
+        <!-- 新增账号：页内模态表单，避免页头按钮展开底部表单后需要滚动才能看到 -->
+        <Grid x:Name="NewUserPanel" Grid.RowSpan="2" Panel.ZIndex="100"
+              Background="{DynamicResource Brush.Scrim}"
+              IsVisibleChanged="OnNewUserPanelIsVisibleChanged"
+              Visibility="{Binding IsNewUserExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Border Style="{StaticResource Card}" Width="660" MaxWidth="760" Padding="22,18"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel IsEnabled="{Binding CanManageUsers}">
+                    <StackPanel Margin="0,0,0,16">
+                        <TextBlock Text="{DynamicResource UaGrpNewUser}" FontSize="{DynamicResource FontSize.Subtitle}"
+                                   FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <TextBlock Text="{DynamicResource TipUaNewUserFormDetail}" FontSize="{DynamicResource FontSize.Caption}"
+                                   Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource UaColUserName}" Style="{StaticResource UaLabel}" />
+                        <TextBox x:Name="NewUserNameBox" Grid.Column="1" Text="{Binding NewUserName, UpdateSourceTrigger=PropertyChanged}"
+                                 controls:ToolTipAssistant.Title="{DynamicResource UaColUserName}"
+                                 controls:ToolTipAssistant.Detail="{DynamicResource TipUaUserNameDetail}"
+                                 Height="32" VerticalContentAlignment="Center" Margin="0,0,12,0" />
+                        <TextBlock Grid.Column="2" Text="{DynamicResource UaColDisplayName}" Style="{StaticResource UaLabel}" />
+                        <TextBox Grid.Column="3" Text="{Binding NewDisplayName, UpdateSourceTrigger=PropertyChanged}"
+                                 controls:ToolTipAssistant.Title="{DynamicResource UaColDisplayName}"
+                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCommonTextInputDetail}"
+                                 Height="32" VerticalContentAlignment="Center" />
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource UaColRole}" Style="{StaticResource UaLabel}" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding RoleOptions}" SelectedItem="{Binding NewRole}"
+                                  controls:ToolTipAssistant.Title="{DynamicResource UaColRole}"
+                                  controls:ToolTipAssistant.Detail="{DynamicResource TipUaRoleDetail}"
+                                  DisplayMemberPath="Display" Height="32" VerticalContentAlignment="Center"
+                                  Margin="0,0,12,0" />
+                        <TextBlock Grid.Column="2" Text="{DynamicResource UaNewPassword}" Style="{StaticResource UaLabel}" />
+                        <TextBox Grid.Column="3" Text="{Binding NewPassword, UpdateSourceTrigger=PropertyChanged}"
+                                 controls:ToolTipAssistant.Title="{DynamicResource UaNewPassword}"
+                                 controls:ToolTipAssistant.Detail="{DynamicResource TipUaNewPasswordDetail}"
+                                 Height="32" VerticalContentAlignment="Center" />
+                    </Grid>
+
+                    <TextBlock Text="{DynamicResource AuthPwdRule}" Style="{StaticResource UaHint}" Margin="0,10,0,0" />
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                        <Button Height="34" Padding="18,0" Margin="0,0,8,0"
+                                Style="{StaticResource DialogButton}"
+                                Content="{DynamicResource BtnCancel}"
+                                Command="{Binding ToggleNewUserCommand}" />
+                        <Button Height="34" Padding="22,0"
+                                Style="{StaticResource DialogPrimaryButton}"
+                                controls:ToolTipAssistant.Title="{DynamicResource UaBtnCreateUser}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipUaCreateUserDetail}"
+                                Command="{Binding CreateUserCommand}"
+                                Content="{DynamicResource UaBtnCreateUser}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </UserControl>

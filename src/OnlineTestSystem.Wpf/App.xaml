@@ -10,7 +10,9 @@
                 <ResourceDictionary Source="pack://application:,,,/HandyControl;component/Themes/SkinDefault.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/HandyControl;component/Themes/Theme.xaml" />
                 <ResourceDictionary Source="Resources/Theme.xaml" />
-                <ResourceDictionary Source="Resources/Strings.en-US.xaml" />
+                <!-- 默认中文：启动早期（登录/单实例提示/串口告警）尚未读取用户语言偏好，
+                     不能用英文兜底，否则中文界面会闪现英文；实际语言在加载设置后由 ApplyLanguage 切换。 -->
+                <ResourceDictionary Source="Resources/Strings.zh-CN.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <conv:JudgementBrushConverter x:Key="JudgementBrushConverter" />
             <conv:JudgementBackgroundConverter x:Key="JudgementBackgroundConverter" />

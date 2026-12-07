@@ -176,6 +176,9 @@ public static class AuditActions
     public const string PrintLabel = "PrintLabel";
     public const string AcknowledgeQualityAlert = "AcknowledgeQualityAlert";
     public const string ResolveQualityAlert = "ResolveQualityAlert";
+    public const string GenerateDemoData = "GenerateDemoData";
+    public const string ClearDemoData = "ClearDemoData";
+    public const string RestoreDatabase = "RestoreDatabase";
 
     public static IReadOnlyList<string> All { get; } = new[]
     {
@@ -185,7 +188,7 @@ public static class AuditActions
         ExportConfigPackage, ImportConfigPackage, ResetShiftStatistics,
         DatabaseBackup, VerifyBackupRestore, ExportDiagnostics, ClearDeviceEvents, SaveMaintenanceSettings,
         AuditRetention, ClearAudit, ReconnectDevice, DeviceSelfTest, PrintReport, PrintLabel,
-        AcknowledgeQualityAlert, ResolveQualityAlert
+        AcknowledgeQualityAlert, ResolveQualityAlert, GenerateDemoData, ClearDemoData, RestoreDatabase
     };
 }
 

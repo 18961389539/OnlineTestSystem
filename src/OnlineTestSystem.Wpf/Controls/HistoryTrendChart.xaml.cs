@@ -48,7 +48,9 @@ public partial class HistoryTrendChart : UserControl
         {
             ColOk.Width = new GridLength(0, GridUnitType.Star);
             ColNg.Width = new GridLength(0, GridUnitType.Star);
-            BarHost.Visibility = Visibility.Collapsed;
+            // 保留中性轨道而不是把整条比例条隐藏，否则页头只剩一根孤立短横线。
+            RatioBar.Visibility = Visibility.Collapsed;
+            BarHost.Visibility = Visibility.Visible;
             TxtNoData.Visibility = Visibility.Visible;
             TxtRate.Text = "—";
             TxtRate.Foreground = ThemeBrush.Get("Brush.TextMuted", 0xFF6B7280);
@@ -56,6 +58,7 @@ public partial class HistoryTrendChart : UserControl
             return;
         }
 
+        RatioBar.Visibility = Visibility.Visible;
         BarHost.Visibility = Visibility.Visible;
         TxtNoData.Visibility = Visibility.Collapsed;
         ColOk.Width = new GridLength(ok, GridUnitType.Star);

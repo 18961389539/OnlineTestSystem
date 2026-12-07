@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using Microsoft.EntityFrameworkCore;
@@ -70,9 +71,11 @@ public partial class App : Application
 
         RegisterGlobalExceptionHandlers();
 
-        // 主题只依赖本地偏好，必须在创建任何窗口和 MainViewModel 之前应用：
+        // 主题、字号缩放与提示音只依赖本地偏好，必须在创建任何窗口和 MainViewModel 之前应用：
         // 否则 MainViewModel 会先缓存默认浅色，顶栏主题按钮随后只能切到深色、无法切回。
         ApplyTheme(LoadDarkThemePreference(), persist: false);
+        ApplyUiScale(LoadUiScalePreference(), persist: false);
+        IsResultSoundEnabled = LoadResultSoundPreference();
 
         string dbPath = ResolveWritablePath(config["Database:SqlitePath"], Path.Combine("Data", "OnlineTest.db"), baseWritable);
         Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
@@ -92,11 +95,16 @@ public partial class App : Application
         services.AddSingleton<LabelPrintService>();
         services.AddSingleton<ConfigPackageService>();
         services.AddSingleton<DatabaseBackupService>();
+        services.AddSingleton(sp => new DatabaseMaintenanceService(
+            sp.GetRequiredService<DatabaseBackupService>(),
+            sp.GetRequiredService<OnlineTestRepository>()));
         services.AddSingleton<DatabaseRestoreService>();
         services.AddSingleton<PendingTestRecordStore>();
         services.AddSingleton<DiagnosticsExporter>();
         services.AddSingleton<DeviceHealthMonitor>();
         services.AddSingleton<QualityStatisticsService>();
+        services.AddSingleton<DemoDataService>();
+        services.AddSingleton<DeviceEventArchiveService>();
         services.AddSingleton<QualityInsightService>();
         services.AddSingleton<QualityAlertService>();
         services.AddSingleton<QualityAdvancedAnalysisService>();
@@ -113,7 +121,8 @@ public partial class App : Application
             return new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi)
             {
                 // Core 不引用 WPF 资源；按 key 动态查当前语言字典，切换语言后立即生效。
-                Localize = key => Current?.TryFindResource(key) as string
+                Localize = key => Current?.TryFindResource(key) as string,
+                BeginTestScope = hw.BeginTestScope
             };
         });
 
@@ -190,9 +199,10 @@ public partial class App : Application
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             mainWindow.Show();
 
-            // 设备健康监控与启动备份：都不阻塞主界面
+            // 设备健康监控与后台维护：都不阻塞主界面
             Services.GetRequiredService<DeviceHealthMonitor>().Start();
-            _ = RunStartupMaintenanceAsync(mainVm.RuntimeSettings);
+            Services.GetRequiredService<DatabaseMaintenanceService>().Start();
+            _ = RunStartupMaintenanceAsync();
         }
         catch (Exception ex)
         {
@@ -246,52 +256,133 @@ public partial class App : Application
         }
     }
 
-    /// <summary>启动维护：距上次备份超过 24 小时就自动备份一次。失败只记日志，不影响启动。</summary>
-    private async Task RunStartupMaintenanceAsync(Core.Models.AppRuntimeSettings settings)
+    /// <summary>启动维护：清理过期审计。自动备份由 DatabaseMaintenanceService 在后台按周期执行。</summary>
+    private async Task RunStartupMaintenanceAsync()
     {
         try
         {
-            if (settings.AuditRetentionDays > 0)
-            {
-                var audit = Services.GetRequiredService<AuditService>();
-                int removed = await audit.PruneAsync(settings.AuditRetentionDays);
-                if (removed > 0)
-                    Log.Information("Audit retention removed {Count} record(s) older than {Days} day(s)",
-                        removed, settings.AuditRetentionDays);
-            }
+            var settings = await Services.GetRequiredService<OnlineTestRepository>().GetRuntimeSettingsAsync();
+            if (settings.AuditRetentionDays <= 0) return;
 
-            if (!settings.AutoBackup) return;
-
-            var backup = Services.GetRequiredService<DatabaseBackupService>();
-            string dir = Path.Combine(ExportDirectory, "Backup");
-            string? path = await backup.AutoBackupIfDueAsync(dir, settings.BackupRetention, TimeSpan.FromHours(24));
-
-            if (path != null)
-                Log.Information("Startup database backup created: {Path}", path);
+            var audit = Services.GetRequiredService<AuditService>();
+            int removed = await audit.PruneAsync(settings.AuditRetentionDays);
+            if (removed > 0)
+                Log.Information("Audit retention removed {Count} record(s) older than {Days} day(s)",
+                    removed, settings.AuditRetentionDays);
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "Startup database backup failed");
+            Log.Warning(ex, "Startup audit retention failed");
         }
     }
 
     public static bool IsDarkTheme { get; private set; }
+    public static double UiScale { get; private set; } = 1.0;
+    public static bool IsResultSoundEnabled { get; private set; }
+
+    private static readonly (string Key, double BaseSize)[] ScalableFontSizes =
+    {
+        ("FontSize.CaptionSmall", 12),
+        ("FontSize.Caption", 13),
+        ("FontSize.Body", 14),
+        ("FontSize.BodyStrong", 16),
+        ("FontSize.Subtitle", 18),
+        ("FontSize.Title", 20)
+    };
 
     private static string UiPrefsPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "OnlineTestSystem", "ui-prefs.txt");
 
-    public static bool LoadDarkThemePreference()
+    private static Dictionary<string, string> LoadUiPreferences()
+    {
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (!File.Exists(UiPrefsPath)) return values;
+            string text = File.ReadAllText(UiPrefsPath).Trim();
+            if (string.Equals(text, "dark", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(text, "light", StringComparison.OrdinalIgnoreCase))
+            {
+                values["theme"] = text.ToLowerInvariant();
+                return values;
+            }
+
+            foreach (string line in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int separator = line.IndexOf('=');
+                if (separator <= 0) continue;
+                values[line[..separator].Trim()] = line[(separator + 1)..].Trim();
+            }
+        }
+        catch { }
+        return values;
+    }
+
+    private static void SaveUiPreferenceCore(string key, string value)
     {
         try
         {
-            return File.Exists(UiPrefsPath)
-                && string.Equals(File.ReadAllText(UiPrefsPath).Trim(), "dark", StringComparison.OrdinalIgnoreCase);
+            var values = LoadUiPreferences();
+            values[key] = value;
+            Directory.CreateDirectory(Path.GetDirectoryName(UiPrefsPath)!);
+            File.WriteAllLines(UiPrefsPath, values.Select(pair => $"{pair.Key}={pair.Value}"));
         }
-        catch
+        catch { }
+    }
+
+    public static string? LoadUiPreference(string key)
+        => LoadUiPreferences().GetValueOrDefault(key);
+
+    public static void SaveUiPreference(string key, string value) => SaveUiPreferenceCore(key, value);
+
+    public static bool LoadDarkThemePreference()
+        => string.Equals(LoadUiPreferences().GetValueOrDefault("theme"), "dark", StringComparison.OrdinalIgnoreCase);
+
+    public static double LoadUiScalePreference()
+    {
+        string? text = LoadUiPreferences().GetValueOrDefault("scale");
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double scale)
+            ? Math.Clamp(scale, 1.0, 1.25)
+            : 1.0;
+    }
+
+    public static void ApplyUiScale(double scale, bool persist = true)
+    {
+        UiScale = Math.Round(Math.Clamp(scale, 1.0, 1.25), 2);
+        var resources = Current?.Resources;
+        if (resources != null)
         {
-            return false;
+            foreach (var (key, baseSize) in ScalableFontSizes)
+                resources[key] = Math.Round(baseSize * UiScale, 1);
         }
+
+        if (persist) SaveUiPreferenceCore("scale", UiScale.ToString("0.00", CultureInfo.InvariantCulture));
+    }
+
+    public static bool LoadResultSoundPreference()
+    {
+        string? value = LoadUiPreferences().GetValueOrDefault("sound");
+        if (string.IsNullOrWhiteSpace(value)) return true;
+        return !string.Equals(value, "0", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static void SetResultSoundEnabled(bool enabled, bool persist = true)
+    {
+        IsResultSoundEnabled = enabled;
+        if (persist) SaveUiPreferenceCore("sound", enabled ? "1" : "0");
+    }
+
+    public static void PlayResultSound(bool isOk)
+    {
+        if (!IsResultSoundEnabled) return;
+        try
+        {
+            if (isOk) System.Media.SystemSounds.Asterisk.Play();
+            else System.Media.SystemSounds.Hand.Play();
+        }
+        catch { }
     }
 
     public static void ApplyTheme(bool isDark, bool persist = true)
@@ -337,15 +428,7 @@ public partial class App : Application
             else dicts.Add(newDict);
         }
 
-        if (persist)
-        {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(UiPrefsPath)!);
-                File.WriteAllText(UiPrefsPath, isDark ? "dark" : "light");
-            }
-            catch { }
-        }
+        if (persist) SaveUiPreferenceCore("theme", isDark ? "dark" : "light");
     }
 
     /// <summary>语言字典已替换后触发，供各 VM 重算由 C# 拼接的文案。</summary>
@@ -488,6 +571,9 @@ public partial class App : Application
         {
             var engine = Services?.GetService<TestEngine>();
             if (engine != null) await engine.StopMonitorAsync();
+
+            var maintenance = Services?.GetService<DatabaseMaintenanceService>();
+            if (maintenance != null) await maintenance.DisposeAsync();
 
             var healthMonitor = Services?.GetService<DeviceHealthMonitor>();
             if (healthMonitor != null) await healthMonitor.DisposeAsync();

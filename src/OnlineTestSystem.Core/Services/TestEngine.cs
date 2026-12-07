@@ -43,6 +43,9 @@ public sealed class TestEngine
     public Func<string> GetCurrentBarcode { get; set; } = () => string.Empty;
     public Func<bool> IsUseBarcodeEnabled { get; set; } = () => false;
 
+    /// <summary>测试序列作用域；由宿主注入，用于阻止自动重连打断采样。</summary>
+    public Func<IDisposable?>? BeginTestScope { get; set; }
+
     /// <summary>
     /// 由 UI 层注入的资源查找。Core 不引用 WPF 资源；未注入时返回英文原文，
     /// 保证单测与无 UI 宿主的行为不变。
@@ -261,6 +264,7 @@ public sealed class TestEngine
         EnvironmentReading env,
         CancellationToken ct)
     {
+        using var testScope = BeginTestScope?.Invoke();
         var recId = TestRecordId.Create();
         var startedAt = DateTime.UtcNow;
         _lastSampleFailure = null;

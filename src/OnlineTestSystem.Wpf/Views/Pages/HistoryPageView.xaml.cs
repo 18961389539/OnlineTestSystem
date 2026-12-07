@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +13,7 @@ using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
+using Serilog;
 
 namespace OnlineTestSystem.Wpf.Views.Pages;
 
@@ -18,11 +21,120 @@ public partial class HistoryPageView : UserControl
 {
     private HistoryQueryViewModel? _boundVm;
 
+    private bool _columnLayoutRestored;
+    private HistoryGridLayout? _savedLayout;
+    private sealed record HistoryColumnState(string Key, double Width, int DisplayIndex);
+    private sealed record HistoryGridLayout(List<HistoryColumnState> Columns, string? SortKey, int? SortDirection);
+
     public HistoryPageView()
     {
         InitializeComponent();
         DataContextChanged += (_, _) => HookViewModel();
-        Loaded += (_, _) => HookViewModel();
+        Loaded += (_, _) =>
+        {
+            HookViewModel();
+            RestoreColumnLayout();
+        };
+        IsVisibleChanged += OnIsVisibleChanged;
+        Unloaded += (_, _) => SaveColumnLayout();
+    }
+
+    private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false) SaveColumnLayout();
+    }
+
+    private void RestoreColumnLayout()
+    {
+        if (_columnLayoutRestored) return;
+        _columnLayoutRestored = true;
+
+        try
+        {
+            string? json = App.LoadUiPreference("history.columns");
+            if (string.IsNullOrWhiteSpace(json)) return;
+            _savedLayout = JsonSerializer.Deserialize<HistoryGridLayout>(json);
+            if (_savedLayout?.Columns == null) return;
+
+            foreach (var state in _savedLayout.Columns)
+            {
+                var column = FindColumn(state.Key);
+                if (column != null && state.Width >= 40)
+                    column.Width = new DataGridLength(state.Width);
+            }
+
+            foreach (var state in _savedLayout.Columns.OrderBy(x => x.DisplayIndex))
+            {
+                var column = FindColumn(state.Key);
+                if (column == null) continue;
+                if (state.DisplayIndex >= 0 && state.DisplayIndex < HistoryDataGrid.Columns.Count)
+                    column.DisplayIndex = state.DisplayIndex;
+            }
+
+            ApplySavedSort();
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Restore history column layout failed");
+        }
+    }
+
+    private void ApplySavedSort()
+    {
+        if (_savedLayout?.SortKey is not { Length: > 0 } sortKey
+            || _savedLayout.SortDirection is not int direction
+            || direction is < 0 or > 1)
+            return;
+
+        var sortColumn = FindColumn(sortKey);
+        if (sortColumn == null || HistoryDataGrid.ItemsSource is not ICollectionView view) return;
+
+        sortColumn.SortDirection = (ListSortDirection)direction;
+        using (view.DeferRefresh())
+        {
+            view.SortDescriptions.Clear();
+            view.SortDescriptions.Add(new SortDescription(sortKey, (ListSortDirection)direction));
+        }
+    }
+
+    private void SaveColumnLayout()
+    {
+        if (!_columnLayoutRestored || HistoryDataGrid == null || HistoryDataGrid.Columns.Count == 0) return;
+
+        try
+        {
+            var columns = HistoryDataGrid.Columns
+                .Select(column => (Column: column, Key: GetColumnKey(column)))
+                .Where(item => !string.IsNullOrWhiteSpace(item.Key))
+                .Select(item => new HistoryColumnState(
+                    item.Key!,
+                    item.Column.ActualWidth > 0 ? item.Column.ActualWidth : item.Column.Width.Value,
+                    item.Column.DisplayIndex))
+                .ToList();
+
+            var sortColumn = HistoryDataGrid.Columns.FirstOrDefault(column => column.SortDirection != null);
+            string? sortKey = sortColumn == null ? null : GetColumnKey(sortColumn);
+            int? sortDirection = sortColumn?.SortDirection is ListSortDirection direction ? (int)direction : null;
+            var layout = new HistoryGridLayout(columns, sortKey, sortDirection);
+            _savedLayout = layout;
+            App.SaveUiPreference("history.columns", JsonSerializer.Serialize(layout));
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Save history column layout failed");
+        }
+    }
+
+    private DataGridColumn? FindColumn(string key)
+        => HistoryDataGrid.Columns.FirstOrDefault(column =>
+            string.Equals(GetColumnKey(column), key, StringComparison.Ordinal));
+
+    private static string? GetColumnKey(DataGridColumn column)
+    {
+        if (column is DataGridBoundColumn { Binding: Binding binding })
+            return binding.Path?.Path;
+        if (!string.IsNullOrWhiteSpace(column.SortMemberPath)) return column.SortMemberPath;
+        return column.Header as string;
     }
 
     private void HookViewModel()
@@ -32,6 +144,7 @@ public partial class HistoryPageView : UserControl
         _boundVm = DataContext as HistoryQueryViewModel;
         if (_boundVm != null) _boundVm.PropertyChanged += OnViewModelPropertyChanged;
         ApplyColumnVisibility();
+        ApplySavedSort();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)

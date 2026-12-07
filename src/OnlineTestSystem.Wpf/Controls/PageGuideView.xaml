@@ -30,12 +30,9 @@
                             Padding="6,0" Height="24" Visibility="Collapsed" />
                 </Grid>
 
-                <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto"
+                <ScrollViewer MaxHeight="{Binding BodyMaxHeight, ElementName=Root}" VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled" Margin="0,5,0,0">
-                    <TextBlock Text="{Binding Body, ElementName=Root}" TextWrapping="Wrap"
-                               FontSize="{DynamicResource FontSize.Caption}"
-                               Foreground="{DynamicResource Brush.TextSecondary}"
-                               LineHeight="20" />
+                    <StackPanel x:Name="BodyPanel" />
                 </ScrollViewer>
             </StackPanel>
         </Grid>

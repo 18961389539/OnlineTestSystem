@@ -15,34 +15,35 @@
             </Grid.RowDefinitions>
 
             <!-- 标题栏 -->
-            <StackPanel Grid.Row="0" Grid.ColumnSpan="3">
-            <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
-                <Grid>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Path Data="{DynamicResource Icon.System}" Width="18" Height="18" Stretch="Uniform"
-                              Fill="{DynamicResource Brush.Info}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{DynamicResource NavSystem}" FontSize="{DynamicResource FontSize.Subtitle}"
-                                   FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
-                        <Border Background="{DynamicResource Brush.WarningSurface}"
-                                BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
-                                CornerRadius="{StaticResource Radius.Sm}" Padding="8,2" Margin="10,0,0,0"
-                                VerticalAlignment="Center">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsDirty}" Value="True">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <TextBlock Text="{DynamicResource SettingsUnsaved}"
-                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.WarningText}" />
-                        </Border>
-                    </StackPanel>
-                    <Button HorizontalAlignment="Right" Style="{StaticResource DialogPrimaryButton}"
+            <controls:PageHeaderView Grid.Row="0" Grid.ColumnSpan="3" Margin="0,0,0,12"
+                                     Icon="{DynamicResource Icon.System}"
+                                     Title="{DynamicResource NavSystem}"
+                                     Subtitle="{DynamicResource SysSubtitle}"
+                                     GuideBody="{DynamicResource LblSystemTipsBody}"
+                                     GuidePageIndex="4">
+                <controls:PageHeaderView.TitleSuffix>
+                    <Border Background="{DynamicResource Brush.WarningSurface}"
+                            BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
+                            CornerRadius="{StaticResource Radius.Sm}" Padding="8,2">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDirty}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{DynamicResource SettingsUnsaved}"
+                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource Brush.WarningText}" />
+                    </Border>
+                </controls:PageHeaderView.TitleSuffix>
+                <controls:PageHeaderView.Actions>
+                    <Button Style="{StaticResource DialogPrimaryButton}"
+                            controls:ToolTipAssistant.Title="{DynamicResource BtnSaveSystem}"
+                            controls:ToolTipAssistant.Detail="{DynamicResource TipSysSaveDetail}"
                             Height="36" Padding="18,0" Click="OnSaveSystemSettingsClick">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="{DynamicResource Icon.Check}" Width="14" Height="14" Stretch="Uniform"
@@ -50,12 +51,8 @@
                             <TextBlock Text="{DynamicResource BtnSaveSystem}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                </Grid>
-            </Border>
-
-            <controls:PageGuideView Margin="0,0,0,12" ManualPageIndex="4"
-                                    Body="{DynamicResource LblSystemTipsBody}" />
-            </StackPanel>
+                </controls:PageHeaderView.Actions>
+            </controls:PageHeaderView>
 
             <!-- 左：串口与硬件设置 -->
             <StackPanel Grid.Row="1" Grid.Column="0" VerticalAlignment="Top">
@@ -65,18 +62,24 @@
 
                     <WrapPanel Margin="0,0,0,14">
                         <StackPanel Orientation="Horizontal" Margin="0,0,28,8" VerticalAlignment="Center">
-                            <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding UseMockHardware}" Margin="0,0,10,0" />
+                            <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding UseMockHardware}" Margin="0,0,10,0"
+                                          controls:ToolTipAssistant.Title="{DynamicResource ChkUseMock}"
+                                          controls:ToolTipAssistant.Detail="{DynamicResource TipSysMockDetail}" />
                             <TextBlock Text="{DynamicResource ChkUseMock}" VerticalAlignment="Center" FontWeight="SemiBold" />
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" Margin="0,0,28,8" VerticalAlignment="Center">
-                            <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding EnableTempHumiSensor}" Margin="0,0,10,0" />
+                            <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding EnableTempHumiSensor}" Margin="0,0,10,0"
+                                          controls:ToolTipAssistant.Title="{DynamicResource ChkEnableTempHumi}"
+                                          controls:ToolTipAssistant.Detail="{DynamicResource TipSysTempHumiDetail}" />
                             <TextBlock Text="{DynamicResource ChkEnableTempHumi}" VerticalAlignment="Center" />
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" Margin="0,0,28,8" VerticalAlignment="Center"
                                     ToolTip="{DynamicResource TxtLegacyVacTooltip}">
-                            <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding LegacyDivideMaxHBy3}" Margin="0,0,10,0" />
+                            <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding LegacyDivideMaxHBy3}" Margin="0,0,10,0"
+                                          controls:ToolTipAssistant.Title="{DynamicResource ChkLegacyVacDiv3}"
+                                          controls:ToolTipAssistant.Detail="{DynamicResource TipSysLegacyDetail}" />
                             <TextBlock Text="{DynamicResource ChkLegacyVacDiv3}" VerticalAlignment="Center" />
                         </StackPanel>
                     </WrapPanel>
@@ -86,6 +89,8 @@
                     <Grid Margin="0,0,0,10">
                         <TextBlock Text="{DynamicResource LblConnectionStatus}" Style="{StaticResource FieldLabel}" FontWeight="SemiBold" />
                         <Button HorizontalAlignment="Right" Height="32" Padding="12,0"
+                                controls:ToolTipAssistant.Title="{DynamicResource BtnRefreshPorts}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipSysRefreshPortsDetail}"
                                 Style="{StaticResource DialogButton}" Command="{Binding RefreshPortsCommand}"
                                 IsEnabled="{Binding UseMockHardware, Converter={StaticResource InverseBoolConverter}}">
                             <StackPanel Orientation="Horizontal">
@@ -113,32 +118,40 @@
                                 <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
                                         BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,10,0">
                                     <StackPanel>
-                                        <TextBlock Text="4I4D (IO)" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
-                                        <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com4I4D}" IsEditable="True" Height="32" />
+                                        <TextBlock Text="{DynamicResource DevIo}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
+                                        <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com4I4D}" IsEditable="True" Height="32"
+                                                  controls:ToolTipAssistant.Title="{DynamicResource TipSysPort4I4DTitle}"
+                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
                                         <TextBlock Text="{Binding Com4I4DStatus.Text}" Foreground="{Binding Com4I4DStatus.Brush}" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,5,0,0" />
                                     </StackPanel>
                                 </Border>
                                 <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
                                         BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,10,0">
                                     <StackPanel>
-                                        <TextBlock Text="871XC / ZWD415" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
-                                        <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com871XC}" IsEditable="True" Height="32" />
+                                        <TextBlock Text="{DynamicResource DevElectric}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
+                                        <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com871XC}" IsEditable="True" Height="32"
+                                                  controls:ToolTipAssistant.Title="{DynamicResource TipSysPort871XCTitle}"
+                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
                                         <TextBlock Text="{Binding Com871XCStatus.Text}" Foreground="{Binding Com871XCStatus.Brush}" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,5,0,0" />
                                     </StackPanel>
                                 </Border>
                                 <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
                                         BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,10,0">
                                     <StackPanel>
-                                        <TextBlock Text="218A (Pressure)" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
-                                        <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com218A}" IsEditable="True" Height="32" />
+                                        <TextBlock Text="{DynamicResource DevPressure}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
+                                        <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com218A}" IsEditable="True" Height="32"
+                                                  controls:ToolTipAssistant.Title="{DynamicResource TipSysPort218ATitle}"
+                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
                                         <TextBlock Text="{Binding Com218AStatus.Text}" Foreground="{Binding Com218AStatus.Brush}" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,5,0,0" />
                                     </StackPanel>
                                 </Border>
                                 <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
                                         BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10">
                                     <StackPanel>
-                                        <TextBlock Text="BDSWL (Env)" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
-                                        <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComDwsp}" IsEditable="True" Height="32" />
+                                        <TextBlock Text="{DynamicResource DevTempHumi}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
+                                        <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComDwsp}" IsEditable="True" Height="32"
+                                                  controls:ToolTipAssistant.Title="{DynamicResource TipSysPortDwspTitle}"
+                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
                                         <TextBlock Text="{Binding ComDwspStatus.Text}" Foreground="{Binding ComDwspStatus.Brush}" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="0,5,0,0" />
                                     </StackPanel>
                                 </Border>
@@ -193,11 +206,13 @@
                                       Text="{Binding LabelPrinterName, UpdateSourceTrigger=PropertyChanged}"
                                       IsEditable="True"
                                       Height="32" VerticalContentAlignment="Center"
-                                      ToolTip="{DynamicResource TipLabelPrinter}" />
+                                      controls:ToolTipAssistant.Title="{DynamicResource LblLabelPrinter}"
+                                      controls:ToolTipAssistant.Detail="{DynamicResource TipLabelPrinter}" />
                                 <Button Grid.Column="1" Width="34" Height="32" Margin="8,0,0,0"
                                         Style="{StaticResource DialogButton}"
-                                        Command="{Binding RefreshPrintersCommand}"
-                                        ToolTip="{DynamicResource BtnRefreshPorts}">
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnRefreshPorts}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipSysRefreshPrintersDetail}"
+                                        Command="{Binding RefreshPrintersCommand}">
                                     <Path Data="{DynamicResource Icon.Refresh}" Width="13" Height="13" Stretch="Uniform"
                                           Fill="{DynamicResource Brush.TextPrimary}" />
                                 </Button>
@@ -216,12 +231,16 @@
                                 <TextBlock Grid.Column="0" Text="{DynamicResource SettingsLabelWidth}" VerticalAlignment="Center"
                                            Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
                                 <TextBox Grid.Column="1" Text="{Binding LabelWidthMm, UpdateSourceTrigger=PropertyChanged}"
+                                         controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelWidth}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipSysLabelWidthDetail}"
                                          MinWidth="88" Height="32" VerticalContentAlignment="Center" TextAlignment="Right" />
                                 <TextBlock Grid.Column="2" Text="×" Margin="10,0" VerticalAlignment="Center"
                                            Foreground="{DynamicResource Brush.TextMuted}" />
                                 <TextBlock Grid.Column="3" Text="{DynamicResource SettingsLabelHeight}" VerticalAlignment="Center"
                                            Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
                                 <TextBox Grid.Column="4" Text="{Binding LabelHeightMm, UpdateSourceTrigger=PropertyChanged}"
+                                         controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelHeight}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipSysLabelHeightDetail}"
                                          MinWidth="88" Height="32" VerticalContentAlignment="Center" TextAlignment="Right" Margin="0,0,10,0" />
                                 <TextBlock Grid.Column="5" Text="mm" VerticalAlignment="Center"
                                            Foreground="{DynamicResource Brush.TextMuted}" />
@@ -230,7 +249,9 @@
                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                        Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,12" />
 
-                            <StackPanel Orientation="Horizontal" ToolTip="{DynamicResource TipAutoPrintLabel}">
+                            <StackPanel Orientation="Horizontal"
+                                        controls:ToolTipAssistant.Title="{DynamicResource ChkAutoPrintLabel}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipAutoPrintLabel}">
                                 <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding AutoPrintLabel}"
                                               Margin="0,0,10,0" />
                                 <TextBlock Text="{DynamicResource ChkAutoPrintLabel}" VerticalAlignment="Center" />
@@ -247,6 +268,8 @@
 
                         <TextBlock Text="{DynamicResource LblLanguageColon}" Style="{StaticResource FieldLabel}" Margin="0,0,0,6" />
                         <ComboBox x:Name="LanguageBox" SelectedValuePath="Tag" SelectedValue="{Binding SelectedLanguage}"
+                                  controls:ToolTipAssistant.Title="{DynamicResource LblLanguageColon}"
+                                  controls:ToolTipAssistant.Detail="{DynamicResource TipSysLanguageDetail}"
                                   Height="32" VerticalContentAlignment="Center" Margin="0,0,0,14"
                                   SelectionChanged="OnLanguageChanged">
                             <ComboBoxItem Content="{DynamicResource LangEnglish}" Tag="en-US" />
@@ -255,6 +278,8 @@
                         </ComboBox>
 
                         <Button Style="{StaticResource DialogButton}" Height="34" Padding="14,0" Margin="0,0,0,10"
+                                controls:ToolTipAssistant.Title="{DynamicResource BtnToggleTheme}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipSysThemeDetail}"
                                 HorizontalAlignment="Stretch" Click="OnToggleThemeClick">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{DynamicResource Icon.Moon}" Width="14" Height="14" Stretch="Uniform"
@@ -263,7 +288,14 @@
                             </StackPanel>
                         </Button>
 
+                        <CheckBox Content="{DynamicResource BtnResultSound}" IsChecked="{Binding IsResultSoundEnabled}"
+                                  controls:ToolTipAssistant.Title="{DynamicResource BtnResultSound}"
+                                  controls:ToolTipAssistant.Detail="{DynamicResource TipResultSoundDetail}"
+                                  Margin="0,0,0,10" />
+
                         <Button Style="{StaticResource DialogButton}" Height="34" Padding="14,0"
+                                controls:ToolTipAssistant.Title="{DynamicResource BtnAmend}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipSysChangePwdDetail}"
                                 HorizontalAlignment="Stretch" Click="OnChangePasswordClick">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{DynamicResource Icon.Lock}" Width="14" Height="14" Stretch="Uniform"
@@ -282,7 +314,9 @@
                                    Foreground="{DynamicResource Brush.TextMuted}" />
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                             <Button Height="34" Padding="14,0" Margin="0,0,10,0" Style="{StaticResource DialogButton}"
-                                    Click="OnExportConfigClick" ToolTip="{DynamicResource TipExportConfig}">
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnExportConfig}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipExportConfig}"
+                                    Click="OnExportConfigClick">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Data="{DynamicResource Icon.Export}" Width="14" Height="14" Stretch="Uniform"
                                           Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,7,0" VerticalAlignment="Center" />
@@ -290,7 +324,9 @@
                                 </StackPanel>
                             </Button>
                             <Button Height="34" Padding="14,0" Style="{StaticResource DialogButton}"
-                                    Click="OnImportConfigClick" ToolTip="{DynamicResource TipImportConfig}">
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnImportConfig}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipImportConfig}"
+                                    Click="OnImportConfigClick">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Data="{DynamicResource Icon.FolderOpen}" Width="14" Height="14" Stretch="Uniform"
                                           Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,7,0" VerticalAlignment="Center" />

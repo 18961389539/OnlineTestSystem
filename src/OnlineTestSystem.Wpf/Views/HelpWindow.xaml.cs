@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
 using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Wpf.Services;
 
 namespace OnlineTestSystem.Wpf.Views;
 
@@ -40,6 +41,13 @@ public partial class HelpWindow : Window
     };
 
     private static readonly Regex SectionSplit = new(@"(?=【\d】)", RegexOptions.Compiled);
+
+    /// <summary>手册正文的 6 个固定章节标题；用于从单行资源文本中拆出短标题与正文。</summary>
+    private static readonly string[] SectionTitleKeys =
+    {
+        "HelpSecPurpose", "HelpSecFields", "HelpSecSteps",
+        "HelpSecLimits", "HelpSecTrouble", "HelpSecFaq"
+    };
 
     private static readonly string[] AreaKeys =
     {
@@ -176,6 +184,8 @@ public partial class HelpWindow : Window
 
             pagePanel.Children.Add(MakeText(Loc.T(PageTitleKeys[pageIndex], PageTitleKeys[pageIndex]),
                 "FontSize.Subtitle", "Brush.TextPrimary", FontWeights.Bold, new Thickness(0, 0, 0, 8)));
+            pagePanel.Children.Add(MakeText(Loc.T("HelpDiagramCaption", string.Empty),
+                "FontSize.CaptionSmall", "Brush.TextMuted", FontWeights.Normal, new Thickness(0, 0, 0, 2)));
             pagePanel.Children.Add(CreateDiagram(pageIndex));
             pagePanel.Children.Add(MakeText(Loc.T(AreaKeys[pageIndex], AreaKeys[pageIndex]),
                 "FontSize.Caption", "Brush.TextMuted", FontWeights.Normal, new Thickness(0, 4, 0, 10)));
@@ -201,9 +211,24 @@ public partial class HelpWindow : Window
             for (int sectionIndex = 0; sectionIndex < parts.Length; sectionIndex++)
             {
                 var part = parts[sectionIndex].Trim();
-                int newline = part.IndexOf('\n');
-                string heading = newline >= 0 ? part[..newline].Trim() : part;
-                string bodyText = newline >= 0 ? part[(newline + 1)..].Trim() : string.Empty;
+                string heading;
+                string bodyText;
+
+                // 资源中的换行会被 XAML 归一化为空格，因此优先按本地化章节标题拆分。
+                string expected = sectionIndex < SectionTitleKeys.Length
+                    ? $"【{sectionIndex + 1}】{Loc.T(SectionTitleKeys[sectionIndex], string.Empty)}"
+                    : string.Empty;
+                if (expected.Length > 3 && part.StartsWith(expected, StringComparison.Ordinal))
+                {
+                    heading = expected;
+                    bodyText = part[expected.Length..].Trim();
+                }
+                else
+                {
+                    int newline = part.IndexOf('\n');
+                    heading = newline >= 0 ? part[..newline].Trim() : part;
+                    bodyText = newline >= 0 ? part[(newline + 1)..].Trim() : string.Empty;
+                }
 
                 var sectionPanel = new StackPanel();
                 sectionPanel.Children.Add(MakeText(heading, "FontSize.Body", "Brush.TextPrimary",
@@ -491,7 +516,8 @@ public partial class HelpWindow : Window
                     sections),
                 dialog.FileName);
 
-            MessageBox.Show(
+            UiNotifier.ShowDialog(
+                this,
                 Loc.T("HelpExportDone", "Manual exported."),
                 Loc.T("HelpWindowTitle", "User manual"),
                 MessageBoxButton.OK,
@@ -499,7 +525,8 @@ public partial class HelpWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(
+            UiNotifier.ShowDialog(
+                this,
                 Loc.F("HelpExportFailed", "Export failed: {0}", ex.Message),
                 Loc.T("TitleError", "Error"),
                 MessageBoxButton.OK,

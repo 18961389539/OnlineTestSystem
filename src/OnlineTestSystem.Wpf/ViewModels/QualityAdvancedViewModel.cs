@@ -519,6 +519,7 @@ public partial class QualityAdvancedViewModel : ObservableObject
         nameof(DeviceEventKind.Reconnected) => Loc.T("EvtReconnected", "Reconnected"),
         nameof(DeviceEventKind.Error) => Loc.T("EvtError", "Communication error"),
         nameof(DeviceEventKind.SelfTest) => Loc.T("EvtSelfTest", "Self test"),
+        nameof(DeviceEventKind.NoData) => Loc.T("EvtNoData", "No data"),
         _ => string.IsNullOrWhiteSpace(kind) ? "—" : kind
     };
 

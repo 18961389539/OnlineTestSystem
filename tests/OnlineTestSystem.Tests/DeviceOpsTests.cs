@@ -107,6 +107,20 @@ public class DeviceOpsTests : IDisposable
     }
 
     [Fact]
+    public void ResolveDirectory_UsesConfiguredAbsoluteOrDefaultExportDirectory()
+    {
+        string absolute = Path.Combine(_tempDir, "backup-custom");
+        Assert.Equal(absolute, DatabaseBackupService.ResolveDirectory(absolute, _tempDir));
+
+        string relative = DatabaseBackupService.ResolveDirectory("Backup", _tempDir);
+        Assert.Equal(Path.Combine(AppContext.BaseDirectory, "Backup"), relative);
+
+        Assert.Equal(
+            Path.Combine(_tempDir, "Backup"),
+            DatabaseBackupService.ResolveDirectory(null, _tempDir));
+    }
+
+    [Fact]
     public async Task AutoBackup_SkipsWhenLatestIsFresh()
     {
         string dir = Path.Combine(_tempDir, "backup");
@@ -162,6 +176,77 @@ public class DeviceOpsTests : IDisposable
         int cleared = await _repo.ClearDeviceEventsAsync();
         Assert.Equal(2, cleared);
         Assert.Empty(await _repo.QueryDeviceEventsAsync(10));
+    }
+
+    [Fact]
+    public void PruneRestoreCopies_KeepsNewestThree()
+    {
+        string root = Path.Combine(_tempDir, "restore_prune");
+        Directory.CreateDirectory(root);
+
+        for (int i = 0; i < 5; i++)
+        {
+            string dir = Path.Combine(root, $"Restore_2026120{i}_120000_000");
+            Directory.CreateDirectory(dir);
+            Directory.SetLastWriteTime(dir, DateTime.Now.AddHours(-i));
+        }
+
+        int deleted = DatabaseRestoreService.PruneRestoreCopies(root, 3);
+
+        Assert.Equal(2, deleted);
+        Assert.Equal(3, Directory.GetDirectories(root).Length);
+    }
+
+    [Fact]
+    public async Task DeviceEventArchive_ExportsCsvWithEscaping()
+    {
+        await _repo.AddDeviceEventAsync(new DeviceEvent
+        {
+            Timestamp = DateTime.Now,
+            Device = nameof(DeviceKind.Io),
+            Kind = nameof(DeviceEventKind.Error),
+            Message = "timeout, port 3"
+        });
+
+        var archive = new DeviceEventArchiveService(_repo);
+        var result = await archive.ExportAsync(Path.Combine(_tempDir, "event_archive"));
+
+        Assert.True(File.Exists(result.Path));
+        string csv = await File.ReadAllTextAsync(result.Path);
+        Assert.Contains("\"timeout, port 3\"", csv);
+        Assert.Equal(1, result.Count);
+    }
+
+    [Fact]
+    public async Task RestoreToProduction_ReplacesDatabaseAndCreatesPreRestoreCopy()
+    {
+        string backupDir = Path.Combine(_tempDir, "restore_prod_backup");
+        string backupPath = await _backup.BackupAsync(backupDir);
+        string productionPath = (await _backup.GetInfoAsync()).Path;
+
+        await _repo.RecordTestResultAndUpdateStatsAsync(new TestRecord
+        {
+            RecId = "AFTER-BACKUP",
+            Sn = "SN-AFTER",
+            ModelName = "C3003-B3",
+            TestValue = "OK"
+        });
+
+        var restore = new DatabaseRestoreService();
+        var result = await restore.RestoreToProductionAsync(
+            backupPath,
+            productionPath,
+            Path.Combine(_tempDir, "restore_prod_copy"),
+            Path.Combine(_tempDir, "pre_restore"));
+
+        Assert.True(result.Success, result.Error);
+        Assert.True(File.Exists(result.PreRestorePath));
+
+        await using var connection = new SqliteConnection($"Data Source={productionPath}");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM testrecord WHERE RecId = 'AFTER-BACKUP';";
+        Assert.Equal(0L, Convert.ToInt64(await command.ExecuteScalarAsync()));
     }
 
     [Fact]

@@ -566,7 +566,7 @@ public partial class UsersAuditViewModel : ObservableObject, IDisposable
                 Entries.Add(new AuditRowItem
                 {
                     Entry = entry,
-                    TimeText = entry.Timestamp.ToString("MM-dd HH:mm:ss"),
+                    TimeText = entry.Timestamp.ToString("yyyy-MM-dd HH:mm:ss"),
                     UserText = entry.UserName,
                     RoleText = RoleLabel(entry.Role),
                     ActionText = ActionLabel(entry.Action),

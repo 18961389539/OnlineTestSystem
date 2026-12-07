@@ -11,8 +11,8 @@ public sealed class ChannelStateTextConverter : IValueConverter
         => value is DebugChannelState state
             ? state switch
             {
-                DebugChannelState.On => "ON",
-                DebugChannelState.Off => "OFF",
+                DebugChannelState.On => Loc.T("LblChannelOn", "ON"),
+                DebugChannelState.Off => Loc.T("LblChannelOff", "OFF"),
                 // 未连接时用可读文案代替孤零零的"?"，避免被当成排版错误
                 _ => Loc.T("LblChannelUnknown", "N/A")
             }

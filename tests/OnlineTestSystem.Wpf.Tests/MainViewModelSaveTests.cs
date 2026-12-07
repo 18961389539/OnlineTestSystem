@@ -745,6 +745,8 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             var window = new MainWindow(vm, services);
             var content = (FrameworkElement)window.Content;
             var scroll = (ScrollViewer)window.FindName("MainContentScrollViewer");
+            // 长数值不再撑开整页，而是在测量区内部滚动；页面本身保持无横向滚动。
+            var measurementScroll = (ScrollViewer)window.FindName("MeasurementScrollViewer");
             // 页面本身有 1040px 的 MinWidth；本测试关注“长数值是否撑开单元格”，
             // 先移除页面级最小宽度，避免它掩盖内容宽度的增长。
             ((FrameworkElement)scroll.Content).MinWidth = 0;
@@ -773,16 +775,18 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             Assert.True(value.ActualWidth >= TextWidth(value) - 0.1);
             Assert.True(valueBounds.Right <= unitBounds.Left + 0.1);
             Assert.True(unitBounds.Right <= cell.ActualWidth + 0.1);
-            Assert.True(scroll.ExtentWidth > scroll.ViewportWidth);
+            Assert.True(measurementScroll.ExtentWidth > measurementScroll.ViewportWidth);
             Assert.True(cell.ActualWidth > initialCellWidth,
                 $"Expected the measurement cell to grow for a long value: before={initialCellWidth}, after={cell.ActualWidth}.");
-            var beforeScroll = cell.TransformToAncestor(scroll).TransformBounds(new Rect(cell.RenderSize));
-            scroll.ScrollToHorizontalOffset(Math.Max(0, beforeScroll.Left - 8));
+            var beforeScroll = cell.TransformToAncestor(measurementScroll).TransformBounds(new Rect(cell.RenderSize));
+            measurementScroll.ScrollToHorizontalOffset(Math.Max(0, beforeScroll.Left));
             content.UpdateLayout();
             await FlushUiAsync();
-            var cellInScroll = cell.TransformToAncestor(scroll).TransformBounds(new Rect(cell.RenderSize));
-            Assert.True(cellInScroll.Left >= 0);
-            Assert.True(cellInScroll.Right <= scroll.ActualWidth + 0.1);
+            var cellInScroll = cell.TransformToAncestor(measurementScroll).TransformBounds(new Rect(cell.RenderSize));
+            Assert.True(cellInScroll.Left >= -0.1);
+            Assert.True(cellInScroll.Right <= measurementScroll.ActualWidth + 0.1,
+                $"cell right={cellInScroll.Right}, viewport={measurementScroll.ActualWidth}, " +
+                $"extent={measurementScroll.ExtentWidth}, cellWidth={cell.ActualWidth}");
         });
 
     [Theory]
@@ -876,6 +880,25 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
         });
 
     [Fact]
+    public Task RangeInputBox_FlagsInvalidAndInvertedRanges()
+        => ui.RunAsync(() =>
+        {
+            var box = new RangeInputBox { LowerText = "10", UpperText = "5" };
+            Assert.True(box.HasRangeError);
+            Assert.False(string.IsNullOrWhiteSpace(box.RangeErrorText));
+
+            box.UpperText = "20";
+            Assert.False(box.HasRangeError);
+
+            box.LowerText = "abc";
+            Assert.True(box.HasRangeError);
+
+            box.LowerText = "1";
+            Assert.False(box.HasRangeError);
+            return Task.CompletedTask;
+        });
+
+    [Fact]
     public Task MainViewModel_ThemeStepperAndNavigationLockWorkCorrectly()
         => ui.RunAsync(async () =>
         {
@@ -893,6 +916,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 vm.RuntimeSettings.EnableVacTest = true;
                 vm.IsTesting = true;
                 Assert.False(vm.CanSwitchPage);
+                Assert.False(vm.CanResetStats);
 
                 vm.RefreshWorkflowSteps(2, TestPhase.WaitingStabilize, JudgementStatus.NotTested);
                 Assert.Equal(3, vm.WorkflowSteps.Count);

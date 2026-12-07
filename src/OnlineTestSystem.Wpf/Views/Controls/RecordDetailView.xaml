@@ -64,8 +64,13 @@
                     BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
                     CornerRadius="{StaticResource Radius.Md}" Padding="10,7" Margin="0,0,0,8"
                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}">
-                <TextBlock Text="{DynamicResource HdBusy}" Foreground="{DynamicResource Brush.InfoDeep}"
-                           FontWeight="SemiBold" />
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource HdBusy}" Foreground="{DynamicResource Brush.InfoDeep}"
+                               FontWeight="SemiBold" />
+                    <ProgressBar IsIndeterminate="True" Height="3" Margin="0,7,0,0"
+                                 Background="{DynamicResource Brush.Divider}"
+                                 Foreground="{DynamicResource Brush.Info}" />
+                </StackPanel>
             </Border>
 
             <StackPanel Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisibilityConverter}}">

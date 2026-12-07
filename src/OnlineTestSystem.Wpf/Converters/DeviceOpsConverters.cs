@@ -30,6 +30,7 @@ public sealed class DeviceEventKindConverter : IValueConverter
             "Reconnected" => Loc.T("EvtReconnected", "Reconnected"),
             "Error" => Loc.T("EvtError", "Communication error"),
             "SelfTest" => Loc.T("EvtSelfTest", "Self-test"),
+            "NoData" => Loc.T("EvtNoData", "No data"),
             var other => other ?? string.Empty
         };
 

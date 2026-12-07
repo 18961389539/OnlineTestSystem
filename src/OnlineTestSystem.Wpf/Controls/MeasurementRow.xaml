@@ -16,10 +16,11 @@
             <RowDefinition Height="12" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" MinWidth="150" />
-            <ColumnDefinition Width="1.7*" MinWidth="200" />
-            <ColumnDefinition Width="12" />
-            <ColumnDefinition Width="1.15*" MinWidth="160" />
+            <!-- 低分辨率下三栏也能放下：名称 96 / 实测值 1.5* / 限值 112，避免测量行把主页面撑出横向滚动 -->
+            <ColumnDefinition Width="*" MinWidth="96" />
+            <ColumnDefinition Width="1.5*" MinWidth="120" />
+            <ColumnDefinition Width="8" />
+            <ColumnDefinition Width="1*" MinWidth="112" />
         </Grid.ColumnDefinitions>
 
         <TextBlock Grid.Row="0" Grid.RowSpan="2" Text="{Binding Label, ElementName=Root}"
@@ -77,7 +78,7 @@
                 </TextBlock>
                 <TextBlock Grid.Column="2" Text="{Binding Value.DisplayValue, ElementName=Root}"
                            FontFamily="{DynamicResource FontFamily.Numeric}"
-                           FontSize="{DynamicResource FontSize.Number}" FontWeight="Bold"
+                           FontSize="{DynamicResource FontSize.Title}" FontWeight="Bold"
                            VerticalAlignment="Center">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">

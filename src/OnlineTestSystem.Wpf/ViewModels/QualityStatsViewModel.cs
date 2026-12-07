@@ -156,6 +156,7 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _bucketCountText = string.Empty;
     [ObservableProperty] private string _ngReasonCountText = string.Empty;
     [ObservableProperty] private string _capabilityCountText = string.Empty;
+    [ObservableProperty] private bool _hasCapability;
 
     // ── 主动质量预警 ───────────────────────────────────────────────────────
     [ObservableProperty]
@@ -332,8 +333,8 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         EmptyHint = summary.HasData ? string.Empty : Loc.T("QaNoData", "No test records in the selected range.");
 
         RangeText = Loc.F("QaRange", "{0} ~ {1} · shift starts {2:00}:00, {3}h per shift",
-            summary.From.ToString("yyyy-MM-dd"),
-            summary.To.ToString("yyyy-MM-dd"),
+            summary.From.ToString("d"),
+            summary.To.ToString("d"),
             summary.ShiftStartHour,
             summary.ShiftLengthHours);
 
@@ -510,6 +511,7 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         }
 
         CapabilityCountText = Loc.F("QaCapabilityCount", "{0} item(s)", summary.Capability.Count);
+        HasCapability = Capability.Count > 0;
     }
 
     // ── 主动质量预警 ───────────────────────────────────────────────────────

@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
                     xmlns:sys="clr-namespace:System;assembly=System.Runtime">
 
     <ResourceDictionary.MergedDictionaries>
@@ -18,13 +19,22 @@
     -->
 
     <!-- ===== 基础表面与描边 ===== -->
-    <SolidColorBrush x:Key="Brush.WindowBackground" Color="#FFF4F6F9" />
+    <SolidColorBrush x:Key="Brush.WindowBackground" Color="#FFF1F5F9" />
+    <!-- 页内模态遮罩：用于新增账号等不离开当前页面的表单 -->
+    <SolidColorBrush x:Key="Brush.Scrim" Color="#66000000" />
     <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFFFF" />
+    <!-- 卡片微质感：顶部高光 + 底部极浅灰的静态渐变，冻结后共享，零运行时特效开销 -->
+    <LinearGradientBrush x:Key="Brush.CardGradient" StartPoint="0,0" EndPoint="0,1" po:Freeze="True">
+        <GradientStop Color="#FFFFFFFF" Offset="0" />
+        <GradientStop Color="#FFFAFBFD" Offset="1" />
+    </LinearGradientBrush>
     <SolidColorBrush x:Key="Brush.SurfaceMuted" Color="#FFF8FAFC" />
     <SolidColorBrush x:Key="Brush.Outline" Color="#FFCBD5E1" />
     <SolidColorBrush x:Key="Brush.OutlineStrong" Color="#FF94A3B8" />
-    <SolidColorBrush x:Key="Brush.Divider" Color="#FFE9EDF2" />
+    <SolidColorBrush x:Key="Brush.Divider" Color="#FFEEF2F6" />
     <SolidColorBrush x:Key="Brush.DividerStrong" Color="#FFCBD5E1" />
+    <!-- 浮层阴影基础色 -->
+    <Color x:Key="Color.Shadow">#FF000000</Color>
 
     <!-- ===== 文本 ===== -->
     <SolidColorBrush x:Key="Brush.TextInk" Color="#FF000000" />
@@ -153,7 +163,7 @@
     <!-- ===== 圆角阶梯 ===== -->
     <CornerRadius x:Key="Radius.Sm">4</CornerRadius>
     <CornerRadius x:Key="Radius.Md">6</CornerRadius>
-    <CornerRadius x:Key="Radius.Lg">8</CornerRadius>
+    <CornerRadius x:Key="Radius.Lg">12</CornerRadius>
 
     <!-- ===== 键盘焦点框：实线圆角，替代原虚线矩形 ===== -->
     <Style x:Key="ControlFocusVisual" TargetType="{x:Type Control}">
@@ -170,12 +180,21 @@
 
     <!-- ===== 共享布局样式（重写窗口复用） ===== -->
     <Style x:Key="Card" TargetType="{x:Type Border}">
-        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+        <Setter Property="Background" Value="{DynamicResource Brush.CardGradient}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource Radius.Lg}" />
         <Setter Property="Padding" Value="16" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+
+    <!-- 可交互卡片：仅高亮描边，不改变尺寸、不加阴影 -->
+    <Style x:Key="CardInteractive" TargetType="{x:Type Border}" BasedOn="{StaticResource Card}">
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.InfoOutline}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <Style x:Key="CardTitle" TargetType="{x:Type TextBlock}">
@@ -275,7 +294,7 @@
          GroupBox：卡片化（圆角 + 轻描边 + 标题色条），Header 为空时自动收起标题行
          ============================================================ -->
     <Style TargetType="{x:Type GroupBox}">
-        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+        <Setter Property="Background" Value="{DynamicResource Brush.CardGradient}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="6,2,6,6" />
@@ -584,6 +603,7 @@
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
         <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="RowHeight" Value="32" />
         <Setter Property="RowBackground" Value="{DynamicResource Brush.Surface}" />
         <Setter Property="AlternatingRowBackground" Value="{DynamicResource Brush.SurfaceMuted}" />
         <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Brush.Divider}" />
@@ -627,6 +647,36 @@
                                     Background="{TemplateBinding Foreground}" CornerRadius="4" />
                         </Grid>
                     </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- ===== 统一 Tooltip：标题 + 说明，浅深主题自适应 ===== -->
+    <Style TargetType="{x:Type ToolTip}">
+        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="MaxWidth" Value="380" />
+        <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Ui}" />
+        <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+        <Setter Property="HasDropShadow" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToolTip}">
+                    <Grid Margin="10">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="{StaticResource Radius.Md}"
+                                SnapsToDevicePixels="True">
+                            <Border.Effect>
+                                <DropShadowEffect Color="{DynamicResource Color.Shadow}" BlurRadius="10" ShadowDepth="2" Opacity="0.16" />
+                            </Border.Effect>
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

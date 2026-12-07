@@ -10,6 +10,7 @@
         </Style>
         <Style x:Key="QiKpiValue" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource FontSize.Kpi}" />
+            <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Numeric}" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
             <Setter Property="Margin" Value="0,4,0,0" />
@@ -82,8 +83,13 @@
                     BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
                     CornerRadius="{StaticResource Radius.Md}" Padding="12,8" Margin="0,0,0,10"
                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}">
-                <TextBlock Text="{Binding BusyText}" Foreground="{DynamicResource Brush.InfoDeep}"
-                           FontWeight="SemiBold" />
+                <StackPanel>
+                    <TextBlock Text="{Binding BusyText}" Foreground="{DynamicResource Brush.InfoDeep}"
+                               FontWeight="SemiBold" />
+                    <ProgressBar IsIndeterminate="True" Height="3" Margin="0,8,0,0"
+                                 Background="{DynamicResource Brush.Divider}"
+                                 Foreground="{DynamicResource Brush.Info}" />
+                </StackPanel>
             </Border>
 
             <StackPanel Margin="0,0,0,10">

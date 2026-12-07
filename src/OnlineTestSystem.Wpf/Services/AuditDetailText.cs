@@ -63,6 +63,8 @@ public static class AuditDetailText
         ["AutoReconnect"] = "ChkAutoReconnect",
         ["AutoBackup"] = "ChkAutoBackup",
         ["BackupRetention"] = "LblBackupRetention",
+        ["BackupIntervalHours"] = "LblBackupInterval",
+        ["BackupDirectory"] = "LblBackupDirectory",
         ["SessionTimeoutMinutes"] = "AuditFieldSessionTimeout",
         ["AuditRetentionDays"] = "UaLblRetention",
         ["DefaultTempC"] = "AuditFieldDefaultTemp",

@@ -58,6 +58,13 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<bool>("AutoReconnect")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("BackupDirectory")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("BackupIntervalHours")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("BackupRetention")
                         .HasColumnType("INTEGER");
 

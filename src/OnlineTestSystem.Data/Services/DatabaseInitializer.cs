@@ -313,7 +313,11 @@ public static class DatabaseInitializer
             await ColumnExistsAsync(conn, "audit_entry", "Hash", ct)
             && await ColumnExistsAsync(conn, "audit_entry", "PrevHash", ct)
             && await ColumnExistsAsync(conn, "runtime_settings", "AuditRetentionDays", ct)),
-        ("AddQualityAlerts", async (conn, ct) => await TableExistsAsync(conn, "quality_alert", ct))
+        ("AddQualityAlerts", async (conn, ct) => await TableExistsAsync(conn, "quality_alert", ct)),
+        ("AddBackupDirectory", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "runtime_settings", "BackupDirectory", ct)),
+        ("AddBackupIntervalHours", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "runtime_settings", "BackupIntervalHours", ct))
     };
 
     private static async Task<bool> TableExistsAsync(

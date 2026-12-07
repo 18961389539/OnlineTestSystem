@@ -3,6 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Name="Root">
     <Grid Margin="0,0,0,8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="150" />
             <ColumnDefinition Width="78" />
@@ -10,21 +14,27 @@
             <ColumnDefinition Width="78" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <TextBlock Text="{Binding Label, ElementName=Root}"
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Label, ElementName=Root}"
                    Style="{StaticResource FieldLabel}" Margin="0,0,8,0"
                    TextTrimming="CharacterEllipsis" ToolTip="{Binding Label, ElementName=Root}" />
-        <TextBox Grid.Column="1"
+        <TextBox x:Name="LowerBox" Grid.Row="0" Grid.Column="1"
                  Text="{Binding LowerText, ElementName=Root, UpdateSourceTrigger=PropertyChanged}"
                  Height="30" VerticalContentAlignment="Center" TextAlignment="Center"
                  FontFamily="{DynamicResource FontFamily.Numeric}" />
-        <TextBlock Grid.Column="2" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center"
+        <TextBlock Grid.Row="0" Grid.Column="2" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Foreground="{DynamicResource Brush.TextMuted}" />
-        <TextBox Grid.Column="3"
+        <TextBox x:Name="UpperBox" Grid.Row="0" Grid.Column="3"
                  Text="{Binding UpperText, ElementName=Root, UpdateSourceTrigger=PropertyChanged}"
                  Height="30" VerticalContentAlignment="Center" TextAlignment="Center"
                  FontFamily="{DynamicResource FontFamily.Numeric}" />
-        <TextBlock Grid.Column="4" Text="{Binding Unit, ElementName=Root}"
+        <TextBlock Grid.Row="0" Grid.Column="4" Text="{Binding Unit, ElementName=Root}"
                    Style="{StaticResource FieldLabel}" Foreground="{DynamicResource Brush.TextMuted}"
                    FontSize="{DynamicResource FontSize.Caption}" Margin="8,0,0,0" />
+        <TextBlock x:Name="RangeError" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4"
+                   Text="{Binding RangeErrorText, ElementName=Root}"
+                   Visibility="Collapsed"
+                   Foreground="{DynamicResource Brush.DangerText}"
+                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                   TextWrapping="Wrap" Margin="0,3,0,0" />
     </Grid>
 </UserControl>

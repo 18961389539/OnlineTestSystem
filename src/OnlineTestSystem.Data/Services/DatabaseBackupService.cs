@@ -31,15 +31,37 @@ public sealed class DatabaseBackupService
     {
         string path = await GetDatabasePathAsync(ct);
         var file = new FileInfo(path);
-        return file.Exists
-            ? new DatabaseFileInfo(file.FullName, file.Length, file.LastWriteTime)
-            : new DatabaseFileInfo(path, 0, null);
+        if (!file.Exists) return new DatabaseFileInfo(path, 0, null);
+
+        // WAL 模式下真实占用 = 主库 + -wal + -shm，不能只看 .db 文件。
+        long size = file.Length;
+        foreach (string suffix in new[] { "-wal", "-shm" })
+        {
+            var sidecar = new FileInfo(path + suffix);
+            if (sidecar.Exists) size += sidecar.Length;
+        }
+
+        return new DatabaseFileInfo(file.FullName, size, file.LastWriteTime);
     }
 
     public async Task<string> GetDatabasePathAsync(CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
         return db.Database.GetDbConnection().DataSource ?? string.Empty;
+    }
+
+    /// <summary>解析备份目录：配置为空时使用导出目录下的 Backup；相对路径按程序目录解析。</summary>
+    public static string ResolveDirectory(string? configured, string exportDirectory)
+    {
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            string trimmed = configured.Trim();
+            return Path.IsPathRooted(trimmed)
+                ? trimmed
+                : Path.Combine(AppContext.BaseDirectory, trimmed);
+        }
+
+        return Path.Combine(exportDirectory, "Backup");
     }
 
     public async Task<string> BackupAsync(string backupDirectory, CancellationToken ct = default)

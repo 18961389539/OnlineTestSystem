@@ -18,7 +18,7 @@
             BorderBrush="{DynamicResource Brush.Outline}" BorderThickness="1"
             CornerRadius="10" Margin="8" SnapsToDevicePixels="True">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.18" Color="#000000" />
+            <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.18" Color="{DynamicResource Color.Shadow}" />
         </Border.Effect>
         <Grid>
             <Grid.RowDefinitions>

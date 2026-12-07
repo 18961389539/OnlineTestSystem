@@ -295,6 +295,8 @@ public sealed class OnlineTestRepository
         existing.AutoReconnect = settings.AutoReconnect;
         existing.AutoBackup = settings.AutoBackup;
         existing.BackupRetention = settings.BackupRetention;
+        existing.BackupIntervalHours = settings.BackupIntervalHours;
+        existing.BackupDirectory = settings.BackupDirectory;
         existing.SessionTimeoutMinutes = settings.SessionTimeoutMinutes;
         existing.AuditRetentionDays = settings.AuditRetentionDays;
     }
@@ -343,6 +345,12 @@ public sealed class OnlineTestRepository
             .ThenByDescending(x => x.Id)
             .Take(Math.Clamp(take, 1, 5000))
             .ToListAsync(ct);
+    }
+
+    public async Task<int> CountDeviceEventsAsync(CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.DeviceEvents.AsNoTracking().CountAsync(ct);
     }
 
     /// <summary>清空事件；before 为空表示全部清空。</summary>

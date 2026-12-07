@@ -79,13 +79,25 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private MeasuredField _inletEfficiency = MeasuredField.Empty;
     [ObservableProperty] private MeasuredField _maxVacuum = MeasuredField.Empty;
 
-    [ObservableProperty] private string _overallDisplay = "—";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverallVerdictText))]
+    private string _overallDisplay = "—";
 
     private DateTimeOffset? _lastMeterUpdatedAt;
+    private TestPhase _lastSnapshotPhase = TestPhase.Idle;
     /// <summary>最近一条测试记录：语言切换后据此重算待机摘要文案。</summary>
     private TestRecord? _lastTestRecord;
-    [ObservableProperty] private JudgementStatus _overallStatus = JudgementStatus.NotTested;
-    [ObservableProperty] private string _stepMessage = "Waiting Test ……";
+    /// <summary>最近一次硬件连接错误：启动早期先按默认语言生成告警，语言生效后据此重算。</summary>
+    private IReadOnlyList<string> _lastHardwareErrors = Array.Empty<string>();
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverallVerdictText))]
+    private JudgementStatus _overallStatus = JudgementStatus.NotTested;
+
+    /// <summary>待机时不显示破折号，改为“待测”状态文案，避免被误读为故障。</summary>
+    public string OverallVerdictText => OverallStatus == JudgementStatus.NotTested
+        ? Loc.T("TxtVerdictPending", "PENDING")
+        : OverallDisplay;
+    [ObservableProperty] private string _stepMessage = Loc.T("TxtStepWaiting", "Waiting for test…");
     [ObservableProperty] private string _ngReasonText = string.Empty;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasRecordSaveError))]
@@ -111,9 +123,10 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _lastTestDetailText = string.Empty;
     [ObservableProperty] private bool _hasLastTest;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowLastTestPanel))]
+    [NotifyPropertyChangedFor(nameof(ShowIdleLastTestSummary))]
     private bool _hasLiveMeasurements;
-    public bool ShowLastTestPanel => !IsTesting && !HasLiveMeasurements;
+    /// <summary>待机时在测量区顶部显示一条紧凑的上次测试摘要；六项测量行始终保留。</summary>
+    public bool ShowIdleLastTestSummary => !IsTesting && !HasLiveMeasurements;
 
     // 产量统计 & 条码
     [ObservableProperty] private string _serialNumber = "0";
@@ -132,9 +145,11 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSwitchPage))]
-    [NotifyPropertyChangedFor(nameof(ShowLastTestPanel))]
+    [NotifyPropertyChangedFor(nameof(CanResetStats))]
+    [NotifyPropertyChangedFor(nameof(ShowIdleLastTestSummary))]
     private bool _isTesting;
     public bool CanSwitchPage => !IsTesting;
+    public bool CanResetStats => !IsTesting;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsTestBenchPage))]
@@ -319,6 +334,7 @@ public partial class MainViewModel : ObservableObject
 
     private void UpdateHardwareWarning(IReadOnlyList<string> errors)
     {
+        _lastHardwareErrors = errors.ToArray();
         if (errors.Count == 0)
         {
             HasHardwareWarning = false;
@@ -415,6 +431,11 @@ public partial class MainViewModel : ObservableObject
 
     private void OnSnapshotUpdated(TestSnapshot snap)
     {
+        bool justCompleted = snap.Phase == TestPhase.Completed && _lastSnapshotPhase != TestPhase.Completed;
+        _lastSnapshotPhase = snap.Phase;
+        if (justCompleted)
+            App.PlayResultSound(snap.OverallStatus == JudgementStatus.Ok);
+
         Application.Current?.Dispatcher.BeginInvoke(() =>
         {
             TemperatureText = snap.Environment.Temperature.ToString("0.0");
@@ -486,7 +507,7 @@ public partial class MainViewModel : ObservableObject
             RuntimeSettings.Language = language;
         CurrentLanguageLabel = LanguageLabel(RuntimeSettings.Language);
 
-        UpdateHardwareConnectionStatus();
+        UpdateHardwareWarning(_lastHardwareErrors);
         LastMeterUpdateText = _lastMeterUpdatedAt is DateTimeOffset t
             ? Loc.F("TxtLastMeterUpdate", "Meter updated {0}", t.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture))
             : Loc.T("TxtMeterWaiting", "Waiting for meter data");
@@ -494,6 +515,7 @@ public partial class MainViewModel : ObservableObject
         _engine.RefreshLocalizedWaitingMessage();
         RefreshWorkflowSteps(StepIndex, _engine.CurrentSnapshot.Phase, OverallStatus);
         OnPropertyChanged(nameof(OverallDisplay));
+        OnPropertyChanged(nameof(OverallVerdictText));
         RefreshSessionInfo();
     }
 
@@ -834,6 +856,12 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task ResetStatsAsync()
     {
+        if (IsTesting)
+        {
+            UiNotifier.Warning(Loc.T("MsgResetBlockedTesting", "测试进行中，无法清零统计。"));
+            return;
+        }
+
         // 清零整班产量不可撤销：必须由视图层完成二次确认 + 权限校验。
         // 未注入处理器时（如单测）保持原行为，不阻断自动化流程。
         if (ConfirmResetHandler != null && !await ConfirmResetHandler())
@@ -871,17 +899,26 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task ToggleLanguageAsync()
     {
-        // 顶栏按 英 → 中 → 德 → 英 循环；完整列表在系统设置页。
+        // 保留快捷键/旧入口的循环切换；外观弹层使用 SetLanguageCommand 直接选择。
         string nextLang = RuntimeSettings.Language switch
         {
             "en-US" => "zh-CN",
             "zh-CN" => "de-DE",
             _ => "en-US"
         };
-        RuntimeSettings.Language = nextLang;
+        await SetLanguageAsync(nextLang);
+    }
+
+    [RelayCommand]
+    private async Task SetLanguageAsync(string? language)
+    {
+        if (string.IsNullOrWhiteSpace(language) || language == RuntimeSettings.Language)
+            return;
+
+        RuntimeSettings.Language = language;
         await _repo.SaveRuntimeSettingsAsync(RuntimeSettings);
-        App.ApplyLanguage(nextLang);
-        CurrentLanguageLabel = LanguageLabel(nextLang);
+        App.ApplyLanguage(language);
+        CurrentLanguageLabel = LanguageLabel(language);
         RefreshWorkflowSteps(StepIndex, _engine.CurrentSnapshot.Phase, OverallStatus);
         UpdateHardwareConnectionStatus();
         UiNotifier.Info(Loc.T("MsgLanguageSwitched", "Language switched"));

@@ -1,8 +1,13 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using OnlineTestSystem.Core.Models;
@@ -59,6 +64,8 @@ public partial class MainWindow : Window
         if (_authEnabled) _idleTimer.Start();
         PreviewMouseDown += (_, _) => _session.Touch();
         PreviewKeyDown += (_, _) => _session.Touch();
+        PreviewTextInput += OnPreviewTextInput;
+        PreviewKeyDown += OnPreviewKeyDown;
 
         vm.ConfirmVoltageMismatchHandler = diff =>
             Dispatcher.InvokeAsync(() =>
@@ -249,10 +256,164 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnAppearanceButtonClick(object sender, RoutedEventArgs e)
+    {
+        AppearancePopup.IsOpen = true;
+    }
+
+    private void OnAppearanceOptionClick(object sender, RoutedEventArgs e)
+    {
+        AppearancePopup.IsOpen = false;
+    }
+
+    private async void OnToggleThemeClick(object sender, RoutedEventArgs e)
+    {
+        AppearancePopup.IsOpen = false;
+        await RequestThemeChangeAsync();
+    }
+
+    private void OnUiScaleClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag }
+            || !double.TryParse(tag, NumberStyles.Float, CultureInfo.InvariantCulture, out double scale))
+            return;
+
+        App.ApplyUiScale(scale);
+        AppearancePopup.IsOpen = false;
+    }
+
+    /// <summary>
+    /// 主测试台全局扫码捕获：焦点不在文本输入控件时，把扫码枪字符重定向到条码框，
+    /// 避免扫码内容落入按钮或丢失；空格留给键盘导航，不拦截。
+    /// </summary>
+    private void OnPreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (!_vm.IsTestBenchPage || string.IsNullOrEmpty(e.Text) || e.Text == " ") return;
+        if (e.Text.Any(char.IsControl) || IsTextInputFocused()) return;
+        if (Keyboard.FocusedElement is not DependencyObject focused || Window.GetWindow(focused) != this) return;
+
+        TxtSn.Focus();
+        TxtSn.AppendText(e.Text);
+        TxtSn.CaretIndex = TxtSn.Text.Length;
+        e.Handled = true;
+    }
+
+    private static bool IsTextInputFocused()
+    {
+        DependencyObject? element = Keyboard.FocusedElement as DependencyObject;
+        while (element != null)
+        {
+            if (element is TextBoxBase or PasswordBox) return true;
+            element = element is Visual
+                ? VisualTreeHelper.GetParent(element)
+                : LogicalTreeHelper.GetParent(element);
+        }
+        return false;
+    }
+
+    private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Control
+            && _vm.CurrentPage == WorkbenchPage.Quality
+            && _qualityVm != null)
+        {
+            int qualityTab = e.Key switch
+            {
+                Key.D1 or Key.NumPad1 => 0,
+                Key.D2 or Key.NumPad2 => 1,
+                Key.D3 or Key.NumPad3 => 2,
+                Key.D4 or Key.NumPad4 => 3,
+                Key.D5 or Key.NumPad5 => 4,
+                _ => -1
+            };
+            if (qualityTab >= 0)
+            {
+                _qualityVm.SelectedTabIndex = qualityTab;
+                e.Handled = true;
+                return;
+            }
+        }
+
+        if (Keyboard.Modifiers != ModifierKeys.Alt) return;
+
+        int page = e.Key switch
+        {
+            Key.D1 or Key.NumPad1 => 1,
+            Key.D2 or Key.NumPad2 => 2,
+            Key.D3 or Key.NumPad3 => 3,
+            Key.D4 or Key.NumPad4 => 4,
+            Key.D5 or Key.NumPad5 => 5,
+            Key.D6 or Key.NumPad6 => 6,
+            Key.D7 or Key.NumPad7 => 7,
+            Key.D8 or Key.NumPad8 => 8,
+            _ => 0
+        };
+        if (page == 0) return;
+
+        e.Handled = true;
+        await SwitchPageAsync((WorkbenchPage)(page - 1));
+    }
+
+    /// <summary>
+    /// 主题切换会重启进程：必须先检查测试状态、调试气缸与未保存修改，避免绕过窗口关闭流程。
+    /// </summary>
+    private async Task RequestThemeChangeAsync()
+    {
+        if (_vm.IsTesting)
+        {
+            UiNotifier.Warning(Loc.T("MsgThemeBlockedTesting", "测试进行中，无法切换主题。请等待当前测试结束后再试。"));
+            return;
+        }
+
+        if (_vm.CurrentPage == WorkbenchPage.CalibrationDebug && _debugVm != null &&
+            (_debugVm.Channel1State == DebugChannelState.On || _debugVm.Channel2State == DebugChannelState.On))
+        {
+            UiNotifier.ShowDialog(
+                this,
+                Loc.T("MsgThemeBlockedCylinder", "调试气缸仍在开启状态，请先关闭气缸再切换主题。"),
+                Loc.T("MsgThemeRestartTitle", "切换主题"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        if (!await ConfirmSaveDirtySettingsAsync()) return;
+
+        var confirm = UiNotifier.ShowDialog(
+            this,
+            Loc.T("MsgThemeRestartBody", "切换主题需要重启应用才能完整生效。是否立即重启？"),
+            Loc.T("MsgThemeRestartTitle", "切换主题"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.No);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        try
+        {
+            if (_debugVm != null) await _debugVm.CleanupAsync();
+            await _vm.SaveSerialNumberAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to prepare for theme restart");
+            UiNotifier.ShowDialog(
+                this,
+                Loc.F("MsgSaveSnFailed", "保存流水号失败，程序将保持运行。\n{0}", ex.Message),
+                Loc.T("TitleSaveError", "保存错误"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return;
+        }
+
+        _vm.ToggleThemeCommand.Execute(null);
+    }
+
     private async Task SwitchPageAsync(WorkbenchPage target)
     {
         if (_vm.CurrentPage == target) return;
         if (!_vm.CanSwitchPage && target != WorkbenchPage.TestBench) return;
+        if (_vm.CurrentPage == WorkbenchPage.DeviceOps)
+            _opsVm?.PausePolling();
 
         if (_vm.CurrentPage == WorkbenchPage.CalibrationDebug && _debugVm != null)
         {
@@ -301,7 +462,7 @@ public partial class MainWindow : Window
                 await EnsureModelSettingsLoadedAsync();
                 SystemSettingsPage.DataContext = _modelSettingsVm;
                 SystemSettingsPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.EditSystemSettings);
-                SystemSettingsPage.ToggleThemeRequested = () => _vm.ToggleThemeCommand.Execute(null);
+                SystemSettingsPage.ToggleThemeRequested = RequestThemeChangeAsync;
                 SystemSettingsPage.ChangePasswordRequested = () =>
                 {
                     if (!_authEnabled) return;
@@ -350,6 +511,7 @@ public partial class MainWindow : Window
         }
 
         _vm.CurrentPage = target;
+        _ = Dispatcher.BeginInvoke(new Action(() => FadeInPage(target)), DispatcherPriority.Render);
 
         if (!targetNeedsHardwareExclusive && _monitoringPausedByNav)
         {
@@ -359,6 +521,31 @@ public partial class MainWindow : Window
 
         if (target == WorkbenchPage.TestBench)
             TxtSn.Focus();
+    }
+
+    private void FadeInPage(WorkbenchPage page)
+    {
+        FrameworkElement? host = page switch
+        {
+            WorkbenchPage.TestBench => TestBenchHost,
+            WorkbenchPage.History => HistoryHost,
+            WorkbenchPage.ModelSettings => ModelSettingsHost,
+            WorkbenchPage.CalibrationDebug => CalibrationDebugHost,
+            WorkbenchPage.SystemSettings => SystemSettingsHost,
+            WorkbenchPage.DeviceOps => DeviceOpsHost,
+            WorkbenchPage.Quality => QualityHost,
+            WorkbenchPage.UsersAudit => UsersAuditHost,
+            _ => null
+        };
+
+        if (host == null) return;
+
+        host.BeginAnimation(OpacityProperty, null);
+        host.Opacity = 0;
+        host.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
     }
 
     private async Task EnsureModelSettingsLoadedAsync()
@@ -397,8 +584,6 @@ public partial class MainWindow : Window
         UiNotifier.Success(Loc.T("MsgCombinationSaved", "Settings saved."));
         return true;
     }
-
-    private void OnTestBenchGuideClick(object sender, RoutedEventArgs e) => TestBenchGuidePopup.IsOpen = !TestBenchGuidePopup.IsOpen;
 
     private async void OnNavTestBenchClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.TestBench);
     private async void OnNavHistoryClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.History);

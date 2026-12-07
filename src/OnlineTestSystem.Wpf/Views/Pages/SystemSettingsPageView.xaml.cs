@@ -13,7 +13,7 @@ namespace OnlineTestSystem.Wpf.Views.Pages;
 public partial class SystemSettingsPageView : UserControl
 {
     public Func<bool>? EnsureAdminUnlocked { get; set; }
-    public Action? ToggleThemeRequested { get; set; }
+    public Func<Task>? ToggleThemeRequested { get; set; }
     public Action? ChangePasswordRequested { get; set; }
     public Func<Task>? OnSettingsSavedAsync { get; set; }
 
@@ -155,7 +155,10 @@ public partial class SystemSettingsPageView : UserControl
         => (Application.Current as App)?.Services
            ?? throw new InvalidOperationException("Application services are not available.");
 
-    private void OnToggleThemeClick(object sender, RoutedEventArgs e) => ToggleThemeRequested?.Invoke();
+    private async void OnToggleThemeClick(object sender, RoutedEventArgs e)
+    {
+        if (ToggleThemeRequested != null) await ToggleThemeRequested();
+    }
     private void OnChangePasswordClick(object sender, RoutedEventArgs e) => ChangePasswordRequested?.Invoke();
 
     /// <summary>语言下拉选中即预览切换，不必先找到顶部"保存"（保存仍需管理员权限）。</summary>
