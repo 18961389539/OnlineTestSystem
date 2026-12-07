@@ -117,8 +117,9 @@ public class ModelSettingsPageTests : IDisposable
                 Assert.Equal(48, saved.DcVoltageThreshold);
                 Assert.Equal(80, saved.LabelWidthMm);
 
-                // 全局列降级为「新建配方的默认值来源」，保存配方不得反过来改动它们
-#pragma warning disable CS0618 // 断言用的正是这些已迁移的全局列
+                // 全局列降级为「新建配方的默认值来源」，保存配方不得反过来改动它们。
+                // 这里读的正是标了 Obsolete 的已迁移列——断言的目的就是确认它们没被反冲。
+#pragma warning disable CS0618 // 合法用途：断言已迁移的全局列保持默认值
                 var runtime = await db.RuntimeSettings.AsNoTracking().FirstAsync();
                 Assert.True(runtime.LegacyDivideMaxHBy3, "global legacy-vacuum default must not be overwritten by a recipe save");
                 Assert.Equal(60, runtime.DcVoltageThreshold);

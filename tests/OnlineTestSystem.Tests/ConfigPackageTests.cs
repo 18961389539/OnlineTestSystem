@@ -218,6 +218,115 @@ public class ConfigPackageTests : IDisposable
         await Assert.ThrowsAsync<ConfigPackageException>(() => ConfigPackageService.ReadAsync(path));
     }
 
+    [Fact]
+    public async Task Import_V1Package_BackfillsLegacyGlobalSettingsIntoEveryModel()
+    {
+        // v1 包的测试口径只存在 Settings 上（旧版本就是这么导出的）。
+        // 导入到 v2 库时必须整包共用一份灌进每个机型，否则机型会退化成实体默认值
+        // ——例如 DC 阈值 0 会让串联系数整段失效，属于静默错数据。
+        var package = await _service.BuildAsync("0.9.0");
+        package.SchemaVersion = 1;
+        foreach (var model in package.Models)
+        {
+            // 机型侧先摆成实体默认值，与即将灌入的旧口径全部相反
+            model.EnableOpenTest = true;
+            model.EnableEta1Test = false;
+            model.LegacyDivideMaxHBy3 = true;
+            model.DcVoltageThreshold = 60;
+            model.DcSeriesMultiplier = 2;
+            model.UseBarcode = false;
+            model.LabelWidthMm = 60;
+            model.LabelHeightMm = 40;
+            model.AutoPrintLabel = false;
+            model.CalibrationProfileKey = string.Empty;
+        }
+
+        package.Settings.EnableOpenTest = false;
+        package.Settings.EnableEta1Test = true;
+        package.Settings.LegacyDivideMaxHBy3 = false;
+        package.Settings.DcVoltageThreshold = 48;
+        package.Settings.DcSeriesMultiplier = 3;
+        package.Settings.UseBarcode = true;
+        package.Settings.LabelWidthMm = 80;
+        package.Settings.LabelHeightMm = 50;
+        package.Settings.AutoPrintLabel = true;
+
+        string path = Path.Combine(_tempDir, "v1.otspkg");
+        await ConfigPackageService.WriteAsync(package, path);
+        var read = await ConfigPackageService.ReadAsync(path);
+
+        Assert.Equal(1, read.SchemaVersion);
+        // 读取阶段（Normalize）就应完成回灌，预览/校验看到的也是回灌后的值
+        Assert.All(read.Models, m =>
+        {
+            Assert.False(m.EnableOpenTest);
+            Assert.True(m.EnableEta1Test);
+            Assert.False(m.LegacyDivideMaxHBy3);
+            Assert.Equal(48, m.DcVoltageThreshold, 3);
+            Assert.Equal(3, m.DcSeriesMultiplier, 3);
+            Assert.True(m.UseBarcode);
+            Assert.Equal(80, m.LabelWidthMm, 3);
+            Assert.Equal(50, m.LabelHeightMm, 3);
+            Assert.True(m.AutoPrintLabel);
+        });
+
+        var names = read.Models.Select(x => x.ModelName).ToList();
+        await _service.ImportAsync(read, ConfigImportScope.Models, Path.Combine(_tempDir, "backup"), "1.0.0");
+
+        await using var db = _factory.CreateDbContext();
+        foreach (string name in names)
+        {
+            var stored = await db.VacuumSettings.FirstAsync(x => x.ModelName == name);
+            Assert.False(stored.EnableOpenTest);
+            Assert.True(stored.EnableEta1Test);
+            Assert.False(stored.LegacyDivideMaxHBy3);
+            Assert.Equal(48, stored.DcVoltageThreshold, 3);
+            Assert.Equal(3, stored.DcSeriesMultiplier, 3);
+            Assert.True(stored.UseBarcode);
+            Assert.Equal(80, stored.LabelWidthMm, 3);
+            Assert.Equal(50, stored.LabelHeightMm, 3);
+            Assert.True(stored.AutoPrintLabel);
+        }
+    }
+
+    [Fact]
+    public async Task Import_V2Package_KeepsPerModelTestSettings()
+    {
+        // v2 包以机型为准：Settings 里的同名字段只是「新建配方的默认值」，
+        // 若导入时仍用它覆盖机型，等于把已经配方化的参数又拉回全局，改造就白做了。
+        var package = await _service.BuildAsync("1.0.0");
+        var source = package.Models.First(x => x.ModelName == "C3003-B2");
+        source.DcVoltageThreshold = 45;
+        source.DcSeriesMultiplier = 4;
+        source.UseBarcode = true;
+        source.LabelWidthMm = 70;
+        source.LabelHeightMm = 45;
+        source.EnableEta3Test = true;
+
+        package.Settings.DcVoltageThreshold = 60;
+        package.Settings.DcSeriesMultiplier = 2;
+        package.Settings.UseBarcode = false;
+        package.Settings.LabelWidthMm = 60;
+        package.Settings.LabelHeightMm = 40;
+        package.Settings.EnableEta3Test = false;
+
+        string path = Path.Combine(_tempDir, "v2.otspkg");
+        await ConfigPackageService.WriteAsync(package, path);
+        var read = await ConfigPackageService.ReadAsync(path);
+        Assert.Equal(ConfigPackageConstants.CurrentSchemaVersion, read.SchemaVersion);
+
+        await _service.ImportAsync(read, ConfigImportScope.Models, Path.Combine(_tempDir, "backup"), "1.0.0");
+
+        await using var db = _factory.CreateDbContext();
+        var stored = await db.VacuumSettings.FirstAsync(x => x.ModelName == "C3003-B2");
+        Assert.Equal(45, stored.DcVoltageThreshold, 3);
+        Assert.Equal(4, stored.DcSeriesMultiplier, 3);
+        Assert.True(stored.UseBarcode);
+        Assert.Equal(70, stored.LabelWidthMm, 3);
+        Assert.Equal(45, stored.LabelHeightMm, 3);
+        Assert.True(stored.EnableEta3Test);
+    }
+
     public void Dispose()
     {
         try
