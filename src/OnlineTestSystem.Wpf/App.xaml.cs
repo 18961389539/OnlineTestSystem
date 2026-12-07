@@ -21,6 +21,7 @@ public partial class App : Application
 {
     private Mutex? _instanceMutex;
     private bool _ownsMutex;
+    private bool _restartRequested;
     public IServiceProvider Services { get; private set; } = null!;
 
     /// <summary>导出文件的可写目录。安装目录只读时自动回退到 LocalAppData（与 DB/日志同策略）。</summary>
@@ -126,7 +127,10 @@ public partial class App : Application
             };
         });
 
+        services.AddSingleton<TestRuntimeCoordinator>();
+        services.AddSingleton<TestResultCoordinator>();
         services.AddSingleton<MainViewModel>();
+        services.AddSingleton<ApplicationLifetimeService>();
         services.AddTransient<ModelSettingsViewModel>();
         services.AddTransient<CalibrationViewModel>();
         services.AddTransient<HistoryQueryViewModel>();
@@ -136,6 +140,8 @@ public partial class App : Application
         services.AddSingleton<UsersAuditViewModel>();
 
         Services = services.BuildServiceProvider();
+        Services.GetRequiredService<AuditService>().AnchorWriteFailed += ex =>
+            Log.Warning(ex, "Audit anchor update failed; integrity status will report unanchored entries");
 
         var splash = new SplashWindow();
         splash.Show();
@@ -202,12 +208,18 @@ public partial class App : Application
             // 设备健康监控与后台维护：都不阻塞主界面
             Services.GetRequiredService<DeviceHealthMonitor>().Start();
             Services.GetRequiredService<DatabaseMaintenanceService>().Start();
-            _ = RunStartupMaintenanceAsync();
+            await RunStartupMaintenanceAsync();
         }
         catch (Exception ex)
         {
             splash.Close();
             Log.Fatal(ex, "Application startup failed");
+            var lifetime = Services?.GetService<ApplicationLifetimeService>();
+            if (lifetime != null)
+            {
+                try { await lifetime.PrepareForExitAsync(); }
+                catch (Exception cleanupEx) { Log.Fatal(cleanupEx, "Application startup cleanup also failed"); }
+            }
             UiNotifier.ShowDialog(null, Loc.F("MsgStartupFailed", "Startup failed: {0}", ex.Message), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(-1);
         }
@@ -444,34 +456,11 @@ public partial class App : Application
     /// </summary>
     public void RequestRestart()
     {
-        try
-        {
-            if (_ownsMutex)
-            {
-                try { _instanceMutex?.ReleaseMutex(); } catch { }
-                _ownsMutex = false;
-            }
-
-            var exe = Environment.ProcessPath;
-            if (string.IsNullOrWhiteSpace(exe))
-            {
-                Shutdown(0);
-                return;
-            }
-
-            Process.Start(new ProcessStartInfo(exe)
-            {
-                UseShellExecute = true,
-                WorkingDirectory = AppContext.BaseDirectory
-            });
-
-            Shutdown(0);
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Restart for theme change failed");
-        }
+        _restartRequested = true;
+        Shutdown(0);
     }
+
+    public void CancelRestartRequest() => _restartRequested = false;
 
     public static void ApplyLanguage(string language)
     {
@@ -568,35 +557,36 @@ public partial class App : Application
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OnlineTestSystem", target);
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
-        try
-        {
-            var engine = Services?.GetService<TestEngine>();
-            if (engine != null) await engine.StopMonitorAsync();
+        var lifetime = Services?.GetService<ApplicationLifetimeService>();
+        if (lifetime is { IsPrepared: false })
+            Log.Error("Application exited without prepared lifecycle shutdown. Startup or forced-exit path may have skipped cleanup.");
 
-            var maintenance = Services?.GetService<DatabaseMaintenanceService>();
-            if (maintenance != null) await maintenance.DisposeAsync();
-
-            var healthMonitor = Services?.GetService<DeviceHealthMonitor>();
-            if (healthMonitor != null) await healthMonitor.DisposeAsync();
-
-            var hw = Services?.GetService<HardwareManager>();
-            if (hw != null)
-            {
-                if (hw.IO.IsConnected)
-                {
-                    try { await hw.IO.SetAllOffAsync(); } catch { }
-                }
-                await hw.DisposeAsync();
-            }
-        }
-        catch { }
         if (_ownsMutex)
         {
             try { _instanceMutex?.ReleaseMutex(); } catch { }
         }
         _instanceMutex?.Dispose();
+
+        if (_restartRequested)
+        {
+            try
+            {
+                var exe = Environment.ProcessPath;
+                if (!string.IsNullOrWhiteSpace(exe))
+                    Process.Start(new ProcessStartInfo(exe)
+                    {
+                        UseShellExecute = true,
+                        WorkingDirectory = AppContext.BaseDirectory
+                    });
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Restart after prepared shutdown failed");
+            }
+        }
+
         Log.CloseAndFlush();
         base.OnExit(e);
     }

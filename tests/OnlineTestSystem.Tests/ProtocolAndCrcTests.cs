@@ -1,3 +1,4 @@
+using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Hardware.Drivers;
 
@@ -49,6 +50,27 @@ public class ProtocolAndCrcTests
         Assert.Null(Const218APressureMeter.ParsePressureResponse(""));
     }
 
+    [Theory]
+    [InlineData("-16.820,KPA\r\n", PressureUnit.KPa)]
+    [InlineData("001:F:MRMD:-000.137:INH2O\r\n", PressureUnit.InH2O)]
+    [InlineData("1133\r\n", PressureUnit.KPa)]
+    [InlineData("PRESsure:UNIT 1147\r\n", PressureUnit.InH2O)]
+    public void Const218AParsePressureUnit_RecognizesInstrumentReply(
+        string raw,
+        PressureUnit expected)
+    {
+        Assert.True(Const218APressureMeter.TryParsePressureUnit(raw, out var actual));
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void Const218AParsePressureUnit_RejectsUnitlessReply()
+    {
+        Assert.False(Const218APressureMeter.TryParsePressureUnit("-16.820", out _));
+        Assert.False(Const218APressureMeter.TryParsePressureUnit("-113.3", out _));
+        Assert.False(Const218APressureMeter.TryParsePressureUnit("1133", out _, allowNumericCode: false));
+    }
+
     [Fact]
     public void Zwd415ParseResponse_RejectsNonFiniteFloats()
     {
@@ -84,6 +106,26 @@ public class ProtocolAndCrcTests
         Assert.Equal(25.0, env.Value.Temperature, 2);
         Assert.Equal(55.0, env.Value.Humidity, 2);
         Assert.Equal(101.3, env.Value.AtmosphericPressure, 2);
+    }
+
+    [Fact]
+    public void BdswlParseResponse_DoesNotReplaceImplausiblePressureWithAValidLookingValue()
+    {
+        var payload = new byte[13];
+        payload[0] = 0x01;
+        payload[1] = 0x03;
+        payload[2] = 0x0A;
+        payload[3] = 0x11;
+        payload[4] = 0x94;
+        payload[5] = 0x15;
+        payload[6] = 0x7C;
+        payload[11] = 0xFF;
+        payload[12] = 0xFF;
+
+        var env = BdswlTempHumiSensor.ParseResponse(Crc16Helper.AppendModbusCrc(payload));
+
+        Assert.NotNull(env);
+        Assert.True(env.Value.AtmosphericPressure > 107);
     }
 
     [Fact]

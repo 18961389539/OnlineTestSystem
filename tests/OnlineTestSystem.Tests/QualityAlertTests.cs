@@ -200,6 +200,25 @@ public class QualityAlertTests : IDisposable
     }
 
     [Fact]
+    public async Task ConcurrentRepeatedScans_CreateOneAlertOnly()
+    {
+        var baseTime = new DateTime(2026, 12, 4, 8, 0, 0);
+        await SeedAsync(
+            Record("R1", baseTime, ok: true),
+            Record("R2", baseTime.AddMinutes(1), ok: false),
+            Record("R3", baseTime.AddMinutes(2), ok: false),
+            Record("R4", baseTime.AddMinutes(3), ok: false));
+        var query = Query(baseTime.Date, baseTime.Date);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 12)
+            .Select(_ => _service.EvaluateAsync(query)));
+
+        Assert.Equal(1, results.Sum(x => x.Created));
+        await using var db = _factory.CreateDbContext();
+        Assert.Equal(1, await db.QualityAlerts.CountAsync());
+    }
+
+    [Fact]
     public async Task AcknowledgeThenResolve_TracksStatusAndOperator()
     {
         var baseTime = new DateTime(2026, 12, 4, 8, 0, 0);
@@ -252,6 +271,10 @@ public class QualityAlertTests : IDisposable
 
         Assert.True(second.Created >= 1);
         Assert.Equal(2, second.Alerts.Count(a => a.Kind == QualityAlertKind.NgSpike));
+
+        var third = await _service.EvaluateAsync(query);
+        Assert.Equal(0, third.Created);
+        Assert.Equal(2, third.Alerts.Count(a => a.Kind == QualityAlertKind.NgSpike));
     }
 
     // ── 控制图 ─────────────────────────────────────────────────────────────

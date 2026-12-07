@@ -14,7 +14,11 @@ public sealed record RestoreVerificationResult(
     int AuditCount,
     int UserCount);
 
-public sealed record RestoreExecutionResult(bool Success, string PreRestorePath, string? Error);
+public sealed record RestoreExecutionResult(
+    bool Success,
+    string PreRestorePath,
+    string? Error,
+    string? Warning = null);
 
 /// <summary>
 /// 备份恢复演练：把备份复制到独立目录，再按应用启动路径打开（含迁移与种子），
@@ -22,6 +26,13 @@ public sealed record RestoreExecutionResult(bool Success, string PreRestorePath,
 /// </summary>
 public sealed class DatabaseRestoreService
 {
+    private readonly AuditAnchorStore? _auditAnchorStore;
+
+    public DatabaseRestoreService(AuditAnchorStore? auditAnchorStore = null)
+    {
+        _auditAnchorStore = auditAnchorStore;
+    }
+
     /// <summary>恢复演练副本保留数量；超过后按最后写入时间清理最旧的。</summary>
     private const int KeepRestoreCopies = 3;
 
@@ -70,6 +81,25 @@ public sealed class DatabaseRestoreService
             await DatabaseInitializer.InitializeAsync(db, ct);
 
             stage = "verify business tables";
+            string sidecarPath = DatabaseBackupService.GetAuditAnchorSidecarPath(backupPath);
+            if (File.Exists(sidecarPath))
+            {
+                var anchor = await AuditAnchorStore.ReadPathAsync(sidecarPath, ct);
+                if (anchor == null)
+                    return Failed(restoredPath, "Audit anchor sidecar is unreadable.");
+
+                if (anchor.LastId > 0 && !string.IsNullOrEmpty(anchor.LastHash))
+                {
+                    var anchoredHead = await db.AuditEntries.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == anchor.LastId, ct);
+                    if (anchoredHead == null
+                        || !string.Equals(anchoredHead.Hash, anchor.LastHash, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Failed(restoredPath, "Audit anchor sidecar does not match the backup database.");
+                    }
+                }
+            }
+
             int testRecords = await db.TestRecords.CountAsync(ct);
             int models = await db.VacuumSettings.CountAsync(ct);
             int calibrations = await db.CalibrationProfiles.CountAsync(ct);
@@ -100,6 +130,9 @@ public sealed class DatabaseRestoreService
         string preRestoreDirectory,
         CancellationToken ct = default)
     {
+        bool databaseReplaced = false;
+        string preRestorePath = string.Empty;
+        string temporary = productionPath + ".restore_tmp";
         try
         {
             var verification = await VerifyAsync(backupPath, restoreRoot, ct);
@@ -109,8 +142,9 @@ public sealed class DatabaseRestoreService
             if (string.IsNullOrWhiteSpace(productionPath) || !File.Exists(productionPath))
                 return new RestoreExecutionResult(false, string.Empty, "Production database does not exist.");
 
+            using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
             Directory.CreateDirectory(preRestoreDirectory);
-            string preRestorePath = Path.Combine(
+            preRestorePath = Path.Combine(
                 preRestoreDirectory, $"PreRestore_{DateTime.Now:yyyyMMdd_HHmmss_fff}.db");
 
             using (var source = new SqliteConnection($"Data Source={productionPath}"))
@@ -121,22 +155,47 @@ public sealed class DatabaseRestoreService
                 source.BackupDatabase(destination);
             }
 
-            SqliteConnection.ClearAllPools();
-            TryDelete(productionPath + "-wal");
-            TryDelete(productionPath + "-shm");
+            if (_auditAnchorStore != null)
+                await _auditAnchorStore.CopyToPathAsync(
+                    DatabaseBackupService.GetAuditAnchorSidecarPath(preRestorePath), ct);
 
-            string temporary = productionPath + ".restore_tmp";
+            SqliteConnection.ClearAllPools();
+            DeleteRequired(productionPath + "-wal");
+            DeleteRequired(productionPath + "-shm");
+
             File.Copy(backupPath, temporary, overwrite: true);
             if (File.Exists(productionPath))
                 File.Replace(temporary, productionPath, null, ignoreMetadataErrors: true);
             else
                 File.Move(temporary, productionPath);
+            databaseReplaced = true;
+
+            if (_auditAnchorStore != null)
+            {
+                string sourceAnchor = DatabaseBackupService.GetAuditAnchorSidecarPath(backupPath);
+                if (File.Exists(sourceAnchor))
+                    await _auditAnchorStore.CopyFromPathAsync(sourceAnchor, ct);
+                else
+                    await _auditAnchorStore.DeleteAsync(ct);
+            }
 
             return new RestoreExecutionResult(true, preRestorePath, null);
         }
         catch (Exception ex)
         {
+            if (databaseReplaced)
+            {
+                return new RestoreExecutionResult(
+                    true,
+                    preRestorePath,
+                    null,
+                    "The database was replaced, but the external audit anchor could not be updated. " + ex.Message);
+            }
             return new RestoreExecutionResult(false, string.Empty, ex.Message);
+        }
+        finally
+        {
+            TryDelete(temporary);
         }
     }
 
@@ -149,6 +208,19 @@ public sealed class DatabaseRestoreService
         catch
         {
             // WAL/SHM 文件被占用时保留，由下次启动的 SQLite 自行处理。
+        }
+    }
+
+    private static void DeleteRequired(string path)
+    {
+        if (!File.Exists(path)) return;
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException($"Cannot release SQLite sidecar '{path}'. Close every database user before restore.", ex);
         }
     }
 

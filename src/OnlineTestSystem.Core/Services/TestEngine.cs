@@ -13,6 +13,9 @@ public sealed class TestEngine
     private CancellationTokenSource? _loopCts;
     private CancellationTokenSource? _redLightCts;
     private Task? _loopTask;
+    private Task? _redLightTask;
+    private readonly SemaphoreSlim _sequenceGate = new(1, 1);
+    private int _isExecuting;
 
     private VacuumModelSetting _model = new();
     private AppRuntimeSettings _settings = new();
@@ -31,8 +34,7 @@ public sealed class TestEngine
     public TestSnapshot CurrentSnapshot { get; private set; } = new();
 
     /// <summary>测试流程是否正在跑：自动重连必须避开这段窗口，否则会打断采样。</summary>
-    public bool IsTesting => CurrentSnapshot.Phase is TestPhase.StartingStep
-        or TestPhase.WaitingStabilize or TestPhase.Sampling or TestPhase.SwitchingStep;
+    public bool IsTesting => Volatile.Read(ref _isExecuting) != 0;
 
     public event Action<TestSnapshot>? SnapshotUpdated;
     public event Func<double, Task<bool>>? ConfirmVoltageMismatchAsync;
@@ -72,6 +74,7 @@ public sealed class TestEngine
         CalibrationProfile amend3a,
         CalibrationProfile amend3b)
     {
+        TestConfigurationValidator.Validate(model, settings, amend3a, amend3b);
         _model = model;
         _settings = settings;
         _amend3a = amend3a;
@@ -98,20 +101,71 @@ public sealed class TestEngine
 
     public async Task StopMonitorAsync()
     {
-        if (_loopCts == null) return;
-        _loopCts.Cancel();
-        if (_loopTask != null)
+        if (_loopCts != null)
         {
-            try { await _loopTask; } catch (OperationCanceledException) { }
+            _loopCts.Cancel();
+            if (_loopTask != null)
+            {
+                try { await _loopTask; } catch (OperationCanceledException) { }
+            }
+            _loopCts.Dispose();
+            _loopCts = null;
+            _loopTask = null;
         }
-        _loopCts.Dispose();
-        _loopCts = null;
+
+        _redLightCts?.Cancel();
+        if (_redLightTask != null)
+        {
+            try { await _redLightTask; } catch (OperationCanceledException) { }
+            _redLightTask = null;
+        }
+        _redLightCts?.Dispose();
+        _redLightCts = null;
+    }
+
+    /// <summary>关机或切换到维护页时关闭全部输出；返回 false 表示硬件状态未确认安全。</summary>
+    public async Task<bool> StopOutputsAsync(CancellationToken ct = default)
+    {
+        await _sequenceGate.WaitAsync(ct);
+        try
+        {
+            _redLightCts?.Cancel();
+            bool safe = false;
+            try
+            {
+                safe = await _io.SetAllOffAsync(ct);
+                if (!safe)
+                    LogMessage?.Invoke("[IO] Failed to switch all outputs OFF; hardware safety state is unknown.");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogMessage?.Invoke($"[IO] Failed to switch all outputs OFF: {ex.Message}");
+            }
+
+            Publish(CurrentSnapshot with { OutputsSafe = safe });
+            return safe;
+        }
+        finally
+        {
+            _sequenceGate.Release();
+        }
     }
 
     private void Publish(TestSnapshot snapshot)
     {
         CurrentSnapshot = snapshot;
-        SnapshotUpdated?.Invoke(snapshot);
+        foreach (Action<TestSnapshot> handler in SnapshotUpdated?.GetInvocationList()
+                     .Cast<Action<TestSnapshot>>() ?? Array.Empty<Action<TestSnapshot>>())
+        {
+            try
+            {
+                handler(snapshot);
+            }
+            catch (Exception ex)
+            {
+                LogMessage?.Invoke($"Snapshot subscriber failed: {ex.Message}");
+            }
+        }
     }
 
     private async Task MonitorLoopAsync(CancellationToken ct)
@@ -168,6 +222,12 @@ public sealed class TestEngine
                     IsLiveElectricAvailable = true
                 });
 
+                if (CurrentSnapshot.Phase == TestPhase.Unsafe)
+                {
+                    await Task.Delay(250, ct);
+                    continue;
+                }
+
                 if (_waitingPowerOffAfterTest)
                 {
                     if (scaledElec.Current <= 0.05)
@@ -212,8 +272,10 @@ public sealed class TestEngine
                         }
                     }
 
-                    await RunSingleTestSequenceAsync(scaledElec, env, ct);
+                    // 一旦产品带电触发测试，任何失败都必须锁存到确认断电。
+                    // 不能等流程正常返回后才设置，否则采样期间抛异常会立即重新进入。
                     _waitingPowerOffAfterTest = true;
+                    await RunSingleTestSequenceAsync(scaledElec, env, ct);
                 }
             }
             catch (OperationCanceledException)
@@ -247,18 +309,67 @@ public sealed class TestEngine
     {
         if (_settings.EnableTempHumiSensor && _tempHumi.IsConnected)
         {
-            var reading = await _tempHumi.ReadAsync(ct);
+            EnvironmentReading? reading = null;
+            try
+            {
+                reading = await _tempHumi.ReadAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                LogMessage?.Invoke($"Environment sensor read failed; using configured defaults: {ex.Message}");
+            }
+
             if (reading.HasValue)
             {
-                double t = reading.Value.Temperature is >= 5 and <= 35 ? reading.Value.Temperature : _settings.DefaultTempC;
-                double h = reading.Value.Humidity is >= 10 and <= 80 ? reading.Value.Humidity : _settings.DefaultHumidityRh;
-                double p = reading.Value.AtmosphericPressure is > 95 and < 107 ? reading.Value.AtmosphericPressure : _settings.DefaultPressureKpa;
+                if (reading.Value.Quality == EnvironmentDataQuality.Invalid)
+                {
+                    return new EnvironmentReading(
+                        _settings.DefaultTempC,
+                        _settings.DefaultHumidityRh,
+                        _settings.DefaultPressureKpa,
+                        "Default",
+                        EnvironmentDataQuality.Default,
+                        "Temperature,Humidity,Pressure");
+                }
+
+                bool validTemperature = double.IsFinite(reading.Value.Temperature)
+                                        && reading.Value.Temperature is >= 5 and <= 35;
+                bool validHumidity = double.IsFinite(reading.Value.Humidity)
+                                     && reading.Value.Humidity is >= 10 and <= 80;
+                bool validPressure = double.IsFinite(reading.Value.AtmosphericPressure)
+                                     && reading.Value.AtmosphericPressure is > 95 and < 107;
+                double t = validTemperature ? reading.Value.Temperature : _settings.DefaultTempC;
+                double h = validHumidity ? reading.Value.Humidity : _settings.DefaultHumidityRh;
+                double p = validPressure ? reading.Value.AtmosphericPressure : _settings.DefaultPressureKpa;
+                var fallbackFields = new List<string>(3);
+                if (!validTemperature) fallbackFields.Add("Temperature");
+                if (!validHumidity) fallbackFields.Add("Humidity");
+                if (!validPressure) fallbackFields.Add("Pressure");
                 string source = string.IsNullOrWhiteSpace(reading.Value.Source) ? "Sensor" : reading.Value.Source;
-                return new EnvironmentReading(t, h, p, source);
+                if (fallbackFields.Count == 3)
+                    return new EnvironmentReading(
+                        t, h, p, "Default", EnvironmentDataQuality.Default, string.Join(',', fallbackFields));
+                if (fallbackFields.Count > 0)
+                    return new EnvironmentReading(
+                        t, h, p, "Mixed", EnvironmentDataQuality.Mixed, string.Join(',', fallbackFields));
+
+                var quality = string.Equals(source, "Mock", StringComparison.OrdinalIgnoreCase)
+                    ? EnvironmentDataQuality.Mock
+                    : EnvironmentDataQuality.Measured;
+                return new EnvironmentReading(t, h, p, source, quality);
             }
         }
         return new EnvironmentReading(
-            _settings.DefaultTempC, _settings.DefaultHumidityRh, _settings.DefaultPressureKpa, "Default");
+            _settings.DefaultTempC,
+            _settings.DefaultHumidityRh,
+            _settings.DefaultPressureKpa,
+            "Default",
+            EnvironmentDataQuality.Default,
+            "Temperature,Humidity,Pressure");
     }
 
     /// <summary>
@@ -277,10 +388,8 @@ public sealed class TestEngine
             if (string.Equals(_amend3b.ProfileKey, key, StringComparison.OrdinalIgnoreCase))
                 return _amend3b;
 
-            // 配方里存了一个当前不存在的档名（例如档位被删/改名）：
-            // 不能静默回落到自动选档，否则系数会悄悄变。给出告警后仍按自动选档继续，
-            // 保证产线不因配置笔误停线，但日志留痕。
-            LogMessage?.Invoke($"CalibrationProfileKey '{key}' not found; falling back to auto selection.");
+            throw new TestConfigurationException(
+                $"Calibration profile '{key}' is missing for model '{_model.ModelName}'.");
         }
         return AirParaCalculator.SelectCalibrationProfile(testVolt, _amend3a, _amend3b);
     }
@@ -290,37 +399,40 @@ public sealed class TestEngine
         EnvironmentReading env,
         CancellationToken ct)
     {
-        using var testScope = BeginTestScope?.Invoke();
-        var recId = TestRecordId.Create();
-        var startedAt = DateTime.UtcNow;
-        _lastSampleFailure = null;
-        _stepIndex = 0;
-        _totalSteps = (_model.EnableOpenTest ? 1 : 0)
-                    + (_model.EnableEta1Test ? 1 : 0)
-                    + (_model.EnableEta2Test ? 1 : 0)
-                    + (_model.EnableEta3Test ? 1 : 0)
-                    + (_model.EnableVacTest ? 1 : 0);
-
-        if (_totalSteps == 0)
-        {
-            _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
-            Publish(CurrentSnapshot with
-            {
-                Phase = TestPhase.Failed,
-                OverallStatus = JudgementStatus.NotTested,
-                StepMessage = L("ErrNoTestSteps", "No test steps are enabled - Test Aborted"),
-                StepIndex = 0,
-                TotalSteps = 0,
-                StepProgress = 0,
-                StepRemainingSeconds = 0
-            });
-            return null;
-        }
-
-        var calib = ResolveCalibrationProfile(initialElec.Voltage);
-
+        await _sequenceGate.WaitAsync(ct);
+        Interlocked.Exchange(ref _isExecuting, 1);
+        IDisposable? testScope = null;
         try
         {
+            testScope = BeginTestScope?.Invoke();
+            var recId = TestRecordId.Create();
+            var startedAt = DateTime.UtcNow;
+            _lastSampleFailure = null;
+            _stepIndex = 0;
+            _totalSteps = (_model.EnableOpenTest ? 1 : 0)
+                        + (_model.EnableEta1Test ? 1 : 0)
+                        + (_model.EnableEta2Test ? 1 : 0)
+                        + (_model.EnableEta3Test ? 1 : 0)
+                        + (_model.EnableVacTest ? 1 : 0);
+
+            if (_totalSteps == 0)
+            {
+                _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
+                Publish(CurrentSnapshot with
+                {
+                    Phase = TestPhase.Failed,
+                    OverallStatus = JudgementStatus.NotTested,
+                    StepMessage = L("ErrNoTestSteps", "No test steps are enabled - Test Aborted"),
+                    StepIndex = 0,
+                    TotalSteps = 0,
+                    StepProgress = 0,
+                    StepRemainingSeconds = 0
+                });
+                return null;
+            }
+
+            var calib = ResolveCalibrationProfile(initialElec.Voltage);
+
             if (!await InitCylindersAsync(ct))
             {
                 await AbortTestAsync(L("ErrCylinderInit", "Cylinder Init Error - Test Fail"), ct);
@@ -348,7 +460,7 @@ public sealed class TestEngine
                 EnvTempC = env.Temperature,
                 EnvHumiRh = env.Humidity,
                 EnvPressureKpa = env.AtmosphericPressure,
-                SpecSnapshotJson = SpecSnapshot.From(_model, calib, env.Source).ToJson()
+                SpecSnapshotJson = SpecSnapshot.From(_model, calib, env).ToJson()
             };
 
             double exportP = 0, exportEta = 0;
@@ -627,7 +739,7 @@ public sealed class TestEngine
                 // 指示灯失败只记日志：此刻测量已完成、记录有效，不能因为灯没亮就丢弃结果
                 await TrySetChannelAsync(3, true, ct);
                 await TrySetChannelAsync(4, false, ct);
-                _ = TurnOffRedLightAfterDelayAsync(_model.NgTime, _redLightCts.Token);
+                _redLightTask = TurnOffRedLightAfterDelayAsync(_model.NgTime, _redLightCts.Token);
             }
             else
             {
@@ -642,26 +754,18 @@ public sealed class TestEngine
                 {
                     if (RequestBarcodeAsync == null)
                     {
-                        _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
-                        Publish(CurrentSnapshot with
-                        {
-                            Phase = TestPhase.Failed,
-                            OverallStatus = overall,
-                            StepMessage = L("StepBarcodeRequired", "Barcode Required - Not Saved")
-                        });
+                        await AbortTestAsync(
+                            L("StepBarcodeRequired", "Barcode Required - Not Saved"),
+                            ct);
                         return null;
                     }
 
                     var prompted = await RequestBarcodeAsync();
                     if (prompted == null)
                     {
-                        _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
-                        Publish(CurrentSnapshot with
-                        {
-                            Phase = TestPhase.Failed,
-                            OverallStatus = overall,
-                            StepMessage = L("StepBarcodeCancelled", "Barcode Cancelled - Not Saved")
-                        });
+                        await AbortTestAsync(
+                            L("StepBarcodeCancelled", "Barcode Cancelled - Not Saved"),
+                            ct);
                         return null;
                     }
                     sn = prompted.Trim();
@@ -671,7 +775,7 @@ public sealed class TestEngine
 
             Publish(CurrentSnapshot with
             {
-                Phase = TestPhase.Completed,
+                Phase = TestPhase.Finalizing,
                 OverallStatus = overall,
                 StepMessage = isNg
                     ? L("StepTestNg", "Test NG,Please Retest")
@@ -680,23 +784,45 @@ public sealed class TestEngine
 
             if (TestCompletedAsync != null)
             {
-                await TestCompletedAsync(record);
+                foreach (Func<TestRecord, Task> handler in TestCompletedAsync.GetInvocationList()
+                             .Cast<Func<TestRecord, Task>>())
+                {
+                    try
+                    {
+                        await handler(record);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogMessage?.Invoke($"Result persistence callback failed: {ex.Message}");
+                    }
+                }
             }
 
+            Publish(CurrentSnapshot with { Phase = TestPhase.Completed });
             return record;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
-            using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            await InitCylindersAsync(cleanupCts.Token);
-            Publish(CurrentSnapshot with
-            {
-                Phase = TestPhase.Failed,
-                OverallStatus = JudgementStatus.NotTested,
-                StepMessage = L("ErrTestCancelled", "Test cancelled - outputs reset")
-            });
+            await AbortTestAsync(
+                L("ErrTestCancelled", "Test cancelled - outputs reset"),
+                CancellationToken.None);
             return null;
+        }
+        catch (Exception ex)
+        {
+            LogMessage?.Invoke($"Test sequence failed: {ex}");
+            _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
+            await AbortTestAsync(
+                L("ErrTestSequence", "Test sequence failed - outputs reset"),
+                CancellationToken.None);
+            return null;
+        }
+        finally
+        {
+            testScope?.Dispose();
+            Interlocked.Exchange(ref _isExecuting, 0);
+            _sequenceGate.Release();
         }
     }
 
@@ -756,11 +882,30 @@ public sealed class TestEngine
     private async Task AbortTestAsync(string stepMessage, CancellationToken ct)
     {
         _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
-        try { await InitCylindersAsync(ct); } catch { }
+        bool outputsSafe = false;
+        try
+        {
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            linkedCts.CancelAfter(TimeSpan.FromSeconds(2));
+            outputsSafe = await InitCylindersAsync(linkedCts.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogMessage?.Invoke($"[IO] Safety reset threw an exception: {ex.Message}");
+        }
+        catch (OperationCanceledException)
+        {
+            LogMessage?.Invoke("[IO] Safety reset timed out; hardware state is unknown.");
+        }
+
         Publish(CurrentSnapshot with
         {
-            Phase = TestPhase.Failed,
-            StepMessage = stepMessage
+            Phase = outputsSafe ? TestPhase.Failed : TestPhase.Unsafe,
+            OverallStatus = JudgementStatus.NotTested,
+            OutputsSafe = outputsSafe,
+            StepMessage = outputsSafe
+                ? stepMessage
+                : L("ErrOutputsUnsafe", "Outputs could not be reset. Keep the test bench powered off and contact maintenance.")
         });
     }
 

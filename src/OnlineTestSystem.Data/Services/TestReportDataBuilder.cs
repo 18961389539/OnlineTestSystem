@@ -37,7 +37,12 @@ public sealed class TestReportDataBuilder
             .Select(x => $"{x.Label} {x.Value}{x.Unit} ({x.RangeText})")
             .ToList();
 
-        bool hasEnv = record.EnvTempC != 0 || record.EnvHumiRh != 0 || record.EnvPressureKpa != 0;
+        bool envNonZero = record.EnvTempC != 0 || record.EnvHumiRh != 0 || record.EnvPressureKpa != 0;
+        bool envDefaultOrInvalid = string.Equals(snapshot?.EnvironmentSource, "Default", StringComparison.OrdinalIgnoreCase)
+                                   || string.Equals(snapshot?.EnvironmentSource, "Invalid", StringComparison.OrdinalIgnoreCase)
+                                   || string.Equals(snapshot?.EnvironmentQuality, nameof(EnvironmentDataQuality.Default), StringComparison.OrdinalIgnoreCase)
+                                   || string.Equals(snapshot?.EnvironmentQuality, nameof(EnvironmentDataQuality.Invalid), StringComparison.OrdinalIgnoreCase);
+        bool hasEnv = envNonZero && !envDefaultOrInvalid;
 
         return new TestReportData(
             ReportNo: record.RecId,

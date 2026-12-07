@@ -99,6 +99,34 @@ public class ReportAndLabelTests
     }
 
     [Fact]
+    public void SpecSnapshot_EmptySourceDoesNotClaimMeasuredQuality()
+    {
+        var snapshot = SpecSnapshot.From(Model(), new CalibrationProfile { ProfileKey = "Amend3a" });
+        Assert.Equal(string.Empty, snapshot.EnvironmentSource);
+        Assert.Equal(string.Empty, snapshot.EnvironmentQuality);
+    }
+
+    [Fact]
+    public void Builder_OmitsEnvironmentMeasurements_WhenSourceIsDefault()
+    {
+        var snapshot = SpecSnapshot.From(
+            Model(),
+            new CalibrationProfile { ProfileKey = "Amend3a" },
+            new EnvironmentReading(20.0, 60.0, 101.3, "Default", EnvironmentDataQuality.Default, "Temperature,Humidity,Pressure")).ToJson();
+
+        var record = SampleRecord(snapshot);
+        record.EnvTempC = 20.0;
+        record.EnvHumiRh = 60.0;
+        record.EnvPressureKpa = 101.3;
+
+        var data = new TestReportDataBuilder().Build(record, Model(), ReportTexts.Default);
+
+        Assert.Null(data.EnvTempC);
+        Assert.Null(data.EnvHumiRh);
+        Assert.Null(data.EnvPressureKpa);
+    }
+
+    [Fact]
     public void Builder_PrefersSnapshotOverCurrentModel()
     {
         var snapshot = SpecSnapshot.From(Model(qHi: 60), new CalibrationProfile { ProfileKey = "Amend3a" }).ToJson();

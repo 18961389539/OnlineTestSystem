@@ -49,9 +49,7 @@ public sealed class BdswlTempHumiSensor : ITempHumiSensor
         double temp = ((resp[3] << 8) + resp[4] - 2000) / 100.0;
         double humi = ((resp[5] << 8) + resp[6]) / 100.0;
         double press = ((resp[11] << 8) + resp[12]) * 10.0 / 1000.0;
-        if (press is > 107 or < 99) press = 101.39;
-
-        return new EnvironmentReading(temp, humi, press);
+        return new EnvironmentReading(temp, humi, press, "Sensor", EnvironmentDataQuality.Measured);
     }
 
     public ValueTask DisposeAsync() => _channel.DisposeAsync();

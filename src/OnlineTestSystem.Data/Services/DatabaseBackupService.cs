@@ -21,10 +21,12 @@ public sealed record DatabaseFileInfo(string Path, long SizeBytes, DateTime? Las
 public sealed class DatabaseBackupService
 {
     private readonly IDbContextFactory<AppDbContext> _factory;
+    private readonly AuditAnchorStore? _auditAnchorStore;
 
-    public DatabaseBackupService(IDbContextFactory<AppDbContext> factory)
+    public DatabaseBackupService(IDbContextFactory<AppDbContext> factory, AuditAnchorStore? auditAnchorStore = null)
     {
         _factory = factory;
+        _auditAnchorStore = auditAnchorStore;
     }
 
     public async Task<DatabaseFileInfo> GetInfoAsync(CancellationToken ct = default)
@@ -64,13 +66,32 @@ public sealed class DatabaseBackupService
         return Path.Combine(exportDirectory, "Backup");
     }
 
+    /// <summary>
+    /// 最近一次备份的降级说明。非 null 表示备份文件本身可用、但审计锚定侧车没写成功，
+    /// 该备份的完整性校验只能依赖库内链尾（<see cref="GetAuditAnchorSidecarPath"/> 不存在）。
+    /// </summary>
+    public string? LastBackupWarning { get; private set; }
+
     public async Task<string> BackupAsync(string backupDirectory, CancellationToken ct = default)
     {
+        LastBackupWarning = null;
         Directory.CreateDirectory(backupDirectory);
 
         string target = Path.Combine(
             backupDirectory,
             $"OnlineTest_{DateTime.Now:yyyyMMdd_HHmmss_fff}.db");
+
+        // 锚定必须在 VACUUM 之前取：备份是那一刻的一致快照，之后审计还会继续推进，
+        // 用「之后」的锚定会让这份备份永远校验不过（锚定的链头在备份里根本不存在）。
+        // 读锚定只是读一个外部 JSON 文件，不需要审计门闩；而 VACUUM 期间持门闩
+        // 会把整个界面的审计写入（保存配方、登录、打印……）一起卡住。
+        AuditAnchor? anchorSnapshot = null;
+        if (_auditAnchorStore != null)
+        {
+            anchorSnapshot = await _auditAnchorStore.ReadAsync(ct);
+            if (anchorSnapshot == null && File.Exists(_auditAnchorStore.Path))
+                LastBackupWarning = $"Audit anchor '{_auditAnchorStore.Path}' is unreadable; the backup has no anchor sidecar.";
+        }
 
         await using var db = await _factory.CreateDbContextAsync(ct);
         await db.Database.OpenConnectionAsync(ct);
@@ -81,6 +102,24 @@ public sealed class DatabaseBackupService
 #pragma warning disable EF1002
         await db.Database.ExecuteSqlRawAsync($"VACUUM INTO '{escaped}';", ct);
 #pragma warning restore EF1002
+
+        if (_auditAnchorStore != null && anchorSnapshot != null)
+        {
+            try
+            {
+                await new AuditAnchorStore(GetAuditAnchorSidecarPath(target)).WriteAsync(anchorSnapshot, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // 侧车写失败不该把一份已经生成好的备份判死：库文件是完整的，
+                // 恢复时侧车缺失只会让校验退化为「只看库内链尾」。
+                LastBackupWarning = $"Audit anchor sidecar could not be written: {ex.Message}";
+            }
+        }
 
         return target;
     }
@@ -111,6 +150,9 @@ public sealed class DatabaseBackupService
             .ToList();
     }
 
+    public static string GetAuditAnchorSidecarPath(string databasePath)
+        => databasePath + ".audit-anchor.json";
+
     /// <summary>只保留最近 keep 份，返回删除数量。</summary>
     public static int Prune(string backupDirectory, int keep)
     {
@@ -123,6 +165,8 @@ public sealed class DatabaseBackupService
             try
             {
                 file.Delete();
+                string anchorPath = GetAuditAnchorSidecarPath(file.FullName);
+                if (File.Exists(anchorPath)) File.Delete(anchorPath);
                 deleted++;
             }
             catch

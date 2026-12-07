@@ -105,11 +105,39 @@ public class ModelSettingsPageTests : IDisposable
             vm.CalibrationProfileKey = "Amend3b";
             Assert.True(vm.ValidateModelFields(out _));
 
+            // 引擎 ResolveCalibrationProfile 是 OrdinalIgnoreCase 匹配的，
+            // 前端校验必须同样宽容，否则「界面存不下去、引擎却认得」。
+            vm.CalibrationProfileKey = "amend3b";
+            Assert.True(vm.ValidateModelFields(out _));
+
             // 语言切换后重算下拉文案：必须保留选中项，也不能把表单记成「有未保存改动」
             bool dirtyBefore = vm.IsDirty;
             vm.RefreshCalibrationOptionLabels();
             Assert.Equal(3, vm.CalibrationOptions.Count);
-            Assert.Equal("Amend3b", vm.CalibrationProfileKey);
+            Assert.Equal("amend3b", vm.CalibrationProfileKey);
+            Assert.Equal(dirtyBefore, vm.IsDirty);
+        });
+
+    [Fact]
+    public Task RefreshLocalizedText_RebuildsCalibrationLabelsWithoutTouchingSelection()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await Task.CompletedTask;
+
+            vm.CalibrationProfileKey = "Amend3a";
+            bool dirtyBefore = vm.IsDirty;
+            var before = vm.CalibrationOptions.ToList();
+            Assert.Equal(3, before.Count);
+
+            // 系统设置页/顶部语言下拉切语言只走 MainWindow 的 LanguageChanged → RefreshLocalizedText，
+            // 不经过保存路径；下拉文案若只挂在保存后重算，这里就会留着旧语言。
+            vm.RefreshLocalizedText();
+
+            Assert.Equal(3, vm.CalibrationOptions.Count);
+            Assert.NotSame(before[0], vm.CalibrationOptions[0]);   // 真的重建了，不是原地不动
+            Assert.Equal("Amend3a", vm.CalibrationProfileKey);
             Assert.Equal(dirtyBefore, vm.IsDirty);
         });
 

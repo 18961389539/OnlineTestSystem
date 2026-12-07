@@ -250,6 +250,76 @@ public class DeviceOpsTests : IDisposable
     }
 
     [Fact]
+    public async Task BackupAndRestore_KeepDatabaseAndAuditAnchorAsOneUnit()
+    {
+        string anchorPath = Path.Combine(_tempDir, "anchors", "audit-anchor.json");
+        var anchorStore = new AuditAnchorStore(anchorPath);
+        var audit = new AuditService(_factory, anchorStore);
+        await audit.LogAsync("admin", "Administrator", AuditActions.SaveModel, "C3003-B3");
+
+        var backup = new DatabaseBackupService(_factory, anchorStore);
+        string backupPath = await backup.BackupAsync(Path.Combine(_tempDir, "anchored_backup"));
+        string sidecar = DatabaseBackupService.GetAuditAnchorSidecarPath(backupPath);
+        Assert.True(File.Exists(sidecar));
+
+        await audit.LogAsync("admin", "Administrator", AuditActions.Login, "session");
+        Assert.True((await new AuditIntegrityService(_factory, anchorStore).VerifyAsync()).Success);
+
+        string productionPath = (await backup.GetInfoAsync()).Path;
+        var restore = new DatabaseRestoreService(anchorStore);
+        var restored = await restore.RestoreToProductionAsync(
+            backupPath,
+            productionPath,
+            Path.Combine(_tempDir, "anchored_restore"),
+            Path.Combine(_tempDir, "anchored_pre_restore"));
+
+        Assert.True(restored.Success, restored.Error);
+        var integrity = await new AuditIntegrityService(_factory, anchorStore).VerifyAsync();
+        Assert.True(integrity.Success, integrity.Failure);
+        Assert.Equal(1, integrity.Checked);
+    }
+
+    /// <summary>
+    /// 锚定侧车读不出来时，备份本身仍然要能出（库文件是完整的）；
+    /// 只是要给出降级说明，让调用方知道这份备份的完整性校验少了外部锚定。
+    /// 以前的实现是抛异常 → 整份备份作废，用户只会看到「备份失败」。
+    /// </summary>
+    [Fact]
+    public async Task Backup_WithUnreadableAnchor_StillProducesUsableBackupAndWarns()
+    {
+        string anchorPath = Path.Combine(_tempDir, "broken-anchor", "audit-anchor.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(anchorPath)!);
+        File.WriteAllText(anchorPath, "{ this is not json ");
+
+        var anchorStore = new AuditAnchorStore(anchorPath);
+        var backup = new DatabaseBackupService(_factory, anchorStore);
+        string dir = Path.Combine(_tempDir, "backup_no_anchor");
+        string path = await backup.BackupAsync(dir);
+
+        Assert.True(File.Exists(path));
+        Assert.True(new FileInfo(path).Length > 0);
+        Assert.NotNull(backup.LastBackupWarning);
+        Assert.False(File.Exists(DatabaseBackupService.GetAuditAnchorSidecarPath(path)));
+
+        // 缺侧车时校验只走库内链尾，不能因此判这份备份不可用
+        var restore = new DatabaseRestoreService(anchorStore);
+        var verification = await restore.VerifyAsync(path, Path.Combine(_tempDir, "verify_no_anchor"));
+        Assert.True(verification.Success, verification.Error);
+    }
+
+    [Fact]
+    public async Task AuditAnchorWrite_LeavesNoTempFilesBehind()
+    {
+        string anchorPath = Path.Combine(_tempDir, "anchors_tmp", "audit-anchor.json");
+        var anchorStore = new AuditAnchorStore(anchorPath);
+        await anchorStore.WriteAsync(new AuditAnchor(1, new string('a', 64), DateTime.Now));
+        await anchorStore.WriteAsync(new AuditAnchor(2, new string('b', 64), DateTime.Now));
+
+        var leftovers = Directory.GetFiles(Path.GetDirectoryName(anchorPath)!, "*.tmp");
+        Assert.Empty(leftovers);
+    }
+
+    [Fact]
     public void LogTail_ReturnsLastLinesOnly()
     {
         string path = Path.Combine(_logDir, "app-20261205.log");

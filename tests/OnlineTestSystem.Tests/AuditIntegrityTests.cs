@@ -59,6 +59,26 @@ public class AuditIntegrityTests : IDisposable
     }
 
     [Fact]
+    public async Task Chain_ConcurrentWritesRemainLinearAndAnchored()
+    {
+        await Task.WhenAll(Enumerable.Range(0, 24).Select(index =>
+            _audit.LogAsync(
+                "admin",
+                "Administrator",
+                AuditActions.Login,
+                $"session-{index:D2}")));
+
+        var result = await _integrity.VerifyAsync();
+
+        Assert.True(result.Success, result.Failure);
+        Assert.True(result.Anchored);
+        Assert.Equal(24, result.Checked);
+        Assert.Equal(0, result.Unanchored);
+        await using var db = _factory.CreateDbContext();
+        Assert.Equal(24, await db.AuditEntries.CountAsync());
+    }
+
+    [Fact]
     public async Task Chain_DetectsModifiedRecord()
     {
         await LogThreeAsync();

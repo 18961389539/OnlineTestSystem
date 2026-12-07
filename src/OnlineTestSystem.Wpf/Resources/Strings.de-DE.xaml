@@ -81,6 +81,8 @@
     <sys:String x:Key="ErrSample">Messfehler – Test fehlgeschlagen</sys:String>
     <sys:String x:Key="ErrElectricRead">Stromzähler-Lesefehler – Test fehlgeschlagen</sys:String>
     <sys:String x:Key="ErrVacuumRead">Vakuum-Lesefehler – Test fehlgeschlagen</sys:String>
+    <sys:String x:Key="ErrTestSequence">Prüfablauf fehlgeschlagen – Ausgänge zurückgesetzt</sys:String>
+    <sys:String x:Key="ErrOutputsUnsafe">Ausgänge konnten nicht sicher zurückgesetzt werden. Prüfstand ausgeschaltet lassen und Wartung verständigen.</sys:String>
 
     <!-- SplashWindow -->
     <sys:String x:Key="SplashLicensed">Lizenz für Produktionslinie</sys:String>
@@ -168,6 +170,7 @@
     <sys:String x:Key="TipModelLabelHeightDetail">Etikettenhöhe für dieses Modell, 15–150 mm.</sys:String>
     <sys:String x:Key="ValDcSettings">Die DC-Spannungsschwelle muss größer als 0 und der Reihenmultiplikator mindestens 1 sein.</sys:String>
     <sys:String x:Key="ValCalibrationKey">Kalibrierprofil „{0}“ existiert nicht. Bitte Automatisch oder ein vorhandenes Profil wählen.</sys:String>
+    <sys:String x:Key="ValCalibrationFactor">Alle Kalibrierfaktoren und die Standardspannung müssen größer als 0 sein.</sys:String>
     <sys:String x:Key="MsgLabelSettingsMoved">Etikettengröße und automatischer Druck wurden nach „Modellparameter → Testkombination“ verschoben und gelten nun pro Modell.</sys:String>
 
     <!-- CalibrationWindow -->
@@ -214,6 +217,9 @@
     <sys:String x:Key="HdEnvSourceSensor">Sensorwert</sys:String>
     <sys:String x:Key="HdEnvSourceDefault">Konfigurierter Standardwert</sys:String>
     <sys:String x:Key="HdEnvSourceMock">Simulierte Daten</sys:String>
+    <sys:String x:Key="HdEnvSourceMixed">Sensor- und Standardwert gemischt</sys:String>
+    <sys:String x:Key="HdEnvSourceInvalid">Ungültige Daten</sys:String>
+    <sys:String x:Key="HdEnvFallbackFields"> (Standardwerte: {0})</sys:String>
     <sys:String x:Key="HdEnvSourceUnknown">Umgebungsdaten: nicht erfasst (Altdatensatz)</sys:String>
     <sys:String x:Key="HdLimitSnapshot">Datensatz-Snapshot</sys:String>
     <sys:String x:Key="HdLimitCurrent">Grenzwerte des aktuellen Modells</sys:String>
@@ -350,6 +356,8 @@
     <sys:String x:Key="MockStatusPrefix">Simulation: </sys:String>
     <sys:String x:Key="MsgNoConnectionErrors">Keine Verbindungsfehler beim letzten Start.</sys:String>
     <sys:String x:Key="MsgModelSaved">Modell gespeichert: {0}</sys:String>
+    <sys:String x:Key="MsgConfigReloadFailed">Rezept gespeichert, aber die Laufzeitkonfiguration wurde abgelehnt:&#10;{0}&#10;&#10;Bitte das Rezept korrigieren und erneut speichern.</sys:String>
+    <sys:String x:Key="MsgConfigReloadError">Rezept gespeichert, aber das Neuladen der Laufzeitkonfiguration ist fehlgeschlagen:&#10;{0}</sys:String>
     <sys:String x:Key="MsgSaveModelFailed">Speichern fehlgeschlagen: {0}</sys:String>
     <sys:String x:Key="MsgSaveCalibrationFailed">Speichern fehlgeschlagen: {0}</sys:String>
     <sys:String x:Key="MsgCalibrationSaved">Kalibrierprofil gespeichert: {0}</sys:String>
@@ -422,7 +430,9 @@
     <sys:String x:Key="MsgVoltageMismatch">Abweichung zwischen Istspannung und Nennspannung {0:0} V. Prüfung fortsetzen?&#10;„Ja“ = fortsetzen, „Nein“ = Spannung ändern.</sys:String>
     <sys:String x:Key="MsgConfirmExit">Eine Prüfung läuft. Anhalten und beenden?</sys:String>
     <sys:String x:Key="MsgSaveSnFailed">Seriennummer konnte nicht gespeichert werden. Die Anwendung bleibt geöffnet.&#10;{0}</sys:String>
+    <sys:String x:Key="MsgForceExitUnsafeOutputs">Ausgänge konnten nicht sicher als AUS bestätigt werden:&#10;{0}&#10;&#10;Prüfstand ausgeschaltet lassen. Anwendung trotzdem schließen?</sys:String>
     <sys:String x:Key="MsgConfirmDeleteModel">Modell „{0}“ löschen?</sys:String>
+    <sys:String x:Key="MsgDeleteLastModelBlocked">Mindestens ein Prüfmodell muss konfiguriert bleiben.</sys:String>
     <sys:String x:Key="MsgSelectLegacyFolder">Altbestand-VB6-Projektordner auswählen (mit .ini und .sql)</sys:String>
     <sys:String x:Key="MsgLegacyImportResult">Modelle hinzugefügt: {0}, durch Altbestand überschrieben: {1}, Testdatensätze: {2}, INI geladen: {3}</sys:String>
     <sys:String x:Key="MsgImportFailed">Import fehlgeschlagen: {0}</sys:String>
@@ -738,6 +748,7 @@
     <sys:String x:Key="MsgRestoreSelectedSecondConfirm">Zweite Bestätigung: Die Produktionsdatenbank wird ersetzt. Fortfahren?</sys:String>
     <sys:String x:Key="MsgRestoreSelectedOk">Datenbank wiederhergestellt. Die Anwendung wird geschlossen; bitte erneut starten.&#10;&#10;Sicherung vor der Wiederherstellung:&#10;{0}</sys:String>
     <sys:String x:Key="MsgRestoreSelectedFailed">Wiederherstellung fehlgeschlagen: {0}</sys:String>
+    <sys:String x:Key="MsgRestoreAnchorWarning">Audit-Anker-Warnung: </sys:String>
     <sys:String x:Key="MsgRestoreVerifiedAt">Geprüft {0:HH:mm}</sys:String>
     <sys:String x:Key="MsgRestoreFailedShort">Prüfung fehlgeschlagen</sys:String>
     <sys:String x:Key="MsgRestoreVerifyOk">Wiederherstellung geprüft: {0}&#10;&#10;Testdatensätze: {1}&#10;Modelle: {2}&#10;Kalibrierungen: {3}&#10;Audit-Einträge: {4}&#10;Benutzer: {5}&#10;&#10;Wiederhergestellte Kopie:&#10;{6}&#10;&#10;Die Produktionsdatenbank wurde nicht verändert.</sys:String>
@@ -746,6 +757,7 @@
     <sys:String x:Key="TipOpsOpenLogFolderDetail">Öffnet den Protokollordner im Datei-Explorer zum Anzeigen oder Archivieren von Protokolldateien.</sys:String>
     <sys:String x:Key="BtnExportDiagnostics">Diagnose exportieren</sys:String>
     <sys:String x:Key="MsgBackupDone">Sicherung erstellt: {0}</sys:String>
+    <sys:String x:Key="MsgBackupAnchorMissing">Sicherung erstellt, aber die Anker-Datei der Auditkette fehlt. Die Integritätsprüfung dieser Sicherung stützt sich nur auf die Auditkette in der Datenbank.</sys:String>
     <sys:String x:Key="MsgBackupFailed">Sicherung fehlgeschlagen: {0}</sys:String>
     <sys:String x:Key="MsgDiagnosticsDone">Diagnosepaket erstellt:&#10;{0}&#10;&#10;Ordner jetzt öffnen?</sys:String>
     <sys:String x:Key="MsgDiagnosticsFailed">Diagnoseexport fehlgeschlagen: {0}</sys:String>
@@ -1292,6 +1304,7 @@
     <sys:String x:Key="TxtLastTestDetail">Luftvolumen {0:0.00} {1} · Leistung {2:0.00} W · Vakuum {3:0.00} kPa</sys:String>
     <sys:String x:Key="TxtVerdictSopTitle">Testablauf</sys:String>
     <sys:String x:Key="TxtVerdictPending">AUSSTEHEND</sys:String>
+    <sys:String x:Key="TxtVerdictUnsafe">UNSICHER</sys:String>
     <sys:String x:Key="TxtStepWaiting">Warten auf Test…</sys:String>
 
     <!-- History: column visibility groups -->

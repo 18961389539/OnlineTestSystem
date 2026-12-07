@@ -65,11 +65,14 @@ public sealed class OnlineTestRepository
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
         var settings = await db.RuntimeSettings.AsNoTracking().FirstOrDefaultAsync(ct);
-        if (settings != null)
+        if (settings != null && !string.IsNullOrWhiteSpace(settings.ActiveModelName))
         {
             var found = await db.VacuumSettings.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.ModelName == settings.ActiveModelName, ct);
-            if (found != null) return found;
+            if (found == null)
+                throw new OnlineTestSystem.Core.Services.TestConfigurationException(
+                    $"The configured active model '{settings.ActiveModelName}' does not exist.");
+            return found;
         }
         return await db.VacuumSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new VacuumModelSetting();
     }
@@ -100,6 +103,7 @@ public sealed class OnlineTestRepository
         IReadOnlyList<AuditEntry>? audits,
         CancellationToken ct = default)
     {
+        using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         await ApplyModelAsync(db, model, ct);
         await ApplyRuntimeSettingsAsync(db, settings, ct);
@@ -118,6 +122,7 @@ public sealed class OnlineTestRepository
     /// <summary>删除机型与对应审计同事务提交。</summary>
     public async Task<bool> DeleteModelWithAuditAsync(int id, AuditEntry? audit, CancellationToken ct = default)
     {
+        using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         bool deleted = await ApplyDeleteModelAsync(db, id, ct);
         if (!deleted) return false;
@@ -130,10 +135,11 @@ public sealed class OnlineTestRepository
     public async Task<(CalibrationProfile Amend3a, CalibrationProfile Amend3b)> GetCalibrationProfilesAsync(CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        var a = await db.CalibrationProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.ProfileKey == "Amend3a", ct)
-                ?? new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 223 };
-        var b = await db.CalibrationProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.ProfileKey == "Amend3b", ct)
-                ?? new CalibrationProfile { ProfileKey = "Amend3b", StandardVoltage = 222 };
+        var a = await db.CalibrationProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.ProfileKey == "Amend3a", ct);
+        var b = await db.CalibrationProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.ProfileKey == "Amend3b", ct);
+        if (a == null || b == null)
+            throw new OnlineTestSystem.Core.Services.TestConfigurationException(
+                "Both Amend3a and Amend3b calibration profiles must be configured.");
         return (a, b);
     }
 
@@ -150,6 +156,7 @@ public sealed class OnlineTestRepository
         AuditEntry? audit,
         CancellationToken ct = default)
     {
+        using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         await ApplyCalibrationAsync(db, profile, ct);
         if (audit != null) await AuditChain.AttachAsync(db, audit, ct);
@@ -175,6 +182,7 @@ public sealed class OnlineTestRepository
         AuditEntry? audit,
         CancellationToken ct = default)
     {
+        using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         await ApplyRuntimeSettingsAsync(db, settings, ct);
         if (audit != null) await AuditChain.AttachAsync(db, audit, ct);
@@ -237,6 +245,9 @@ public sealed class OnlineTestRepository
     {
         var item = await db.VacuumSettings.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (item == null) return false;
+        if (!await db.VacuumSettings.AnyAsync(x => x.Id != id, ct))
+            throw new OnlineTestSystem.Core.Services.TestConfigurationException(
+                "At least one test model must remain configured.");
 
         string deletedName = item.ModelName;
         db.VacuumSettings.Remove(item);
@@ -361,6 +372,7 @@ public sealed class OnlineTestRepository
         if (string.IsNullOrWhiteSpace(record.RecId))
             record.RecId = OnlineTestSystem.Core.Services.TestRecordId.Create();
 
+        using var statisticsWrite = await DatabaseWriteGate.EnterStatisticsAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
 
         // 幂等保存：同一 RecId 已存在说明这条记录之前已经写成功（只是调用方没收到结果），
@@ -393,6 +405,7 @@ public sealed class OnlineTestRepository
 
     public async Task<ShiftStatistics> ResetShiftStatisticsAsync(CancellationToken ct = default)
     {
+        using var statisticsWrite = await DatabaseWriteGate.EnterStatisticsAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         var stats = await db.ShiftStatistics.FirstOrDefaultAsync(ct);
         if (stats == null)
@@ -417,6 +430,7 @@ public sealed class OnlineTestRepository
     public async Task SaveShiftSerialNumberAsync(string? serialNumber, CancellationToken ct = default)
     {
         if (serialNumber == null) return;
+        using var statisticsWrite = await DatabaseWriteGate.EnterStatisticsAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         var stats = await db.ShiftStatistics.FirstOrDefaultAsync(ct);
         if (stats == null)

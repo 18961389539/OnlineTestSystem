@@ -216,6 +216,64 @@ public class SqliteRepositoryAndExportTests : IDisposable
     }
 
     [Fact]
+    public async Task ConcurrentResultWrites_DoNotLoseShiftStatistics()
+    {
+        var repo = new OnlineTestRepository(_factory);
+        var writes = Enumerable.Range(0, 40).Select(index =>
+            repo.RecordTestResultAndUpdateStatsAsync(new TestRecord
+            {
+                RecId = $"CONCURRENT-{index:D3}",
+                Sn = $"SN-{index:D3}",
+                ModelName = "C3003-B3",
+                TestValue = index % 2 == 0 ? "OK" : "NG"
+            }));
+
+        await Task.WhenAll(writes);
+
+        var stats = await repo.GetShiftStatisticsAsync();
+        Assert.Equal(40, stats.TotalNum);
+        Assert.Equal(20, stats.OkNum);
+        Assert.Equal(20, stats.NgNum);
+
+        await using var db = _factory.CreateDbContext();
+        Assert.Equal(40, await db.TestRecords.CountAsync());
+    }
+
+    [Fact]
+    public async Task Configuration_CannotDeleteTheLastModel()
+    {
+        var repo = new OnlineTestRepository(_factory);
+        var models = await repo.GetAllModelsAsync();
+
+        Assert.True(await repo.DeleteModelAsync(models[0].Id));
+        await Assert.ThrowsAsync<OnlineTestSystem.Core.Services.TestConfigurationException>(
+            () => repo.DeleteModelAsync(models[1].Id));
+        Assert.Single(await repo.GetAllModelsAsync());
+    }
+
+    [Fact]
+    public async Task Configuration_MissingActiveModelAndCalibrationFailClosed()
+    {
+        var repo = new OnlineTestRepository(_factory);
+
+        await using (var db = _factory.CreateDbContext())
+        {
+            var runtime = await db.RuntimeSettings.SingleAsync();
+            runtime.ActiveModelName = "DOES-NOT-EXIST";
+            await db.SaveChangesAsync();
+        }
+        await Assert.ThrowsAsync<OnlineTestSystem.Core.Services.TestConfigurationException>(
+            () => repo.GetActiveModelAsync());
+
+        await using (var db = _factory.CreateDbContext())
+        {
+            await db.CalibrationProfiles.ExecuteDeleteAsync();
+        }
+        await Assert.ThrowsAsync<OnlineTestSystem.Core.Services.TestConfigurationException>(
+            () => repo.GetCalibrationProfilesAsync());
+    }
+
+    [Fact]
     public async Task LegacyImporter_OverwritesSeedModelsWithDumpValues()
     {
         // 回归 P0-3：旧实现遇到同名机种直接 continue，种子数据会把真实配方挡在门外，

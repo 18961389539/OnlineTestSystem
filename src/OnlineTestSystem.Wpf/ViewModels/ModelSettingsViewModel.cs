@@ -218,25 +218,6 @@ public partial class ModelSettingsViewModel : ObservableObject
             // 自 v2 起全部随配方走，因此统一由 ApplyModelToFields 填表。
             ApplyModelToFields(active);
 
-            if (active.Id == 0)
-            {
-                // 库里还没有任何配方：用全局列作为出厂默认值引导一次，
-                // 否则所有开关都是 false，用户无法开始第一次测试。
-#pragma warning disable CS0618 // 合法用途：仅在此处把全局列读成「新配方的默认值」
-                EnableOpenTest = runtime.EnableOpenTest;
-                EnableEta1Test = runtime.EnableEta1Test;
-                EnableEta2Test = runtime.EnableEta2Test;
-                EnableEta3Test = runtime.EnableEta3Test;
-                EnableVacTest = runtime.EnableVacTest;
-                LegacyDivideMaxHBy3 = runtime.LegacyDivideMaxHBy3;
-                DcVoltageThreshold = runtime.DcVoltageThreshold;
-                DcSeriesMultiplier = runtime.DcSeriesMultiplier;
-                LabelWidthMm = runtime.LabelWidthMm;
-                LabelHeightMm = runtime.LabelHeightMm;
-                AutoPrintLabel = runtime.AutoPrintLabel;
-#pragma warning restore CS0618
-            }
-
             UseMockHardware = runtime.UseMockHardware;
             Com4I4D = runtime.Com4I4D;
             Com871XC = runtime.Com871XC;
@@ -408,9 +389,11 @@ public partial class ModelSettingsViewModel : ObservableObject
         }
         // 配置包导入校验会拦非法档名，前端也得拦：否则手输一个不存在的档名
         // 能存进配方，直到开测时引擎才发现（或悄悄回落到自动选档）。
+        // 比较用 OrdinalIgnoreCase：引擎 ResolveCalibrationProfile 就是忽略大小写匹配，
+        // 前端若按大小写敏感校验，会出现「界面拒绝保存、但引擎其实认得」的矛盾。
         if (!string.IsNullOrWhiteSpace(CalibrationProfileKey)
-            && CalibrationProfileKey != AutoCalibrationKey
-            && CalibrationOptions.All(o => !string.Equals(o.Key, CalibrationProfileKey, StringComparison.Ordinal)))
+            && !string.Equals(CalibrationProfileKey, AutoCalibrationKey, StringComparison.OrdinalIgnoreCase)
+            && CalibrationOptions.All(o => !string.Equals(o.Key, CalibrationProfileKey, StringComparison.OrdinalIgnoreCase)))
         {
             error = Loc.F("ValCalibrationKey",
                 "Unknown calibration profile '{0}'. Pick Auto or one of the installed profiles.",
@@ -575,6 +558,10 @@ public partial class ModelSettingsViewModel : ObservableObject
     {
         RefreshPortDiagnostics();
         OnPropertyChanged(nameof(FlowUnitLabel));
+        // 标定档下拉的文案是构造时固化的（CalibrationOption.Label），
+        // 只走保存路径重算会漏掉「系统设置页/顶部语言下拉切语言」这条入口，
+        // 统一挂到这里，由 MainWindow 的 LanguageChanged 一次性触发。
+        RefreshCalibrationOptionLabels();
     }
 
     private void RefreshPortDiagnostics()
@@ -699,9 +686,9 @@ public partial class ModelSettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public async Task DeleteSelectedModelAsync()
+    public async Task<bool> DeleteSelectedModelAsync()
     {
-        if (SelectedModelRow == null) return;
+        if (SelectedModelRow == null) return false;
         string deletedName = SelectedModelRow.ModelName;
         int deletedId = SelectedModelRow.Id;
         var before = await _repo.GetModelByNameAsync(deletedName);
@@ -710,13 +697,19 @@ public partial class ModelSettingsViewModel : ObservableObject
         try
         {
             if (!await _repo.DeleteModelWithAuditAsync(deletedId, audit))
-                return;
+                return false;
+        }
+        catch (OnlineTestSystem.Core.Services.TestConfigurationException ex)
+        {
+            Log.Warning(ex, "Blocked deleting last model {Model}", deletedName);
+            SetStatusNotice(Loc.T("MsgDeleteLastModelBlocked", "At least one test model must remain configured."), isError: true);
+            return false;
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Delete model {Model} failed", deletedName);
             SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message), isError: true);
-            return;
+            return false;
         }
 
         await QueryModelsAsync();
@@ -739,6 +732,7 @@ public partial class ModelSettingsViewModel : ObservableObject
 
         if (_audit != null && audit != null)
             await _audit.AnchorAsync(audit);
+        return true;
     }
 
     [RelayCommand]
@@ -816,7 +810,9 @@ public partial class ModelSettingsViewModel : ObservableObject
         try
         {
             await _repo.SaveModelConfigurationAsync(
-                BuildModelFromFields(), current, audit == null ? null : new[] { audit });
+                BuildModelFromFields(),
+                current,
+                audit == null ? null : new[] { audit });
         }
         catch (Exception ex)
         {

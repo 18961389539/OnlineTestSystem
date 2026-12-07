@@ -81,6 +81,8 @@
     <sys:String x:Key="ErrSample">采样失败 - 测试中止</sys:String>
     <sys:String x:Key="ErrElectricRead">电参数仪读取失败 - 测试中止</sys:String>
     <sys:String x:Key="ErrVacuumRead">真空表读取失败 - 测试中止</sys:String>
+    <sys:String x:Key="ErrTestSequence">测试流程异常 - 输出已复位</sys:String>
+    <sys:String x:Key="ErrOutputsUnsafe">输出复位未确认安全。请保持测试台断电并联系维护人员。</sys:String>
 
     <!-- SplashWindow -->
     <sys:String x:Key="SplashLicensed">产线在线测试授权版</sys:String>
@@ -168,6 +170,7 @@
     <sys:String x:Key="TipModelLabelHeightDetail">该机型的标签纸高度，15~150 mm。</sys:String>
     <sys:String x:Key="ValDcSettings">直流电压阈值须大于 0，串联倍率须不小于 1。</sys:String>
     <sys:String x:Key="ValCalibrationKey">标定档「{0}」不存在，请选择自动或已安装的档位。</sys:String>
+    <sys:String x:Key="ValCalibrationFactor">所有校准系数与标准电压必须大于 0。</sys:String>
     <sys:String x:Key="MsgLabelSettingsMoved">标签尺寸与自动打印已移至「机种配方 → 测试项目」，按机型分别设置。</sys:String>
 
     <!-- CalibrationWindow -->
@@ -215,6 +218,9 @@
     <sys:String x:Key="HdEnvSourceSensor">传感器实测</sys:String>
     <sys:String x:Key="HdEnvSourceDefault">配置默认值</sys:String>
     <sys:String x:Key="HdEnvSourceMock">模拟数据</sys:String>
+    <sys:String x:Key="HdEnvSourceMixed">传感器与配置默认值混合</sys:String>
+    <sys:String x:Key="HdEnvSourceInvalid">数据无效</sys:String>
+    <sys:String x:Key="HdEnvFallbackFields">（以下字段使用默认值：{0}）</sys:String>
     <sys:String x:Key="HdEnvSourceUnknown">环境数据：未记录（旧记录）</sys:String>
     <sys:String x:Key="HdLimitSnapshot">记录快照</sys:String>
     <sys:String x:Key="HdLimitCurrent">当前机型限值</sys:String>
@@ -351,6 +357,8 @@
     <sys:String x:Key="MockStatusPrefix">模拟：</sys:String>
     <sys:String x:Key="MsgNoConnectionErrors">上次启动无连接错误。</sys:String>
     <sys:String x:Key="MsgModelSaved">已保存机种：{0}</sys:String>
+    <sys:String x:Key="MsgConfigReloadFailed">配方已保存，但运行时配置被拒绝：&#10;{0}&#10;&#10;请修正配方后重新保存。</sys:String>
+    <sys:String x:Key="MsgConfigReloadError">配方已保存，但重载运行时配置失败：&#10;{0}</sys:String>
     <sys:String x:Key="MsgSaveModelFailed">保存失败：{0}</sys:String>
     <sys:String x:Key="MsgSaveCalibrationFailed">保存失败：{0}</sys:String>
     <sys:String x:Key="MsgCalibrationSaved">已保存校准档：{0}</sys:String>
@@ -429,7 +437,9 @@
     <sys:String x:Key="MsgConfirmExit">测试正在进行中，确定停止并退出？</sys:String>
     <sys:String x:Key="MsgSaveSnFailed">保存流水号失败，程序将保持运行。
 {0}</sys:String>
+    <sys:String x:Key="MsgForceExitUnsafeOutputs">无法确认全部输出已复位关闭：&#10;{0}&#10;&#10;请保持测试台断电。是否仍强制关闭程序？</sys:String>
     <sys:String x:Key="MsgConfirmDeleteModel">确认删除机种“{0}”？</sys:String>
+    <sys:String x:Key="MsgDeleteLastModelBlocked">至少必须保留一个已配置的测试机种。</sys:String>
     <sys:String x:Key="MsgSelectLegacyFolder">选择旧版 VB6 工程目录（含 .ini 与 .sql）</sys:String>
     <sys:String x:Key="MsgLegacyImportResult">新增机种：{0}，被旧数据覆盖的机种：{1}，测试记录：{2}，INI 已加载：{3}</sys:String>
     <sys:String x:Key="MsgImportFailed">导入失败：{0}</sys:String>
@@ -745,6 +755,7 @@
     <sys:String x:Key="MsgRestoreSelectedSecondConfirm">二次确认：生产库将被替换。是否继续？</sys:String>
     <sys:String x:Key="MsgRestoreSelectedOk">数据库已恢复。应用将关闭，请重新启动。&#10;&#10;恢复前备份：&#10;{0}</sys:String>
     <sys:String x:Key="MsgRestoreSelectedFailed">恢复失败：{0}</sys:String>
+    <sys:String x:Key="MsgRestoreAnchorWarning">审计锚定警告：</sys:String>
     <sys:String x:Key="MsgRestoreVerifiedAt">已于 {0:HH:mm} 验证</sys:String>
     <sys:String x:Key="MsgRestoreFailedShort">验证失败</sys:String>
     <sys:String x:Key="MsgRestoreVerifyOk">恢复验证通过：{0}&#10;&#10;测试记录：{1}&#10;机型配方：{2}&#10;校准档：{3}&#10;审计记录：{4}&#10;账号：{5}&#10;&#10;恢复副本：&#10;{6}&#10;&#10;生产库未被修改。</sys:String>
@@ -753,6 +764,7 @@
     <sys:String x:Key="TipOpsOpenLogFolderDetail">在文件资源管理器中打开日志目录，便于查看或归档日志文件。</sys:String>
     <sys:String x:Key="BtnExportDiagnostics">导出诊断包</sys:String>
     <sys:String x:Key="MsgBackupDone">备份完成：{0}</sys:String>
+    <sys:String x:Key="MsgBackupAnchorMissing">备份已完成，但审计锚定侧车缺失：这份备份的完整性校验将只依赖数据库内的审计链。</sys:String>
     <sys:String x:Key="MsgBackupFailed">备份失败：{0}</sys:String>
     <sys:String x:Key="MsgDiagnosticsDone">诊断包已生成：&#10;{0}&#10;&#10;是否打开所在文件夹？</sys:String>
     <sys:String x:Key="MsgDiagnosticsFailed">诊断包生成失败：{0}</sys:String>
@@ -1299,6 +1311,7 @@
     <sys:String x:Key="TxtLastTestDetail">风量 {0:0.00} {1} · 功率 {2:0.00} W · 真空 {3:0.00} kPa</sys:String>
     <sys:String x:Key="TxtVerdictSopTitle">测试流程</sys:String>
     <sys:String x:Key="TxtVerdictPending">待测</sys:String>
+    <sys:String x:Key="TxtVerdictUnsafe">安全异常</sys:String>
     <sys:String x:Key="TxtStepWaiting">等待测试……</sys:String>
 
     <!-- 历史记录：列显示分组 -->

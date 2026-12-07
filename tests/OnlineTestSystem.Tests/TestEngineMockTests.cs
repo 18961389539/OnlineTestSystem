@@ -102,6 +102,52 @@ public class TestEngineMockTests
     }
 
     [Fact]
+    public async Task MonitorLoopAsync_RecordsPartialEnvironmentFallbackWithoutCallingItMeasured()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings
+        {
+            UseMockHardware = true,
+            EnableTempHumiSensor = true,
+            DefaultPressureKpa = 101.3
+        };
+        await hw.ApplySettingsAsync(settings, 220);
+
+        var engine = new TestEngine(
+            hw.IO,
+            hw.Pressure,
+            hw.Electric,
+            new InvalidPressureEnvironmentSensor());
+        engine.UpdateConfiguration(
+            new VacuumModelSetting { RotateVol = 220 },
+            settings,
+            new CalibrationProfile(),
+            new CalibrationProfile());
+
+        var snapshotReady = new TaskCompletionSource<TestSnapshot>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.SnapshotUpdated += snapshot =>
+        {
+            if (snapshot.Environment.Source == "Mixed")
+                snapshotReady.TrySetResult(snapshot);
+        };
+
+        engine.StartMonitor();
+        try
+        {
+            var snapshot = await snapshotReady.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(EnvironmentDataQuality.Mixed, snapshot.Environment.Quality);
+            Assert.Equal("Pressure", snapshot.Environment.FallbackFields);
+            Assert.Equal(settings.DefaultPressureKpa, snapshot.Environment.AtmosphericPressure);
+        }
+        finally
+        {
+            hw.MockState.CleanerPoweredOn = false;
+            await engine.StopMonitorAsync();
+        }
+    }
+
+    [Fact]
     public async Task RunSingleTestSequenceAsync_WithMockHardware_CompletesOkAndLightsGreen()
     {
         await using var hw = new HardwareManager();
@@ -169,7 +215,7 @@ public class TestEngineMockTests
     }
 
     [Fact]
-    public async Task RunSingleTestSequenceAsync_WithNoEnabledSteps_FailsWithoutTurningOnGreenLight()
+    public async Task UpdateConfiguration_WithNoEnabledSteps_FailsBeforeAnyOutputChanges()
     {
         await using var hw = new HardwareManager();
         var settings = new AppRuntimeSettings
@@ -189,18 +235,45 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, 220);
 
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
-        engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
+        var ex = Assert.Throws<TestConfigurationException>(
+            () => engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile()));
 
-        var record = await engine.RunSingleTestSequenceAsync(
-            new ElectricReading(220, 3.45, 690, 50),
-            new EnvironmentReading(20, 60, 101.3),
-            CancellationToken.None);
-
-        Assert.Null(record);
-        Assert.Equal(TestPhase.Failed, engine.CurrentSnapshot.Phase);
-        Assert.Equal(JudgementStatus.NotTested, engine.CurrentSnapshot.OverallStatus);
-        Assert.Contains("No test steps", engine.CurrentSnapshot.StepMessage);
+        Assert.Contains("no enabled test steps", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.False(hw.MockState.GreenLightOn);
+    }
+
+    /// <summary>
+    /// 未启用步骤的时长/孔径留 0 是合法占位：配方页里根本没有 Eta2/Eta3 的输入控件，
+    /// 这些值只能来自配置包导入或旧版 ini。若在**启动装载**时就无条件校验，
+    /// 这类配方会直接让应用起不来（App 启动失败即 Shutdown(-1)），现场无从自救。
+    /// </summary>
+    [Fact]
+    public void UpdateConfiguration_ToleratesZeroedParametersOfDisabledSteps()
+    {
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            ModelName = "TEST-DISABLED-STEP-DEFAULTS",
+            EnableOpenTest = true, EnableEta1Test = false, EnableEta2Test = false,
+            EnableEta3Test = false, EnableVacTest = false,
+            QTime = 1, EtaTime = 1, VacTime = 1, OpenHosize = 50, PHosize = 19, RotateVol = 220,
+            EtaTime2 = 0, EtaTime3 = 0, PHosize2 = 0, PHosize3 = 0,
+            OpenPowerLo = 100, OpenPowerHi = 1000,
+            QLo = 10, QHi = 150,
+            OpenCurLo = 1, OpenCurHi = 10
+        };
+
+        // 不抛异常即视为通过（校验器是纯函数，用静态入口直调即可）
+        TestConfigurationValidator.Validate(model, settings, new CalibrationProfile(), new CalibrationProfile());
+
+        // 一旦启用该步骤，同样的 0 就必须报错——拦的是真错，不是占位
+        model.EnableEta3Test = true;
+        var ex = Assert.Throws<TestConfigurationException>(
+            () => TestConfigurationValidator.Validate(
+                model, settings,
+                new CalibrationProfile { ProfileKey = "Amend3a" },
+                new CalibrationProfile { ProfileKey = "Amend3b" }));
+        Assert.Contains("EtaTime3", ex.Message, StringComparison.Ordinal);
     }
 
     private sealed class UnavailableElectricMeter : IElectricMeter
@@ -219,6 +292,36 @@ public class TestEngineMockTests
         public Task DisconnectAsync() => Task.CompletedTask;
         public Task<ElectricReading?> ReadAsync(CancellationToken ct = default)
             => Task.FromException<ElectricReading?>(new InvalidOperationException("Read failed."));
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class ThrowDuringTestElectricMeter : IElectricMeter
+    {
+        private int _reads;
+        public bool IsConnected => true;
+        public Task ConnectAsync(string portName, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DisconnectAsync() => Task.CompletedTask;
+
+        public Task<ElectricReading?> ReadAsync(CancellationToken ct = default)
+        {
+            int read = Interlocked.Increment(ref _reads);
+            if (read == 2)
+                return Task.FromException<ElectricReading?>(new IOException("serial disconnected during test"));
+            return Task.FromResult<ElectricReading?>(
+                new ElectricReading(220, 3.45, 690, 50));
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class InvalidPressureEnvironmentSensor : ITempHumiSensor
+    {
+        public bool IsConnected => true;
+        public Task ConnectAsync(string portName, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DisconnectAsync() => Task.CompletedTask;
+        public Task<EnvironmentReading?> ReadAsync(CancellationToken ct = default)
+            => Task.FromResult<EnvironmentReading?>(
+                new EnvironmentReading(24, 58, 150, "Sensor", EnvironmentDataQuality.Measured));
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
@@ -504,8 +607,129 @@ public class TestEngineMockTests
             CancellationToken.None);
 
         Assert.Null(record);
+        Assert.Equal(TestPhase.Unsafe, engine.CurrentSnapshot.Phase);
+        Assert.False(engine.CurrentSnapshot.OutputsSafe);
+        Assert.Contains("powered off", engine.CurrentSnapshot.StepMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task RunSingleTestSequenceAsync_WhenMeterThrows_ResetsOutputsAndDoesNotSave()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            QTime = 2, OpenHosize = 50, RotateVol = 220,
+            EnableOpenTest = true, EnableVacTest = false
+        };
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        bool saved = false;
+        var engine = new TestEngine(
+            hw.IO,
+            hw.Pressure,
+            new ThrowingElectricMeter(),
+            hw.TempHumi);
+        engine.TestCompletedAsync += _ => { saved = true; return Task.CompletedTask; };
+        engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
+
+        var record = await engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+
+        Assert.Null(record);
+        Assert.False(saved);
+        Assert.False(engine.IsTesting);
         Assert.Equal(TestPhase.Failed, engine.CurrentSnapshot.Phase);
-        Assert.Contains("Cylinder Init Error", engine.CurrentSnapshot.StepMessage);
+        Assert.True(engine.CurrentSnapshot.OutputsSafe);
+        Assert.True(hw.MockState.Channel1Closed);
+        Assert.False(hw.MockState.Channel2Closed);
+    }
+
+    [Fact]
+    public async Task RunSingleTestSequenceAsync_RemainsTestingUntilResultCommitCompletes()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            VacTime = 1,
+            VacuumLo = 0,
+            VacuumHi = 100,
+            EnableOpenTest = false,
+            EnableVacTest = true
+        };
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        var commitStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
+        engine.TestCompletedAsync += async _ =>
+        {
+            commitStarted.TrySetResult();
+            await releaseCommit.Task;
+        };
+
+        var run = engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+
+        await commitStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(engine.IsTesting);
+        Assert.Equal(TestPhase.Finalizing, engine.CurrentSnapshot.Phase);
+
+        releaseCommit.TrySetResult();
+        var record = await run;
+
+        Assert.NotNull(record);
+        Assert.False(engine.IsTesting);
+        Assert.Equal(TestPhase.Completed, engine.CurrentSnapshot.Phase);
+    }
+
+    [Fact]
+    public async Task MonitorLoopAsync_UnhandledSequenceFailureLatchesUntilPowerOff()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            QTime = 2,
+            EnableOpenTest = true,
+            EnableVacTest = false,
+            RotateVol = 220
+        };
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        var meter = new ThrowDuringTestElectricMeter();
+        var engine = new TestEngine(hw.IO, hw.Pressure, meter, hw.TempHumi);
+        engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
+        int starts = 0;
+        var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.SnapshotUpdated += snapshot =>
+        {
+            if (snapshot.Phase == TestPhase.StartingStep)
+                Interlocked.Increment(ref starts);
+            if (snapshot.Phase == TestPhase.Failed)
+                failed.TrySetResult();
+        };
+
+        engine.StartMonitor();
+        try
+        {
+            await failed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Task.Delay(750);
+            Assert.Equal(1, starts);
+        }
+        finally
+        {
+            await engine.StopMonitorAsync();
+        }
     }
 
     [Fact]
@@ -650,7 +874,7 @@ public class TestEngineMockTests
     }
 
     [Fact]
-    public async Task RunSingleTestSequenceAsync_WhenRecipeBindsMissingCalibration_WarnsAndFallsBack()
+    public async Task UpdateConfiguration_WhenRecipeBindsMissingCalibration_FailsClosed()
     {
         // 档位被删/改名后配方里留了个不存在的档名：不能静默按自动选档继续而不留痕，
         // 否则现场只会看到「系数变了」，查不到是配置笔误。
@@ -670,23 +894,55 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        var logs = new List<string>();
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
-        engine.LogMessage += m => logs.Add(m);
-        engine.UpdateConfiguration(
-            model, settings,
-            new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 },
-            new CalibrationProfile { ProfileKey = "Amend3b", StandardVoltage = 120 });
+        var ex = Assert.Throws<TestConfigurationException>(() =>
+            engine.UpdateConfiguration(
+                model, settings,
+                new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 },
+                new CalibrationProfile { ProfileKey = "Amend3b", StandardVoltage = 120 }));
 
-        var record = await engine.RunSingleTestSequenceAsync(
-            new ElectricReading(220, 3.45, 690, 50),
-            new EnvironmentReading(20, 60, 101.3),
-            CancellationToken.None);
+        Assert.Contains("Amend3x", ex.Message);
+    }
 
-        Assert.NotNull(record);
-        // 回落自动选档：220 V > 150 V → Amend3a
-        var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
-        Assert.Equal("Amend3a", snapshot?.CalibrationProfile);
-        Assert.Contains(logs, m => m.Contains("Amend3x") && m.Contains("falling back"));
+    [Fact]
+    public async Task MonitorLoopAsync_UnsafePhaseRemainsLatchedEvenAfterPowerOff()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            QTime = 1, OpenHosize = 50, RotateVol = 220, NgTime = 1,
+            EnableOpenTest = true, EnableVacTest = false
+        };
+
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        // Fail channel 1 ON so InitCylindersAsync fails and safety reset also cannot confirm outputs safe
+        var io = new FailingIoController(hw.IO, failChannel: 1, failWhenOn: true);
+        var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi);
+        engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
+
+        var unsafeReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.SnapshotUpdated += s =>
+        {
+            if (s.Phase == TestPhase.Unsafe)
+                unsafeReached.TrySetResult();
+        };
+
+        engine.StartMonitor();
+        try
+        {
+            await unsafeReached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            // Simulate powering off the unit; Unsafe must remain latched and not return to WaitingStart
+            hw.MockState.CleanerPoweredOn = false;
+            await Task.Delay(700);
+            Assert.Equal(TestPhase.Unsafe, engine.CurrentSnapshot.Phase);
+            Assert.False(engine.CurrentSnapshot.OutputsSafe);
+        }
+        finally
+        {
+            await engine.StopMonitorAsync();
+        }
     }
 }

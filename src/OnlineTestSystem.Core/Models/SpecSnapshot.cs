@@ -28,6 +28,12 @@ public sealed class SpecSnapshot
     /// <summary>环境数据来源：Sensor / Default / Mock。空串表示旧记录没有该字段。</summary>
     public string EnvironmentSource { get; set; } = string.Empty;
 
+    /// <summary>环境数据质量：Measured / Mock / Mixed / Default / Invalid。</summary>
+    public string EnvironmentQuality { get; set; } = string.Empty;
+
+    /// <summary>使用默认值替代的环境字段，逗号分隔。</summary>
+    public string EnvironmentFallbackFields { get; set; } = string.Empty;
+
     public double QLo { get; set; }
     public double QHi { get; set; }
     public double OpenPowerLo { get; set; }
@@ -54,6 +60,9 @@ public sealed class SpecSnapshot
     public bool? LegacyDivideMaxHBy3 { get; set; }
     public double? DcVoltageThreshold { get; set; }
     public double? DcSeriesMultiplier { get; set; }
+    public double? LabelWidthMm { get; set; }
+    public double? LabelHeightMm { get; set; }
+    public bool? AutoPrintLabel { get; set; }
 
     /// <summary>是否记录了算法口径三项；老记录为 false，只能按当前配方解释。</summary>
     [JsonIgnore]
@@ -72,6 +81,7 @@ public sealed class SpecSnapshot
             LegacyDivideMaxHBy3?.ToString() ?? "?",
             DcVoltageThreshold?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "?",
             DcSeriesMultiplier?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "?");
+
 
     public bool HasStep(string step)
         => Steps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -98,6 +108,28 @@ public sealed class SpecSnapshot
         CalibrationProfile calibration,
         string environmentSource = "")
     {
+        var quality = string.IsNullOrWhiteSpace(environmentSource)
+            ? string.Empty
+            : string.Equals(environmentSource, "Mock", StringComparison.OrdinalIgnoreCase)
+                ? nameof(EnvironmentDataQuality.Mock)
+                : string.Equals(environmentSource, "Default", StringComparison.OrdinalIgnoreCase)
+                    ? nameof(EnvironmentDataQuality.Default)
+                    : string.Equals(environmentSource, "Mixed", StringComparison.OrdinalIgnoreCase)
+                        ? nameof(EnvironmentDataQuality.Mixed)
+                        : string.Equals(environmentSource, "Invalid", StringComparison.OrdinalIgnoreCase)
+                            ? nameof(EnvironmentDataQuality.Invalid)
+                            : nameof(EnvironmentDataQuality.Measured);
+
+        var snapshot = From(model, calibration, new EnvironmentReading(0, 0, 0, environmentSource));
+        snapshot.EnvironmentQuality = quality;
+        return snapshot;
+    }
+
+    public static SpecSnapshot From(
+        VacuumModelSetting model,
+        CalibrationProfile calibration,
+        EnvironmentReading environment)
+    {
         // 启用步骤、限值、算法口径全部来自配方（VacuumModelSetting）。
         // 早期实现从全局 AppRuntimeSettings 取步骤，导致「同一记录用另一机型的开关复算」的错误。
         var steps = new List<string>(5);
@@ -112,7 +144,9 @@ public sealed class SpecSnapshot
             ModelName = model.ModelName,
             CalibrationProfile = calibration.ProfileKey,
             Steps = string.Join(',', steps),
-            EnvironmentSource = environmentSource,
+            EnvironmentSource = environment.Source,
+            EnvironmentQuality = environment.Quality.ToString(),
+            EnvironmentFallbackFields = environment.FallbackFields,
             QLo = model.QLo,
             QHi = model.QHi,
             OpenPowerLo = model.OpenPowerLo,
@@ -127,7 +161,10 @@ public sealed class SpecSnapshot
             VacuumHi = model.VacuumHi,
             LegacyDivideMaxHBy3 = model.LegacyDivideMaxHBy3,
             DcVoltageThreshold = model.DcVoltageThreshold,
-            DcSeriesMultiplier = model.DcSeriesMultiplier
+            DcSeriesMultiplier = model.DcSeriesMultiplier,
+            LabelWidthMm = model.LabelWidthMm,
+            LabelHeightMm = model.LabelHeightMm,
+            AutoPrintLabel = model.AutoPrintLabel
         };
     }
 }

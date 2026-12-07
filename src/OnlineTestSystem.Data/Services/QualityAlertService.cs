@@ -41,6 +41,7 @@ public sealed class QualityAlertService
     {
         settings = Normalize(settings);
 
+        using var alertWrite = await DatabaseWriteGate.EnterQualityAlertsAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         var records = await LoadRecordsAsync(db, query, ct);
 
@@ -146,6 +147,7 @@ public sealed class QualityAlertService
         string? disposition,
         CancellationToken ct)
     {
+        using var alertWrite = await DatabaseWriteGate.EnterQualityAlertsAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         var alert = await db.QualityAlerts.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (alert == null) return false;
@@ -540,10 +542,22 @@ public sealed class QualityAlertService
         int created = 0, updated = 0;
         var now = DateTime.Now;
 
-        foreach (var c in candidates)
+        var latestByKey = candidates
+            .GroupBy(c => $"{c.Kind}|{c.ModelName}|{c.ItemKey}", StringComparer.Ordinal)
+            .Select(g => g.OrderBy(x => x.WindowEnd).ThenBy(x => x.ViolationCount).Last())
+            .ToList();
+
+        foreach (var c in latestByKey)
         {
             string key = $"{c.Kind}|{c.ModelName}|{c.ItemKey}";
-            var existing = await db.QualityAlerts.FirstOrDefaultAsync(x => x.AlertKey == key, ct);
+            string recurrenceKey = $"{key}#{c.WindowEnd:yyyyMMddHHmmssfff}";
+            var matching = await db.QualityAlerts
+                .Where(x => x.AlertKey == key || x.AlertKey.StartsWith(key + "#"))
+                .OrderByDescending(x => x.DetectedAt)
+                .ThenByDescending(x => x.Id)
+                .ToListAsync(ct);
+            var existing = matching.FirstOrDefault(x => x.Status != QualityAlertStatus.Resolved)
+                           ?? matching.FirstOrDefault();
 
             if (existing == null)
             {
@@ -561,9 +575,10 @@ public sealed class QualityAlertService
             }
 
             // 已闭环：只有异常出现在处置之后才算复现，新开一条
-            if (c.WindowEnd > (existing.ResolvedAt ?? existing.LastSeenAt))
+            if (c.WindowEnd > (existing.ResolvedAt ?? existing.LastSeenAt)
+                && matching.All(x => x.AlertKey != recurrenceKey))
             {
-                db.QualityAlerts.Add(NewEntity(c, $"{key}#{now:yyyyMMddHHmmssfff}", now));
+                db.QualityAlerts.Add(NewEntity(c, recurrenceKey, now));
                 created++;
             }
         }

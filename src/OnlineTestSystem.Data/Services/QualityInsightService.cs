@@ -172,6 +172,17 @@ public class QualityInsightService
 
     private static bool IsDefaultEnvironment(TestRecord record)
     {
+        var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
+        if (!string.IsNullOrWhiteSpace(snapshot?.EnvironmentSource))
+        {
+            return string.Equals(snapshot.EnvironmentSource, "Default", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(snapshot.EnvironmentSource, "Mixed", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(snapshot.EnvironmentSource, "Invalid", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(snapshot.EnvironmentQuality, nameof(EnvironmentDataQuality.Default), StringComparison.OrdinalIgnoreCase)
+                || string.Equals(snapshot.EnvironmentQuality, nameof(EnvironmentDataQuality.Mixed), StringComparison.OrdinalIgnoreCase)
+                || string.Equals(snapshot.EnvironmentQuality, nameof(EnvironmentDataQuality.Invalid), StringComparison.OrdinalIgnoreCase);
+        }
+
         bool allZero = record.EnvTempC == 0 && record.EnvHumiRh == 0 && record.EnvPressureKpa == 0;
         bool defaults = Math.Abs(record.EnvTempC - 20.0) < 1e-9
                         && Math.Abs(record.EnvHumiRh - 60.0) < 1e-9

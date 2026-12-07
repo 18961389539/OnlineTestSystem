@@ -90,6 +90,12 @@ public partial class CalibrationViewModel : ObservableObject
     [RelayCommand]
     private async Task ConfirmAsync()
     {
+        if (!AreFactorsValid())
+        {
+            StatusMessage = Loc.T("ValCalibrationFactor", "All calibration factors and standard voltage must be greater than 0.");
+            return;
+        }
+
         string key = IsAmend3b ? "Amend3b" : "Amend3a";
         var profile = new CalibrationProfile
         {
@@ -125,4 +131,16 @@ public partial class CalibrationViewModel : ObservableObject
         if (_audit != null && audit != null)
             await _audit.AnchorAsync(audit);
     }
+
+    private bool AreFactorsValid()
+        => IsPositiveFinite(StandardVoltage)
+           && IsPositiveFinite(KShutH)
+           && IsPositiveFinite(KOpenQ)
+           && IsPositiveFinite(KOpenPow)
+           && IsPositiveFinite(KOpenCur)
+           && IsPositiveFinite(KP2)
+           && IsPositiveFinite(KEta)
+           && IsPositiveFinite(KRpm);
+
+    private static bool IsPositiveFinite(double value) => double.IsFinite(value) && value > 0;
 }

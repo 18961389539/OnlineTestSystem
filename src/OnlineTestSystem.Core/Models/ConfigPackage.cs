@@ -81,20 +81,13 @@ public sealed class ConfigSettings
     /// <paramref name="activeModel"/> 是当前激活配方：v1 遗留字段优先取它的口径，
     /// 因为全局列自 v2 起只是「新建配方的默认值」，导出瞬间通常是过期的
     /// ——旧版本客户端读包时只看 Settings，写成全局默认值等于把过期口径发下去。
-    /// 没有激活配方（库里还没建机型）时才退回全局列。
+    /// 没有激活配方（库里还没建机型）时只输出 DTO 默认值，不再读取已弃用的数据库全局列。
     /// </summary>
     public static ConfigSettings From(AppRuntimeSettings s, VacuumModelSetting? activeModel = null)
     {
-#pragma warning disable CS0618 // 合法用途：导出时把这些全局列写成 v1 兼容字段，供旧版本回读
         var settings = new ConfigSettings
         {
             ActiveModelName = s.ActiveModelName,
-            // v1 遗留字段取自全局列：升级后它们仍是「新建配方的默认值」来源。
-            EnableOpenTest = s.EnableOpenTest,
-            EnableEta1Test = s.EnableEta1Test,
-            EnableEta2Test = s.EnableEta2Test,
-            EnableEta3Test = s.EnableEta3Test,
-            EnableVacTest = s.EnableVacTest,
             Com4I4D = s.Com4I4D,
             Com218A = s.Com218A,
             Com871XC = s.Com871XC,
@@ -104,20 +97,12 @@ public sealed class ConfigSettings
             DefaultTempC = s.DefaultTempC,
             DefaultHumidityRh = s.DefaultHumidityRh,
             DefaultPressureKpa = s.DefaultPressureKpa,
-            LegacyDivideMaxHBy3 = s.LegacyDivideMaxHBy3,
-            DcVoltageThreshold = s.DcVoltageThreshold,
-            DcSeriesMultiplier = s.DcSeriesMultiplier,
-            LabelPrinterName = s.LabelPrinterName,
-            LabelWidthMm = s.LabelWidthMm,
-            LabelHeightMm = s.LabelHeightMm,
-            AutoPrintLabel = s.AutoPrintLabel
+            LabelPrinterName = s.LabelPrinterName
         };
-#pragma warning restore CS0618
 
         if (activeModel != null)
         {
-            // 激活配方的口径才是「这条产线当前在用的」：覆盖掉上面那些全局默认值，
-            // 让旧版本客户端导入后拿到的行为与 v2 一致。
+            // 激活配方才是当前产线真源；这些字段仅为 v1 客户端保留。
             settings.EnableOpenTest = activeModel.EnableOpenTest;
             settings.EnableEta1Test = activeModel.EnableEta1Test;
             settings.EnableEta2Test = activeModel.EnableEta2Test;

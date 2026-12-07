@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     private readonly IServiceProvider _services;
     private readonly SessionService _session;
     private readonly AuditLogger? _audit;
+    private readonly ApplicationLifetimeService? _lifetime;
 
     /// <summary>
     /// 容器里注册了 <see cref="SessionService"/> 才启用登录/权限门禁。
@@ -51,6 +52,7 @@ public partial class MainWindow : Window
         _services = services;
         _session = services.GetService<SessionService>() ?? new SessionService();
         _audit = services.GetService<AuditLogger>();
+        _lifetime = services.GetService<ApplicationLifetimeService>();
         _authEnabled = services.GetService<SessionService>() != null;
         InitializeComponent();
         DataContext = vm;
@@ -615,8 +617,6 @@ public partial class MainWindow : Window
 
     private async void OnWindowClosing(object? sender, CancelEventArgs e)
     {
-        App.LanguageChanged -= OnLanguageChanged;
-        _idleTimer.Stop();
         if (!_hasLoaded || _allowClose) return;
         if (_isSavingBeforeClose)
         {
@@ -663,15 +663,45 @@ public partial class MainWindow : Window
         try
         {
             if (_debugVm != null) await _debugVm.CleanupAsync();
-            await _vm.SaveSerialNumberAsync();
+            if (_lifetime != null)
+                await _lifetime.PrepareForExitAsync();
+            else
+                await _vm.SaveSerialNumberAsync();
+        }
+        catch (OnlineTestSystem.Core.Services.HardwareSafetyException ex)
+        {
+            _isSavingBeforeClose = false;
+            (System.Windows.Application.Current as App)?.CancelRestartRequest();
+            Log.Error(ex, "Hardware safety state could not be confirmed before closing");
+            var forceExit = UiNotifier.ShowDialog(
+                this,
+                Loc.F(
+                    "MsgForceExitUnsafeOutputs",
+                    "Outputs could not be confirmed OFF:\n{0}\n\nKeep the test bench powered off. Close the application anyway?",
+                    ex.Message),
+                Loc.T("TitleConfirmExit", "Confirm Exit"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+            if (forceExit != MessageBoxResult.Yes)
+                return;
         }
         catch (Exception ex)
         {
             _isSavingBeforeClose = false;
-            Log.Error(ex, "Failed to save serial number before closing");
+            if (_lifetime != null)
+            {
+                try { await _lifetime.ResumeAsync(); }
+                catch (Exception resumeEx) { Log.Error(resumeEx, "Failed to resume runtime after close was cancelled"); }
+            }
+            (System.Windows.Application.Current as App)?.CancelRestartRequest();
+            Log.Error(ex, "Failed to stop application services before closing");
             UiNotifier.ShowDialog(
                 this,
-                Loc.F("MsgSaveSnFailed", "Failed to save the serial number. The application will remain open.\n{0}", ex.Message),
+                Loc.F(
+                    "MsgSaveSnFailed",
+                    "Failed to stop safely and save the current work. The application will remain open.\n{0}",
+                    ex.Message),
                 Loc.T("TitleSaveError", "Save Error"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -679,6 +709,8 @@ public partial class MainWindow : Window
         }
 
         _allowClose = true;
+        App.LanguageChanged -= OnLanguageChanged;
+        _idleTimer.Stop();
         _ = Dispatcher.BeginInvoke(new Action(() =>
         {
             try { Close(); }

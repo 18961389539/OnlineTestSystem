@@ -128,6 +128,7 @@ public sealed class UserAccountService
         if (name.Length < 2 || name.Length > 40) return (false, "AuthErrUserName");
         if (!IsPasswordAcceptable(name, password, out string error)) return (false, error);
 
+        using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         if (await db.Users.AnyAsync(x => x.UserName == name, ct))
             return (false, "AuthErrUserExists");
@@ -157,7 +158,7 @@ public sealed class UserAccountService
         // 账号与审计同事务：审计写失败则账号不会单独创建成功。
         await AuditChain.AttachAsync(db, audit, ct);
         await db.SaveChangesAsync(ct);
-        await _audit.AnchorAsync(audit, ct);
+        await _audit.AnchorAfterLockedCommitAsync(audit, ct);
         return (true, string.Empty);
     }
 
@@ -170,6 +171,7 @@ public sealed class UserAccountService
         string actorRole = "",
         CancellationToken ct = default)
     {
+        using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         var user = await db.Users.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (user == null) return (false, "AuthErrUserNotFound");
@@ -202,7 +204,7 @@ public sealed class UserAccountService
         };
         await AuditChain.AttachAsync(db, audit, ct);
         await db.SaveChangesAsync(ct);
-        await _audit.AnchorAsync(audit, ct);
+        await _audit.AnchorAfterLockedCommitAsync(audit, ct);
         return (true, string.Empty);
     }
 
@@ -213,6 +215,7 @@ public sealed class UserAccountService
         string actorRole = "",
         CancellationToken ct = default)
     {
+        using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         var user = await db.Users.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (user == null) return (false, "AuthErrUserNotFound");
@@ -235,7 +238,7 @@ public sealed class UserAccountService
         };
         await AuditChain.AttachAsync(db, audit, ct);
         await db.SaveChangesAsync(ct);
-        await _audit.AnchorAsync(audit, ct);
+        await _audit.AnchorAfterLockedCommitAsync(audit, ct);
         return (true, string.Empty);
     }
 
@@ -245,6 +248,7 @@ public sealed class UserAccountService
         string newPassword,
         CancellationToken ct = default)
     {
+        using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         var user = await db.Users.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (user == null) return (false, "AuthErrUserNotFound");
@@ -269,7 +273,7 @@ public sealed class UserAccountService
         };
         await AuditChain.AttachAsync(db, audit, ct);
         await db.SaveChangesAsync(ct);
-        await _audit.AnchorAsync(audit, ct);
+        await _audit.AnchorAfterLockedCommitAsync(audit, ct);
         return (true, string.Empty);
     }
 
@@ -279,6 +283,7 @@ public sealed class UserAccountService
         string actorRole = "",
         CancellationToken ct = default)
     {
+        using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         var user = await db.Users.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (user == null) return (false, "AuthErrUserNotFound");
@@ -299,7 +304,7 @@ public sealed class UserAccountService
         };
         await AuditChain.AttachAsync(db, audit, ct);
         await db.SaveChangesAsync(ct);
-        await _audit.AnchorAsync(audit, ct);
+        await _audit.AnchorAfterLockedCommitAsync(audit, ct);
         return (true, string.Empty);
     }
 

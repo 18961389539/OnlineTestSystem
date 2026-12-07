@@ -24,6 +24,8 @@ public sealed class AuditService
         _anchorStore = anchorStore;
     }
 
+    public event Action<Exception>? AnchorWriteFailed;
+
     public Task LogAsync(
         string userName,
         string role,
@@ -49,6 +51,7 @@ public sealed class AuditService
 
     public async Task AddAsync(AuditEntry entry, CancellationToken ct = default)
     {
+        using var write = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
@@ -56,21 +59,32 @@ public sealed class AuditService
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
-        await AnchorAsync(entry, ct);
+        await AnchorCoreAsync(entry, ct);
     }
-
-    /// <summary>把审计挂到调用方已有的 DbContext/事务里，不在这里保存。</summary>
-    public static Task AppendAsync(AppDbContext db, AuditEntry entry, CancellationToken ct = default)
-        => AuditChain.AttachAsync(db, entry, ct);
 
     /// <summary>业务事务提交后调用，把链头写到数据库之外的锚定文件。失败只影响锚定，不影响已提交的业务。</summary>
     public async Task AnchorAsync(AuditEntry entry, CancellationToken ct = default)
+    {
+        using var write = await DatabaseWriteGate.EnterAuditAsync(ct);
+        await AnchorCoreAsync(entry, ct);
+    }
+
+    /// <summary>调用方已持有 DatabaseWriteGate 审计门闩时使用，避免重复等待。</summary>
+    internal Task AnchorAfterLockedCommitAsync(AuditEntry entry, CancellationToken ct = default)
+        => AnchorCoreAsync(entry, ct);
+
+    private async Task AnchorCoreAsync(AuditEntry entry, CancellationToken ct)
     {
         if (_anchorStore == null || entry.Id <= 0 || string.IsNullOrEmpty(entry.Hash)) return;
 
         try
         {
             var previous = await _anchorStore.ReadAsync(ct);
+            if (previous is { LastId: > 0 }
+                && (previous.LastId > entry.Id
+                    || previous.LastId == entry.Id
+                       && !string.Equals(previous.LastHash, entry.Hash, StringComparison.OrdinalIgnoreCase)))
+                return;
 
             // 锚定只会向前推进：如果已有链头在库里找不到或哈希不一致，
             // 说明历史可能被删/改，此时绝不能把锚定直接改写成当前库的链头。
@@ -91,15 +105,21 @@ public sealed class AuditService
                 BaselineId: previous?.BaselineId ?? 0,
                 BaselineHash: previous?.BaselineHash ?? string.Empty), ct);
         }
-        catch
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
         {
             // 锚定失败不能反过来把业务回滚；完整性校验会显示“锚定落后/缺失”。
+            AnchorWriteFailed?.Invoke(ex);
         }
     }
 
     /// <summary>启动时补齐旧审计的哈希链并刷新锚定。</summary>
     public async Task EnsureChainAsync(CancellationToken ct = default)
     {
+        using var write = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         bool needsBackfill = await db.AuditEntries.AnyAsync(x => x.Hash == string.Empty, ct);
         if (!needsBackfill) return;
@@ -113,7 +133,7 @@ public sealed class AuditService
         if (_anchorStore != null && await _anchorStore.ReadAsync(ct) == null)
         {
             var last = await AuditChain.LastAsync(db, ct);
-            if (last != null) await AnchorAsync(last, ct);
+            if (last != null) await AnchorCoreAsync(last, ct);
         }
     }
 
@@ -181,6 +201,7 @@ public sealed class AuditService
     /// </summary>
     public async Task<int> ClearAsync(DateTime? before = null, CancellationToken ct = default)
     {
+        using var write = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
@@ -219,9 +240,14 @@ public sealed class AuditService
                     BaselineId: lastDeleted.Id,
                     BaselineHash: clearsAll ? string.Empty : lastDeleted.Hash), ct);
             }
-            catch
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
             {
                 // 锚定失败不影响已提交的清理
+                AnchorWriteFailed?.Invoke(ex);
             }
         }
 

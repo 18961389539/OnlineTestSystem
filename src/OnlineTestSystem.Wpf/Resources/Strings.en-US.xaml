@@ -81,6 +81,8 @@
     <sys:String x:Key="ErrSample">Sample Error - Test Fail</sys:String>
     <sys:String x:Key="ErrElectricRead">Electric Read Error - Test Fail</sys:String>
     <sys:String x:Key="ErrVacuumRead">Vacuum Read Error - Test Fail</sys:String>
+    <sys:String x:Key="ErrTestSequence">Test sequence failed - outputs reset</sys:String>
+    <sys:String x:Key="ErrOutputsUnsafe">Outputs could not be reset. Keep the test bench powered off and contact maintenance.</sys:String>
 
     <!-- SplashWindow -->
     <sys:String x:Key="SplashLicensed">Licensed for Production Line</sys:String>
@@ -168,6 +170,7 @@
     <sys:String x:Key="TipModelLabelHeightDetail">Label height for this model, 15-150 mm.</sys:String>
     <sys:String x:Key="ValDcSettings">DC voltage threshold must be greater than 0 and the series multiplier must be at least 1.</sys:String>
     <sys:String x:Key="ValCalibrationKey">Calibration profile '{0}' does not exist. Pick Auto or an installed profile.</sys:String>
+    <sys:String x:Key="ValCalibrationFactor">All calibration factors and standard voltage must be greater than 0.</sys:String>
     <sys:String x:Key="MsgLabelSettingsMoved">Label size and auto-print moved to Model Settings → Test Combination, and are now set per model.</sys:String>
 
     <!-- CalibrationWindow -->
@@ -215,6 +218,9 @@
     <sys:String x:Key="HdEnvSourceSensor">Sensor reading</sys:String>
     <sys:String x:Key="HdEnvSourceDefault">Configured default</sys:String>
     <sys:String x:Key="HdEnvSourceMock">Simulated data</sys:String>
+    <sys:String x:Key="HdEnvSourceMixed">Mixed sensor and configured default</sys:String>
+    <sys:String x:Key="HdEnvSourceInvalid">Invalid data</sys:String>
+    <sys:String x:Key="HdEnvFallbackFields"> (defaulted: {0})</sys:String>
     <sys:String x:Key="HdEnvSourceUnknown">Environment data: not recorded (legacy record)</sys:String>
     <sys:String x:Key="HdLimitSnapshot">Record snapshot</sys:String>
     <sys:String x:Key="HdLimitCurrent">Current model limits</sys:String>
@@ -351,6 +357,8 @@
     <sys:String x:Key="MockStatusPrefix">Mock: </sys:String>
     <sys:String x:Key="MsgNoConnectionErrors">No connection errors at last startup.</sys:String>
     <sys:String x:Key="MsgModelSaved">Saved model: {0}</sys:String>
+    <sys:String x:Key="MsgConfigReloadFailed">Saved, but the runtime configuration was rejected:&#10;{0}&#10;&#10;Fix the recipe and save again.</sys:String>
+    <sys:String x:Key="MsgConfigReloadError">Saved, but reloading the runtime configuration failed:&#10;{0}</sys:String>
     <sys:String x:Key="MsgSaveModelFailed">Save failed: {0}</sys:String>
     <sys:String x:Key="MsgSaveCalibrationFailed">Save failed: {0}</sys:String>
     <sys:String x:Key="MsgCalibrationSaved">Saved calibration profile: {0}</sys:String>
@@ -429,7 +437,9 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="MsgConfirmExit">A test is currently in progress. Stop and exit?</sys:String>
     <sys:String x:Key="MsgSaveSnFailed">Failed to save the serial number. The application will remain open.
 {0}</sys:String>
+    <sys:String x:Key="MsgForceExitUnsafeOutputs">Outputs could not be confirmed OFF:&#10;{0}&#10;&#10;Keep the test bench powered off. Close the application anyway?</sys:String>
     <sys:String x:Key="MsgConfirmDeleteModel">Confirm delete model '{0}'?</sys:String>
+    <sys:String x:Key="MsgDeleteLastModelBlocked">At least one test model must remain configured.</sys:String>
     <sys:String x:Key="MsgSelectLegacyFolder">Select Legacy VB6 Project Folder (with .ini and .sql)</sys:String>
     <sys:String x:Key="MsgLegacyImportResult">Models added: {0}, models overwritten by legacy data: {1}, TestRecords: {2}, INI Loaded: {3}</sys:String>
     <sys:String x:Key="MsgImportFailed">Import failed: {0}</sys:String>
@@ -745,6 +755,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="MsgRestoreSelectedSecondConfirm">Second confirmation: the production database will be replaced. Continue?</sys:String>
     <sys:String x:Key="MsgRestoreSelectedOk">Database restored. The application will close; start it again.&#10;&#10;Pre-restore backup:&#10;{0}</sys:String>
     <sys:String x:Key="MsgRestoreSelectedFailed">Restore failed: {0}</sys:String>
+    <sys:String x:Key="MsgRestoreAnchorWarning">Audit-anchor warning: </sys:String>
     <sys:String x:Key="MsgRestoreVerifiedAt">Verified {0:HH:mm}</sys:String>
     <sys:String x:Key="MsgRestoreFailedShort">Verification failed</sys:String>
     <sys:String x:Key="MsgRestoreVerifyOk">Restore verified: {0}&#10;&#10;Test records: {1}&#10;Models: {2}&#10;Calibrations: {3}&#10;Audit entries: {4}&#10;Users: {5}&#10;&#10;Restored copy:&#10;{6}&#10;&#10;The production database was not modified.</sys:String>
@@ -753,6 +764,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="TipOpsOpenLogFolderDetail">Open the log folder in File Explorer to view or archive log files.</sys:String>
     <sys:String x:Key="BtnExportDiagnostics">Export diagnostics</sys:String>
     <sys:String x:Key="MsgBackupDone">Backup created: {0}</sys:String>
+    <sys:String x:Key="MsgBackupAnchorMissing">Backup created, but the audit anchor sidecar is missing. Integrity check for this backup will rely on the audit chain inside the database only.</sys:String>
     <sys:String x:Key="MsgBackupFailed">Backup failed: {0}</sys:String>
     <sys:String x:Key="MsgDiagnosticsDone">Diagnostics package created:&#10;{0}&#10;&#10;Open the folder now?</sys:String>
     <sys:String x:Key="MsgDiagnosticsFailed">Diagnostics export failed: {0}</sys:String>
@@ -1299,6 +1311,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="TxtLastTestDetail">Air flow {0:0.00} {1} · Power {2:0.00} W · Vacuum {3:0.00} kPa</sys:String>
     <sys:String x:Key="TxtVerdictSopTitle">Test sequence</sys:String>
     <sys:String x:Key="TxtVerdictPending">PENDING</sys:String>
+    <sys:String x:Key="TxtVerdictUnsafe">UNSAFE</sys:String>
     <sys:String x:Key="TxtStepWaiting">Waiting for test…</sys:String>
 
     <!-- History: column visibility groups -->

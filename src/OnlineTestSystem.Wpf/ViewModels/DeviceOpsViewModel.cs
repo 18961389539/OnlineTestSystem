@@ -9,6 +9,7 @@ using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
 using OnlineTestSystem.Wpf.Services;
+using Serilog;
 
 namespace OnlineTestSystem.Wpf.ViewModels;
 
@@ -96,6 +97,7 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
     private readonly DemoDataService? _demo;
     private readonly DeviceEventArchiveService? _eventArchive;
     private readonly AuditLogger? _audit;
+    private readonly ApplicationLifetimeService? _lifetime;
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _eventTimer;
     private readonly Dictionary<string, string> _logPaths = new(StringComparer.OrdinalIgnoreCase);
@@ -168,7 +170,8 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
         AuditLogger? audit = null,
         DatabaseRestoreService? restore = null,
         DemoDataService? demo = null,
-        DeviceEventArchiveService? eventArchive = null)
+        DeviceEventArchiveService? eventArchive = null,
+        ApplicationLifetimeService? lifetime = null)
     {
         _repo = repo;
         _hardware = hardware;
@@ -180,6 +183,7 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
         _restore = restore;
         _demo = demo;
         _eventArchive = eventArchive;
+        _lifetime = lifetime;
 
         Events.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasEvents));
         RebuildLogLevels();
@@ -561,6 +565,15 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
                     Path.GetFileName(path), pruned)
                 : Loc.F("MsgBackupDone", "Backup created: {0}", Path.GetFileName(path)));
 
+            // 备份文件已生成，但审计锚定侧车没写成功：库能恢复，只是完整性校验退化为「库内链尾」。
+            // 必须让操作员看到，否则会误以为这份备份的锚定是完整的。
+            if (_backup.LastBackupWarning != null)
+            {
+                Log.Warning("Backup created without audit anchor: {Warning}", _backup.LastBackupWarning);
+                UiNotifier.Warning(Loc.T("MsgBackupAnchorMissing",
+                    "Backup created, but the audit anchor sidecar is missing. Integrity check for this backup will rely on the audit chain inside the database only."));
+            }
+
             if (_audit != null)
                 await _audit.LogAsync(AuditActions.DatabaseBackup, Path.GetFileName(path));
         }
@@ -650,8 +663,17 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
             System.Windows.MessageBoxResult.No);
         if (second != System.Windows.MessageBoxResult.Yes) return;
 
+        bool lifecyclePaused = false;
+        IsBusy = true;
+        PausePolling();
         try
         {
+            if (_lifetime != null)
+            {
+                await _lifetime.PrepareForDatabaseRestoreAsync();
+                lifecyclePaused = true;
+            }
+
             var production = await _backup.GetInfoAsync();
             var result = await _restore.RestoreToProductionAsync(
                 SelectedBackup.FullPath,
@@ -661,19 +683,25 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
 
             if (!result.Success)
             {
+                if (_lifetime != null)
+                {
+                    await _lifetime.ResumeAsync();
+                    lifecyclePaused = false;
+                    StartPolling();
+                }
                 UiNotifier.Error(Loc.F("MsgRestoreSelectedFailed", "Restore failed: {0}", result.Error ?? "unknown error"));
                 return;
             }
-
-            if (_audit != null)
-                await _audit.LogAsync(AuditActions.RestoreDatabase, SelectedBackup.Name,
-                    detail: $"pre-restore={result.PreRestorePath}");
 
             UiNotifier.ShowDialog(
                 null,
                 Loc.F("MsgRestoreSelectedOk",
                     "Database restored. The application will close and must be restarted.\n\nPre-restore backup:\n{0}",
-                    result.PreRestorePath),
+                    result.PreRestorePath)
+                + (string.IsNullOrWhiteSpace(result.Warning)
+                    ? string.Empty
+                    : "\n\n" + Loc.T("MsgRestoreAnchorWarning", "Audit-anchor warning: ")
+                    + result.Warning),
                 Loc.T("BtnRestoreSelectedBackup", "Restore selected backup"),
                 System.Windows.MessageBoxButton.OK,
                 System.Windows.MessageBoxImage.Information);
@@ -682,7 +710,23 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            if (_lifetime != null && lifecyclePaused)
+            {
+                try
+                {
+                    await _lifetime.ResumeAsync();
+                    StartPolling();
+                }
+                catch (Exception resumeEx)
+                {
+                    Log.Error(resumeEx, "Failed to resume application after database restore failure");
+                }
+            }
             UiNotifier.Error(Loc.F("MsgRestoreSelectedFailed", "Restore failed: {0}", ex.Message));
+        }
+        finally
+        {
+            IsBusy = false;
         }
     }
 

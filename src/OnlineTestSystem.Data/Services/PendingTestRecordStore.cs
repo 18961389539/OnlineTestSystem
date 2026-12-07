@@ -95,6 +95,10 @@ public sealed class PendingTestRecordStore
                 File.Delete(file);
                 saved++;
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 return new PendingReplayResult(saved, Count(), ex);

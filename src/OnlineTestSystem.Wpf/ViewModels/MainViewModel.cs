@@ -33,16 +33,19 @@ public partial class MainViewModel : ObservableObject
     private readonly OnlineTestRepository _repo;
     private readonly HardwareManager _hw;
     private readonly TestEngine _engine;
-    private readonly LabelPrintService? _labelPrinter;
-    private readonly DeviceHealthMonitor? _healthMonitor;
     private readonly SessionService? _session;
     private readonly AuditLogger? _audit;
-    private readonly PendingTestRecordStore? _pendingStore;
-    private readonly QualityAlertService? _alertService;
+    private readonly TestResultCoordinator _results;
+    private readonly TestRuntimeCoordinator _runtime;
     private readonly SemaphoreSlim _pendingReplayGate = new(1, 1);
+    private readonly object _backgroundTaskGate = new();
+    private readonly HashSet<Task> _backgroundTasks = new();
+    private string _completionStepMessage = string.Empty;
 
     public AppRuntimeSettings RuntimeSettings { get; private set; } = new();
     public VacuumModelSetting ActiveModel { get; private set; } = new();
+    private CalibrationProfile _amend3a = new();
+    private CalibrationProfile _amend3b = new();
 
     [ObservableProperty] private string _temperatureText = "20.0";
     [ObservableProperty] private string _humidityText = "60.0";
@@ -85,6 +88,7 @@ public partial class MainViewModel : ObservableObject
 
     private DateTimeOffset? _lastMeterUpdatedAt;
     private TestPhase _lastSnapshotPhase = TestPhase.Idle;
+    private bool _isUnsafeState;
     /// <summary>最近一条测试记录：语言切换后据此重算待机摘要文案。</summary>
     private TestRecord? _lastTestRecord;
     /// <summary>最近一次硬件连接错误：启动早期先按默认语言生成告警，语言生效后据此重算。</summary>
@@ -93,10 +97,12 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(OverallVerdictText))]
     private JudgementStatus _overallStatus = JudgementStatus.NotTested;
 
-    /// <summary>待机时不显示破折号，改为“待测”状态文案，避免被误读为故障。</summary>
-    public string OverallVerdictText => OverallStatus == JudgementStatus.NotTested
-        ? Loc.T("TxtVerdictPending", "PENDING")
-        : OverallDisplay;
+    /// <summary>待机时不显示破折号，改为“待测”状态文案；硬件安全锁存时明确提示异常。</summary>
+    public string OverallVerdictText => _isUnsafeState
+        ? Loc.T("TxtVerdictUnsafe", "UNSAFE")
+        : OverallStatus == JudgementStatus.NotTested
+            ? Loc.T("TxtVerdictPending", "PENDING")
+            : OverallDisplay;
     [ObservableProperty] private string _stepMessage = Loc.T("TxtStepWaiting", "Waiting for test…");
     [ObservableProperty] private string _ngReasonText = string.Empty;
     [ObservableProperty]
@@ -211,17 +217,17 @@ public partial class MainViewModel : ObservableObject
         SessionService? session = null,
         AuditLogger? audit = null,
         PendingTestRecordStore? pendingStore = null,
-        QualityAlertService? alertService = null)
+        QualityAlertService? alertService = null,
+        TestRuntimeCoordinator? runtime = null,
+        TestResultCoordinator? results = null)
     {
         _repo = repo;
         _hw = hw;
         _engine = engine;
-        _labelPrinter = labelPrinter;
-        _healthMonitor = healthMonitor;
         _session = session;
         _audit = audit;
-        _pendingStore = pendingStore;
-        _alertService = alertService;
+        _runtime = runtime ?? new TestRuntimeCoordinator(repo, hw, engine, healthMonitor);
+        _results = results ?? new TestResultCoordinator(repo, pendingStore, labelPrinter, alertService);
 
         if (_session != null)
         {
@@ -252,25 +258,25 @@ public partial class MainViewModel : ObservableObject
         await ReplayPendingRecordsAsync();
 
         report?.Invoke(Loc.T("SplashConnectHardware", "Connecting hardware..."), 0.65);
-        var errors = await _hw.ApplySettingsAsync(RuntimeSettings, ActiveModel.RotateVol);
+        var errors = await _runtime.StartAsync(
+            new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _amend3a, _amend3b));
         IsLiveElectricAvailable = null;
         LastMeterUpdateText = Loc.T("TxtMeterWaiting", "Waiting for meter data");
         UpdateHardwareWarning(errors);
-        _engine.StartMonitor();
 
         report?.Invoke(Loc.T("SplashReady", "Ready"), 1.0);
     }
 
     public async Task ReloadConfigurationAsync()
     {
-        RuntimeSettings = await _repo.GetRuntimeSettingsAsync();
-        ActiveModel = await _repo.GetActiveModelAsync();
-        var (a, b) = await _repo.GetCalibrationProfilesAsync();
+        var configuration = await _runtime.LoadConfigurationAsync();
+        RuntimeSettings = configuration.Settings;
+        ActiveModel = configuration.Model;
         var stats = await _repo.GetShiftStatisticsAsync();
         var (recent, _) = await _repo.QueryRecordsPagedAsync(HistoryQueryType.All, null, null, null, 1);
 
-        _engine.UpdateConfiguration(ActiveModel, RuntimeSettings, a, b);
-        _healthMonitor?.ApplySettings(RuntimeSettings);
+        _amend3a = configuration.Amend3a;
+        _amend3b = configuration.Amend3b;
 
         IsMockMode = RuntimeSettings.UseMockHardware;
         IsMockPoweredOn = _hw.MockState.CleanerPoweredOn;
@@ -318,18 +324,17 @@ public partial class MainViewModel : ObservableObject
 
     public async Task PauseMonitoringAsync()
     {
-        await _engine.StopMonitorAsync();
-        await _hw.DisconnectAllAsync();
+        await _runtime.PauseAsync();
     }
 
     public async Task ResumeMonitoringAsync()
     {
         await ReloadConfigurationAsync();
-        var errors = await _hw.ApplySettingsAsync(RuntimeSettings, ActiveModel.RotateVol);
+        var errors = await _runtime.StartAsync(
+            new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _amend3a, _amend3b));
         IsLiveElectricAvailable = null;
         LastMeterUpdateText = Loc.T("TxtMeterWaiting", "Waiting for meter data");
         UpdateHardwareWarning(errors);
-        _engine.StartMonitor();
     }
 
     private void UpdateHardwareWarning(IReadOnlyList<string> errors)
@@ -474,9 +479,31 @@ public partial class MainViewModel : ObservableObject
 
             OverallDisplay = snap.OverallDisplay;
             OverallStatus = snap.OverallStatus;
-            StepMessage = snap.StepMessage;
+            bool wasUnsafe = _isUnsafeState;
+            _isUnsafeState = snap.Phase == TestPhase.Unsafe;
+            if (wasUnsafe != _isUnsafeState)
+                OnPropertyChanged(nameof(OverallVerdictText));
+            if (_isUnsafeState)
+            {
+                HasHardwareWarning = true;
+                HardwareWarning = snap.StepMessage;
+                HardwareWarningDetail = snap.StepMessage;
+            }
+            else if (wasUnsafe)
+            {
+                UpdateHardwareWarning(_lastHardwareErrors);
+            }
+            StepMessage = snap.Phase == TestPhase.Completed && !string.IsNullOrEmpty(_completionStepMessage)
+                ? _completionStepMessage
+                : snap.StepMessage;
+            if (snap.Phase == TestPhase.Completed)
+                _completionStepMessage = string.Empty;
             NgReasonText = BuildNgReasonText(snap);
-            IsTesting = snap.Phase is TestPhase.StartingStep or TestPhase.WaitingStabilize or TestPhase.Sampling or TestPhase.SwitchingStep;
+            IsTesting = snap.Phase is TestPhase.StartingStep
+                or TestPhase.WaitingStabilize
+                or TestPhase.Sampling
+                or TestPhase.SwitchingStep
+                or TestPhase.Finalizing;
 
             StepIndex = snap.StepIndex;
             TotalSteps = snap.TotalSteps;
@@ -580,7 +607,7 @@ public partial class MainViewModel : ObservableObject
         {
             int num = i + 1;
             string state;
-            if (phase == TestPhase.Failed)
+            if (phase is TestPhase.Failed or TestPhase.Unsafe)
             {
                 state = num < activeStepIndex ? "Done" : num == activeStepIndex ? "Failed" : "Pending";
             }
@@ -672,7 +699,8 @@ public partial class MainViewModel : ObservableObject
                 LastBarcode = record.Sn;
                 UpdateLastTestFromRecord(record);
                 BarcodeInput = string.Empty;
-                StepMessage = Loc.T("MsgMockNotSaved", "MOCK MODE - result NOT saved");
+                _completionStepMessage = Loc.T("MsgMockNotSaved", "MOCK MODE - result NOT saved");
+                StepMessage = _completionStepMessage;
                 // 模拟台架测试完成后自动断电归位，方便下一次演示
                 _hw.MockState.CleanerPoweredOn = false;
                 IsMockPoweredOn = false;
@@ -681,54 +709,43 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        // 班次号是次要写入，失败不能让测试记录也跟着不落库。
-        // 条码开关已随配方走，这里只补写班次号。
-        try
+        var outcome = await _results.SaveAsync(record, SerialNumber);
+        if (outcome.Persisted && outcome.Statistics != null)
         {
-            await _repo.SaveShiftSerialNumberAsync(SerialNumber);
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Failed to persist shift SN before saving TestRecord {RecId}", record.RecId);
-        }
-
-        try
-        {
-            var stats = await _repo.RecordTestResultAndUpdateStatsAsync(record);
             Application.Current?.Dispatcher.Invoke(() =>
             {
-                ApplyStats(stats);
+                ApplyStats(outcome.Statistics);
                 LastBarcode = record.Sn;
                 UpdateLastTestFromRecord(record);
                 BarcodeInput = string.Empty;
-                StepMessage = Loc.T("MsgDataSaveOk", "Data Save OK");
+                _completionStepMessage = Loc.T("MsgDataSaveOk", "Data Save OK");
+                StepMessage = _completionStepMessage;
                 UiNotifier.Success($"{record.Sn} · {record.TestValue}");
                 TryAutoPrintLabel(record);
             });
 
             // 本次写成功说明库很可能已恢复：顺手把之前积压的记录补掉。
-            _ = ReplayPendingRecordsAsync();
+            TrackBackgroundTask(ReplayPendingRecordsAsync());
 
             // 主动预警：记录落库后做一次（幂等的）SPC 扫描，发现新的异常就提醒，不阻塞测试流程。
-            _ = ScanQualityAlertsAsync(record.ModelName);
+            TrackBackgroundTask(ScanQualityAlertsAsync(record.ModelName));
         }
-        catch (Exception ex)
+        else
         {
-            Log.Error(ex, "Failed to persist TestRecord {RecId} (barcode {Barcode})", record.RecId, record.Sn);
-            int pending = await TryEnqueuePendingAsync(record);
             Application.Current?.Dispatcher.Invoke(() =>
             {
                 // 保存故障独立于实时流程提示，后续测试成功也不能掩盖之前未保存的记录。
-                RecordSaveError = pending > 0
+                RecordSaveError = outcome.PendingCount > 0
                     ? Loc.F(
                         "MsgRecordQueued",
                         "Record {0} | Barcode: {1} | Measurement: {2} could not be saved and is queued for retry ({3} pending).",
-                        record.RecId, record.Sn, record.TestValue, pending)
+                        record.RecId, record.Sn, record.TestValue, outcome.PendingCount)
                     : Loc.F(
                         "MsgRecordSaveFailed",
                         "Last unsaved record: {0} | Barcode: {1} | Measurement: {2}. Save failed. Contact an administrator and check the logs.",
                         record.RecId, record.Sn, record.TestValue);
-                StepMessage = Loc.T("MsgDataSaveFail", "Data Save Fail");
+                _completionStepMessage = Loc.T("MsgDataSaveFail", "Data Save Fail");
+                StepMessage = _completionStepMessage;
             });
         }
     }
@@ -739,8 +756,6 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     private async Task ScanQualityAlertsAsync(string? modelName)
     {
-        if (_alertService == null) return;
-
         try
         {
             var query = new QualityQuery(
@@ -750,10 +765,11 @@ public partial class MainViewModel : ObservableObject
                 LineNum: null,
                 GroupBy: QualityGroupBy.Day);
 
-            var result = await _alertService.EvaluateAsync(query);
-            if (result.Created <= 0) return;
+            var result = await _results.ScanQualityAlertsAsync(query);
+            if (result == null || result.Created <= 0) return;
 
-            var summary = await _alertService.GetSummaryAsync();
+            var summary = await _results.GetAlertSummaryAsync();
+            if (summary == null) return;
             Application.Current?.Dispatcher.Invoke(() =>
             {
                 if (summary.OpenCritical > 0)
@@ -771,31 +787,14 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private async Task<int> TryEnqueuePendingAsync(TestRecord record)
-    {
-        if (_pendingStore == null) return 0;
-
-        try
-        {
-            await _pendingStore.EnqueueAsync(record);
-            return _pendingStore.Count();
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Failed to queue TestRecord {RecId} for retry", record.RecId);
-            return 0;
-        }
-    }
-
     /// <summary>补存队列重放。用信号量避免启动补存与测试成功后的补存同时跑。</summary>
     private async Task ReplayPendingRecordsAsync()
     {
-        if (_pendingStore == null) return;
         if (!_pendingReplayGate.Wait(0)) return;
 
         try
         {
-            var result = await _pendingStore.ReplayAsync(record => _repo.RecordTestResultAndUpdateStatsAsync(record));
+            var result = await _results.ReplayAsync();
 
             if (result.Saved > 0)
             {
@@ -843,17 +842,18 @@ public partial class MainViewModel : ObservableObject
     private void TryAutoPrintLabel(TestRecord record)
     {
         // 自动打印与标签尺寸都随配方走：不同机型可以用不同规格的标签。
-        if (_labelPrinter == null || !ActiveModel.AutoPrintLabel) return;
+        if (!ActiveModel.AutoPrintLabel) return;
         if (string.IsNullOrWhiteSpace(RuntimeSettings.LabelPrinterName)) return;
 
-        _labelPrinter.PrintInBackground(
+        bool queued = _results.QueueLabel(
             record,
             LabelOptions.From(RuntimeSettings.LabelPrinterName, ActiveModel.LabelWidthMm, ActiveModel.LabelHeightMm),
             error => Log.Warning("Auto label print failed for {RecId}: {Error}", record.RecId, error));
+        if (!queued) return;
 
         if (_audit != null)
-            _ = _audit.LogAsync(AuditActions.PrintLabel, record.RecId,
-                detail: $"{record.Sn} · {record.ModelName} · {record.TestValue}");
+            TrackBackgroundTask(_audit.LogAsync(AuditActions.PrintLabel, record.RecId,
+                detail: $"{record.Sn} · {record.ModelName} · {record.TestValue}"));
     }
 
     [RelayCommand]
@@ -933,4 +933,59 @@ public partial class MainViewModel : ObservableObject
         "de-DE" => "DE",
         _ => "EN"
     };
+
+    private void TrackBackgroundTask(Task task)
+    {
+        lock (_backgroundTaskGate)
+            _backgroundTasks.Add(task);
+        _ = task.ContinueWith(
+            completed =>
+            {
+                lock (_backgroundTaskGate)
+                    _backgroundTasks.Remove(completed);
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    public async Task PrepareForShutdownAsync()
+    {
+        HardwareSafetyException? safetyError = null;
+        try
+        {
+            await PauseMonitoringAsync();
+        }
+        catch (HardwareSafetyException ex)
+        {
+            safetyError = ex;
+        }
+
+        await SaveSerialNumberAsync();
+        await ReplayPendingRecordsAsync();
+        await DrainBackgroundTasksAsync();
+
+        if (safetyError != null)
+            throw safetyError;
+    }
+
+    private async Task DrainBackgroundTasksAsync()
+    {
+        while (true)
+        {
+            Task[] tasks;
+            lock (_backgroundTaskGate)
+                tasks = _backgroundTasks.ToArray();
+            if (tasks.Length == 0) return;
+
+            try
+            {
+                await Task.WhenAll(tasks);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "A tracked background task failed during shutdown drain");
+            }
+        }
+    }
 }

@@ -21,6 +21,7 @@ using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
 using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Wpf.Converters;
+using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
 using OnlineTestSystem.Wpf.Views;
 
@@ -138,6 +139,68 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                     await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
                 }
             }
+        });
+
+    [Fact]
+    public Task Lifetime_PrepareForExitStopsMonitorOutputsAndMaintenance()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+            var factory = new TestDbFactory(options);
+            await using (var db = factory.CreateDbContext())
+            {
+                await DatabaseInitializer.InitializeAsync(db);
+                var settings = await db.RuntimeSettings.SingleAsync();
+                settings.UseMockHardware = true;
+                await db.SaveChangesAsync();
+            }
+
+            var repo = new OnlineTestRepository(factory);
+            await using var hardware = new HardwareManager();
+            var engine = new TestEngine(hardware.IO, hardware.Pressure, hardware.Electric, hardware.TempHumi);
+            var vm = new MainViewModel(repo, hardware, engine);
+            var backup = new DatabaseBackupService(factory);
+            var maintenance = new DatabaseMaintenanceService(backup, repo);
+            var lifetime = new ApplicationLifetimeService(vm, maintenance);
+
+            await vm.InitializeAsync();
+            vm.SerialNumber = "42";
+            hardware.MockState.Channel1Closed = true;
+            engine.StartMonitor();
+
+            await lifetime.PrepareForExitAsync();
+
+            Assert.True(lifetime.IsPrepared);
+            Assert.False(engine.IsTesting);
+            Assert.False(hardware.IO.IsConnected);
+            Assert.False(hardware.MockState.Channel1Closed);
+            await using (var db = factory.CreateDbContext())
+                Assert.Equal("42", (await db.ShiftStatistics.SingleAsync()).SerialNumber);
+        });
+
+    [Fact]
+    public Task CalibrationViewModel_RejectsNonPositiveFactors()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+            await using (var db = factory.CreateDbContext())
+                await DatabaseInitializer.InitializeAsync(db);
+
+            var repo = new OnlineTestRepository(factory);
+            var vm = new CalibrationViewModel(repo);
+            await vm.LoadAsync(220);
+
+            double originalKp2 = vm.KP2;
+            vm.KP2 = 0;
+            await vm.ConfirmCommand.ExecuteAsync(null);
+
+            Assert.Contains("0", vm.StatusMessage);
+            var (amend3a, _) = await repo.GetCalibrationProfilesAsync();
+            Assert.Equal(originalKp2, amend3a.KP2);
         });
 
     [Theory]

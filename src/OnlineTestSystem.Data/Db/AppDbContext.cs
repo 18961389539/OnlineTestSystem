@@ -126,7 +126,7 @@ public sealed class AppDbContext : DbContext
             e.Property(x => x.AcknowledgedBy).HasMaxLength(40);
             e.Property(x => x.Disposition).HasMaxLength(500);
             e.Property(x => x.ResolvedBy).HasMaxLength(40);
-            e.HasIndex(x => x.AlertKey);
+            e.HasIndex(x => x.AlertKey).IsUnique();
             e.HasIndex(x => x.Status);
             e.HasIndex(x => x.Severity);
             e.HasIndex(x => x.DetectedAt);

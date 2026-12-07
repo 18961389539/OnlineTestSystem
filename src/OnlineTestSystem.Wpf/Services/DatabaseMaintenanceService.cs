@@ -51,7 +51,11 @@ public sealed class DatabaseMaintenanceService : IAsyncDisposable
                             ?? TimeSpan.FromHours(Math.Clamp(settings.BackupIntervalHours, 1, 168));
         string? path = await _backup.AutoBackupIfDueAsync(directory, settings.BackupRetention, interval, ct);
         if (path != null)
+        {
             Log.Information("Scheduled database backup created: {Path}", path);
+            if (_backup.LastBackupWarning != null)
+                Log.Warning("Scheduled database backup has no audit anchor sidecar: {Warning}", _backup.LastBackupWarning);
+        }
         return path;
     }
 
@@ -83,7 +87,7 @@ public sealed class DatabaseMaintenanceService : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public async Task StopAsync()
     {
         if (_cts == null) return;
         _cts.Cancel();
@@ -95,4 +99,7 @@ public sealed class DatabaseMaintenanceService : IAsyncDisposable
         _cts = null;
         _loop = null;
     }
+
+    public ValueTask DisposeAsync()
+        => new(StopAsync());
 }

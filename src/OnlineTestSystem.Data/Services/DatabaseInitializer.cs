@@ -176,25 +176,17 @@ public static class DatabaseInitializer
 
         if (!await db.RuntimeSettings.AnyAsync(ct))
         {
-#pragma warning disable CS0618 // 合法用途：播种「新建配方的默认值」，不是运行时真源
             db.RuntimeSettings.Add(new AppRuntimeSettings
             {
                 ActiveModelName = "C3003-B3",
-                EnableOpenTest = true,
-                EnableEta1Test = false,
-                EnableEta2Test = false,
-                EnableEta3Test = false,
-                EnableVacTest = true,
                 Com4I4D = "COM1",
                 Com871XC = "COM2",
                 Com218A = "COM3",
                 ComDwsp = "COM4",
                 UseMockHardware = false,
                 EnableTempHumiSensor = false,
-                LegacyDivideMaxHBy3 = true,
                 Language = "en-US"
             });
-#pragma warning restore CS0618
         }
 
         await SeedUsersAsync(db, ct);
@@ -336,8 +328,28 @@ public static class DatabaseInitializer
             await ColumnExistsAsync(conn, "runtime_settings", "BackupIntervalHours", ct)),
         ("AddModelTestSettings", async (conn, ct) =>
             await ColumnExistsAsync(conn, "vacuumset", "UseBarcode", ct)
-            && await ColumnExistsAsync(conn, "vacuumset", "CalibrationProfileKey", ct))
+            && await ColumnExistsAsync(conn, "vacuumset", "CalibrationProfileKey", ct)),
+        ("EnsureUniqueQualityAlertKey", async (conn, ct) =>
+            await IndexIsUniqueAsync(conn, "quality_alert", "IX_quality_alert_AlertKey", ct)
+            && !await ColumnExistsAsync(conn, "runtime_settings", "EnableOpenTest", ct))
     };
+
+    private static async Task<bool> IndexIsUniqueAsync(
+        System.Data.Common.DbConnection connection,
+        string table,
+        string indexName,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA index_list(\"{table}\");";
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            if (string.Equals(reader.GetString(1), indexName, StringComparison.OrdinalIgnoreCase))
+                return reader.GetInt64(2) == 1;
+        }
+        return false;
+    }
 
     private static async Task<bool> TableExistsAsync(
         System.Data.Common.DbConnection connection,

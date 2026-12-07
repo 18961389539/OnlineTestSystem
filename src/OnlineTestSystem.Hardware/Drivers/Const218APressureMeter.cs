@@ -28,6 +28,8 @@ public sealed class Const218APressureMeter : IPressureMeter
     {
         if (!IsConnected) return null;
         var raw = await _channel.SendAndReadLineAsync("PRESsure? 1", 400, ct);
+        if (!TryParsePressureUnit(raw, out var unit, allowNumericCode: false) || unit != PressureUnit.KPa)
+            return null;
         return ParsePressureResponse(raw);
     }
 
@@ -35,7 +37,14 @@ public sealed class Const218APressureMeter : IPressureMeter
     {
         if (!IsConnected) return false;
         await _channel.SendAndReadLineAsync($"PRESsure:UNIT {(int)unit}", 200, ct);
-        return true;
+
+        string? unitResponse = await _channel.SendAndReadLineAsync("PRESsure:UNIT?", 300, ct);
+        if (TryParsePressureUnit(unitResponse, out var queriedUnit, allowNumericCode: true))
+            return queriedUnit == unit;
+
+        string? pressureResponse = await _channel.SendAndReadLineAsync("PRESsure? 1", 400, ct);
+        return TryParsePressureUnit(pressureResponse, out var measuredUnit, allowNumericCode: false)
+               && measuredUnit == unit;
     }
 
     public static double? ParsePressureResponse(string? raw)
@@ -69,6 +78,62 @@ public sealed class Const218APressureMeter : IPressureMeter
             return Math.Abs(directVal);
 
         return null;
+    }
+
+    public static bool TryParsePressureUnit(string? raw, out PressureUnit unit, bool allowNumericCode = true)
+    {
+        unit = default;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+
+        var tokens = raw.Split(
+            new[] { ',', ':', ';', '=', ' ', '\t', '\r', '\n' },
+            StringSplitOptions.RemoveEmptyEntries);
+
+        var aliases = new (string Token, PressureUnit Unit)[]
+        {
+            ("KGFCM2", PressureUnit.KgfCm2),
+            ("MMH2O", PressureUnit.MmH2O),
+            ("INH2O", PressureUnit.InH2O),
+            ("INHG", PressureUnit.InHg),
+            ("MBAR", PressureUnit.Mbar),
+            ("KPA", PressureUnit.KPa),
+            ("MPA", PressureUnit.MPa),
+            ("BAR", PressureUnit.Bar),
+            ("PSI", PressureUnit.Psi),
+            ("PA", PressureUnit.Pa)
+        };
+
+        foreach (var rawToken in tokens)
+        {
+            string normalized = rawToken.ToUpperInvariant()
+                .Replace(".", string.Empty)
+                .Replace("_", string.Empty)
+                .Replace("/", string.Empty);
+
+            foreach (var (token, candidate) in aliases)
+            {
+                if (string.Equals(normalized, token, StringComparison.Ordinal))
+                {
+                    unit = candidate;
+                    return true;
+                }
+            }
+        }
+
+        if (allowNumericCode)
+        {
+            foreach (var rawToken in tokens)
+            {
+                if (int.TryParse(rawToken, NumberStyles.Integer, CultureInfo.InvariantCulture, out int code)
+                    && Enum.IsDefined(typeof(PressureUnit), code))
+                {
+                    unit = (PressureUnit)code;
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static bool TryParseFiniteDouble(string text, out double value)

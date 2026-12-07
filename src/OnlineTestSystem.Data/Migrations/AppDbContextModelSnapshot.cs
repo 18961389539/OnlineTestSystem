@@ -52,9 +52,6 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<bool>("AutoBackup")
                         .HasColumnType("INTEGER");
 
-                    b.Property<bool>("AutoPrintLabel")
-                        .HasColumnType("INTEGER");
-
                     b.Property<bool>("AutoReconnect")
                         .HasColumnType("INTEGER");
 
@@ -84,12 +81,6 @@ namespace OnlineTestSystem.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<double>("DcSeriesMultiplier")
-                        .HasColumnType("REAL");
-
-                    b.Property<double>("DcVoltageThreshold")
-                        .HasColumnType("REAL");
-
                     b.Property<double>("DefaultHumidityRh")
                         .HasColumnType("REAL");
 
@@ -99,40 +90,16 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<double>("DefaultTempC")
                         .HasColumnType("REAL");
 
-                    b.Property<bool>("EnableEta1Test")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("EnableEta2Test")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("EnableEta3Test")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("EnableOpenTest")
-                        .HasColumnType("INTEGER");
-
                     b.Property<bool>("EnableTempHumiSensor")
                         .HasColumnType("INTEGER");
-
-                    b.Property<bool>("EnableVacTest")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<double>("LabelHeightMm")
-                        .HasColumnType("REAL");
 
                     b.Property<string>("LabelPrinterName")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<double>("LabelWidthMm")
-                        .HasColumnType("REAL");
-
                     b.Property<string>("Language")
                         .IsRequired()
                         .HasColumnType("TEXT");
-
-                    b.Property<bool>("LegacyDivideMaxHBy3")
-                        .HasColumnType("INTEGER");
 
                     b.Property<int>("SessionTimeoutMinutes")
                         .HasColumnType("INTEGER");
@@ -432,7 +399,8 @@ namespace OnlineTestSystem.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AlertKey");
+                    b.HasIndex("AlertKey")
+                        .IsUnique();
 
                     b.HasIndex("DetectedAt");
 

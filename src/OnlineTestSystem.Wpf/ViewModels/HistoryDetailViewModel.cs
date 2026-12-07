@@ -179,10 +179,15 @@ public partial class HistoryDetailViewModel : ObservableObject
 
             IsEnvironmentDefault = hasSource
                 ? string.Equals(source, "Default", StringComparison.OrdinalIgnoreCase)
+                  || string.Equals(snapshot?.EnvironmentQuality, nameof(EnvironmentDataQuality.Default), StringComparison.OrdinalIgnoreCase)
+                  || string.Equals(snapshot?.EnvironmentQuality, nameof(EnvironmentDataQuality.Invalid), StringComparison.OrdinalIgnoreCase)
                 : allZero || looksLikeDefaults;
             HasEnvironment = !IsEnvironmentDefault;
+            string sourceText = EnvironmentSourceLabel(source);
+            if (!string.IsNullOrWhiteSpace(snapshot?.EnvironmentFallbackFields))
+                sourceText += Loc.F("HdEnvFallbackFields", "（以下字段使用默认值：{0}）", snapshot.EnvironmentFallbackFields);
             EnvironmentSourceText = hasSource
-                ? Loc.F("HdEnvSourceFormat", "环境数据：{0}", EnvironmentSourceLabel(source))
+                ? Loc.F("HdEnvSourceFormat", "环境数据：{0}", sourceText)
                 : Loc.T("HdEnvSourceUnknown", "环境数据：未记录（旧记录）");
             TemperatureText = HasEnvironment
                 ? record.EnvTempC.ToString("0.0", CultureInfo.InvariantCulture) + " °C"
@@ -295,6 +300,8 @@ public partial class HistoryDetailViewModel : ObservableObject
         "sensor" => Loc.T("HdEnvSourceSensor", "传感器实测"),
         "default" => Loc.T("HdEnvSourceDefault", "配置默认值"),
         "mock" => Loc.T("HdEnvSourceMock", "模拟数据"),
+        "mixed" => Loc.T("HdEnvSourceMixed", "传感器与配置默认值混合"),
+        "invalid" => Loc.T("HdEnvSourceInvalid", "数据无效"),
         _ => source
     };
 

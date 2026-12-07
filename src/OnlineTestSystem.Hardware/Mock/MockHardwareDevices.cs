@@ -91,7 +91,8 @@ public sealed class MockHardwareState
                 Math.Round(temperature, 1),
                 Math.Round(humidity, 1),
                 Math.Round(atmosphere, 2),
-                "Mock");
+                "Mock",
+                EnvironmentDataQuality.Mock);
         }
     }
 }

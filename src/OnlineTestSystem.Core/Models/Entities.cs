@@ -166,7 +166,7 @@ public class AppRuntimeSettings
     /// 避免这些全局列重新被当作真源。
     /// </summary>
     internal const string LegacyGlobalFieldMessage =
-        "自 v2 起随配方（VacuumModelSetting 同名字段）维护，此处仅作新建配方的默认值来源；" +
+        "自 v2 起随配方（VacuumModelSetting 同名字段）维护，此处未映射数据库，仅供旧调用兼容；" +
         "测试判定、报告、打印链路请读 VacuumModelSetting。";
 
     public int Id { get; set; }
@@ -174,24 +174,26 @@ public class AppRuntimeSettings
 
     // ── 已迁移到配方（VacuumModelSetting）的字段 ────────────────────────
     // 自 v2 起，测试项组合 / 真空口径 / DC 缩放 / 条码开关 / 标签规格都随配方走：
-    // 同一工位切换机型即可切换这些口径，全局列只是「新建配方的默认值来源」。
+    // 同一工位切换机型即可切换这些口径；旧属性不再映射数据库，仅避免旧调用立即断编译。
     // 运行时链路（TestEngine / 报告 / 打印）禁止再读这里——否则又会变成双真源。
     // 标记 Obsolete 是为了让新增的读取点在编译期暴露（CS0618），
     // 只有下面几处合法用途才允许 pragma 抑制：
-    //   · DatabaseInitializer 播种默认值
-    //   · LegacyImporter 导入 VB6 ini 时存为默认值
     //   · ConfigPackage 导出为「旧包兼容字段」
-    //   · ModelSettingsViewModel 在库里还没有任何配方时引导首套默认值
-    //   · LabelDocumentBuilder 的历史尺寸回退（机型已删除时）
+    //   · 旧版本测试代码构造 AppRuntimeSettings
 
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool EnableOpenTest { get; set; } = true;
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool EnableEta1Test { get; set; } = false;
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool EnableEta2Test { get; set; } = false;
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool EnableEta3Test { get; set; } = false;
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool EnableVacTest { get; set; } = true;
 
@@ -215,10 +217,13 @@ public class AppRuntimeSettings
     /// 英文版 VB6 是无条件 /3（frmMain.frm:2999-3001、3028-3031），故默认 true；
     /// 置 false 则取最大值本身（德语版口径），仅在明确需要时切换。
     /// </summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool LegacyDivideMaxHBy3 { get; set; } = true;
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public double DcVoltageThreshold { get; set; } = 60.0;
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public double DcSeriesMultiplier { get; set; } = 2.0;
     public string Language { get; set; } = "en-US";
@@ -227,10 +232,13 @@ public class AppRuntimeSettings
 
     /// <summary>标签打印机名称（Windows 队列名）。空串表示打印时再选择。</summary>
     public string LabelPrinterName { get; set; } = string.Empty;
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public double LabelWidthMm { get; set; } = 60;
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public double LabelHeightMm { get; set; } = 40;
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool AutoPrintLabel { get; set; }
 

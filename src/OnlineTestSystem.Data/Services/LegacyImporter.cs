@@ -68,16 +68,6 @@ public sealed class LegacyImporter
             var modelName = GetIni(ini, "MOTORPARA", "MOTORNAME");
             if (!string.IsNullOrWhiteSpace(modelName)) runtime.ActiveModelName = modelName;
 
-            // 测试项组合自 v2 起随配方走：这里仍写全局列，是为了在机型尚不存在时
-            // （ini 指向的机型要等 SQL dump 插入）留下「待继承的默认值」；
-            // 机型存在时以 SyncSetParaToModelAsync 写入配方为准。
-#pragma warning disable CS0618 // 合法用途：导入 VB6 ini 时存为新建配方的默认值
-            runtime.EnableOpenTest = ParseVbBool(GetIni(ini, "SETCOMBIN", "OPENTEST"), runtime.EnableOpenTest);
-            runtime.EnableEta1Test = ParseVbBool(GetIni(ini, "SETCOMBIN", "ETATEST"), runtime.EnableEta1Test);
-            runtime.EnableEta2Test = ParseVbBool(GetIni(ini, "SETCOMBIN", "ETATEST2"), runtime.EnableEta2Test);
-            runtime.EnableEta3Test = ParseVbBool(GetIni(ini, "SETCOMBIN", "ETATEST3"), runtime.EnableEta3Test);
-            runtime.EnableVacTest = ParseVbBool(GetIni(ini, "SETCOMBIN", "VACTEST"), runtime.EnableVacTest);
-#pragma warning restore CS0618
             any = true;
         }
 

@@ -2,12 +2,23 @@ namespace OnlineTestSystem.Core.Models;
 
 public readonly record struct ElectricReading(double Voltage, double Current, double Power, double Frequency);
 
+public enum EnvironmentDataQuality
+{
+    Measured,
+    Mock,
+    Mixed,
+    Default,
+    Invalid
+}
+
 /// <param name="Source">数据来源：Sensor / Default / Mock。随测试记录冻结，详情据此判断是否为实测值。</param>
 public readonly record struct EnvironmentReading(
     double Temperature,
     double Humidity,
     double AtmosphericPressure,
-    string Source = "Sensor");
+    string Source = "Sensor",
+    EnvironmentDataQuality Quality = EnvironmentDataQuality.Measured,
+    string FallbackFields = "");
 
 public enum PressureUnit
 {
@@ -40,8 +51,10 @@ public enum TestPhase
     WaitingStabilize,
     Sampling,
     SwitchingStep,
+    Finalizing,
     Completed,
-    Failed
+    Failed,
+    Unsafe
 }
 
 public enum JudgementStatus
@@ -79,6 +92,11 @@ public sealed record TestSnapshot
     public int ElapsedSeconds { get; init; }
     public DateTimeOffset? LiveElectricUpdatedAt { get; init; }
     public bool? IsLiveElectricAvailable { get; init; }
+    /// <summary>
+    /// 硬件输出是否已确认回到安全状态。测试或关机清理失败时为 false，
+    /// 宿主必须保持重试锁存并提示现场人员，不能把它当作普通 NG。
+    /// </summary>
+    public bool? OutputsSafe { get; init; }
 
     /// <summary>当前测试步骤序号（1-based，0 表示未进入步骤）。</summary>
     public int StepIndex { get; init; }
