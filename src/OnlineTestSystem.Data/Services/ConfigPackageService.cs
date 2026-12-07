@@ -49,6 +49,11 @@ public sealed class ConfigPackageService
 
         var settings = await db.RuntimeSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new AppRuntimeSettings();
 
+        // v1 遗留字段（测试口径/条码/标签规格）取「当前激活配方」的值：
+        // 全局列只是新建配方的默认值来源，导出时多半已经过期。
+        var activeModel = models.FirstOrDefault(m =>
+            string.Equals(m.ModelName, settings.ActiveModelName, StringComparison.OrdinalIgnoreCase));
+
         return new ConfigPackage
         {
             AppVersion = appVersion,
@@ -57,7 +62,7 @@ public sealed class ConfigPackageService
             Note = note?.Trim() ?? string.Empty,
             Models = models,
             Calibrations = calibrations,
-            Settings = ConfigSettings.From(settings)
+            Settings = ConfigSettings.From(settings, activeModel)
         };
     }
 

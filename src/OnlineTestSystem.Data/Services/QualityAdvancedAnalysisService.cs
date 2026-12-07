@@ -179,6 +179,11 @@ public class QualityAdvancedAnalysisService
         if (!string.Equals(before.CalibrationProfile, after.CalibrationProfile, StringComparison.OrdinalIgnoreCase))
             keys.Add(QualityChangeKeys.Calibration);
 
+        // 口径变化不体现在限值上，但会让整列测量值平移，必须单独报出来。
+        // 老记录没有口径三项（键为 "?"）：与「有口径」相比同样算一次口径变化。
+        if (!string.Equals(before.AlgorithmCaliberKey, after.AlgorithmCaliberKey, StringComparison.Ordinal))
+            keys.Add(QualityChangeKeys.Caliber);
+
         if (Differs(before.QLo, after.QLo) || Differs(before.QHi, after.QHi))
             keys.Add(QualityStatisticsKeys.ItemFlow);
         if (Differs(before.OpenPowerLo, after.OpenPowerLo) || Differs(before.OpenPowerHi, after.OpenPowerHi))

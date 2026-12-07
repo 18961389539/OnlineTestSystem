@@ -68,7 +68,11 @@ public class QualityAdvancedAnalysisTests : IDisposable
 
     // ── 夹具 ─────────────────────────────────────────────────────────────
 
-    private static string SnapshotJson(double qLo = 40, double qHi = 60, string profile = "Amend3a")
+    private static string SnapshotJson(
+        double qLo = 40,
+        double qHi = 60,
+        string profile = "Amend3a",
+        bool legacyDivideMaxHBy3 = true)
     {
         var model = new VacuumModelSetting
         {
@@ -87,7 +91,8 @@ public class QualityAdvancedAnalysisTests : IDisposable
             VacuumHi = 50,
             // 启用步骤已随配方走（SpecSnapshot 从 model 读）
             EnableOpenTest = true,
-            EnableVacTest = true
+            EnableVacTest = true,
+            LegacyDivideMaxHBy3 = legacyDivideMaxHBy3
         };
 
         return SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = profile }).ToJson();
@@ -158,6 +163,30 @@ public class QualityAdvancedAnalysisTests : IDisposable
         Assert.Equal(50, change.BeforeItemMean);
         Assert.Equal(52, change.AfterItemMean);
         Assert.Equal(20.0, change.ItemDeltaPercentOfWidth);
+    }
+
+    [Fact]
+    public async Task Changes_ReportsCaliberChange_WhenLimitsAreIdentical()
+    {
+        // 只改真空聚合口径（max/3 → max），限值一个字都没动：
+        // 现场看到的是「数据突然整列变了」，变更对比必须能指到口径上，
+        // 否则会被当成设备漂移去查硬件。
+        var day1 = new DateTime(2026, 12, 1, 9, 0, 0);
+        var day2 = new DateTime(2026, 12, 3, 9, 0, 0);
+
+        await SeedAsync(
+            Record("B1", "SN-B1", day1, ok: true, q: 50),
+            Record("B2", "SN-B2", day1.AddMinutes(5), ok: true, q: 50),
+            Record("A1", "SN-A1", day2, ok: true, q: 50, snapshot: SnapshotJson(legacyDivideMaxHBy3: false)),
+            Record("A2", "SN-A2", day2.AddMinutes(5), ok: true, q: 50, snapshot: SnapshotJson(legacyDivideMaxHBy3: false)));
+
+        var summary = await _service.BuildAsync(Query(day1.Date, day2.Date));
+
+        var change = Assert.Single(summary.ChangeComparisons);
+        Assert.Contains(QualityChangeKeys.Caliber, change.ChangedKeys);
+        // 限值与标定档都没变，不应误报
+        Assert.DoesNotContain(QualityStatisticsKeys.ItemFlow, change.ChangedKeys);
+        Assert.DoesNotContain(QualityChangeKeys.Calibration, change.ChangedKeys);
     }
 
     // ── 缺陷指纹 ─────────────────────────────────────────────────────────

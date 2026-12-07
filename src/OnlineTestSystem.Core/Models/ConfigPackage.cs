@@ -76,10 +76,17 @@ public sealed class ConfigSettings
     /// <summary>v1 遗留：是否启用条码，现由 <see cref="VacuumModelSetting.UseBarcode"/> 承载。</summary>
     public bool UseBarcode { get; set; }
 
-    public static ConfigSettings From(AppRuntimeSettings s)
+    /// <summary>
+    /// 生成配置包的 Settings 段。
+    /// <paramref name="activeModel"/> 是当前激活配方：v1 遗留字段优先取它的口径，
+    /// 因为全局列自 v2 起只是「新建配方的默认值」，导出瞬间通常是过期的
+    /// ——旧版本客户端读包时只看 Settings，写成全局默认值等于把过期口径发下去。
+    /// 没有激活配方（库里还没建机型）时才退回全局列。
+    /// </summary>
+    public static ConfigSettings From(AppRuntimeSettings s, VacuumModelSetting? activeModel = null)
     {
 #pragma warning disable CS0618 // 合法用途：导出时把这些全局列写成 v1 兼容字段，供旧版本回读
-        return new ConfigSettings
+        var settings = new ConfigSettings
         {
             ActiveModelName = s.ActiveModelName,
             // v1 遗留字段取自全局列：升级后它们仍是「新建配方的默认值」来源。
@@ -106,6 +113,26 @@ public sealed class ConfigSettings
             AutoPrintLabel = s.AutoPrintLabel
         };
 #pragma warning restore CS0618
+
+        if (activeModel != null)
+        {
+            // 激活配方的口径才是「这条产线当前在用的」：覆盖掉上面那些全局默认值，
+            // 让旧版本客户端导入后拿到的行为与 v2 一致。
+            settings.EnableOpenTest = activeModel.EnableOpenTest;
+            settings.EnableEta1Test = activeModel.EnableEta1Test;
+            settings.EnableEta2Test = activeModel.EnableEta2Test;
+            settings.EnableEta3Test = activeModel.EnableEta3Test;
+            settings.EnableVacTest = activeModel.EnableVacTest;
+            settings.LegacyDivideMaxHBy3 = activeModel.LegacyDivideMaxHBy3;
+            settings.DcVoltageThreshold = activeModel.DcVoltageThreshold;
+            settings.DcSeriesMultiplier = activeModel.DcSeriesMultiplier;
+            settings.UseBarcode = activeModel.UseBarcode;
+            settings.LabelWidthMm = activeModel.LabelWidthMm;
+            settings.LabelHeightMm = activeModel.LabelHeightMm;
+            settings.AutoPrintLabel = activeModel.AutoPrintLabel;
+        }
+
+        return settings;
     }
 
     /// <summary>把工位级设置写回实体；测试口径类字段不再写全局（已归配方）。</summary>

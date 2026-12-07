@@ -11,7 +11,9 @@ public sealed class SpecSnapshot
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
-        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+        // 口径三项用「缺字段」表示「该记录没记过」，不能写成 0：
+        // DcVoltageThreshold = 0 与「阈值就是 0」在 JSON 里无法区分，会让统计把两种口径混在一起。
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         WriteIndented = false
     };
 
@@ -25,6 +27,12 @@ public sealed class SpecSnapshot
 
     /// <summary>环境数据来源：Sensor / Default / Mock。空串表示旧记录没有该字段。</summary>
     public string EnvironmentSource { get; set; } = string.Empty;
+
+    /// <summary>环境数据质量：Measured / Mock / Mixed / Default / Invalid。</summary>
+    public string EnvironmentQuality { get; set; } = string.Empty;
+
+    /// <summary>使用默认值替代的环境字段，逗号分隔。</summary>
+    public string EnvironmentFallbackFields { get; set; } = string.Empty;
 
     public double QLo { get; set; }
     public double QHi { get; set; }
@@ -44,11 +52,33 @@ public sealed class SpecSnapshot
     //   · LegacyDivideMaxHBy3：真空聚合是 max/3 还是 max；
     //   · DcVoltageThreshold / DcSeriesMultiplier：低压机型是否乘串联系数。
     // 若只冻结限值，改动配方口径后历史记录虽有限值也无法复算出原值。
-    // 老记录缺这三项时反序列化为 0/false，调用方需按「无快照」的老口径处理。
+    //
+    // 三项都是可空类型：null = 「这条记录生成时还没有这个字段」（v2 之前的老记录），
+    // 与「口径值本身就是 0」不是一回事。消费者必须区分两者，否则会把老记录
+    // 当成「DC 阈值 0」而误判串联系数失效，或把不同口径的数据算进同一个 Cpk。
 
-    public bool LegacyDivideMaxHBy3 { get; set; } = true;
-    public double DcVoltageThreshold { get; set; }
-    public double DcSeriesMultiplier { get; set; } = 1.0;
+    public bool? LegacyDivideMaxHBy3 { get; set; }
+    public double? DcVoltageThreshold { get; set; }
+    public double? DcSeriesMultiplier { get; set; }
+
+    /// <summary>是否记录了算法口径三项；老记录为 false，只能按当前配方解释。</summary>
+    [JsonIgnore]
+    public bool HasAlgorithmCaliber
+        => LegacyDivideMaxHBy3.HasValue
+           && DcVoltageThreshold.HasValue
+           && DcSeriesMultiplier.HasValue;
+
+    /// <summary>
+    /// 口径的稳定比较键：老记录（无口径）统一成 "?"，避免把「缺字段」和「值恰好等于默认值」混为一谈。
+    /// 统计分组与变更对比都走这里，两边口径不一致的数据不会被算进同一个 Cpk。
+    /// </summary>
+    [JsonIgnore]
+    public string AlgorithmCaliberKey
+        => string.Join('|',
+            LegacyDivideMaxHBy3?.ToString() ?? "?",
+            DcVoltageThreshold?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "?",
+            DcSeriesMultiplier?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "?");
+
 
     public bool HasStep(string step)
         => Steps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -74,6 +104,18 @@ public sealed class SpecSnapshot
         VacuumModelSetting model,
         CalibrationProfile calibration,
         string environmentSource = "")
+        => From(model, calibration, new EnvironmentReading(
+            0, 0, 0, environmentSource,
+            string.Equals(environmentSource, "Mock", StringComparison.OrdinalIgnoreCase)
+                ? EnvironmentDataQuality.Mock
+                : string.Equals(environmentSource, "Default", StringComparison.OrdinalIgnoreCase)
+                    ? EnvironmentDataQuality.Default
+                    : EnvironmentDataQuality.Measured));
+
+    public static SpecSnapshot From(
+        VacuumModelSetting model,
+        CalibrationProfile calibration,
+        EnvironmentReading environment)
     {
         // 启用步骤、限值、算法口径全部来自配方（VacuumModelSetting）。
         // 早期实现从全局 AppRuntimeSettings 取步骤，导致「同一记录用另一机型的开关复算」的错误。
@@ -89,7 +131,9 @@ public sealed class SpecSnapshot
             ModelName = model.ModelName,
             CalibrationProfile = calibration.ProfileKey,
             Steps = string.Join(',', steps),
-            EnvironmentSource = environmentSource,
+            EnvironmentSource = environment.Source,
+            EnvironmentQuality = environment.Quality.ToString(),
+            EnvironmentFallbackFields = environment.FallbackFields,
             QLo = model.QLo,
             QHi = model.QHi,
             OpenPowerLo = model.OpenPowerLo,

@@ -290,6 +290,14 @@
                                 <CheckBox Content="{DynamicResource ChkEffTest1}" IsChecked="{Binding EnableEta1Test}" Margin="0,0,0,10"
                                           controls:ToolTipAssistant.Title="{DynamicResource ChkEffTest1}"
                                           controls:ToolTipAssistant.Detail="{DynamicResource TipModelEtaTestDetail}" />
+                                <!-- 效率 2/3 对应 CH3 双通道与全闭吸气功率：引擎与报告早就支持，
+                                     此前没有入口，只能靠改库或配置包设置，等于随时可能漏测。 -->
+                                <CheckBox Content="{DynamicResource AuditFieldEta2}" IsChecked="{Binding EnableEta2Test}" Margin="0,0,0,10"
+                                          controls:ToolTipAssistant.Title="{DynamicResource AuditFieldEta2}"
+                                          controls:ToolTipAssistant.Detail="{DynamicResource TipModelEtaTestDetail}" />
+                                <CheckBox Content="{DynamicResource AuditFieldEta3}" IsChecked="{Binding EnableEta3Test}" Margin="0,0,0,10"
+                                          controls:ToolTipAssistant.Title="{DynamicResource AuditFieldEta3}"
+                                          controls:ToolTipAssistant.Detail="{DynamicResource TipModelEtaTestDetail}" />
                                 <CheckBox Content="{DynamicResource ChkFullClosedVac}" IsChecked="{Binding EnableVacTest}" Margin="0"
                                           controls:ToolTipAssistant.Title="{DynamicResource ChkFullClosedVac}"
                                           controls:ToolTipAssistant.Detail="{DynamicResource TipModelVacTestDetail}" />

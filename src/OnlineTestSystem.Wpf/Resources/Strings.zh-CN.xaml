@@ -870,6 +870,7 @@
     <sys:String x:Key="QaAdvChangeSnapshot">规格快照</sys:String>
     <sys:String x:Key="QaAdvChangeSteps">测试步骤</sys:String>
     <sys:String x:Key="QaAdvChangeCalibration">标定档</sys:String>
+    <sys:String x:Key="QaAdvChangeCaliber">测试口径（真空/DC）</sys:String>
     <sys:String x:Key="QaAdvUnknownItem">无法定位</sys:String>
     <sys:String x:Key="QaAdvJoin"> · </sys:String>
     <sys:String x:Key="QaAdvBeforeAfter">{0} 台 · {1}%</sys:String>
@@ -1274,6 +1275,7 @@
     <sys:String x:Key="AuditFieldDcThreshold">直流电压阈值</sys:String>
     <sys:String x:Key="AuditFieldDcMultiplier">直流串联倍数</sys:String>
     <sys:String x:Key="AuditFieldCalibrationProfile">校准档</sys:String>
+    <sys:String x:Key="AuditFieldUseBarcode">条码</sys:String>
     <sys:String x:Key="AuditFieldMustChangePassword">需修改口令</sys:String>
 
     <!-- 统一空状态：图标 + 结论 + 一个可执行动作 -->

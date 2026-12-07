@@ -59,6 +59,35 @@ public class ReportAndLabelTests
         Assert.False(parsed.HasStep("Eta1"));
         Assert.True(parsed.HasStep("Vac"));
         Assert.Equal(100, parsed.QHi);
+        Assert.True(parsed.HasAlgorithmCaliber);
+        Assert.Equal(60, parsed.DcVoltageThreshold);
+    }
+
+    [Fact]
+    public void SpecSnapshot_DistinguishesMissingCaliberFromZero()
+    {
+        // v2 之前的老记录没有口径三项：必须解析成 null（HasAlgorithmCaliber=false），
+        // 不能变成 0/false —— 否则「没记录」与「阈值就是 0」在统计里无法区分。
+        const string legacyJson =
+            """{"ModelName":"OLD","CalibrationProfile":"Amend3a","Steps":"Open,Vac","QLo":40,"QHi":60}""";
+        var legacy = SpecSnapshot.TryParse(legacyJson);
+
+        Assert.NotNull(legacy);
+        Assert.False(legacy!.HasAlgorithmCaliber);
+        Assert.Null(legacy.LegacyDivideMaxHBy3);
+        Assert.Null(legacy.DcVoltageThreshold);
+        Assert.Null(legacy.DcSeriesMultiplier);
+        Assert.Equal("?|?|?", legacy.AlgorithmCaliberKey);
+
+        // 显式写 0 是合法口径（DC 阈值 0 = 从不缩放），与「缺字段」必须给出不同的键
+        const string zeroJson =
+            """{"ModelName":"ZERO","Steps":"Open","LegacyDivideMaxHBy3":false,"DcVoltageThreshold":0,"DcSeriesMultiplier":1}""";
+        var zero = SpecSnapshot.TryParse(zeroJson);
+
+        Assert.NotNull(zero);
+        Assert.True(zero!.HasAlgorithmCaliber);
+        Assert.Equal(0, zero.DcVoltageThreshold);
+        Assert.NotEqual(legacy.AlgorithmCaliberKey, zero.AlgorithmCaliberKey);
     }
 
     [Fact]

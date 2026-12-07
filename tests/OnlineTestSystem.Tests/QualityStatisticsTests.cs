@@ -37,7 +37,10 @@ public class QualityStatisticsTests : IDisposable
         double qHi = 60,
         double powerHi = 800,
         bool open = true,
-        bool vac = true)
+        bool vac = true,
+        bool legacyDivideMaxHBy3 = true,
+        double dcThreshold = 60,
+        double dcMultiplier = 2)
     {
         var model = new VacuumModelSetting
         {
@@ -58,7 +61,10 @@ public class QualityStatisticsTests : IDisposable
             EnableEta1Test = false,
             EnableEta2Test = false,
             EnableEta3Test = false,
-            EnableVacTest = vac
+            EnableVacTest = vac,
+            LegacyDivideMaxHBy3 = legacyDivideMaxHBy3,
+            DcVoltageThreshold = dcThreshold,
+            DcSeriesMultiplier = dcMultiplier
         };
 
         return SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = "Amend3a" }).ToJson();
@@ -362,6 +368,34 @@ public class QualityStatisticsTests : IDisposable
         Assert.Null(legacyRow.SpecFrom);
         Assert.Equal(40, legacyRow.Lsl);
         Assert.Equal(60, legacyRow.Usl);
+    }
+
+    [Fact]
+    public async Task Capability_SplitsGroupsWhenOnlyTheCaliberChanges()
+    {
+        // 限值完全相同、只把真空口径从 max/3 改成 max：
+        // 两组数据的绝对值不可比，必须各自成组算 Cpk，否则 σ 会被两个分布的间距撑大。
+        var time = new DateTime(2026, 12, 4, 8, 0, 0);
+        string divided = SnapshotJson(legacyDivideMaxHBy3: true);
+        string rawMax = SnapshotJson(legacyDivideMaxHBy3: false);
+
+        await SeedAsync(
+            Record("D1", time, ok: true, q: 50, snapshot: divided),
+            Record("D2", time.AddMinutes(1), ok: true, q: 51, snapshot: divided),
+            Record("R1", time.AddHours(1), ok: true, q: 55, snapshot: rawMax),
+            Record("R2", time.AddHours(1).AddMinutes(1), ok: true, q: 56, snapshot: rawMax));
+
+        var summary = await _service.BuildAsync(Query(time.Date, time.Date));
+
+        var flowRows = summary.Capability
+            .Where(x => x.ItemKey == QualityStatisticsKeys.ItemFlow && x.LimitsFromSnapshot)
+            .OrderBy(x => x.SpecFrom)
+            .ToList();
+
+        Assert.Equal(2, flowRows.Count);
+        Assert.All(flowRows, x => Assert.Equal(2, x.Count));
+        Assert.Equal(time, flowRows[0].SpecFrom);
+        Assert.Equal(time.AddHours(1), flowRows[1].SpecFrom);
     }
 
     [Fact]

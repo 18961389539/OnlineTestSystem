@@ -72,6 +72,8 @@ public static class AuditDetailText
         ["DefaultPressureKpa"] = "AuditFieldDefaultPressure",
         ["DcVoltageThreshold"] = "AuditFieldDcThreshold",
         ["DcSeriesMultiplier"] = "AuditFieldDcMultiplier",
+        ["UseBarcode"] = "AuditFieldUseBarcode",
+        ["CalibrationProfileKey"] = "LblCalibrationProfile",
         ["ProfileKey"] = "AuditFieldCalibrationProfile",
         ["StandardVoltage"] = "LblStandardVoltage",
         ["UserName"] = "LblUserName",
@@ -148,6 +150,12 @@ public static class AuditDetailText
     public static string FieldValue(string field, string? value)
     {
         if (value == null) return "—";
+
+        // 配方把标定档绑定存成空串表示「按实测电压自动选档」，
+        // 直接显示空白会让人以为这条审计没填值。
+        if (field == "CalibrationProfileKey" && value.Length == 0)
+            return Loc.T("CalibAuto", "Auto (by measured voltage)");
+
         if (value.Length == 0) return string.Empty;
 
         if (field == "Role")

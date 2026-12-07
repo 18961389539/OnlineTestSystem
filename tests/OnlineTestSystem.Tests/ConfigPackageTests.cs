@@ -327,6 +327,56 @@ public class ConfigPackageTests : IDisposable
         Assert.True(stored.EnableEta3Test);
     }
 
+    [Fact]
+    public async Task Export_LegacySettingsFollowTheActiveRecipe()
+    {
+        // v1 遗留字段（测试口径/条码/标签规格）在包里必须反映「激活配方当前在用的值」，
+        // 而不是全局默认值：全局列自 v2 起只是新建配方的默认值，导出时通常已经过期。
+        await using (var db = _factory.CreateDbContext())
+        {
+            var runtime = await db.RuntimeSettings.FirstAsync();
+            runtime.ActiveModelName = "C3003-B2";
+            await db.SaveChangesAsync();
+
+            var model = await db.VacuumSettings.FirstAsync(x => x.ModelName == "C3003-B2");
+            model.EnableEta1Test = true;
+            model.EnableVacTest = false;
+            model.LegacyDivideMaxHBy3 = false;
+            model.DcVoltageThreshold = 45;
+            model.DcSeriesMultiplier = 4;
+            model.UseBarcode = true;
+            model.LabelWidthMm = 70;
+            model.LabelHeightMm = 45;
+            model.AutoPrintLabel = true;
+            await db.SaveChangesAsync();
+        }
+
+        var package = await _service.BuildAsync("1.0.0");
+
+        Assert.Equal("C3003-B2", package.Settings.ActiveModelName);
+        Assert.True(package.Settings.EnableEta1Test);
+        Assert.False(package.Settings.EnableVacTest);
+        Assert.False(package.Settings.LegacyDivideMaxHBy3);
+        Assert.Equal(45, package.Settings.DcVoltageThreshold, 3);
+        Assert.Equal(4, package.Settings.DcSeriesMultiplier, 3);
+        Assert.True(package.Settings.UseBarcode);
+        Assert.Equal(70, package.Settings.LabelWidthMm, 3);
+        Assert.Equal(45, package.Settings.LabelHeightMm, 3);
+        Assert.True(package.Settings.AutoPrintLabel);
+
+        // 导出是只读操作：不得把配方口径反写回全局默认值
+        await using (var db = _factory.CreateDbContext())
+        {
+            var runtime = await db.RuntimeSettings.FirstAsync();
+#pragma warning disable CS0618 // 合法用途：确认导出没有反冲全局默认值
+            Assert.True(runtime.LegacyDivideMaxHBy3);
+            Assert.Equal(60, runtime.DcVoltageThreshold, 3);
+            Assert.Equal(60, runtime.LabelWidthMm, 3);
+            Assert.False(runtime.EnableEta1Test);
+#pragma warning restore CS0618
+        }
+    }
+
     public void Dispose()
     {
         try

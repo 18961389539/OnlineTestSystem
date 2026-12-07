@@ -870,6 +870,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="QaAdvChangeSnapshot">Spec snapshot</sys:String>
     <sys:String x:Key="QaAdvChangeSteps">Test steps</sys:String>
     <sys:String x:Key="QaAdvChangeCalibration">Calibration profile</sys:String>
+    <sys:String x:Key="QaAdvChangeCaliber">Test caliber (vacuum/DC)</sys:String>
     <sys:String x:Key="QaAdvUnknownItem">Unlocated</sys:String>
     <sys:String x:Key="QaAdvJoin"> · </sys:String>
     <sys:String x:Key="QaAdvBeforeAfter">{0} unit(s) · {1}%</sys:String>
@@ -1274,6 +1275,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="AuditFieldDcThreshold">DC voltage threshold</sys:String>
     <sys:String x:Key="AuditFieldDcMultiplier">DC series multiplier</sys:String>
     <sys:String x:Key="AuditFieldCalibrationProfile">Calibration profile</sys:String>
+    <sys:String x:Key="AuditFieldUseBarcode">Barcode</sys:String>
     <sys:String x:Key="AuditFieldMustChangePassword">Must change password</sys:String>
 
     <!-- Unified empty states: icon + conclusion + one action -->

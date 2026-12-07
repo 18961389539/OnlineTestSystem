@@ -60,6 +60,16 @@ public class LocalizationTests(WpfDispatcherFixture ui)
                 Assert.Equal("Rolle", AuditDetailText.FieldLabel("Role"));
                 Assert.Equal("Aktiv", AuditDetailText.FieldValue("IsActive", "True"));
                 Assert.Equal("Bediener", AuditDetailText.FieldValue("Role", "Operator"));
+
+                // 自 v2 起条码与标定档绑定随配方走，配方审计详情里会出现这两个字段：
+                // 缺映射会直接显示英文属性名，现场看不懂改了哪一项。
+                Assert.Equal("Barcode", AuditDetailText.FieldLabel("UseBarcode"));
+                Assert.Equal("Kalibrierprofil", AuditDetailText.FieldLabel("CalibrationProfileKey"));
+                Assert.Equal("Ja", AuditDetailText.FieldValue("UseBarcode", "True"));
+                // 空串表示「自动选档」，不能显示成空白
+                Assert.Equal("Automatisch (nach gemessener Spannung)",
+                    AuditDetailText.FieldValue("CalibrationProfileKey", string.Empty));
+                Assert.Equal("Amend3b", AuditDetailText.FieldValue("CalibrationProfileKey", "Amend3b"));
             }
             finally
             {

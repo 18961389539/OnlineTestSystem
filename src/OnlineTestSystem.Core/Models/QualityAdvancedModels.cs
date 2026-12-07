@@ -11,6 +11,12 @@ public static class QualityChangeKeys
 
     /// <summary>标定档发生变化。</summary>
     public const string Calibration = "CalibrationProfile";
+
+    /// <summary>
+    /// 算法口径发生变化：真空聚合口径（max/3 还是 max）或 DC 串联系数。
+    /// 这三项不参与判限，但会整体平移测量值——不单独报出来，现场只会看到「数据突然变了」。
+    /// </summary>
+    public const string Caliber = "AlgorithmCaliber";
 }
 
 /// <summary>

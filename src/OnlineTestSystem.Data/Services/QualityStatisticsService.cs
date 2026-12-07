@@ -352,7 +352,7 @@ public sealed class QualityStatisticsService
         }
     }
 
-    /// <summary>规格版本键：只取影响判定的限值组合与启用步骤，避免 JSON 字段顺序造成同版本被拆开。</summary>
+    /// <summary>规格版本键：只取影响判定的限值组合、启用步骤与算法口径，避免 JSON 字段顺序造成同版本被拆开。</summary>
     internal static string SnapshotKey(SpecSnapshot snapshot)
         => string.Join('|',
             snapshot.Steps,
@@ -367,7 +367,10 @@ public sealed class QualityStatisticsService
             snapshot.EtaLo.ToString("R", CultureInfo.InvariantCulture),
             snapshot.EtaHi.ToString("R", CultureInfo.InvariantCulture),
             snapshot.VacuumLo.ToString("R", CultureInfo.InvariantCulture),
-            snapshot.VacuumHi.ToString("R", CultureInfo.InvariantCulture));
+            snapshot.VacuumHi.ToString("R", CultureInfo.InvariantCulture),
+            // 口径（真空 ÷3 / DC 阈值与倍率）不同 = 测量值不可比，必须单独成组；
+            // 否则 /3 与 max 两组数据会被算进同一个 Cpk，σ 直接失真。
+            snapshot.AlgorithmCaliberKey);
 
     private static CapabilityRow ComputeCapability(
         string modelName,

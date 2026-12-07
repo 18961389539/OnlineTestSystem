@@ -863,6 +863,7 @@
     <sys:String x:Key="QaAdvChangeSnapshot">Spezifikations-Snapshot</sys:String>
     <sys:String x:Key="QaAdvChangeSteps">Testschritte</sys:String>
     <sys:String x:Key="QaAdvChangeCalibration">Kalibrierprofil</sys:String>
+    <sys:String x:Key="QaAdvChangeCaliber">Testkaliber (Vakuum/DC)</sys:String>
     <sys:String x:Key="QaAdvUnknownItem">Nicht zuordenbar</sys:String>
     <sys:String x:Key="QaAdvJoin"> · </sys:String>
     <sys:String x:Key="QaAdvBeforeAfter">{0} Gerät(e) · {1}%</sys:String>
@@ -1267,6 +1268,7 @@
     <sys:String x:Key="AuditFieldDcThreshold">DC-Spannungsschwelle</sys:String>
     <sys:String x:Key="AuditFieldDcMultiplier">DC-Reihenmultiplikator</sys:String>
     <sys:String x:Key="AuditFieldCalibrationProfile">Kalibrierprofil</sys:String>
+    <sys:String x:Key="AuditFieldUseBarcode">Barcode</sys:String>
     <sys:String x:Key="AuditFieldMustChangePassword">Passwortwechsel erforderlich</sys:String>
 
     <!-- Unified empty states: icon + conclusion + one action -->
