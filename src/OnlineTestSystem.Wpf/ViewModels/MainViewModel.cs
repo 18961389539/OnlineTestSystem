@@ -874,11 +874,16 @@ public partial class MainViewModel : ObservableObject
                 GroupBy: QualityGroupBy.Day);
 
             var result = await _results.ScanQualityAlertsAsync(query);
-            if (result == null || result.Created <= 0) return;
+            if (result == null || !result.HasNew) return;
 
             var summary = await _results.GetAlertSummaryAsync();
             if (summary == null) return;
-            Application.Current?.Dispatcher.Invoke(() =>
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null) return;
+
+            // 用 InvokeAsync 而不是同步 Invoke：测试完成的后台任务不该被 UI 线程的
+            // 一次布局/对话框阻塞住（Invoke 在 UI 忙时会一直等）。
+            await dispatcher.InvokeAsync(() =>
             {
                 if (summary.OpenCritical > 0)
                     UiNotifier.Warning(Loc.F("QaAlertNewCritical",

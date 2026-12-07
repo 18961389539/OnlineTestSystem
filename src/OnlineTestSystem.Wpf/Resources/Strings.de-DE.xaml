@@ -700,6 +700,7 @@
     <sys:String x:Key="TipOpsBackupDirectoryDetail">Ordner für Datenbanksicherungen. Leer lassen für den Unterordner Backup des Exportordners. Besser ein separates Laufwerk oder einen Netzwerkpfad verwenden, damit Sicherungen nicht auf derselben Festplatte wie die Datenbank liegen.</sys:String>
     <sys:String x:Key="BtnBrowse">Durchsuchen</sys:String>
     <sys:String x:Key="MsgBackupDonePruned">Sicherung erstellt: {0} ({1} alte Sicherung(en) entfernt)</sys:String>
+    <sys:String x:Key="MsgBackupPruneSkipped">Sicherung erstellt, aber {0} alte Sicherung(en) konnten nicht gelöscht werden (gesperrt oder schreibgeschützt). Die Aufbewahrungsgrenze greift für sie nicht.</sys:String>
     <sys:String x:Key="MsgBackupSameDiskWarning">Sicherung und Datenbank liegen auf derselben Festplatte; ein Festplattenfehler würde beide zerstören. Bitte ein separates Laufwerk oder einen Netzwerkpfad verwenden.</sys:String>
     <sys:String x:Key="MsgBackupFreeSpace">Freier Speicher: {0:0.0} GB</sys:String>
     <sys:String x:Key="MsgBackupTesting">Während eines Tests kann nicht gesichert werden; bitte Testende abwarten.</sys:String>

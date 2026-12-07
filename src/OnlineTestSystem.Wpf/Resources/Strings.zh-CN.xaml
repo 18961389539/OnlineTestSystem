@@ -707,6 +707,7 @@
     <sys:String x:Key="TipOpsBackupDirectoryDetail">数据库备份存放目录；留空则使用导出目录下的 Backup 子目录。建议指定独立磁盘或网络路径，避免与数据库同盘。</sys:String>
     <sys:String x:Key="BtnBrowse">浏览</sys:String>
     <sys:String x:Key="MsgBackupDonePruned">备份完成：{0}（已清理 {1} 份旧备份）</sys:String>
+    <sys:String x:Key="MsgBackupPruneSkipped">备份完成，但有 {0} 份旧备份未能删除（可能被占用或只读），保留份数对这些文件未生效。</sys:String>
     <sys:String x:Key="MsgBackupSameDiskWarning">备份目录与数据库在同一磁盘，磁盘故障时两者会一起丢失；建议指定独立磁盘或网络路径。</sys:String>
     <sys:String x:Key="MsgBackupFreeSpace">可用空间：{0:0.0} GB</sys:String>
     <sys:String x:Key="MsgBackupTesting">测试进行中不能备份，请等待测试结束。</sys:String>

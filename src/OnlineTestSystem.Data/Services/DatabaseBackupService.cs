@@ -145,6 +145,12 @@ public sealed class DatabaseBackupService
         return target;
     }
 
+    /// <summary>
+    /// 最近一次自动清理没能删掉的旧备份份数（被占用/无权限）。0 表示全部清理成功。
+    /// 界面不看这个值也安全，但维护服务应该记一条告警，否则「保留份数」失效时无人知道。
+    /// </summary>
+    public int LastPruneFailedCount { get; private set; }
+
     /// <summary>启动时按间隔自动备份；未到期返回 null。</summary>
     public async Task<string?> AutoBackupIfDueAsync(
         string backupDirectory,
@@ -157,7 +163,7 @@ public sealed class DatabaseBackupService
             return null;
 
         string path = await BackupAsync(backupDirectory, ct);
-        Prune(backupDirectory, retention);
+        LastPruneFailedCount = PruneDetailed(backupDirectory, retention).Failed;
         return path;
     }
 
@@ -176,11 +182,19 @@ public sealed class DatabaseBackupService
 
     /// <summary>只保留最近 keep 份，返回删除数量。</summary>
     public static int Prune(string backupDirectory, int keep)
+        => PruneDetailed(backupDirectory, keep).Deleted;
+
+    /// <summary>
+    /// 只保留最近 keep 份，并如实回报删不掉的数量。
+    /// 备份目录可能被资源管理器/杀软/另一端进程占着，删不掉是常态；
+    /// 以前静默跳过会让「保留份数」形同虚设，磁盘慢慢被旧备份填满。
+    /// </summary>
+    public static BackupPruneResult PruneDetailed(string backupDirectory, int keep)
     {
         keep = Math.Max(1, keep);
         var files = ListBackups(backupDirectory).Skip(keep).ToList();
 
-        int deleted = 0;
+        int deleted = 0, failed = 0;
         foreach (var file in files)
         {
             try
@@ -193,8 +207,15 @@ public sealed class DatabaseBackupService
             catch
             {
                 // 被占用/无权限时保留，下次再清
+                failed++;
             }
         }
-        return deleted;
+        return new BackupPruneResult(deleted, failed);
     }
+}
+
+/// <summary>清理旧备份的结果：删掉几份、几份没删掉（被占用/无权限）。</summary>
+public sealed record BackupPruneResult(int Deleted, int Failed)
+{
+    public bool HasFailures => Failed > 0;
 }

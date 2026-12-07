@@ -92,7 +92,10 @@ public partial class LoginWindow : Window
         if (_lockTimer == null) TxtError.Visibility = Visibility.Collapsed;
     }
 
-    private async void OnConfirmClick(object sender, RoutedEventArgs e)
+    private void OnConfirmClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ConfirmAsync, Loc.T("WinLoginTitle", "Sign in"));
+
+    private async Task ConfirmAsync()
     {
         string userName = TxtUser.Text.Trim();
         if (userName.Length == 0)

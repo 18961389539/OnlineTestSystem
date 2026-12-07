@@ -78,10 +78,11 @@ public sealed class TestResultCoordinator
             ct);
     }
 
-    public async Task<QualityAlertScanResult?> ScanQualityAlertsAsync(
+    /// <summary>测试落库后的自动扫描：只要计数，不需要把预警列表拉回界面。</summary>
+    public async Task<QualityAlertScanCounts?> ScanQualityAlertsAsync(
         QualityQuery query,
         CancellationToken ct = default)
-        => _alerts == null ? null : await _alerts.EvaluateAsync(query, ct: ct);
+        => _alerts == null ? null : await _alerts.ScanAsync(query, ct: ct);
 
     public async Task<QualityAlertSummary?> GetAlertSummaryAsync(CancellationToken ct = default)
         => _alerts == null ? null : await _alerts.GetSummaryAsync(ct);

@@ -327,6 +327,98 @@ public class QualityAlertTests : IDisposable
         Assert.True(result.Created + result.Updated >= 0);
     }
 
+    /// <summary>
+    /// AlertKey 是按 "类型|机型|项" 拼出来的，去重时用 StartsWith 前缀匹配。
+    /// 机型名里的 '_' 是 SQL LIKE 的单字符通配符（QA_ALERT 的前缀能匹配到 QAXALERT 的行），
+    /// 一旦某天这条查询被换成裸 SQL 或手写 LIKE（EF 的 StartsWith 会转义通配符，裸写法不会），
+    /// 就会把别的机型的预警当成同一台设备的旧记录刷新掉。这条用例把边界钉住。
+    /// </summary>
+    [Fact]
+    public async Task Scan_DoesNotMergeAlertsAcrossModelsWithLikeWildcards()
+    {
+        var baseTime = new DateTime(2026, 12, 4, 8, 0, 0);
+
+        static TestRecord R(string model, string id, DateTime time, bool ok)
+        {
+            var record = Record(id, time, ok);
+            record.ModelName = model;
+            record.Sn = model + "-" + id;
+            return record;
+        }
+
+        // B 机型（QAXALERT）：先出现 3 连 NG → 生成预警 → 处置闭环 → 再次复现（产生带 # 的复现行）
+        await SeedAsync(
+            R("QAXALERT", "B1", baseTime, ok: true),
+            R("QAXALERT", "B2", baseTime.AddMinutes(1), ok: false),
+            R("QAXALERT", "B3", baseTime.AddMinutes(2), ok: false),
+            R("QAXALERT", "B4", baseTime.AddMinutes(3), ok: false));
+        await _service.EvaluateAsync(Query(baseTime.Date, baseTime.Date, "QAXALERT"));
+
+        var firstB = (await _service.QueryAsync(new QualityAlertQuery(ModelName: "QAXALERT"))).Single();
+        await _service.ResolveAsync(firstB.Id, "tester", "closed");
+
+        // 复现必须晚于处置时间（服务端用 DateTime.Now 记 ResolvedAt），否则不会新开记录。
+        var recurrenceBase = DateTime.Now.AddSeconds(2);
+        await SeedAsync(
+            R("QAXALERT", "B5", recurrenceBase, ok: false),
+            R("QAXALERT", "B6", recurrenceBase.AddSeconds(1), ok: false),
+            R("QAXALERT", "B7", recurrenceBase.AddSeconds(2), ok: false));
+        await _service.EvaluateAsync(Query(recurrenceBase.Date, recurrenceBase.Date, "QAXALERT"));
+
+        var recurrenceB = (await _service.QueryAsync(new QualityAlertQuery(ModelName: "QAXALERT")))
+            .Single(x => x.Status == QualityAlertStatus.Open);
+        Assert.Contains("#", recurrenceB.AlertKey);
+
+        // A 机型（QA_ALERT，名字里的 '_' 正是 LIKE 通配符）：同样 3 连 NG
+        await SeedAsync(
+            R("QA_ALERT", "A1", baseTime, ok: true),
+            R("QA_ALERT", "A2", baseTime.AddMinutes(1), ok: false),
+            R("QA_ALERT", "A3", baseTime.AddMinutes(2), ok: false),
+            R("QA_ALERT", "A4", baseTime.AddMinutes(3), ok: false));
+        var scanA = await _service.ScanAsync(Query(baseTime.Date, baseTime.Date, "QA_ALERT"));
+
+        // A 必须自己新开一条，而不是把 B 的复现行改写成 A
+        Assert.Equal(1, scanA.Created);
+        Assert.Equal(0, scanA.Updated);
+
+        await using var db = _factory.CreateDbContext();
+        var alerts = await db.QualityAlerts.OrderBy(x => x.Id).ToListAsync();
+        Assert.Equal(3, alerts.Count);
+
+        var bAlerts = alerts.Where(x => x.ModelName == "QAXALERT").ToList();
+        Assert.Equal(2, bAlerts.Count);
+        Assert.Single(alerts, x => x.ModelName == "QA_ALERT");
+        Assert.Equal(recurrenceB.AlertKey,
+            bAlerts.Single(x => x.Status == QualityAlertStatus.Open).AlertKey);
+    }
+
+    /// <summary>自动扫描只要计数，不该把最多 2000 条预警读回内存。</summary>
+    [Fact]
+    public async Task ScanAsync_ReturnsCountsWithoutLoadingTheAlertList()
+    {
+        var baseTime = new DateTime(2026, 12, 4, 8, 0, 0);
+        await SeedAsync(
+            Record("R1", baseTime, ok: true),
+            Record("R2", baseTime.AddMinutes(1), ok: false),
+            Record("R3", baseTime.AddMinutes(2), ok: false),
+            Record("R4", baseTime.AddMinutes(3), ok: false));
+        var query = Query(baseTime.Date, baseTime.Date);
+
+        var counts = await _service.ScanAsync(query);
+        Assert.True(counts.HasNew);
+        Assert.Equal(1, counts.Created);
+
+        // 再扫一次是幂等的：只有 Evaluate 会回列表，Scan 只给计数
+        var again = await _service.ScanAsync(query);
+        Assert.Equal(0, again.Created);
+        Assert.Equal(1, again.Updated);
+
+        var full = await _service.EvaluateAsync(query);
+        Assert.NotEmpty(full.Alerts);
+        Assert.Equal(again.Created, full.Created);
+        Assert.Equal(again.Updated, full.Updated);
+    }
+
     public void Dispose()
     {
         try

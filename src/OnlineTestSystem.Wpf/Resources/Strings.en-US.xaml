@@ -707,6 +707,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="TipOpsBackupDirectoryDetail">Folder for database backups. Leave empty to use the Backup subfolder of the export directory. Prefer a separate disk or network path so backups are not on the same disk as the database.</sys:String>
     <sys:String x:Key="BtnBrowse">Browse</sys:String>
     <sys:String x:Key="MsgBackupDonePruned">Backup created: {0} ({1} old backup(s) removed)</sys:String>
+    <sys:String x:Key="MsgBackupPruneSkipped">Backup created, but {0} old backup(s) could not be deleted (locked or read-only). Retention is not applied to them.</sys:String>
     <sys:String x:Key="MsgBackupSameDiskWarning">Backup and database are on the same disk; a disk failure would destroy both. Use a separate disk or network path.</sys:String>
     <sys:String x:Key="MsgBackupFreeSpace">Free space: {0:0.0} GB</sys:String>
     <sys:String x:Key="MsgBackupTesting">Cannot back up while a test is running; wait for it to finish.</sys:String>

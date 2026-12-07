@@ -30,7 +30,10 @@ public partial class ChangePasswordWindow : Window
         Loaded += (_, _) => OldPwdBox.Focus();
     }
 
-    private async void OnConfirmClick(object sender, RoutedEventArgs e)
+    private void OnConfirmClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ConfirmAsync, Loc.T("WinChangePwdTitle", "Change Password"));
+
+    private async Task ConfirmAsync()
     {
         string newPassword = NewPwdBox.Password.Trim();
 

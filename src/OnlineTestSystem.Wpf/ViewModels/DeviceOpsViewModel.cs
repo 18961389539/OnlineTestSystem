@@ -557,13 +557,23 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
             var settings = await _repo.GetRuntimeSettingsAsync();
             BackupRetention = settings.BackupRetention;
             string path = await _backup.BackupAsync(GetBackupDirectory());
-            int pruned = DatabaseBackupService.Prune(GetBackupDirectory(), settings.BackupRetention);
+            var prune = DatabaseBackupService.PruneDetailed(GetBackupDirectory(), settings.BackupRetention);
+            int pruned = prune.Deleted;
             await RefreshBackupsAsync();
 
             UiNotifier.Success(pruned > 0
                 ? Loc.F("MsgBackupDonePruned", "Backup created: {0} ({1} old backup(s) removed)",
                     Path.GetFileName(path), pruned)
                 : Loc.F("MsgBackupDone", "Backup created: {0}", Path.GetFileName(path)));
+
+            // 旧备份删不掉（被占用/无权限）说明「保留份数」没生效，磁盘会慢慢被填满，必须让操作员知道。
+            if (prune.HasFailures)
+            {
+                Log.Warning("Backup retention could not delete {Count} old backup(s)", prune.Failed);
+                UiNotifier.Warning(Loc.F("MsgBackupPruneSkipped",
+                    "Backup created, but {0} old backup(s) could not be deleted (locked or read-only). Retention is not applied to them.",
+                    prune.Failed));
+            }
 
             // 备份文件已生成，但审计锚定侧车没写成功：库能恢复，只是完整性校验退化为「库内链尾」。
             // 必须让操作员看到，否则会误以为这份备份的锚定是完整的。

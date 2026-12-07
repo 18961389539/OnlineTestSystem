@@ -39,13 +39,43 @@ public sealed class QualityAlertService
         AlertRuleSettings? settings = null,
         CancellationToken ct = default)
     {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        var (created, updated) = await ScanCoreAsync(db, query, settings, ct);
+
+        // 只有「用户主动扫描/预览」需要立刻回显列表；每台测试触发的自动扫描用
+        // ScanAsync（不读最多 2000 条预警），见 ScanAsync 的注释。
+        var alerts = await QueryAsync(db, new QualityAlertQuery(), ct);
+        return new QualityAlertScanResult(created, updated, alerts.Count, alerts);
+    }
+
+    /// <summary>
+    /// 只落库、不读列表：返回新开/刷新的条数。
+    /// 自动扫描（每完成一台测试触发一次）只关心「有没有新增、要不要提示」，
+    /// 而 <see cref="EvaluateAsync"/> 会再拉最多 2000 条预警回来，纯属白跑。
+    /// </summary>
+    public async Task<QualityAlertScanCounts> ScanAsync(
+        QualityQuery query,
+        AlertRuleSettings? settings = null,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        var (created, updated) = await ScanCoreAsync(db, query, settings, ct);
+        return new QualityAlertScanCounts(created, updated);
+    }
+
+    /// <summary>读记录 → 建控制线判异 → 持门闩落库。列表读取不在这里。</summary>
+    private async Task<(int Created, int Updated)> ScanCoreAsync(
+        AppDbContext db,
+        QualityQuery query,
+        AlertRuleSettings? settings,
+        CancellationToken ct)
+    {
         settings = Normalize(settings);
 
         // 读记录 + 算判异不持门闩：每完成一台测试都会扫一次，长区间要拉几万条记录、
         // 逐机型逐测量项建控制线，持闩期间操作员点「确认/处置预警」会一直转圈。
         // 门闩只保护「读现有预警 + SaveChanges」那一段（UpsertAsync 内部才读库写库），
         // 并发扫描最多重复算一遍，落库仍按 AlertKey 幂等。
-        await using var db = await _factory.CreateDbContextAsync(ct);
         var records = await LoadRecordsAsync(db, query, ct);
 
         var models = await db.VacuumSettings.AsNoTracking().ToListAsync(ct);
@@ -55,14 +85,10 @@ public sealed class QualityAlertService
 
         var candidates = BuildCandidates(records, modelByName, settings);
 
-        int created, updated;
         using (await DatabaseWriteGate.EnterQualityAlertsAsync(ct))
         {
-            (created, updated) = await UpsertAsync(db, candidates, ct);
+            return await UpsertAsync(db, candidates, ct);
         }
-
-        var alerts = await QueryAsync(db, new QualityAlertQuery(), ct);
-        return new QualityAlertScanResult(created, updated, alerts.Count, alerts);
     }
 
     /// <summary>构建某个机型 + 测量项的控制图，取该区间内最新规格版本的那一组记录。</summary>
@@ -559,6 +585,8 @@ public sealed class QualityAlertService
         {
             string key = $"{c.Kind}|{c.ModelName}|{c.ItemKey}";
             string recurrenceKey = $"{key}#{c.WindowEnd:yyyyMMddHHmmssfff}";
+            // 机型名里可能含 '_'（LIKE 通配符），EF Core 翻译 StartsWith 时会转义 %/_，
+            // 所以这里不会跨机型误匹配（有测试盯着：Scan_DoesNotMergeAlertsAcrossModels…）。
             var matching = await db.QualityAlerts
                 .Where(x => x.AlertKey == key || x.AlertKey.StartsWith(key + "#"))
                 .OrderByDescending(x => x.DetectedAt)

@@ -170,3 +170,9 @@ public sealed record QualityAlertScanResult(
     int Updated,
     int Total,
     IReadOnlyList<QualityAlert> Alerts);
+
+/// <summary>只落库不读列表的扫描结果（自动扫描用，避免每次白拉上千条预警）。</summary>
+public sealed record QualityAlertScanCounts(int Created, int Updated)
+{
+    public bool HasNew => Created > 0;
+}

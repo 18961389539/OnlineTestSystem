@@ -55,6 +55,9 @@ public sealed class DatabaseMaintenanceService : IAsyncDisposable
             Log.Information("Scheduled database backup created: {Path}", path);
             if (_backup.LastBackupWarning != null)
                 Log.Warning("Scheduled database backup has no audit anchor sidecar: {Warning}", _backup.LastBackupWarning);
+            if (_backup.LastPruneFailedCount > 0)
+                Log.Warning("Scheduled backup retention could not delete {Count} old backup(s); they may be locked or read-only",
+                    _backup.LastPruneFailedCount);
         }
         return path;
     }
