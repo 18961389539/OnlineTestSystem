@@ -146,7 +146,7 @@
     <sys:String x:Key="ChkFullOpenTest">Full Open Test</sys:String>
     <sys:String x:Key="ChkEffTest1">Efficiency Test 1</sys:String>
     <sys:String x:Key="ChkFullClosedVac">Full Closed Vacuum</sys:String>
-    <sys:String x:Key="BtnConfirmCombination">Confirm Combination</sys:String>
+    <sys:String x:Key="BtnConfirmCombination">Save Steps &amp; Caliber</sys:String>
     <sys:String x:Key="LblFlowUnit">Flow Unit</sys:String>
     <sys:String x:Key="ChkUseMock">Use Mock Hardware (No Bench)</sys:String>
     <sys:String x:Key="ChkEnableTempHumi">Enable Temp/Humi Sensor</sys:String>
@@ -167,6 +167,7 @@
     <sys:String x:Key="TipModelLabelWidthDetail">Label width for this model, 20-150 mm.</sys:String>
     <sys:String x:Key="TipModelLabelHeightDetail">Label height for this model, 15-150 mm.</sys:String>
     <sys:String x:Key="ValDcSettings">DC voltage threshold must be greater than 0 and the series multiplier must be at least 1.</sys:String>
+    <sys:String x:Key="ValCalibrationKey">Calibration profile '{0}' does not exist. Pick Auto or an installed profile.</sys:String>
     <sys:String x:Key="MsgLabelSettingsMoved">Label size and auto-print moved to Model Settings → Test Combination, and are now set per model.</sys:String>
 
     <!-- CalibrationWindow -->
@@ -1449,14 +1450,11 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <!-- ===== Tooltip: system settings ===== -->
     <sys:String x:Key="TipSysMockDetail">When enabled, no real serial ports are used; simulated devices run the test.</sys:String>
     <sys:String x:Key="TipSysTempHumiDetail">Enable the temperature/humidity sensor; when disabled, ambient data uses defaults.</sys:String>
-    <sys:String x:Key="TipSysLegacyDetail">Legacy vacuum compatibility: divide the maximum vacuum value by 3.</sys:String>
     <sys:String x:Key="TipSysRefreshPortsDetail">Rescan available serial ports.</sys:String>
     <sys:String x:Key="TipSysPortDetail">Select the serial port for this device; a port name can be typed manually.</sys:String>
     <sys:String x:Key="TipSysSaveDetail">Save system settings and apply them immediately (except language and theme).</sys:String>
     <sys:String x:Key="TipSysPrinterDetail">Select the label printer; leave empty to ask on every print.</sys:String>
     <sys:String x:Key="TipSysRefreshPrintersDetail">Rescan installed printers.</sys:String>
-    <sys:String x:Key="TipSysLabelWidthDetail">Label width in mm; match the actual label stock.</sys:String>
-    <sys:String x:Key="TipSysLabelHeightDetail">Label height in mm; match the actual label stock.</sys:String>
     <sys:String x:Key="TipSysAutoPrintDetail">Applies only to saved production records; mock mode never prints.</sys:String>
     <sys:String x:Key="TipSysLanguageDetail">Switch the UI language; applied immediately.</sys:String>
     <sys:String x:Key="TipSysThemeDetail">Switch between light and dark theme; the application restarts to apply it.</sys:String>
@@ -1500,7 +1498,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="TipModelOpenTestDetail">Enable the full-open test item.</sys:String>
     <sys:String x:Key="TipModelEtaTestDetail">Enable the efficiency test item.</sys:String>
     <sys:String x:Key="TipModelVacTestDetail">Enable the vacuum test item.</sys:String>
-    <sys:String x:Key="TipModelConfirmCombinationDetail">Save the test combination and refresh recipes.</sys:String>
+    <sys:String x:Key="TipModelConfirmCombinationDetail">Saves the whole recipe page (test steps, caliber, label size) plus station settings, then refreshes the recipe list.</sys:String>
     <sys:String x:Key="TipModelFlowUnitDetail">Choose the display and entry unit for airflow.</sys:String>
     <sys:String x:Key="TipModelFilterDetail">Filter loaded recipes by name.</sys:String>
     <sys:String x:Key="TipModelGridDetail">Shows recipe limits; double-click to edit.</sys:String>

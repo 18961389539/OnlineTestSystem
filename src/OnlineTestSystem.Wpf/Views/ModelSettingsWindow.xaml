@@ -1,3 +1,8 @@
+<!--
+    ⚠ 遗留宿主：生产界面早已改为内嵌页 ModelSettingsPageView（单窗口多页工作台），
+    这个 Window 生产不可达，只在 Wpf.Tests 里用来承载 ModelSettingsViewModel 做布局回归。
+    改配方参数/文案请改 ModelSettingsPageView，不要在这里同步——两边会漂移。
+-->
 <Window x:Class="OnlineTestSystem.Wpf.Views.ModelSettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -298,7 +303,10 @@
                             <TextBlock Text="{DynamicResource GrpTestCombination}" Style="{StaticResource CardTitle}" />
                             <CheckBox Content="{DynamicResource ChkFullOpenTest}" IsChecked="{Binding EnableOpenTest}" Margin="0,6,0,14" />
                             <CheckBox Content="{DynamicResource ChkEffTest1}" IsChecked="{Binding EnableEta1Test}" Margin="0,0,0,14" />
-                            <CheckBox Content="{DynamicResource ChkFullClosedVac}" IsChecked="{Binding EnableVacTest}" Margin="0,0,0,16" />
+                            <CheckBox Content="{DynamicResource ChkFullClosedVac}" IsChecked="{Binding EnableVacTest}" Margin="0,0,0,14" />
+                            <!-- 真空口径随配方走（v2）：与内嵌页一致放在「测试项目」，不再挂在设备系统页 -->
+                            <CheckBox Content="{DynamicResource ChkLegacyVacDiv3}" IsChecked="{Binding LegacyDivideMaxHBy3}"
+                                      Margin="0,0,0,16" ToolTip="{DynamicResource TxtLegacyVacTooltip}" />
                             <Button Content="{DynamicResource BtnConfirmCombination}" Style="{StaticResource DialogPrimaryButton}"
                                     HorizontalAlignment="Stretch" Click="OnConfirmCombinationClick" />
                         </StackPanel>
@@ -326,8 +334,6 @@
                                           Margin="0,0,22,8" VerticalAlignment="Center" FontWeight="SemiBold" />
                                 <CheckBox Content="{DynamicResource ChkEnableTempHumi}" IsChecked="{Binding EnableTempHumiSensor}"
                                           Margin="0,0,22,8" VerticalAlignment="Center" />
-                                <CheckBox Content="{DynamicResource ChkLegacyVacDiv3}" IsChecked="{Binding LegacyDivideMaxHBy3}"
-                                          Margin="0,0,22,8" VerticalAlignment="Center" ToolTip="{DynamicResource TxtLegacyVacTooltip}" />
                                 <TextBlock Text="{DynamicResource LblLanguageColon}" VerticalAlignment="Center" Margin="0,0,6,8" />
                                 <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding SelectedLanguage}" Width="130"
                                           VerticalAlignment="Center" Margin="0,0,0,8">

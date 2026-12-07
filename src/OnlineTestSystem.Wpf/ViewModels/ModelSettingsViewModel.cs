@@ -172,9 +172,7 @@ public partial class ModelSettingsViewModel : ObservableObject
 
         Models.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasModels));
 
-        CalibrationOptions.Add(new CalibrationOption(AutoCalibrationKey, Loc.T("CalibAuto", "Auto (by measured voltage)")));
-        CalibrationOptions.Add(new CalibrationOption("Amend3a", "Amend3a (>150 V)"));
-        CalibrationOptions.Add(new CalibrationOption("Amend3b", "Amend3b (≤150 V)"));
+        PopulateCalibrationOptions();
 
         ModelView = CollectionViewSource.GetDefaultView(Models);
         ModelView.Filter = obj =>
@@ -406,6 +404,17 @@ public partial class ModelSettingsViewModel : ObservableObject
         if (DcVoltageThreshold <= 0 || DcSeriesMultiplier < 1)
         {
             error = Loc.T("ValDcSettings", "DC threshold must be greater than 0 and series multiplier must be at least 1.");
+            return false;
+        }
+        // 配置包导入校验会拦非法档名，前端也得拦：否则手输一个不存在的档名
+        // 能存进配方，直到开测时引擎才发现（或悄悄回落到自动选档）。
+        if (!string.IsNullOrWhiteSpace(CalibrationProfileKey)
+            && CalibrationProfileKey != AutoCalibrationKey
+            && CalibrationOptions.All(o => !string.Equals(o.Key, CalibrationProfileKey, StringComparison.Ordinal)))
+        {
+            error = Loc.F("ValCalibrationKey",
+                "Unknown calibration profile '{0}'. Pick Auto or one of the installed profiles.",
+                CalibrationProfileKey);
             return false;
         }
         error = string.Empty;
@@ -678,6 +687,8 @@ public partial class ModelSettingsViewModel : ObservableObject
 
         await QueryModelsAsync();
         App.ApplyLanguage(SelectedLanguage);
+        // 资源字典刚换过，下拉文案要跟着重算（否则仍是切语言前的旧文案）
+        RefreshCalibrationOptionLabels();
         IsDirty = false;
         OnPropertyChanged(nameof(IsDirty));
         SetStatusNotice(Loc.F("MsgModelSaved", "Saved model: {0}", model.ModelName));
@@ -764,6 +775,31 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     public void ShowValidationNotice(string message) => SetStatusNotice(message, isError: true);
 
+    private void PopulateCalibrationOptions()
+    {
+        CalibrationOptions.Add(new CalibrationOption(AutoCalibrationKey, Loc.T("CalibAuto", "Auto (by measured voltage)")));
+        CalibrationOptions.Add(new CalibrationOption("Amend3a", "Amend3a (>150 V)"));
+        CalibrationOptions.Add(new CalibrationOption("Amend3b", "Amend3b (≤150 V)"));
+    }
+
+    /// <summary>
+    /// 语言切换后重算下拉文案。ComboBox 用 Label 显示，文本在构造时就固化了，
+    /// 不重建的话切到德文后下拉还是旧语言（要重开页面才更新）。
+    /// 重建会短暂清空 ItemsSource，因此要恢复选中项，并且不能把它记成用户改动。
+    /// </summary>
+    public void RefreshCalibrationOptionLabels()
+    {
+        string selected = CalibrationProfileKey;
+        bool wasDirty = IsDirty;
+
+        CalibrationOptions.Clear();
+        PopulateCalibrationOptions();
+
+        CalibrationProfileKey = selected;
+        IsDirty = wasDirty;
+        OnPropertyChanged(nameof(IsDirty));
+    }
+
     private void SetStatusNotice(string message, bool isError = false)
     {
         StatusNotice = message;
@@ -790,6 +826,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         }
 
         App.ApplyLanguage(SelectedLanguage);
+        RefreshCalibrationOptionLabels();
         IsDirty = false;
         OnPropertyChanged(nameof(IsDirty));
 

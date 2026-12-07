@@ -146,7 +146,7 @@
     <sys:String x:Key="ChkFullOpenTest">全开测试</sys:String>
     <sys:String x:Key="ChkEffTest1">效率1测试</sys:String>
     <sys:String x:Key="ChkFullClosedVac">全闭真空度测试</sys:String>
-    <sys:String x:Key="BtnConfirmCombination">确认组合</sys:String>
+    <sys:String x:Key="BtnConfirmCombination">保存组合与口径</sys:String>
     <sys:String x:Key="LblFlowUnit">风量单位</sys:String>
     <sys:String x:Key="ChkUseMock">使用模拟硬件（无台架）</sys:String>
     <sys:String x:Key="ChkEnableTempHumi">启用温湿度气压传感器</sys:String>
@@ -167,6 +167,7 @@
     <sys:String x:Key="TipModelLabelWidthDetail">该机型的标签纸宽度，20~150 mm。</sys:String>
     <sys:String x:Key="TipModelLabelHeightDetail">该机型的标签纸高度，15~150 mm。</sys:String>
     <sys:String x:Key="ValDcSettings">直流电压阈值须大于 0，串联倍率须不小于 1。</sys:String>
+    <sys:String x:Key="ValCalibrationKey">标定档「{0}」不存在，请选择自动或已安装的档位。</sys:String>
     <sys:String x:Key="MsgLabelSettingsMoved">标签尺寸与自动打印已移至「机种配方 → 测试项目」，按机型分别设置。</sys:String>
 
     <!-- CalibrationWindow -->
@@ -1449,14 +1450,11 @@
     <!-- ===== Tooltip：系统设置 ===== -->
     <sys:String x:Key="TipSysMockDetail">启用后不连接真实串口，用模拟设备完成测试。</sys:String>
     <sys:String x:Key="TipSysTempHumiDetail">启用温湿度传感器；未启用时环境数据按默认值处理。</sys:String>
-    <sys:String x:Key="TipSysLegacyDetail">兼容旧真空单位：把最大真空值除以 3。</sys:String>
     <sys:String x:Key="TipSysRefreshPortsDetail">重新扫描可用串口。</sys:String>
     <sys:String x:Key="TipSysPortDetail">选择该设备对应的串口；可手动输入端口名。</sys:String>
     <sys:String x:Key="TipSysSaveDetail">保存系统设置并立即生效（语言与主题除外）。</sys:String>
     <sys:String x:Key="TipSysPrinterDetail">选择标签打印机；留空则每次打印时询问。</sys:String>
     <sys:String x:Key="TipSysRefreshPrintersDetail">重新扫描已安装的打印机。</sys:String>
-    <sys:String x:Key="TipSysLabelWidthDetail">标签宽度（mm），按实际标签纸设置。</sys:String>
-    <sys:String x:Key="TipSysLabelHeightDetail">标签高度（mm），按实际标签纸设置。</sys:String>
     <sys:String x:Key="TipSysAutoPrintDetail">仅对已保存的正式记录生效，模拟模式不打印。</sys:String>
     <sys:String x:Key="TipSysLanguageDetail">切换界面语言；立即生效。</sys:String>
     <sys:String x:Key="TipSysThemeDetail">切换浅色或深色主题；程序会重启以应用。</sys:String>
@@ -1500,7 +1498,7 @@
     <sys:String x:Key="TipModelOpenTestDetail">启用全开测试项。</sys:String>
     <sys:String x:Key="TipModelEtaTestDetail">启用效率测试项。</sys:String>
     <sys:String x:Key="TipModelVacTestDetail">启用真空测试项。</sys:String>
-    <sys:String x:Key="TipModelConfirmCombinationDetail">保存测试组合并刷新配方。</sys:String>
+    <sys:String x:Key="TipModelConfirmCombinationDetail">保存本页全部配方内容（测试组合、口径、标签规格）与工位设置，并刷新配方列表。</sys:String>
     <sys:String x:Key="TipModelFlowUnitDetail">选择风量的显示与录入单位。</sys:String>
     <sys:String x:Key="TipModelFilterDetail">在已加载配方中按名称筛选。</sys:String>
     <sys:String x:Key="TipModelGridDetail">显示配方限值；双击打开编辑。</sys:String>

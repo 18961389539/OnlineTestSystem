@@ -146,7 +146,7 @@
     <sys:String x:Key="ChkFullOpenTest">Test voll geöffnet</sys:String>
     <sys:String x:Key="ChkEffTest1">Wirkungsgradtest 1</sys:String>
     <sys:String x:Key="ChkFullClosedVac">Vakuum voll geschlossen</sys:String>
-    <sys:String x:Key="BtnConfirmCombination">Kombination bestätigen</sys:String>
+    <sys:String x:Key="BtnConfirmCombination">Schritte &amp; Kaliber speichern</sys:String>
     <sys:String x:Key="LblFlowUnit">Durchflusseinheit</sys:String>
     <sys:String x:Key="ChkUseMock">Simulationshardware verwenden (ohne Prüfstand)</sys:String>
     <sys:String x:Key="ChkEnableTempHumi">Temperatur-/Feuchtesensor aktivieren</sys:String>
@@ -167,6 +167,7 @@
     <sys:String x:Key="TipModelLabelWidthDetail">Etikettenbreite für dieses Modell, 20–150 mm.</sys:String>
     <sys:String x:Key="TipModelLabelHeightDetail">Etikettenhöhe für dieses Modell, 15–150 mm.</sys:String>
     <sys:String x:Key="ValDcSettings">Die DC-Spannungsschwelle muss größer als 0 und der Reihenmultiplikator mindestens 1 sein.</sys:String>
+    <sys:String x:Key="ValCalibrationKey">Kalibrierprofil „{0}“ existiert nicht. Bitte Automatisch oder ein vorhandenes Profil wählen.</sys:String>
     <sys:String x:Key="MsgLabelSettingsMoved">Etikettengröße und automatischer Druck wurden nach „Modellparameter → Testkombination“ verschoben und gelten nun pro Modell.</sys:String>
 
     <!-- CalibrationWindow -->
@@ -1442,14 +1443,11 @@
     <!-- ===== Tooltip: Systemeinstellungen ===== -->
     <sys:String x:Key="TipSysMockDetail">Wenn aktiviert, werden keine echten seriellen Ports verwendet; simulierte Geräte führen den Test aus.</sys:String>
     <sys:String x:Key="TipSysTempHumiDetail">Temperatur-/Feuchtesensor aktivieren; wenn deaktiviert, gelten Standardwerte.</sys:String>
-    <sys:String x:Key="TipSysLegacyDetail">Kompatibilität mit alter Vakuumeinheit: maximalen Vakuumwert durch 3 teilen.</sys:String>
     <sys:String x:Key="TipSysRefreshPortsDetail">Verfügbare serielle Ports neu suchen.</sys:String>
     <sys:String x:Key="TipSysPortDetail">Seriellen Port für dieses Gerät wählen; der Portname kann manuell eingegeben werden.</sys:String>
     <sys:String x:Key="TipSysSaveDetail">Speichert die Systemeinstellungen und wendet sie sofort an (außer Sprache und Theme).</sys:String>
     <sys:String x:Key="TipSysPrinterDetail">Etikettendrucker wählen; leer lassen, um bei jedem Druck zu fragen.</sys:String>
     <sys:String x:Key="TipSysRefreshPrintersDetail">Installierte Drucker neu suchen.</sys:String>
-    <sys:String x:Key="TipSysLabelWidthDetail">Etikettenbreite in mm; an das tatsächliche Etikettenmaterial anpassen.</sys:String>
-    <sys:String x:Key="TipSysLabelHeightDetail">Etikettenhöhe in mm; an das tatsächliche Etikettenmaterial anpassen.</sys:String>
     <sys:String x:Key="TipSysAutoPrintDetail">Gilt nur für gespeicherte Produktionsdatensätze; im Simulationsmodus wird nie gedruckt.</sys:String>
     <sys:String x:Key="TipSysLanguageDetail">Oberflächensprache wechseln; sofort wirksam.</sys:String>
     <sys:String x:Key="TipSysThemeDetail">Zwischen hellem und dunklem Theme wechseln; die Anwendung startet neu.</sys:String>
@@ -1493,7 +1491,7 @@
     <sys:String x:Key="TipModelOpenTestDetail">Testelement „voll geöffnet“ aktivieren.</sys:String>
     <sys:String x:Key="TipModelEtaTestDetail">Effizienz-Testelement aktivieren.</sys:String>
     <sys:String x:Key="TipModelVacTestDetail">Vakuum-Testelement aktivieren.</sys:String>
-    <sys:String x:Key="TipModelConfirmCombinationDetail">Testkombination speichern und Rezepte aktualisieren.</sys:String>
+    <sys:String x:Key="TipModelConfirmCombinationDetail">Speichert die gesamte Rezeptseite (Testschritte, Kaliber, Etikettengröße) sowie die Stations­einstellungen und aktualisiert die Rezeptliste.</sys:String>
     <sys:String x:Key="TipModelFlowUnitDetail">Anzeige- und Eingabeeinheit für den Luftstrom wählen.</sys:String>
     <sys:String x:Key="TipModelFilterDetail">Geladene Rezepte nach Name filtern.</sys:String>
     <sys:String x:Key="TipModelGridDetail">Zeigt Rezeptgrenzwerte; Doppelklick zum Bearbeiten.</sys:String>

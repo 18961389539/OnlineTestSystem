@@ -80,6 +80,40 @@ public class ModelSettingsPageTests : IDisposable
         });
 
     [Fact]
+    public Task ValidateRejectsUnknownCalibrationKey_AndLabelRefreshKeepsSelection()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await Task.CompletedTask;
+
+            // 只填校验必需的最小字段，不落库：这条用例验证的是前端校验本身
+            vm.ModelName = "CAL-VALIDATION";
+            vm.RotateVol = 220;
+            vm.OpenHosize = 50;
+            vm.PHosize = 19;
+            vm.QTime = 1;
+            vm.EtaTime = 1;
+            vm.VacTime = 1;
+            vm.NgTime = 0;
+            vm.EnableOpenTest = true;
+
+            vm.CalibrationProfileKey = "Amend9";
+            Assert.False(vm.ValidateModelFields(out string error));
+            Assert.Contains("Amend9", error);
+
+            vm.CalibrationProfileKey = "Amend3b";
+            Assert.True(vm.ValidateModelFields(out _));
+
+            // 语言切换后重算下拉文案：必须保留选中项，也不能把表单记成「有未保存改动」
+            bool dirtyBefore = vm.IsDirty;
+            vm.RefreshCalibrationOptionLabels();
+            Assert.Equal(3, vm.CalibrationOptions.Count);
+            Assert.Equal("Amend3b", vm.CalibrationProfileKey);
+            Assert.Equal(dirtyBefore, vm.IsDirty);
+        });
+
+    [Fact]
     public Task BuildModelFromFields_KeepsTestCaliberOnTheRecipe()
         => _ui.RunAsync(async () =>
         {
