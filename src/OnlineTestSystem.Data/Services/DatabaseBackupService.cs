@@ -69,12 +69,25 @@ public sealed class DatabaseBackupService
     /// <summary>
     /// 最近一次备份的降级说明。非 null 表示备份文件本身可用、但审计锚定侧车没写成功，
     /// 该备份的完整性校验只能依赖库内链尾（<see cref="GetAuditAnchorSidecarPath"/> 不存在）。
+    /// <para>
+    /// 三个属性面向不同读者：<see cref="LastBackupWarning"/> 是英文技术描述（日志、排障、
+    /// 单测断言都靠它）；<see cref="LastBackupWarningKey"/> 是界面本地化资源键；
+    /// <see cref="LastBackupWarningDetail"/> 是该键的占位参数。
+    /// </para>
     /// </summary>
     public string? LastBackupWarning { get; private set; }
+
+    /// <summary>本地化资源键；为 null 表示没有告警。</summary>
+    public string? LastBackupWarningKey { get; private set; }
+
+    /// <summary>本地化文案的占位参数（失败原因 / 锚定文件路径）。</summary>
+    public string? LastBackupWarningDetail { get; private set; }
 
     public async Task<string> BackupAsync(string backupDirectory, CancellationToken ct = default)
     {
         LastBackupWarning = null;
+        LastBackupWarningKey = null;
+        LastBackupWarningDetail = null;
         Directory.CreateDirectory(backupDirectory);
 
         string target = Path.Combine(
@@ -88,9 +101,15 @@ public sealed class DatabaseBackupService
         AuditAnchor? anchorSnapshot = null;
         if (_auditAnchorStore != null)
         {
-            anchorSnapshot = await _auditAnchorStore.ReadAsync(ct);
-            if (anchorSnapshot == null && File.Exists(_auditAnchorStore.Path))
-                LastBackupWarning = $"Audit anchor '{_auditAnchorStore.Path}' is unreadable; the backup has no anchor sidecar.";
+            var read = await _auditAnchorStore.ReadDetailedAsync(ct);
+            anchorSnapshot = read.Anchor;
+            if (read.IsUnreadable)
+            {
+                LastBackupWarning =
+                    $"Audit anchor '{_auditAnchorStore.Path}' is unreadable ({read.Problem}); the backup has no anchor sidecar.";
+                LastBackupWarningKey = "BkpWarnAnchorUnreadable";
+                LastBackupWarningDetail = read.Problem;
+            }
         }
 
         await using var db = await _factory.CreateDbContextAsync(ct);
@@ -118,6 +137,8 @@ public sealed class DatabaseBackupService
                 // 侧车写失败不该把一份已经生成好的备份判死：库文件是完整的，
                 // 恢复时侧车缺失只会让校验退化为「只看库内链尾」。
                 LastBackupWarning = $"Audit anchor sidecar could not be written: {ex.Message}";
+                LastBackupWarningKey = "BkpWarnAnchorSidecarFailed";
+                LastBackupWarningDetail = ex.Message;
             }
         }
 

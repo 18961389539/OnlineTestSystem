@@ -14,6 +14,30 @@ public sealed record AuditAnchor(
     int BaselineId = 0,
     string BaselineHash = "");
 
+/// <summary>锚定文件的读取结果。**必须区分「没有锚定」与「锚定读不出来」**：
+/// 后者往往是有人动了手脚或文件损坏，把它当成「未锚定」直接重写一份新锚定，
+/// 等于用当前库的链头给被篡改的历史背书。</summary>
+public enum AuditAnchorReadStatus
+{
+    /// <summary>文件不存在 —— 确实没有锚定（首次启动、被彻底删除）。</summary>
+    Missing,
+
+    /// <summary>读到了可用的锚定。</summary>
+    Ok,
+
+    /// <summary>文件存在但读不出来（损坏、权限、半截写入）—— 不能当作「未锚定」。</summary>
+    Unreadable
+}
+
+public sealed record AuditAnchorReadResult(AuditAnchorReadStatus Status, AuditAnchor? Anchor, string? Problem)
+{
+    public static AuditAnchorReadResult Missing() => new(AuditAnchorReadStatus.Missing, null, null);
+    public static AuditAnchorReadResult Ok(AuditAnchor anchor) => new(AuditAnchorReadStatus.Ok, anchor, null);
+    public static AuditAnchorReadResult Unreadable(string problem) => new(AuditAnchorReadStatus.Unreadable, null, problem);
+
+    public bool IsUnreadable => Status == AuditAnchorReadStatus.Unreadable;
+}
+
 public sealed class AuditAnchorStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -25,6 +49,10 @@ public sealed class AuditAnchorStore
 
     public Task<AuditAnchor?> ReadAsync(CancellationToken ct = default)
         => ReadPathAsync(Path, ct);
+
+    /// <summary>带状态读取；需要区分「没有」与「坏了」的场景一律用这个。</summary>
+    public Task<AuditAnchorReadResult> ReadDetailedAsync(CancellationToken ct = default)
+        => ReadPathDetailedAsync(Path, ct);
 
     /// <summary>原子写入：临时文件改名，避免断电留下半截锚定。</summary>
     public async Task WriteAsync(AuditAnchor anchor, CancellationToken ct = default)
@@ -55,28 +83,28 @@ public sealed class AuditAnchorStore
 
     public async Task CopyFromPathAsync(string sourcePath, CancellationToken ct = default)
     {
-        if (!File.Exists(sourcePath))
+        var read = await ReadPathDetailedAsync(sourcePath, ct);
+        if (read.Status == AuditAnchorReadStatus.Missing)
         {
             await DeleteAsync(ct);
             return;
         }
 
-        var anchor = await ReadPathAsync(sourcePath, ct);
-        if (anchor == null)
-            throw new InvalidDataException($"Audit anchor '{sourcePath}' is unreadable.");
-        await WriteAsync(anchor, ct);
+        if (read.IsUnreadable)
+            throw new InvalidDataException($"Audit anchor '{sourcePath}' is unreadable: {read.Problem}");
+        await WriteAsync(read.Anchor!, ct);
     }
 
     public async Task CopyToPathAsync(string targetPath, CancellationToken ct = default)
     {
-        var anchor = await ReadAsync(ct);
-        if (anchor == null && File.Exists(Path))
-            throw new InvalidDataException($"Audit anchor '{Path}' is unreadable.");
-        if (anchor == null)
+        var read = await ReadDetailedAsync(ct);
+        if (read.IsUnreadable)
+            throw new InvalidDataException($"Audit anchor '{Path}' is unreadable: {read.Problem}");
+        if (read.Status == AuditAnchorReadStatus.Missing)
             return;
 
         var target = new AuditAnchorStore(targetPath);
-        await target.WriteAsync(anchor, ct);
+        await target.WriteAsync(read.Anchor!, ct);
     }
 
     public async Task DeleteAsync(CancellationToken ct = default)
@@ -94,28 +122,40 @@ public sealed class AuditAnchorStore
     }
 
     public static async Task<AuditAnchor?> ReadPathAsync(string path, CancellationToken ct = default)
+        => (await ReadPathDetailedAsync(path, ct)).Anchor;
+
+    /// <summary>
+    /// 读取锚定并区分三种结果。调用方**不要**把 <see cref="AuditAnchorReadStatus.Unreadable"/>
+    /// 当成「未锚定」——那会把「有人改了历史并破坏锚定」洗成「这台机器从来没锚定过」。
+    /// </summary>
+    public static async Task<AuditAnchorReadResult> ReadPathDetailedAsync(string path, CancellationToken ct = default)
     {
-        if (!File.Exists(path)) return null;
+        if (!File.Exists(path)) return AuditAnchorReadResult.Missing();
+
         try
         {
             string json = await File.ReadAllTextAsync(path, ct);
-            return JsonSerializer.Deserialize<AuditAnchor>(json, JsonOptions);
+            var anchor = JsonSerializer.Deserialize<AuditAnchor>(json, JsonOptions);
+            return anchor == null
+                ? AuditAnchorReadResult.Unreadable("the file deserialised to null (empty or literal null)")
+                : AuditAnchorReadResult.Ok(anchor);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
         }
-        catch (IOException)
+        catch (FileNotFoundException)
         {
-            return null;
+            // 检查与读取之间被删掉：确实没有锚定。
+            return AuditAnchorReadResult.Missing();
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is IOException
+                                       or JsonException
+                                       or UnauthorizedAccessException
+                                       or NotSupportedException
+                                       or ArgumentException)
         {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return null;
+            return AuditAnchorReadResult.Unreadable($"{ex.GetType().Name}: {ex.Message}");
         }
     }
 }

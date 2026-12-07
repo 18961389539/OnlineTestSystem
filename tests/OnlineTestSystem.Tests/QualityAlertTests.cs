@@ -296,6 +296,37 @@ public class QualityAlertTests : IDisposable
         Assert.True(chart.CenterLine > chart.Lcl);
     }
 
+    /// <summary>
+    /// 扫描期间不能一直占着质量预警门闩：每完成一台测试都会扫一次，长区间要拉几万条记录、
+    /// 逐机型逐测量项建控制线，持闩期间操作员点「确认/处置预警」会一直转圈。
+    /// 门闩只应保护「读现有预警 + 落库」那一段。
+    /// </summary>
+    [Fact]
+    public async Task Scan_DoesNotHoldTheAlertGateWhileLoadingRecords()
+    {
+        var baseTime = new DateTime(2026, 12, 4, 8, 0, 0);
+        await SeedAsync(Series(baseTime, Enumerable.Range(0, 8).Select(i => 50.0 + i * 0.05).ToList()));
+
+        var gated = new GateFirstContextFactory(_factory);
+        var service = new QualityAlertService(gated);
+
+        var scan = service.EvaluateAsync(Query(baseTime.Date, baseTime.Date));
+
+        // 扫描已进入「读记录」阶段（并且被卡在这里）
+        await gated.WaitForFirstCreateAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        using (await DatabaseWriteGate.EnterQualityAlertsAsync().WaitAsync(TimeSpan.FromSeconds(2)))
+        {
+            Assert.False(scan.IsCompleted, "the scan should still be computing, not finished");
+        }
+
+        gated.Release();
+        var result = await scan.WaitAsync(TimeSpan.FromSeconds(15));
+
+        Assert.NotNull(result);
+        Assert.True(result.Created + result.Updated >= 0);
+    }
+
     public void Dispose()
     {
         try
@@ -304,6 +335,32 @@ public class QualityAlertTests : IDisposable
             if (Directory.Exists(_tempDir)) Directory.Delete(_tempDir, recursive: true);
         }
         catch { }
+    }
+
+    /// <summary>第一次 CreateDbContextAsync 会卡住，用来把「扫描前半段」钉在原地观察门闩。</summary>
+    private sealed class GateFirstContextFactory(IDbContextFactory<AppDbContext> inner) : IDbContextFactory<AppDbContext>
+    {
+        private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _first = 1;
+
+        public AppDbContext CreateDbContext() => inner.CreateDbContext();
+
+        public Task<AppDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
+            => Interlocked.Exchange(ref _first, 0) == 1
+                ? WaitThenCreateAsync(cancellationToken)
+                : inner.CreateDbContextAsync(cancellationToken);
+
+        public Task WaitForFirstCreateAsync() => _entered.Task;
+
+        public void Release() => _release.TrySetResult();
+
+        private async Task<AppDbContext> WaitThenCreateAsync(CancellationToken ct)
+        {
+            _entered.TrySetResult();
+            await _release.Task.WaitAsync(ct);
+            return inner.CreateDbContext();
+        }
     }
 
     private sealed class TestDbFactory(DbContextOptions<AppDbContext> options) : IDbContextFactory<AppDbContext>

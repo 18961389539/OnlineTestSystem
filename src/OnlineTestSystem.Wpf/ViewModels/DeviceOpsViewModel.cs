@@ -570,8 +570,10 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
             if (_backup.LastBackupWarning != null)
             {
                 Log.Warning("Backup created without audit anchor: {Warning}", _backup.LastBackupWarning);
-                UiNotifier.Warning(Loc.T("MsgBackupAnchorMissing",
-                    "Backup created, but the audit anchor sidecar is missing. Integrity check for this backup will rely on the audit chain inside the database only."));
+                UiNotifier.Warning(_backup.LastBackupWarningKey is { } warningKey
+                    ? Loc.F(warningKey, _backup.LastBackupWarning, _backup.LastBackupWarningDetail ?? string.Empty)
+                    : Loc.T("MsgBackupAnchorMissing",
+                        "Backup created, but the audit anchor sidecar is missing. Integrity check for this backup will rely on the audit chain inside the database only."));
             }
 
             if (_audit != null)

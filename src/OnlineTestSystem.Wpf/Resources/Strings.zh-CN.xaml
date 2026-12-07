@@ -765,6 +765,7 @@
     <sys:String x:Key="BtnExportDiagnostics">导出诊断包</sys:String>
     <sys:String x:Key="MsgBackupDone">备份完成：{0}</sys:String>
     <sys:String x:Key="MsgBackupAnchorMissing">备份已完成，但审计锚定侧车缺失：这份备份的完整性校验将只依赖数据库内的审计链。</sys:String>
+    <sys:String x:Key="MsgOperationFailed">{0}失败：{1}</sys:String>
     <sys:String x:Key="MsgBackupFailed">备份失败：{0}</sys:String>
     <sys:String x:Key="MsgDiagnosticsDone">诊断包已生成：&#10;{0}&#10;&#10;是否打开所在文件夹？</sys:String>
     <sys:String x:Key="MsgDiagnosticsFailed">诊断包生成失败：{0}</sys:String>
@@ -1586,9 +1587,11 @@
     <sys:String x:Key="RstErrBackupMissing">备份文件不存在。</sys:String>
     <sys:String x:Key="RstErrBackupEmpty">备份文件为空。</sys:String>
     <sys:String x:Key="RstErrIntegrity">SQLite 完整性检查返回「{0}」。</sys:String>
-    <sys:String x:Key="RstErrAnchorUnreadable">备份的审计锚定侧车无法读取。</sys:String>
+    <sys:String x:Key="RstErrAnchorUnreadable">备份的审计锚定侧车无法读取：{0}</sys:String>
     <sys:String x:Key="RstErrAnchorMismatch">审计锚定侧车与备份数据库不匹配（历史可能被改动）。</sys:String>
     <sys:String x:Key="RstErrStage">恢复校验在「{0}」阶段失败：{1}</sys:String>
     <sys:String x:Key="RstErrProductionMissing">生产数据库不存在，无法恢复。</sys:String>
     <sys:String x:Key="RstWarnAnchorUpdate">数据库已替换，但外部审计锚定未能更新，请运行一次完整性校验。</sys:String>
+    <sys:String x:Key="BkpWarnAnchorUnreadable">审计锚定无法读取（{0}），本次备份未带锚定侧车，完整性校验只能依赖库内链尾。</sys:String>
+    <sys:String x:Key="BkpWarnAnchorSidecarFailed">审计锚定侧车写入失败（{0}），本次备份未带锚定，完整性校验只能依赖库内链尾。</sys:String>
 </ResourceDictionary>

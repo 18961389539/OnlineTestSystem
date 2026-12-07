@@ -87,12 +87,15 @@ public sealed class DatabaseRestoreService
 
             stage = "verify business tables";
             string sidecarPath = DatabaseBackupService.GetAuditAnchorSidecarPath(backupPath);
-            if (File.Exists(sidecarPath))
-            {
-                var anchor = await AuditAnchorStore.ReadPathAsync(sidecarPath, ct);
-                if (anchor == null)
-                    return Failed(restoredPath, "RstErrAnchorUnreadable", "Audit anchor sidecar is unreadable.");
+            var sidecar = await AuditAnchorStore.ReadPathDetailedAsync(sidecarPath, ct);
+            // 「没有侧车」是允许的（旧备份，或被备份服务警告过）；「侧车读不出来」必须判失败，
+            // 否则一份锚定被人换坏的备份会顺利通过校验。
+            if (sidecar.IsUnreadable)
+                return Failed(restoredPath, "RstErrAnchorUnreadable",
+                    "Audit anchor sidecar is unreadable: {0}", sidecar.Problem ?? "unknown");
 
+            if (sidecar.Anchor is { } anchor)
+            {
                 if (anchor.LastId > 0 && !string.IsNullOrEmpty(anchor.LastHash))
                 {
                     var anchoredHead = await db.AuditEntries.AsNoTracking()

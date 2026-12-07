@@ -765,6 +765,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="BtnExportDiagnostics">Export diagnostics</sys:String>
     <sys:String x:Key="MsgBackupDone">Backup created: {0}</sys:String>
     <sys:String x:Key="MsgBackupAnchorMissing">Backup created, but the audit anchor sidecar is missing. Integrity check for this backup will rely on the audit chain inside the database only.</sys:String>
+    <sys:String x:Key="MsgOperationFailed">{0} failed: {1}</sys:String>
     <sys:String x:Key="MsgBackupFailed">Backup failed: {0}</sys:String>
     <sys:String x:Key="MsgDiagnosticsDone">Diagnostics package created:&#10;{0}&#10;&#10;Open the folder now?</sys:String>
     <sys:String x:Key="MsgDiagnosticsFailed">Diagnostics export failed: {0}</sys:String>
@@ -1586,9 +1587,11 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="RstErrBackupMissing">Backup file does not exist.</sys:String>
     <sys:String x:Key="RstErrBackupEmpty">Backup file is empty.</sys:String>
     <sys:String x:Key="RstErrIntegrity">SQLite integrity check returned '{0}'.</sys:String>
-    <sys:String x:Key="RstErrAnchorUnreadable">The backup's audit anchor sidecar is unreadable.</sys:String>
+    <sys:String x:Key="RstErrAnchorUnreadable">The backup's audit anchor sidecar is unreadable: {0}</sys:String>
     <sys:String x:Key="RstErrAnchorMismatch">The audit anchor sidecar does not match the backup database (history may have been altered).</sys:String>
     <sys:String x:Key="RstErrStage">Restore verification failed at stage '{0}': {1}</sys:String>
     <sys:String x:Key="RstErrProductionMissing">The production database does not exist; nothing to restore.</sys:String>
     <sys:String x:Key="RstWarnAnchorUpdate">The database was replaced, but the external audit anchor could not be updated. Run an integrity check.</sys:String>
+    <sys:String x:Key="BkpWarnAnchorUnreadable">The audit anchor is unreadable ({0}); this backup has no anchor sidecar, so its integrity check can only rely on the audit chain inside the database.</sys:String>
+    <sys:String x:Key="BkpWarnAnchorSidecarFailed">The audit anchor sidecar could not be written ({0}); this backup has no anchor, so its integrity check can only rely on the audit chain inside the database.</sys:String>
 </ResourceDictionary>

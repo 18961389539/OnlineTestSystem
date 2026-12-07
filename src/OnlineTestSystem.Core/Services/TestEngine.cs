@@ -56,6 +56,14 @@ public sealed class TestEngine
 
     private string L(string key, string fallback) => Localize?.Invoke(key) ?? fallback;
 
+    /// <summary>
+    /// 关闭全部输出的等待上限。串口无应答、驱动内部死等、BSD 锁竞争都会让
+    /// 「复位输出」这一步挂住整个停机流程（暂停监控、切页、退出都要等它），
+    /// 而这一步的本质是「尽力关断 + 如实报告」，不能无限等。
+    /// 超时按「未确认关闭」处理，让调用方走保持断电的安全分支。
+    /// </summary>
+    public TimeSpan OutputShutdownTimeout { get; set; } = TimeSpan.FromSeconds(2);
+
     public TestEngine(
         IIOController io,
         IPressureMeter pressure,
@@ -133,9 +141,17 @@ public sealed class TestEngine
             bool safe = false;
             try
             {
-                safe = await _io.SetAllOffAsync(ct);
+                // 关断必须有上限：驱动卡死时不能把停机流程（暂停监控/切页/退出）一起拖住。
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(OutputShutdownTimeout);
+                safe = await _io.SetAllOffAsync(timeout.Token);
                 if (!safe)
                     LogMessage?.Invoke("[IO] Failed to switch all outputs OFF; hardware safety state is unknown.");
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                LogMessage?.Invoke(
+                    $"[IO] Switching all outputs OFF timed out after {OutputShutdownTimeout.TotalMilliseconds:0} ms; hardware safety state is unknown.");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

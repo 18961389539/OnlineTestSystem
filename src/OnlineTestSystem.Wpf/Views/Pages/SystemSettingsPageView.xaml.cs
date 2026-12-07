@@ -22,7 +22,12 @@ public partial class SystemSettingsPageView : UserControl
         InitializeComponent();
     }
 
-    private async void OnSaveSystemSettingsClick(object sender, RoutedEventArgs e)
+    // 处理器写成「同步入口 + AsyncHandler」：async void 里抛出的异常只会落到全局兜底，
+    // 操作员看不到是哪个动作失败。这里统一把动作名带进日志与提示。
+    private void OnSaveSystemSettingsClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(SaveSystemSettingsAsync, Loc.T("NavSettings", "System settings"));
+
+    private async Task SaveSystemSettingsAsync()
     {
         if (DataContext is not ModelSettingsViewModel vm) return;
         if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
@@ -38,7 +43,10 @@ public partial class SystemSettingsPageView : UserControl
     }
 
     /// <summary>配置包导出：整包（机型 + 标定 + 运行 + 标签），不含测试记录与班次产量。</summary>
-    private async void OnExportConfigClick(object sender, RoutedEventArgs e)
+    private void OnExportConfigClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ExportConfigAsync, Loc.T("BtnExportConfig", "Export configuration"));
+
+    private async Task ExportConfigAsync()
     {
         if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
 
@@ -65,7 +73,7 @@ public partial class SystemSettingsPageView : UserControl
         {
             UiNotifier.ShowDialog(
                 Window.GetWindow(this),
-                Loc.F("MsgConfigExportFailed", "Export failed: {0}", ex.Message),
+                Loc.F("MsgConfigExportFailed", "Export failed: {0}", ConfigErrorText.Describe(ex)),
                 Loc.T("TitleExportError", "Export Error"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -73,7 +81,10 @@ public partial class SystemSettingsPageView : UserControl
     }
 
     /// <summary>配置包导入：先校验 → 预览变更 → 勾选范围 → 自动备份 → 按名合并。</summary>
-    private async void OnImportConfigClick(object sender, RoutedEventArgs e)
+    private void OnImportConfigClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ImportConfigAsync, Loc.T("BtnImportConfig", "Import configuration"));
+
+    private async Task ImportConfigAsync()
     {
         if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
 
@@ -144,7 +155,7 @@ public partial class SystemSettingsPageView : UserControl
         {
             UiNotifier.ShowDialog(
                 Window.GetWindow(this),
-                Loc.F("MsgConfigImportFailed", "Import failed: {0}", ex.Message),
+                Loc.F("MsgConfigImportFailed", "Import failed: {0}", ConfigErrorText.Describe(ex)),
                 Loc.T("TitleError", "Error"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -155,7 +166,10 @@ public partial class SystemSettingsPageView : UserControl
         => (Application.Current as App)?.Services
            ?? throw new InvalidOperationException("Application services are not available.");
 
-    private async void OnToggleThemeClick(object sender, RoutedEventArgs e)
+    private void OnToggleThemeClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ToggleThemeAsync, Loc.T("BtnToggleTheme", "Switch theme"));
+
+    private async Task ToggleThemeAsync()
     {
         if (ToggleThemeRequested != null) await ToggleThemeRequested();
     }

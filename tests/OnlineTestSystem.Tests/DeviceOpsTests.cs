@@ -299,6 +299,9 @@ public class DeviceOpsTests : IDisposable
         Assert.True(File.Exists(path));
         Assert.True(new FileInfo(path).Length > 0);
         Assert.NotNull(backup.LastBackupWarning);
+        // 界面文案走资源键，日志保留英文原文（这个键由界面侧负责本地化）
+        Assert.Equal("BkpWarnAnchorUnreadable", backup.LastBackupWarningKey);
+        Assert.False(string.IsNullOrWhiteSpace(backup.LastBackupWarningDetail));
         Assert.False(File.Exists(DatabaseBackupService.GetAuditAnchorSidecarPath(path)));
 
         // 缺侧车时校验只走库内链尾，不能因此判这份备份不可用

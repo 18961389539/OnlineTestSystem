@@ -79,7 +79,17 @@ public sealed class AuditService
 
         try
         {
-            var previous = await _anchorStore.ReadAsync(ct);
+            var read = await _anchorStore.ReadDetailedAsync(ct);
+            if (read.IsUnreadable)
+            {
+                // 锚定文件在但读不出来：绝不能覆盖。覆盖等于用当前库的链头给可能被改过的历史背书，
+                // 把「锚定被破坏」洗成「从未锚定」。只能停止推进并如实上报。
+                AnchorWriteFailed?.Invoke(new InvalidDataException(
+                    $"Audit anchor '{_anchorStore.Path}' is unreadable ({read.Problem}); anchoring is frozen so the tamper evidence stays intact."));
+                return;
+            }
+
+            var previous = read.Anchor;
             if (previous is { LastId: > 0 }
                 && (previous.LastId > entry.Id
                     || previous.LastId == entry.Id
@@ -129,11 +139,23 @@ public sealed class AuditService
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
-        // 只在从未锚定过时建立初始链头；已有锚定必须保持不变，否则会掩盖历史被删改。
-        if (_anchorStore != null && await _anchorStore.ReadAsync(ct) == null)
+        // 只在「确实没有锚定」时建立初始链头；已有锚定必须保持不变，否则会掩盖历史被删改。
+        // 锚定存在但读不出来时同样不能重建 —— 那正是篡改的痕迹。
+        if (_anchorStore != null)
         {
-            var last = await AuditChain.LastAsync(db, ct);
-            if (last != null) await AnchorCoreAsync(last, ct);
+            var read = await _anchorStore.ReadDetailedAsync(ct);
+            if (read.IsUnreadable)
+            {
+                AnchorWriteFailed?.Invoke(new InvalidDataException(
+                    $"Audit anchor '{_anchorStore.Path}' is unreadable ({read.Problem}); the initial anchor was not recreated."));
+                return;
+            }
+
+            if (read.Status == AuditAnchorReadStatus.Missing)
+            {
+                var last = await AuditChain.LastAsync(db, ct);
+                if (last != null) await AnchorCoreAsync(last, ct);
+            }
         }
     }
 

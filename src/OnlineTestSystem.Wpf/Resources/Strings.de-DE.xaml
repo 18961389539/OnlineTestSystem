@@ -758,6 +758,7 @@
     <sys:String x:Key="BtnExportDiagnostics">Diagnose exportieren</sys:String>
     <sys:String x:Key="MsgBackupDone">Sicherung erstellt: {0}</sys:String>
     <sys:String x:Key="MsgBackupAnchorMissing">Sicherung erstellt, aber die Anker-Datei der Auditkette fehlt. Die Integritätsprüfung dieser Sicherung stützt sich nur auf die Auditkette in der Datenbank.</sys:String>
+    <sys:String x:Key="MsgOperationFailed">{0} fehlgeschlagen: {1}</sys:String>
     <sys:String x:Key="MsgBackupFailed">Sicherung fehlgeschlagen: {0}</sys:String>
     <sys:String x:Key="MsgDiagnosticsDone">Diagnosepaket erstellt:&#10;{0}&#10;&#10;Ordner jetzt öffnen?</sys:String>
     <sys:String x:Key="MsgDiagnosticsFailed">Diagnoseexport fehlgeschlagen: {0}</sys:String>
@@ -1579,9 +1580,11 @@
     <sys:String x:Key="RstErrBackupMissing">Sicherungsdatei existiert nicht.</sys:String>
     <sys:String x:Key="RstErrBackupEmpty">Sicherungsdatei ist leer.</sys:String>
     <sys:String x:Key="RstErrIntegrity">SQLite-Integritätsprüfung ergab „{0}“.</sys:String>
-    <sys:String x:Key="RstErrAnchorUnreadable">Die Anker-Datei der Sicherung ist nicht lesbar.</sys:String>
+    <sys:String x:Key="RstErrAnchorUnreadable">Die Anker-Datei der Sicherung ist nicht lesbar: {0}</sys:String>
     <sys:String x:Key="RstErrAnchorMismatch">Die Anker-Datei passt nicht zur Sicherungsdatenbank (Verlauf möglicherweise verändert).</sys:String>
     <sys:String x:Key="RstErrStage">Wiederherstellungsprüfung in Phase „{0}“ fehlgeschlagen: {1}</sys:String>
     <sys:String x:Key="RstErrProductionMissing">Die Produktionsdatenbank existiert nicht; nichts wiederherzustellen.</sys:String>
     <sys:String x:Key="RstWarnAnchorUpdate">Datenbank ersetzt, aber die externe Anker-Datei konnte nicht aktualisiert werden. Bitte Integritätsprüfung ausführen.</sys:String>
+    <sys:String x:Key="BkpWarnAnchorUnreadable">Die Anker-Datei ist nicht lesbar ({0}); diese Sicherung hat keine Anker-Datei, ihre Integritätsprüfung kann sich nur auf die Prüfkette in der Datenbank stützen.</sys:String>
+    <sys:String x:Key="BkpWarnAnchorSidecarFailed">Die Anker-Datei konnte nicht geschrieben werden ({0}); diese Sicherung hat keinen Anker, ihre Integritätsprüfung kann sich nur auf die Prüfkette in der Datenbank stützen.</sys:String>
 </ResourceDictionary>

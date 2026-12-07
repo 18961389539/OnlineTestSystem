@@ -157,6 +157,81 @@ public class AuditIntegrityTests : IDisposable
         Assert.Equal("anchor-head-missing", result.Failure);
     }
 
+    /// <summary>
+    /// 锚定文件存在但读不出来（损坏、半截写入、权限）时，**绝不能**拿当前库的链头
+    /// 重写一份新锚定 —— 那等于用「现在的数据库」给可能被改过的历史背书，把
+    /// 「锚定被破坏」洗成「从未锚定」。只能停止推进并如实上报。
+    /// </summary>
+    [Fact]
+    public async Task CorruptAnchor_IsFrozenInsteadOfRewritten()
+    {
+        await LogThreeAsync();
+
+        string corrupt = "{ \"LastId\": 3, ";  // 典型的半截写入
+        File.WriteAllText(_anchorStore.Path, corrupt);
+
+        var failures = new List<Exception>();
+        void OnFailed(Exception ex) => failures.Add(ex);
+        _audit.AnchorWriteFailed += OnFailed;
+        try
+        {
+            await _audit.LogAsync("admin", "Administrator", AuditActions.Login, "session",
+                detail: "after corrupt anchor");
+        }
+        finally
+        {
+            _audit.AnchorWriteFailed -= OnFailed;
+        }
+
+        Assert.Equal(corrupt, File.ReadAllText(_anchorStore.Path));
+        Assert.Single(failures);
+        Assert.Contains("unreadable", failures[0].Message, StringComparison.OrdinalIgnoreCase);
+
+        // 校验端要报「锚定不可读」，而不是含糊的「未锚定」。
+        var result = await _integrity.VerifyAsync();
+        Assert.False(result.Success);
+        Assert.Equal("anchor-unreadable", result.Failure);
+    }
+
+    /// <summary>启动补链（旧审计没哈希）时，锚定损坏同样不能重建初始链头。</summary>
+    [Fact]
+    public async Task CorruptAnchor_IsNotRebuiltByChainBackfill()
+    {
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.AuditEntries.Add(new AuditEntry
+            {
+                Timestamp = DateTime.Now,
+                UserName = "legacy",
+                Role = "Administrator",
+                Action = AuditActions.Login,
+                Target = "old",
+                Hash = string.Empty,
+                PrevHash = string.Empty
+            });
+            await db.SaveChangesAsync();
+        }
+
+        string corrupt = "not json at all";
+        Directory.CreateDirectory(Path.GetDirectoryName(_anchorStore.Path)!);
+        File.WriteAllText(_anchorStore.Path, corrupt);
+
+        var failures = new List<Exception>();
+        void OnFailed(Exception ex) => failures.Add(ex);
+        _audit.AnchorWriteFailed += OnFailed;
+        try
+        {
+            await _audit.EnsureChainAsync();
+        }
+        finally
+        {
+            _audit.AnchorWriteFailed -= OnFailed;
+        }
+
+        Assert.Equal(corrupt, File.ReadAllText(_anchorStore.Path));
+        Assert.Single(failures);
+    }
+
     [Fact]
     public async Task ClearAll_ThenNewEntryStillVerifies()
     {

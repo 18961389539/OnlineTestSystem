@@ -41,7 +41,10 @@ public sealed class QualityAlertService
     {
         settings = Normalize(settings);
 
-        using var alertWrite = await DatabaseWriteGate.EnterQualityAlertsAsync(ct);
+        // 读记录 + 算判异不持门闩：每完成一台测试都会扫一次，长区间要拉几万条记录、
+        // 逐机型逐测量项建控制线，持闩期间操作员点「确认/处置预警」会一直转圈。
+        // 门闩只保护「读现有预警 + SaveChanges」那一段（UpsertAsync 内部才读库写库），
+        // 并发扫描最多重复算一遍，落库仍按 AlertKey 幂等。
         await using var db = await _factory.CreateDbContextAsync(ct);
         var records = await LoadRecordsAsync(db, query, ct);
 
@@ -51,7 +54,12 @@ public sealed class QualityAlertService
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         var candidates = BuildCandidates(records, modelByName, settings);
-        var (created, updated) = await UpsertAsync(db, candidates, ct);
+
+        int created, updated;
+        using (await DatabaseWriteGate.EnterQualityAlertsAsync(ct))
+        {
+            (created, updated) = await UpsertAsync(db, candidates, ct);
+        }
 
         var alerts = await QueryAsync(db, new QualityAlertQuery(), ct);
         return new QualityAlertScanResult(created, updated, alerts.Count, alerts);

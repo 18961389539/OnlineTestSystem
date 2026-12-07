@@ -141,7 +141,7 @@ public partial class App : Application
 
         Services = services.BuildServiceProvider();
         Services.GetRequiredService<AuditService>().AnchorWriteFailed += ex =>
-            Log.Warning(ex, "Audit anchor update failed; integrity status will report unanchored entries");
+            Log.Warning(ex, "Audit anchor is not advancing; integrity check will report the anchor state");
 
         var splash = new SplashWindow();
         splash.Show();
