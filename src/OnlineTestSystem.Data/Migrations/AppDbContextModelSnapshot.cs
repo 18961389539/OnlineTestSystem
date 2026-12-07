@@ -620,11 +620,40 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<DateTime>("AddTime")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("AutoPrintLabel")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CalibrationProfileKey")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("DcSeriesMultiplier")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("DcVoltageThreshold")
+                        .HasColumnType("REAL");
+
                     b.Property<double>("EfficHi")
                         .HasColumnType("REAL");
 
                     b.Property<double>("EfficLo")
                         .HasColumnType("REAL");
+
+                    b.Property<bool>("EnableEta1Test")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("EnableEta2Test")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("EnableEta3Test")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("EnableOpenTest")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("EnableVacTest")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("EtaTime")
                         .HasColumnType("INTEGER");
@@ -633,6 +662,15 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("EtaTime3")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("LabelHeightMm")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("LabelWidthMm")
+                        .HasColumnType("REAL");
+
+                    b.Property<bool>("LegacyDivideMaxHBy3")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("LineNum")
@@ -695,6 +733,9 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasColumnType("REAL");
 
                     b.Property<bool>("UnitIsLiterPerSec")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("UseBarcode")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("VacTime")

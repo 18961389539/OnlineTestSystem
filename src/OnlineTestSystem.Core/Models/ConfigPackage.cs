@@ -5,7 +5,12 @@ namespace OnlineTestSystem.Core.Models;
 public static class ConfigPackageConstants
 {
     public const string SchemaName = "OnlineTestSystem.ConfigPackage";
-    public const int CurrentSchemaVersion = 1;
+    /// <summary>
+    /// v1：测试项开关、真空口径、DC 缩放、条码开关、标签尺寸都是「全局」的，写在 Settings 里。
+    /// v2：这些参数随配方走，写在 Models[i] 上；Settings 里的同名字段降级为「新建配方的默认值」，
+    ///     仅用于向下兼容读取 v1 包（导入时自动灌入该包内所有机型）。
+    /// </summary>
+    public const int CurrentSchemaVersion = 2;
     public const string FileExtension = ".otspkg";
     public const string FileFilter = "Config package (*.otspkg)|*.otspkg|JSON (*.json)|*.json";
 }
@@ -29,11 +34,15 @@ public sealed class ConfigPackage
     public ConfigSettings Settings { get; set; } = new();
 }
 
-/// <summary>只包含可跨工位复用的字段；Language 等个人偏好与班次产量不进入配置包。</summary>
+/// <summary>
+/// 只包含可跨工位复用的字段；Language 等个人偏好与班次产量不进入配置包。
+/// 标了「v1 遗留」的字段自 v2 起归属配方（Models[i]），这里保留只为读得懂旧包。
+/// </summary>
 public sealed class ConfigSettings
 {
     public string ActiveModelName { get; set; } = string.Empty;
 
+    // ── v1 遗留：现由 VacuumModelSetting 承载 ──────────────────────────
     public bool EnableOpenTest { get; set; } = true;
     public bool EnableEta1Test { get; set; }
     public bool EnableEta2Test { get; set; }
@@ -51,54 +60,58 @@ public sealed class ConfigSettings
     public double DefaultTempC { get; set; } = 20;
     public double DefaultHumidityRh { get; set; } = 60;
     public double DefaultPressureKpa { get; set; } = 101.3;
+
+    // ── v1 遗留 ────────────────────────────────────────────────────────
     public bool LegacyDivideMaxHBy3 { get; set; } = true;
     public double DcVoltageThreshold { get; set; } = 60;
     public double DcSeriesMultiplier { get; set; } = 2;
 
+    /// <summary>打印机名属于工位（一台机器一台打印机）；尺寸自 v2 起随配方。</summary>
     public string LabelPrinterName { get; set; } = string.Empty;
+    // ── v1 遗留 ────────────────────────────────────────────────────────
     public double LabelWidthMm { get; set; } = 60;
     public double LabelHeightMm { get; set; } = 40;
     public bool AutoPrintLabel { get; set; }
 
-    /// <summary>是否启用条码（存于班次统计，但属于工位流程配置）。</summary>
+    /// <summary>v1 遗留：是否启用条码，现由 <see cref="VacuumModelSetting.UseBarcode"/> 承载。</summary>
     public bool UseBarcode { get; set; }
 
-    public static ConfigSettings From(AppRuntimeSettings s, bool useBarcode = false) => new()
+    public static ConfigSettings From(AppRuntimeSettings s)
     {
-        ActiveModelName = s.ActiveModelName,
-        EnableOpenTest = s.EnableOpenTest,
-        EnableEta1Test = s.EnableEta1Test,
-        EnableEta2Test = s.EnableEta2Test,
-        EnableEta3Test = s.EnableEta3Test,
-        EnableVacTest = s.EnableVacTest,
-        Com4I4D = s.Com4I4D,
-        Com218A = s.Com218A,
-        Com871XC = s.Com871XC,
-        ComDwsp = s.ComDwsp,
-        UseMockHardware = s.UseMockHardware,
-        EnableTempHumiSensor = s.EnableTempHumiSensor,
-        DefaultTempC = s.DefaultTempC,
-        DefaultHumidityRh = s.DefaultHumidityRh,
-        DefaultPressureKpa = s.DefaultPressureKpa,
-        LegacyDivideMaxHBy3 = s.LegacyDivideMaxHBy3,
-        DcVoltageThreshold = s.DcVoltageThreshold,
-        DcSeriesMultiplier = s.DcSeriesMultiplier,
-        LabelPrinterName = s.LabelPrinterName,
-        LabelWidthMm = s.LabelWidthMm,
-        LabelHeightMm = s.LabelHeightMm,
-        AutoPrintLabel = s.AutoPrintLabel,
-        UseBarcode = useBarcode
-    };
+#pragma warning disable CS0618 // 合法用途：导出时把这些全局列写成 v1 兼容字段，供旧版本回读
+        return new ConfigSettings
+        {
+            ActiveModelName = s.ActiveModelName,
+            // v1 遗留字段取自全局列：升级后它们仍是「新建配方的默认值」来源。
+            EnableOpenTest = s.EnableOpenTest,
+            EnableEta1Test = s.EnableEta1Test,
+            EnableEta2Test = s.EnableEta2Test,
+            EnableEta3Test = s.EnableEta3Test,
+            EnableVacTest = s.EnableVacTest,
+            Com4I4D = s.Com4I4D,
+            Com218A = s.Com218A,
+            Com871XC = s.Com871XC,
+            ComDwsp = s.ComDwsp,
+            UseMockHardware = s.UseMockHardware,
+            EnableTempHumiSensor = s.EnableTempHumiSensor,
+            DefaultTempC = s.DefaultTempC,
+            DefaultHumidityRh = s.DefaultHumidityRh,
+            DefaultPressureKpa = s.DefaultPressureKpa,
+            LegacyDivideMaxHBy3 = s.LegacyDivideMaxHBy3,
+            DcVoltageThreshold = s.DcVoltageThreshold,
+            DcSeriesMultiplier = s.DcSeriesMultiplier,
+            LabelPrinterName = s.LabelPrinterName,
+            LabelWidthMm = s.LabelWidthMm,
+            LabelHeightMm = s.LabelHeightMm,
+            AutoPrintLabel = s.AutoPrintLabel
+        };
+#pragma warning restore CS0618
+    }
 
-    /// <summary>把运行设置写回实体；按导入范围调用对应的片段。</summary>
+    /// <summary>把工位级设置写回实体；测试口径类字段不再写全局（已归配方）。</summary>
     public void ApplyRuntimeTo(AppRuntimeSettings target)
     {
         target.ActiveModelName = ActiveModelName;
-        target.EnableOpenTest = EnableOpenTest;
-        target.EnableEta1Test = EnableEta1Test;
-        target.EnableEta2Test = EnableEta2Test;
-        target.EnableEta3Test = EnableEta3Test;
-        target.EnableVacTest = EnableVacTest;
         target.Com4I4D = Com4I4D;
         target.Com218A = Com218A;
         target.Com871XC = Com871XC;
@@ -108,17 +121,31 @@ public sealed class ConfigSettings
         target.DefaultTempC = DefaultTempC;
         target.DefaultHumidityRh = DefaultHumidityRh;
         target.DefaultPressureKpa = DefaultPressureKpa;
-        target.LegacyDivideMaxHBy3 = LegacyDivideMaxHBy3;
-        target.DcVoltageThreshold = DcVoltageThreshold;
-        target.DcSeriesMultiplier = DcSeriesMultiplier;
     }
 
     public void ApplyLabelTo(AppRuntimeSettings target)
     {
         target.LabelPrinterName = LabelPrinterName;
-        target.LabelWidthMm = LabelWidthMm;
-        target.LabelHeightMm = LabelHeightMm;
-        target.AutoPrintLabel = AutoPrintLabel;
+    }
+
+    /// <summary>
+    /// v1 → v2 兼容：把旧包里「全局」的测试口径灌入某个配方。
+    /// 旧包没有机型级字段，导入时必须整包共用一份全局值，否则会退化成实体默认值。
+    /// </summary>
+    public void ApplyLegacyTestSettingsTo(VacuumModelSetting model)
+    {
+        model.EnableOpenTest = EnableOpenTest;
+        model.EnableEta1Test = EnableEta1Test;
+        model.EnableEta2Test = EnableEta2Test;
+        model.EnableEta3Test = EnableEta3Test;
+        model.EnableVacTest = EnableVacTest;
+        model.LegacyDivideMaxHBy3 = LegacyDivideMaxHBy3;
+        model.DcVoltageThreshold = DcVoltageThreshold;
+        model.DcSeriesMultiplier = DcSeriesMultiplier;
+        model.LabelWidthMm = LabelWidthMm;
+        model.LabelHeightMm = LabelHeightMm;
+        model.AutoPrintLabel = AutoPrintLabel;
+        model.UseBarcode = UseBarcode;
     }
 }
 

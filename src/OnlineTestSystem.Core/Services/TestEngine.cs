@@ -191,7 +191,7 @@ public sealed class TestEngine
                 // 电流 >= 0.4A 自动触发测试（与 frmMain.TimerElec_Timer 一致）
                 if (scaledElec.Current >= 0.4)
                 {
-                    if (rawElec.Value.Voltage > _settings.DcVoltageThreshold)
+                    if (rawElec.Value.Voltage > _model.DcVoltageThreshold)
                     {
                         double diff = Math.Abs(scaledElec.Voltage - _model.RotateVol);
                         if (diff >= 10 && !_voltageMismatchConfirmed && ConfirmVoltageMismatchAsync != null)
@@ -232,12 +232,12 @@ public sealed class TestEngine
 
     private ElectricReading ScaleDcElectric(ElectricReading raw)
     {
-        if (raw.Voltage > 0 && raw.Voltage < _settings.DcVoltageThreshold)
+        if (raw.Voltage > 0 && raw.Voltage < _model.DcVoltageThreshold)
         {
             return raw with
             {
-                Voltage = raw.Voltage * _settings.DcSeriesMultiplier,
-                Power = raw.Power * _settings.DcSeriesMultiplier
+                Voltage = raw.Voltage * _model.DcSeriesMultiplier,
+                Power = raw.Power * _model.DcSeriesMultiplier
             };
         }
         return raw;
@@ -261,6 +261,30 @@ public sealed class TestEngine
             _settings.DefaultTempC, _settings.DefaultHumidityRh, _settings.DefaultPressureKpa, "Default");
     }
 
+    /// <summary>
+    /// 解析本次测试使用的标定档。
+    /// 配方显式绑定（<see cref="VacuumModelSetting.CalibrationProfileKey"/> 非空）时以配方为准，
+    /// 这样同一工位切换机型不会再因为实测电压落在 150V 两侧而自动换成另一套系数；
+    /// 绑定为空时沿用历史行为——按实测电压自动选档（&gt;150V → Amend3a，≤150V → Amend3b）。
+    /// </summary>
+    private CalibrationProfile ResolveCalibrationProfile(double testVolt)
+    {
+        var key = _model.CalibrationProfileKey;
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            if (string.Equals(_amend3a.ProfileKey, key, StringComparison.OrdinalIgnoreCase))
+                return _amend3a;
+            if (string.Equals(_amend3b.ProfileKey, key, StringComparison.OrdinalIgnoreCase))
+                return _amend3b;
+
+            // 配方里存了一个当前不存在的档名（例如档位被删/改名）：
+            // 不能静默回落到自动选档，否则系数会悄悄变。给出告警后仍按自动选档继续，
+            // 保证产线不因配置笔误停线，但日志留痕。
+            LogMessage?.Invoke($"CalibrationProfileKey '{key}' not found; falling back to auto selection.");
+        }
+        return AirParaCalculator.SelectCalibrationProfile(testVolt, _amend3a, _amend3b);
+    }
+
     public async Task<TestRecord?> RunSingleTestSequenceAsync(
         ElectricReading initialElec,
         EnvironmentReading env,
@@ -271,11 +295,11 @@ public sealed class TestEngine
         var startedAt = DateTime.UtcNow;
         _lastSampleFailure = null;
         _stepIndex = 0;
-        _totalSteps = (_settings.EnableOpenTest ? 1 : 0)
-                    + (_settings.EnableEta1Test ? 1 : 0)
-                    + (_settings.EnableEta2Test ? 1 : 0)
-                    + (_settings.EnableEta3Test ? 1 : 0)
-                    + (_settings.EnableVacTest ? 1 : 0);
+        _totalSteps = (_model.EnableOpenTest ? 1 : 0)
+                    + (_model.EnableEta1Test ? 1 : 0)
+                    + (_model.EnableEta2Test ? 1 : 0)
+                    + (_model.EnableEta3Test ? 1 : 0)
+                    + (_model.EnableVacTest ? 1 : 0);
 
         if (_totalSteps == 0)
         {
@@ -293,7 +317,7 @@ public sealed class TestEngine
             return null;
         }
 
-        var calib = AirParaCalculator.SelectCalibrationProfile(initialElec.Voltage, _amend3a, _amend3b);
+        var calib = ResolveCalibrationProfile(initialElec.Voltage);
 
         try
         {
@@ -324,12 +348,12 @@ public sealed class TestEngine
                 EnvTempC = env.Temperature,
                 EnvHumiRh = env.Humidity,
                 EnvPressureKpa = env.AtmosphericPressure,
-                SpecSnapshotJson = SpecSnapshot.From(_model, calib, _settings, env.Source).ToJson()
+                SpecSnapshotJson = SpecSnapshot.From(_model, calib, env.Source).ToJson()
             };
 
             double exportP = 0, exportEta = 0;
 
-            if (_settings.EnableOpenTest)
+            if (_model.EnableOpenTest)
             {
                 _stepIndex++;
                 if (!await TrySetChannelAsync(1, false, ct) || !await TrySetChannelAsync(2, true, ct))
@@ -347,7 +371,7 @@ public sealed class TestEngine
                 if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
 
                 var avgElec = samples.Value.AvgElectric;
-                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _settings.LegacyDivideMaxHBy3);
+                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
                 var res = AirParaCalculator.ComputeIec(new IecComputeInput(
                     _model.OpenHosize, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
                     _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
@@ -380,7 +404,7 @@ public sealed class TestEngine
                 Publish(snap);
             }
 
-            if (_settings.EnableEta1Test)
+            if (_model.EnableEta1Test)
             {
                 _stepIndex++;
                 if (!await TrySetChannelAsync(1, true, ct) || !await TrySetChannelAsync(2, false, ct))
@@ -398,7 +422,7 @@ public sealed class TestEngine
                 if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
 
                 var avgElec = samples.Value.AvgElectric;
-                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _settings.LegacyDivideMaxHBy3);
+                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
                 var res = AirParaCalculator.ComputeIec(new IecComputeInput(
                     _model.PHosize, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
                     _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
@@ -433,7 +457,7 @@ public sealed class TestEngine
                 Publish(snap);
             }
 
-            if (_settings.EnableEta2Test)
+            if (_model.EnableEta2Test)
             {
                 _stepIndex++;
                 if (!await TrySetChannelAsync(1, false, ct) || !await TrySetChannelAsync(2, true, ct))
@@ -450,7 +474,7 @@ public sealed class TestEngine
                 if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
 
                 var avgElec = samples.Value.AvgElectric;
-                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _settings.LegacyDivideMaxHBy3);
+                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
                 var res = AirParaCalculator.ComputeIec(new IecComputeInput(
                     _model.PHosize2, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
                     _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
@@ -465,7 +489,7 @@ public sealed class TestEngine
                 record.TestQ2 = Math.Round(res.TestQ_Ls, 2);
                 record.TestVacuum2 = Math.Round(avgH, 2);
 
-                if (!_settings.EnableEta1Test || p22 > exportP)
+                if (!_model.EnableEta1Test || p22 > exportP)
                 {
                     exportP = p22;
                     exportEta = eta2;
@@ -487,7 +511,7 @@ public sealed class TestEngine
                 Publish(snap);
             }
 
-            if (_settings.EnableEta3Test)
+            if (_model.EnableEta3Test)
             {
                 _stepIndex++;
                 if (!await TrySetChannelAsync(1, false, ct) || !await TrySetChannelAsync(2, false, ct)
@@ -505,7 +529,7 @@ public sealed class TestEngine
                 if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
 
                 var avgElec = samples.Value.AvgElectric;
-                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _settings.LegacyDivideMaxHBy3);
+                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
                 var res = AirParaCalculator.ComputeIec(new IecComputeInput(
                     _model.PHosize3, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
                     _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
@@ -520,7 +544,7 @@ public sealed class TestEngine
                 record.TestQ3 = Math.Round(res.TestQ_Ls, 2);
                 record.TestVacuum3 = Math.Round(avgH, 2);
 
-                if ((!_settings.EnableEta1Test && !_settings.EnableEta2Test) || p3 > exportP)
+                if ((!_model.EnableEta1Test && !_model.EnableEta2Test) || p3 > exportP)
                 {
                     exportP = p3;
                     exportEta = eta3;
@@ -542,7 +566,7 @@ public sealed class TestEngine
                 Publish(snap);
             }
 
-            if (_settings.EnableVacTest)
+            if (_model.EnableVacTest)
             {
                 _stepIndex++;
                 if (!await TrySetChannelAsync(1, true, ct) || !await TrySetChannelAsync(2, true, ct))
@@ -560,7 +584,7 @@ public sealed class TestEngine
                 if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
 
                 var avgElec = samples.Value.AvgElectric;
-                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _settings.LegacyDivideMaxHBy3);
+                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
                 var res = AirParaCalculator.ComputeIec(new IecComputeInput(
                     0, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
                     _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));

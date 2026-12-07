@@ -153,6 +153,22 @@
     <sys:String x:Key="ChkLegacyVacDiv3">Alt-Vakuum (÷3)</sys:String>
     <sys:String x:Key="LblLanguageColon">Sprache:</sys:String>
 
+    <!-- Testkaliber und Etikett pro Modell -->
+    <sys:String x:Key="GrpTestCaliber">Testkaliber &amp; Etikett</sys:String>
+    <sys:String x:Key="LblTestCaliberHint">Diese Werte werden pro Modell gespeichert: Ein Modellwechsel wechselt das Kaliber, ohne andere Modelle zu beeinflussen.</sys:String>
+    <sys:String x:Key="TipModelLegacyVacDetail">Kompatibilität mit alter Vakuumeinheit: maximalen Vakuumwert vor der Bewertung durch 3 teilen. Aus = Rohwert verwenden.</sys:String>
+    <sys:String x:Key="LblDcCaliber">DC-Modell-Skalierung</sys:String>
+    <sys:String x:Key="LblDcThreshold">Schwelle</sys:String>
+    <sys:String x:Key="LblDcMultiplier">Reihenmultiplikator</sys:String>
+    <sys:String x:Key="TipModelDcDetail">Liegt die gemessene Spannung unter der Schwelle, gilt das Gerät als DC: Spannung und Leistung werden mit dem Reihenmultiplikator multipliziert.</sys:String>
+    <sys:String x:Key="LblCalibrationProfile">Kalibrierprofil</sys:String>
+    <sys:String x:Key="TipModelCalibrationDetail">Automatisch wählt anhand der gemessenen Spannung (&gt;150 V: Amend3a, ≤150 V: Amend3b). Ein festes Profil bindet dieses Modell an diesen Koeffizientensatz.</sys:String>
+    <sys:String x:Key="CalibAuto">Automatisch (nach gemessener Spannung)</sys:String>
+    <sys:String x:Key="TipModelLabelWidthDetail">Etikettenbreite für dieses Modell, 20–150 mm.</sys:String>
+    <sys:String x:Key="TipModelLabelHeightDetail">Etikettenhöhe für dieses Modell, 15–150 mm.</sys:String>
+    <sys:String x:Key="ValDcSettings">Die DC-Spannungsschwelle muss größer als 0 und der Reihenmultiplikator mindestens 1 sein.</sys:String>
+    <sys:String x:Key="MsgLabelSettingsMoved">Etikettengröße und automatischer Druck wurden nach „Modellparameter → Testkombination“ verschoben und gelten nun pro Modell.</sys:String>
+
     <!-- CalibrationWindow -->
     <sys:String x:Key="WinCalibrationTitle">Kalibrierkoeffizienten anpassen</sys:String>
     <sys:String x:Key="LblStandardVoltage">Standardspannung</sys:String>
@@ -1526,7 +1542,7 @@
     <sys:String x:Key="AppearanceToggleTheme">Helles / dunkles Design umschalten</sys:String>
     <sys:String x:Key="AppearanceThemeHint">Die App wird zum Anwenden des Designs neu gestartet.</sys:String>
     <sys:String x:Key="AppearanceUiScale">Oberflächenskalierung</sys:String>
-    <sys:String x:Key="AppearanceUiScaleHint">100 % / 110 % / 125 %; sofort wirksam und dauerhaft gespeichert.</sys:String>
+    <sys:String x:Key="AppearanceUiScaleHint">80 % / 90 % / 100 % / 110 % / 125 % / 150 %; sofort wirksam und dauerhaft gespeichert.</sys:String>
     <sys:String x:Key="TipMockPowerDetail">Gerätestrom ein oder aus simulieren; nur im Simulationsmodus sichtbar.</sys:String>
     <sys:String x:Key="TipTestBenchSerialDetail">Schichtlaufnummer für Ausbeutestatistik und Datensatz-ID.</sys:String>
     <sys:String x:Key="TipTestBenchSnDetail">Barcode scannen oder eingeben; Gerät einschalten, dann startet der Test automatisch.</sys:String>

@@ -107,16 +107,17 @@ public class TestEngineMockTests
         await using var hw = new HardwareManager();
         var settings = new AppRuntimeSettings
         {
-            UseMockHardware = true,
-            EnableOpenTest = true,
-            EnableEta1Test = true,
-            EnableVacTest = true,
-            // 英文版 VB6 基准：真空度 = max(3 次采样) / 3（frmMain.frm:2999-3001）
-            LegacyDivideMaxHBy3 = true
+            UseMockHardware = true
         };
         var model = new VacuumModelSetting
         {
             ModelName = "TEST-MOCK",
+            // 测试项开关与真空口径自 v2 起随配方走（TestEngine 从 _model 读取）
+            EnableOpenTest = true,
+            EnableEta1Test = true,
+            EnableVacTest = true,
+            // 英文版 VB6 基准：真空度 = max(3 次采样) / 3（frmMain.frm:2999-3001）
+            LegacyDivideMaxHBy3 = true,
             OpenPowerLo = 100,
             OpenPowerHi = 1000,
             QLo = 10,
@@ -173,7 +174,12 @@ public class TestEngineMockTests
         await using var hw = new HardwareManager();
         var settings = new AppRuntimeSettings
         {
-            UseMockHardware = true,
+            UseMockHardware = true
+        };
+        var model = new VacuumModelSetting
+        {
+            ModelName = "TEST-MOCK-NOSTEP",
+            // 全部测试项关闭 → 引擎应中止并提示
             EnableOpenTest = false,
             EnableEta1Test = false,
             EnableEta2Test = false,
@@ -183,7 +189,7 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, 220);
 
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
-        engine.UpdateConfiguration(new VacuumModelSetting(), settings, new CalibrationProfile(), new CalibrationProfile());
+        engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
 
         var record = await engine.RunSingleTestSequenceAsync(
             new ElectricReading(220, 3.45, 690, 50),
@@ -222,15 +228,15 @@ public class TestEngineMockTests
         await using var hw = new HardwareManager();
         var settings = new AppRuntimeSettings
         {
-            UseMockHardware = true,
-            EnableOpenTest = false,
-            EnableEta1Test = false,
-            EnableVacTest = true,
-            LegacyDivideMaxHBy3 = false
+            UseMockHardware = true
         };
         var model = new VacuumModelSetting
         {
             ModelName = "TEST-MOCK-RAW",
+            EnableOpenTest = false,
+            EnableEta1Test = false,
+            EnableVacTest = true,
+            LegacyDivideMaxHBy3 = false,
             VacuumLo = 2,
             VacuumHi = 40,
             VacTime = 1,
@@ -262,15 +268,15 @@ public class TestEngineMockTests
         await using var hw = new HardwareManager();
         var settings = new AppRuntimeSettings
         {
-            UseMockHardware = true,
-            EnableOpenTest = false,
-            EnableEta1Test = true,
-            EnableVacTest = false,
-            LegacyDivideMaxHBy3 = true
+            UseMockHardware = true
         };
         var model = new VacuumModelSetting
         {
             ModelName = "TEST-MOCK-KP2",
+            EnableOpenTest = false,
+            EnableEta1Test = true,
+            EnableVacTest = false,
+            LegacyDivideMaxHBy3 = true,
             P2Lo = 20,
             P2Hi = 800,
             EfficLo = 5,
@@ -330,8 +336,12 @@ public class TestEngineMockTests
     public async Task RunSingleTestSequenceAsync_WhenPowerOffDuringWait_AbortsAndFails()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableOpenTest = true, EnableVacTest = false };
-        var model = new VacuumModelSetting { QTime = 4, OpenHosize = 50, RotateVol = 220 };
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            QTime = 4, OpenHosize = 50, RotateVol = 220,
+            EnableOpenTest = true, EnableVacTest = false
+        };
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = false;
@@ -352,8 +362,12 @@ public class TestEngineMockTests
     public async Task RunSingleTestSequenceAsync_WhenCancelledDuringWait_ResetsOutputsAndFails()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableOpenTest = true, EnableVacTest = false };
-        var model = new VacuumModelSetting { QTime = 4, OpenHosize = 50, RotateVol = 220 };
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            QTime = 4, OpenHosize = 50, RotateVol = 220,
+            EnableOpenTest = true, EnableVacTest = false
+        };
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
@@ -391,8 +405,12 @@ public class TestEngineMockTests
     public async Task RunSingleTestSequenceAsync_WhenBarcodeCancelled_DoesNotSave()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableOpenTest = true, EnableVacTest = false };
-        var model = new VacuumModelSetting { QTime = 1, OpenHosize = 50, RotateVol = 220 };
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            QTime = 1, OpenHosize = 50, RotateVol = 220,
+            EnableOpenTest = true, EnableVacTest = false
+        };
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
@@ -425,12 +443,13 @@ public class TestEngineMockTests
         await using var hw = new HardwareManager();
         var settings = new AppRuntimeSettings
         {
-            UseMockHardware = true,
-            EnableOpenTest = true,
-            EnableVacTest = false,
-            LegacyDivideMaxHBy3 = true
+            UseMockHardware = true
         };
-        var model = new VacuumModelSetting { QTime = 1, OpenHosize = 50, RotateVol = 220, NgTime = 1 };
+        var model = new VacuumModelSetting
+        {
+            QTime = 1, OpenHosize = 50, RotateVol = 220, NgTime = 1,
+            EnableOpenTest = true, EnableVacTest = false, LegacyDivideMaxHBy3 = true
+        };
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
@@ -462,12 +481,13 @@ public class TestEngineMockTests
         await using var hw = new HardwareManager();
         var settings = new AppRuntimeSettings
         {
-            UseMockHardware = true,
-            EnableOpenTest = true,
-            EnableVacTest = false,
-            LegacyDivideMaxHBy3 = true
+            UseMockHardware = true
         };
-        var model = new VacuumModelSetting { QTime = 1, OpenHosize = 50, RotateVol = 220, NgTime = 1 };
+        var model = new VacuumModelSetting
+        {
+            QTime = 1, OpenHosize = 50, RotateVol = 220, NgTime = 1,
+            EnableOpenTest = true, EnableVacTest = false, LegacyDivideMaxHBy3 = true
+        };
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
@@ -545,12 +565,13 @@ public class TestEngineMockTests
         await using var hw = new HardwareManager();
         var settings = new AppRuntimeSettings
         {
-            UseMockHardware = true,
-            EnableOpenTest = true,
-            EnableVacTest = false,
-            LegacyDivideMaxHBy3 = true
+            UseMockHardware = true
         };
-        var model = new VacuumModelSetting { QTime = 1, OpenHosize = 50, RotateVol = 220, NgTime = 1 };
+        var model = new VacuumModelSetting
+        {
+            QTime = 1, OpenHosize = 50, RotateVol = 220, NgTime = 1,
+            EnableOpenTest = true, EnableVacTest = false, LegacyDivideMaxHBy3 = true
+        };
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;

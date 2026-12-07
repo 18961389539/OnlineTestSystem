@@ -39,6 +39,17 @@ public sealed class SpecSnapshot
     public double VacuumLo { get; set; }
     public double VacuumHi { get; set; }
 
+    // ── 影响数值口径的算法参数（随配方走，必须冻结）──────────────────
+    // 这三项不参与判限，但直接改变算出来的 Q / 功率 / 电流 / 真空值：
+    //   · LegacyDivideMaxHBy3：真空聚合是 max/3 还是 max；
+    //   · DcVoltageThreshold / DcSeriesMultiplier：低压机型是否乘串联系数。
+    // 若只冻结限值，改动配方口径后历史记录虽有限值也无法复算出原值。
+    // 老记录缺这三项时反序列化为 0/false，调用方需按「无快照」的老口径处理。
+
+    public bool LegacyDivideMaxHBy3 { get; set; } = true;
+    public double DcVoltageThreshold { get; set; }
+    public double DcSeriesMultiplier { get; set; } = 1.0;
+
     public bool HasStep(string step)
         => Steps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Any(x => string.Equals(x, step, StringComparison.OrdinalIgnoreCase));
@@ -62,15 +73,16 @@ public sealed class SpecSnapshot
     public static SpecSnapshot From(
         VacuumModelSetting model,
         CalibrationProfile calibration,
-        AppRuntimeSettings settings,
         string environmentSource = "")
     {
+        // 启用步骤、限值、算法口径全部来自配方（VacuumModelSetting）。
+        // 早期实现从全局 AppRuntimeSettings 取步骤，导致「同一记录用另一机型的开关复算」的错误。
         var steps = new List<string>(5);
-        if (settings.EnableOpenTest) steps.Add("Open");
-        if (settings.EnableEta1Test) steps.Add("Eta1");
-        if (settings.EnableEta2Test) steps.Add("Eta2");
-        if (settings.EnableEta3Test) steps.Add("Eta3");
-        if (settings.EnableVacTest) steps.Add("Vac");
+        if (model.EnableOpenTest) steps.Add("Open");
+        if (model.EnableEta1Test) steps.Add("Eta1");
+        if (model.EnableEta2Test) steps.Add("Eta2");
+        if (model.EnableEta3Test) steps.Add("Eta3");
+        if (model.EnableVacTest) steps.Add("Vac");
 
         return new SpecSnapshot
         {
@@ -89,7 +101,10 @@ public sealed class SpecSnapshot
             EtaLo = model.EfficLo,
             EtaHi = model.EfficHi,
             VacuumLo = model.VacuumLo,
-            VacuumHi = model.VacuumHi
+            VacuumHi = model.VacuumHi,
+            LegacyDivideMaxHBy3 = model.LegacyDivideMaxHBy3,
+            DcVoltageThreshold = model.DcVoltageThreshold,
+            DcSeriesMultiplier = model.DcSeriesMultiplier
         };
     }
 }

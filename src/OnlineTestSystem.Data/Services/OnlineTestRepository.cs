@@ -90,20 +90,19 @@ public sealed class OnlineTestRepository
     }
 
     /// <summary>
-    /// 配方保存：机型、运行时设置、SN 偏好与审计共用一次 SaveChanges。
+    /// 配方保存：机型、运行时设置与审计共用一次 SaveChanges。
     /// 审计写失败时整个事务回滚，不会出现“配方已改、审计没记”的单独生效。
+    /// 条码开关随配方走，因此不再单独写 shift_statistics。
     /// </summary>
     public async Task SaveModelConfigurationAsync(
         VacuumModelSetting model,
         AppRuntimeSettings settings,
-        bool useBarcode,
         IReadOnlyList<AuditEntry>? audits,
         CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
         await ApplyModelAsync(db, model, ct);
         await ApplyRuntimeSettingsAsync(db, settings, ct);
-        await ApplyShiftUseSnAsync(db, useBarcode, null, ct);
         await AttachAuditsAsync(db, audits, ct);
         await db.SaveChangesAsync(ct);
     }
@@ -219,6 +218,19 @@ public sealed class OnlineTestRepository
         existing.RotateVol = model.RotateVol;
         existing.UnitIsLiterPerSec = model.UnitIsLiterPerSec;
         existing.NgTime = model.NgTime;
+        existing.EnableOpenTest = model.EnableOpenTest;
+        existing.EnableEta1Test = model.EnableEta1Test;
+        existing.EnableEta2Test = model.EnableEta2Test;
+        existing.EnableEta3Test = model.EnableEta3Test;
+        existing.EnableVacTest = model.EnableVacTest;
+        existing.LegacyDivideMaxHBy3 = model.LegacyDivideMaxHBy3;
+        existing.DcVoltageThreshold = model.DcVoltageThreshold;
+        existing.DcSeriesMultiplier = model.DcSeriesMultiplier;
+        existing.UseBarcode = model.UseBarcode;
+        existing.LabelWidthMm = model.LabelWidthMm;
+        existing.LabelHeightMm = model.LabelHeightMm;
+        existing.AutoPrintLabel = model.AutoPrintLabel;
+        existing.CalibrationProfileKey = model.CalibrationProfileKey?.Trim() ?? string.Empty;
     }
 
     private static async Task<bool> ApplyDeleteModelAsync(AppDbContext db, int id, CancellationToken ct)
@@ -270,11 +282,11 @@ public sealed class OnlineTestRepository
         }
 
         existing.ActiveModelName = settings.ActiveModelName;
-        existing.EnableOpenTest = settings.EnableOpenTest;
-        existing.EnableEta1Test = settings.EnableEta1Test;
-        existing.EnableEta2Test = settings.EnableEta2Test;
-        existing.EnableEta3Test = settings.EnableEta3Test;
-        existing.EnableVacTest = settings.EnableVacTest;
+        // 以下 11 项已迁移到 VacuumModelSetting（按机型独立维护），
+        // 全局列不再参与运行时计算，也不再被覆盖写回——保留它们只为两件事：
+        //   1) 老库升级时由迁移一次性回填到每个配方；
+        //   2) 新建配方时的默认值来源（见 ModelSettingsViewModel）。
+        // 因此这里刻意不复制，避免「改了配方却把全局值冲掉」。
         existing.Com4I4D = settings.Com4I4D;
         existing.Com218A = settings.Com218A;
         existing.Com871XC = settings.Com871XC;
@@ -284,14 +296,8 @@ public sealed class OnlineTestRepository
         existing.DefaultTempC = settings.DefaultTempC;
         existing.DefaultHumidityRh = settings.DefaultHumidityRh;
         existing.DefaultPressureKpa = settings.DefaultPressureKpa;
-        existing.LegacyDivideMaxHBy3 = settings.LegacyDivideMaxHBy3;
-        existing.DcVoltageThreshold = settings.DcVoltageThreshold;
-        existing.DcSeriesMultiplier = settings.DcSeriesMultiplier;
         existing.Language = settings.Language;
         existing.LabelPrinterName = settings.LabelPrinterName;
-        existing.LabelWidthMm = settings.LabelWidthMm;
-        existing.LabelHeightMm = settings.LabelHeightMm;
-        existing.AutoPrintLabel = settings.AutoPrintLabel;
         existing.AutoReconnect = settings.AutoReconnect;
         existing.AutoBackup = settings.AutoBackup;
         existing.BackupRetention = settings.BackupRetention;
@@ -299,23 +305,6 @@ public sealed class OnlineTestRepository
         existing.BackupDirectory = settings.BackupDirectory;
         existing.SessionTimeoutMinutes = settings.SessionTimeoutMinutes;
         existing.AuditRetentionDays = settings.AuditRetentionDays;
-    }
-
-    private static async Task ApplyShiftUseSnAsync(
-        AppDbContext db,
-        bool useBarcode,
-        string? serialNumber,
-        CancellationToken ct)
-    {
-        var stats = await db.ShiftStatistics.FirstOrDefaultAsync(ct);
-        if (stats == null)
-        {
-            stats = new ShiftStatistics();
-            db.ShiftStatistics.Add(stats);
-        }
-        stats.UseSn = useBarcode;
-        if (serialNumber != null) stats.SerialNumber = serialNumber;
-        stats.UpdatedAt = DateTime.Now;
     }
 
     private static async Task AttachAuditsAsync(
@@ -421,8 +410,13 @@ public sealed class OnlineTestRepository
         return stats;
     }
 
-    public async Task SaveShiftUseSnAsync(bool useSn, string? serialNumber = null, CancellationToken ct = default)
+    /// <summary>
+    /// 保存班次号。条码开关已随配方走（<see cref="VacuumModelSetting.UseBarcode"/>），
+    /// 这里不再写 <see cref="ShiftStatistics.UseSn"/>——该列仅作老库迁移的回填来源。
+    /// </summary>
+    public async Task SaveShiftSerialNumberAsync(string? serialNumber, CancellationToken ct = default)
     {
+        if (serialNumber == null) return;
         await using var db = await _factory.CreateDbContextAsync(ct);
         var stats = await db.ShiftStatistics.FirstOrDefaultAsync(ct);
         if (stats == null)
@@ -430,8 +424,7 @@ public sealed class OnlineTestRepository
             stats = new ShiftStatistics();
             db.ShiftStatistics.Add(stats);
         }
-        stats.UseSn = useSn;
-        if (serialNumber != null) stats.SerialNumber = serialNumber;
+        stats.SerialNumber = serialNumber;
         stats.UpdatedAt = DateTime.Now;
         await db.SaveChangesAsync(ct);
     }

@@ -79,6 +79,13 @@ public static class DatabaseInitializer
                     OpenHosize = 50,
                     UnitIsLiterPerSec = true,
                     NgTime = 2,
+                    EnableOpenTest = true,
+                    EnableVacTest = true,
+                    LegacyDivideMaxHBy3 = true,
+                    DcVoltageThreshold = 60,
+                    DcSeriesMultiplier = 2,
+                    LabelWidthMm = 60,
+                    LabelHeightMm = 40,
                     AddTime = DateTime.Now
                 },
                 new VacuumModelSetting
@@ -113,6 +120,13 @@ public static class DatabaseInitializer
                     // 注意 SetPara.ini 的 QUNIT.UNIT=-1（L/s）与此不一致，VB6 运行期以 ini 为准。
                     UnitIsLiterPerSec = false,
                     NgTime = 2,
+                    EnableOpenTest = true,
+                    EnableVacTest = true,
+                    LegacyDivideMaxHBy3 = true,
+                    DcVoltageThreshold = 60,
+                    DcSeriesMultiplier = 2,
+                    LabelWidthMm = 60,
+                    LabelHeightMm = 40,
                     AddTime = DateTime.Now
                 });
         }
@@ -162,6 +176,7 @@ public static class DatabaseInitializer
 
         if (!await db.RuntimeSettings.AnyAsync(ct))
         {
+#pragma warning disable CS0618 // 合法用途：播种「新建配方的默认值」，不是运行时真源
             db.RuntimeSettings.Add(new AppRuntimeSettings
             {
                 ActiveModelName = "C3003-B3",
@@ -179,6 +194,7 @@ public static class DatabaseInitializer
                 LegacyDivideMaxHBy3 = true,
                 Language = "en-US"
             });
+#pragma warning restore CS0618
         }
 
         await SeedUsersAsync(db, ct);
@@ -317,7 +333,10 @@ public static class DatabaseInitializer
         ("AddBackupDirectory", async (conn, ct) =>
             await ColumnExistsAsync(conn, "runtime_settings", "BackupDirectory", ct)),
         ("AddBackupIntervalHours", async (conn, ct) =>
-            await ColumnExistsAsync(conn, "runtime_settings", "BackupIntervalHours", ct))
+            await ColumnExistsAsync(conn, "runtime_settings", "BackupIntervalHours", ct)),
+        ("AddModelTestSettings", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "vacuumset", "UseBarcode", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "CalibrationProfileKey", ct))
     };
 
     private static async Task<bool> TableExistsAsync(

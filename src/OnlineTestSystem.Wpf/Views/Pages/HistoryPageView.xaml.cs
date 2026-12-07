@@ -329,8 +329,12 @@ public partial class HistoryPageView : UserControl
 
         try
         {
+            // 标签尺寸随配方走：按记录所属机型取规格；机型已被删除时退回全局设置（历史行为）。
             var settings = await vm.GetRuntimeSettingsAsync();
-            var options = LabelOptions.From(settings);
+            var model = await vm.GetModelByNameAsync(record.ModelName);
+            var options = model != null
+                ? LabelOptions.From(settings.LabelPrinterName, model.LabelWidthMm, model.LabelHeightMm)
+                : LabelOptions.From(settings);
             var printer = GetServices().GetRequiredService<LabelPrintService>();
             var document = printer.BuildDocument(record, options);
 

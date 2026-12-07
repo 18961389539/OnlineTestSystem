@@ -125,7 +125,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 await using var db = await factory.CreateDbContextAsync();
                 var stats = await db.ShiftStatistics.SingleAsync();
                 Assert.Equal("updated", stats.SerialNumber);
-                Assert.True(stats.UseSn);
+                // 条码开关已随配方（VacuumModelSetting.UseBarcode），主界面保存不再回写 UseSn
                 Assert.Equal(5, stats.TotalNum);
                 Assert.Equal(4, stats.OkNum);
                 Assert.Equal(1, stats.NgNum);
@@ -911,9 +911,10 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 var vm = new MainViewModel(new OnlineTestRepository(factory), hw,
                     new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi));
 
-                vm.RuntimeSettings.EnableOpenTest = true;
-                vm.RuntimeSettings.EnableEta1Test = true;
-                vm.RuntimeSettings.EnableVacTest = true;
+                // 流程摘要取自配方（ActiveModel），不再是全局运行设置
+                vm.ActiveModel.EnableOpenTest = true;
+                vm.ActiveModel.EnableEta1Test = true;
+                vm.ActiveModel.EnableVacTest = true;
                 vm.IsTesting = true;
                 Assert.False(vm.CanSwitchPage);
                 Assert.False(vm.CanResetStats);
@@ -998,12 +999,14 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
     {
         var settings = new AppRuntimeSettings
         {
-            UseMockHardware = true,
-            EnableOpenTest = false,
-            EnableEta1Test = false,
-            EnableVacTest = true
+            UseMockHardware = true
         };
-        var model = new VacuumModelSetting { VacTime = 1, VacuumLo = 0, VacuumHi = 100 };
+        // 测试项组合随配方走：Engine 读 model，不再读 settings
+        var model = new VacuumModelSetting
+        {
+            VacTime = 1, VacuumLo = 0, VacuumHi = 100,
+            EnableOpenTest = false, EnableEta1Test = false, EnableVacTest = true
+        };
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());

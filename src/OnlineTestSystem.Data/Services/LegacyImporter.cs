@@ -35,6 +35,7 @@ public sealed class LegacyImporter
         await db.SaveChangesAsync(ct);
 
         await SyncSetParaToModelAsync(db, legacyDirectory, ct);
+        await SyncChanLiangToModelAsync(db, legacyDirectory, ct);
         await db.SaveChangesAsync(ct);
 
         return new LegacyImportResult(models, records, iniImported, modelsUpdated);
@@ -67,11 +68,16 @@ public sealed class LegacyImporter
             var modelName = GetIni(ini, "MOTORPARA", "MOTORNAME");
             if (!string.IsNullOrWhiteSpace(modelName)) runtime.ActiveModelName = modelName;
 
+            // 测试项组合自 v2 起随配方走：这里仍写全局列，是为了在机型尚不存在时
+            // （ini 指向的机型要等 SQL dump 插入）留下「待继承的默认值」；
+            // 机型存在时以 SyncSetParaToModelAsync 写入配方为准。
+#pragma warning disable CS0618 // 合法用途：导入 VB6 ini 时存为新建配方的默认值
             runtime.EnableOpenTest = ParseVbBool(GetIni(ini, "SETCOMBIN", "OPENTEST"), runtime.EnableOpenTest);
             runtime.EnableEta1Test = ParseVbBool(GetIni(ini, "SETCOMBIN", "ETATEST"), runtime.EnableEta1Test);
             runtime.EnableEta2Test = ParseVbBool(GetIni(ini, "SETCOMBIN", "ETATEST2"), runtime.EnableEta2Test);
             runtime.EnableEta3Test = ParseVbBool(GetIni(ini, "SETCOMBIN", "ETATEST3"), runtime.EnableEta3Test);
             runtime.EnableVacTest = ParseVbBool(GetIni(ini, "SETCOMBIN", "VACTEST"), runtime.EnableVacTest);
+#pragma warning restore CS0618
             any = true;
         }
 
@@ -94,6 +100,8 @@ public sealed class LegacyImporter
             if (int.TryParse(GetIni(ini, "CL", "OKNum"), out int ok)) stats.OkNum = ok;
             if (int.TryParse(GetIni(ini, "CL", "NGNum"), out int ng)) stats.NgNum = ng;
             if (double.TryParse(GetIni(ini, "CL", "OKPercent"), NumberStyles.Any, CultureInfo.InvariantCulture, out double pct)) stats.OkPercent = pct;
+            // VB6 的 UseSN 只在 ini 里留痕；条码开关自 v2 起随配方，
+            // 由 SyncChanLiangToModelAsync 在机型插入后同步到 VacuumModelSetting.UseBarcode。
             stats.UseSn = GetIni(ini, "CL", "UseSN") == "1";
             stats.UpdatedAt = DateTime.Now;
             any = true;
@@ -344,7 +352,38 @@ public sealed class LegacyImporter
                 : ParseVbBool(unitRaw, target.UnitIsLiterPerSec);
         }
 
+        // [SETCOMBIN] 测试项组合：自 v2 起随配方走，必须同步到机型，
+        // 否则导入后测试步骤仍沿用实体默认值（例如把 Eta 测试整体漏掉）。
+        target.EnableOpenTest = ParseVbBool(GetIni(ini, "SETCOMBIN", "OPENTEST"), target.EnableOpenTest);
+        target.EnableEta1Test = ParseVbBool(GetIni(ini, "SETCOMBIN", "ETATEST"), target.EnableEta1Test);
+        target.EnableEta2Test = ParseVbBool(GetIni(ini, "SETCOMBIN", "ETATEST2"), target.EnableEta2Test);
+        target.EnableEta3Test = ParseVbBool(GetIni(ini, "SETCOMBIN", "ETATEST3"), target.EnableEta3Test);
+        target.EnableVacTest = ParseVbBool(GetIni(ini, "SETCOMBIN", "VACTEST"), target.EnableVacTest);
+
         // VB6 从不读取 OPENVOLLO / OPENVOLHI / WITIME（modMain.bas:371-404 无对应项），故不同步。
+    }
+
+    /// <summary>
+    /// ChanLiang.ini 的 <c>[CL] UseSN</c> 在 VB6 里是工位级开关（所有机型共用）。
+    /// 条码开关自 v2 起随配方走，因此必须显式同步到机型——
+    /// 只写 <see cref="ShiftStatistics.UseSn"/> 的话，升级到 v2 之后导入的 ini 会静默失效
+    /// （那条列只在 v1→v2 迁移时被回填过一次）。
+    /// 必须在机型插入之后再调用，否则 dump 里的机型还查不到。
+    /// </summary>
+    private static async Task SyncChanLiangToModelAsync(AppDbContext db, string dir, CancellationToken ct)
+    {
+        var clPath = Path.Combine(dir, "ChanLiang.ini");
+        if (!File.Exists(clPath)) return;
+
+        var ini = ParseIni(clPath);
+        var raw = GetIni(ini, "CL", "UseSN");
+        if (raw == null) return;
+
+        // VB6 用 "1" 表示启用；其他值（含空串）按关闭处理
+        bool useBarcode = raw.Trim() == "1";
+
+        foreach (var model in await db.VacuumSettings.ToListAsync(ct))
+            model.UseBarcode = useBarcode;
     }
 
     private static bool TryGetDouble(Dictionary<string, Dictionary<string, string>> data, string section, string key, out double value)

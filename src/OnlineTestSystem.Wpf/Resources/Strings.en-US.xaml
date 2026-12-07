@@ -153,6 +153,22 @@
     <sys:String x:Key="ChkLegacyVacDiv3">Legacy Vacuum (÷3)</sys:String>
     <sys:String x:Key="LblLanguageColon">Language:</sys:String>
 
+    <!-- Model-level test caliber and label -->
+    <sys:String x:Key="GrpTestCaliber">Test Caliber &amp; Label</sys:String>
+    <sys:String x:Key="LblTestCaliberHint">These settings are saved per model: switching the model switches the caliber without affecting others.</sys:String>
+    <sys:String x:Key="TipModelLegacyVacDetail">Legacy vacuum unit: divide the maximum vacuum value by 3 before judging. Turn off to use the raw maximum.</sys:String>
+    <sys:String x:Key="LblDcCaliber">DC model scaling</sys:String>
+    <sys:String x:Key="LblDcThreshold">Threshold</sys:String>
+    <sys:String x:Key="LblDcMultiplier">Series multiplier</sys:String>
+    <sys:String x:Key="TipModelDcDetail">When the measured voltage is below the threshold the unit is treated as DC: voltage and power are multiplied by the series multiplier.</sys:String>
+    <sys:String x:Key="LblCalibrationProfile">Calibration profile</sys:String>
+    <sys:String x:Key="TipModelCalibrationDetail">Auto picks the profile from the measured voltage (&gt;150 V uses Amend3a, ≤150 V uses Amend3b). Pick a profile to pin this model to that coefficient set.</sys:String>
+    <sys:String x:Key="CalibAuto">Auto (by measured voltage)</sys:String>
+    <sys:String x:Key="TipModelLabelWidthDetail">Label width for this model, 20-150 mm.</sys:String>
+    <sys:String x:Key="TipModelLabelHeightDetail">Label height for this model, 15-150 mm.</sys:String>
+    <sys:String x:Key="ValDcSettings">DC voltage threshold must be greater than 0 and the series multiplier must be at least 1.</sys:String>
+    <sys:String x:Key="MsgLabelSettingsMoved">Label size and auto-print moved to Model Settings → Test Combination, and are now set per model.</sys:String>
+
     <!-- CalibrationWindow -->
     <sys:String x:Key="WinCalibrationTitle">Calibration Coefficient Adjustment</sys:String>
     <sys:String x:Key="LblStandardVoltage">Standard Voltage</sys:String>
@@ -1533,7 +1549,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="AppearanceToggleTheme">Toggle light / dark theme</sys:String>
     <sys:String x:Key="AppearanceThemeHint">The app restarts to apply the theme.</sys:String>
     <sys:String x:Key="AppearanceUiScale">UI scale</sys:String>
-    <sys:String x:Key="AppearanceUiScaleHint">Choose 100% / 110% / 125%; applied immediately and remembered.</sys:String>
+    <sys:String x:Key="AppearanceUiScaleHint">Choose 80% / 90% / 100% / 110% / 125% / 150%; applied immediately and remembered.</sys:String>
     <sys:String x:Key="TipMockPowerDetail">Simulate device power on or off; visible in mock mode only.</sys:String>
     <sys:String x:Key="TipTestBenchSerialDetail">Shift serial number used for output statistics and record identity.</sys:String>
     <sys:String x:Key="TipTestBenchSnDetail">Scan or type the barcode; power on the unit and the test starts automatically.</sys:String>

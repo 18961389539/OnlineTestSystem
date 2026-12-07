@@ -43,6 +43,40 @@ public class VacuumModelSetting
     /// <summary>true = L/s, false = m3/min</summary>
     public bool UnitIsLiterPerSec { get; set; } = true;
     public int NgTime { get; set; } = 2;
+
+    // ── 随配方保存的流程/测量语义 ────────────────────────────────────────
+    // 这些参数原先存在 AppRuntimeSettings，整站共用；不同产品换型时必须一起切换，
+    // 否则会出现漏测、真空口径差 3 倍、低压产品功率差一倍等静默错数据。
+
+    public bool EnableOpenTest { get; set; } = true;
+    public bool EnableEta1Test { get; set; }
+    public bool EnableEta2Test { get; set; }
+    public bool EnableEta3Test { get; set; }
+    public bool EnableVacTest { get; set; } = true;
+
+    /// <summary>真空汇总是否沿用英文版 VB6 的「最大值 ÷3」口径。</summary>
+    public bool LegacyDivideMaxHBy3 { get; set; } = true;
+
+    /// <summary>低于该电压视为直流/低压回路，按 <see cref="DcSeriesMultiplier"/> 换算。</summary>
+    public double DcVoltageThreshold { get; set; } = 60.0;
+    public double DcSeriesMultiplier { get; set; } = 2.0;
+
+    /// <summary>该机型是否启用条码；影响 SN 写入与重测判重。</summary>
+    public bool UseBarcode { get; set; }
+
+    // ── 随配方保存的标签设置 ─────────────────────────────────────────────
+    // 打印机队列仍属于工位级配置，只有标签尺寸/自动打印跟产品走。
+
+    public double LabelWidthMm { get; set; } = 60;
+    public double LabelHeightMm { get; set; } = 40;
+    public bool AutoPrintLabel { get; set; }
+
+    /// <summary>
+    /// 标定档绑定：空串表示按实测电压自动选择 Amend3a/Amend3b；
+    /// 非空则固定使用指定标定档，适合不同产品需要不同夹具修正的产线。
+    /// </summary>
+    public string CalibrationProfileKey { get; set; } = string.Empty;
+
     public DateTime AddTime { get; set; } = DateTime.Now;
 }
 
@@ -127,12 +161,38 @@ public class ShiftStatistics
 
 public class AppRuntimeSettings
 {
+    /// <summary>
+    /// 已迁移字段的弃用提示。挂到属性上是为了让新增读取点在编译期以 CS0618 暴露，
+    /// 避免这些全局列重新被当作真源。
+    /// </summary>
+    internal const string LegacyGlobalFieldMessage =
+        "自 v2 起随配方（VacuumModelSetting 同名字段）维护，此处仅作新建配方的默认值来源；" +
+        "测试判定、报告、打印链路请读 VacuumModelSetting。";
+
     public int Id { get; set; }
     public string ActiveModelName { get; set; } = "C3003-B3";
+
+    // ── 已迁移到配方（VacuumModelSetting）的字段 ────────────────────────
+    // 自 v2 起，测试项组合 / 真空口径 / DC 缩放 / 条码开关 / 标签规格都随配方走：
+    // 同一工位切换机型即可切换这些口径，全局列只是「新建配方的默认值来源」。
+    // 运行时链路（TestEngine / 报告 / 打印）禁止再读这里——否则又会变成双真源。
+    // 标记 Obsolete 是为了让新增的读取点在编译期暴露（CS0618），
+    // 只有下面几处合法用途才允许 pragma 抑制：
+    //   · DatabaseInitializer 播种默认值
+    //   · LegacyImporter 导入 VB6 ini 时存为默认值
+    //   · ConfigPackage 导出为「旧包兼容字段」
+    //   · ModelSettingsViewModel 在库里还没有任何配方时引导首套默认值
+    //   · LabelDocumentBuilder 的历史尺寸回退（机型已删除时）
+
+    [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool EnableOpenTest { get; set; } = true;
+    [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool EnableEta1Test { get; set; } = false;
+    [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool EnableEta2Test { get; set; } = false;
+    [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool EnableEta3Test { get; set; } = false;
+    [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool EnableVacTest { get; set; } = true;
 
     public string Com4I4D { get; set; } = "COM1";
@@ -155,8 +215,11 @@ public class AppRuntimeSettings
     /// 英文版 VB6 是无条件 /3（frmMain.frm:2999-3001、3028-3031），故默认 true；
     /// 置 false 则取最大值本身（德语版口径），仅在明确需要时切换。
     /// </summary>
+    [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool LegacyDivideMaxHBy3 { get; set; } = true;
+    [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public double DcVoltageThreshold { get; set; } = 60.0;
+    [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public double DcSeriesMultiplier { get; set; } = 2.0;
     public string Language { get; set; } = "en-US";
 
@@ -164,8 +227,11 @@ public class AppRuntimeSettings
 
     /// <summary>标签打印机名称（Windows 队列名）。空串表示打印时再选择。</summary>
     public string LabelPrinterName { get; set; } = string.Empty;
+    [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public double LabelWidthMm { get; set; } = 60;
+    [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public double LabelHeightMm { get; set; } = 40;
+    [Obsolete(LegacyGlobalFieldMessage, error: false)]
     public bool AutoPrintLabel { get; set; }
 
     // ── 设备运维 ────────────────────────────────────────────────────────

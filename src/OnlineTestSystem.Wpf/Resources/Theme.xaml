@@ -141,7 +141,7 @@
     <FontFamily x:Key="FontFamily.Ui">Microsoft YaHei UI, Segoe UI, SimSun</FontFamily>
     <FontFamily x:Key="FontFamily.Numeric">Cascadia Mono, Consolas, Microsoft YaHei UI</FontFamily>
 
-    <!-- 字号阶梯：最小字号 12px，避免工业现场远距/缩放场景下小字不可读 -->
+    <!-- 字号阶梯：以下为 100% 基准字号；运行时可按 80%～150% 缩放 -->
     <sys:Double x:Key="FontSize.CaptionSmall">12</sys:Double>
     <sys:Double x:Key="FontSize.Caption">13</sys:Double>
     <sys:Double x:Key="FontSize.Body">14</sys:Double>

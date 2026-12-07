@@ -513,6 +513,10 @@ public partial class HistoryQueryViewModel : ObservableObject
 
     public Task<AppRuntimeSettings> GetRuntimeSettingsAsync() => _repo.GetRuntimeSettingsAsync();
 
+    /// <summary>按记录机型取配方；标签尺寸随配方走，补打历史标签时也要按该机型规格出纸。</summary>
+    public Task<VacuumModelSetting?> GetModelByNameAsync(string modelName)
+        => _repo.GetModelByNameAsync(modelName);
+
     public string? GetExportUnavailableReason()    {
         if (!HasQueried)
             return Loc.T("MsgExportNoRecords", "No records to export. Please click Query first.");

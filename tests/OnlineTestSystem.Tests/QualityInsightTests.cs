@@ -88,17 +88,13 @@ public class QualityInsightTests : IDisposable
             EfficLo = 0,
             EfficHi = 90,
             VacuumLo = 0,
-            VacuumHi = 50
-        };
-
-        var settings = new AppRuntimeSettings
-        {
+            VacuumHi = 50,
             EnableOpenTest = true,
             EnableEta1Test = eta,
             EnableVacTest = true
         };
 
-        return SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = profile }, settings).ToJson();
+        return SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = profile }).ToJson();
     }
 
     private static TestRecord Record(

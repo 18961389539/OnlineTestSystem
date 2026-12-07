@@ -114,12 +114,15 @@ public class LabelDocumentTests(WpfDispatcherFixture ui)
     [Fact]
     public void LabelOptions_FallsBackToDefaultSize_WhenSettingsAreZero()
     {
+        // 这里刻意测「全局旧字段」那条历史重载：机型被删除后补打标签只能退到全局值
+#pragma warning disable CS0618
         var options = LabelOptions.From(new AppRuntimeSettings
         {
             LabelPrinterName = "  Zebra  ",
             LabelWidthMm = 0,
             LabelHeightMm = 0
         });
+#pragma warning restore CS0618
 
         Assert.Equal(60, options.WidthMm);
         Assert.Equal(40, options.HeightMm);

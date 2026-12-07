@@ -153,6 +153,22 @@
     <sys:String x:Key="ChkLegacyVacDiv3">兼容旧版负压（÷3）</sys:String>
     <sys:String x:Key="LblLanguageColon">界面语言:</sys:String>
 
+    <!-- 配方级测试口径与标签 -->
+    <sys:String x:Key="GrpTestCaliber">测试口径与标签</sys:String>
+    <sys:String x:Key="LblTestCaliberHint">以下参数随当前机型保存：切换机型即切换口径，不影响其他机型。</sys:String>
+    <sys:String x:Key="TipModelLegacyVacDetail">兼容旧真空单位：最大真空值除以 3 后再判定；关闭则直接取最大值。</sys:String>
+    <sys:String x:Key="LblDcCaliber">直流机型（DC）缩放</sys:String>
+    <sys:String x:Key="LblDcThreshold">判定阈值</sys:String>
+    <sys:String x:Key="LblDcMultiplier">串联倍率</sys:String>
+    <sys:String x:Key="TipModelDcDetail">实测电压低于阈值时按 DC 机型处理：电压与功率乘以串联倍率。</sys:String>
+    <sys:String x:Key="LblCalibrationProfile">标定档</sys:String>
+    <sys:String x:Key="TipModelCalibrationDetail">选「自动」按实测电压选档（&gt;150 V 用 Amend3a，≤150 V 用 Amend3b）；指定档名则本机型固定使用该套系数。</sys:String>
+    <sys:String x:Key="CalibAuto">自动（按实测电压）</sys:String>
+    <sys:String x:Key="TipModelLabelWidthDetail">该机型的标签纸宽度，20~150 mm。</sys:String>
+    <sys:String x:Key="TipModelLabelHeightDetail">该机型的标签纸高度，15~150 mm。</sys:String>
+    <sys:String x:Key="ValDcSettings">直流电压阈值须大于 0，串联倍率须不小于 1。</sys:String>
+    <sys:String x:Key="MsgLabelSettingsMoved">标签尺寸与自动打印已移至「机种配方 → 测试项目」，按机型分别设置。</sys:String>
+
     <!-- CalibrationWindow -->
     <sys:String x:Key="WinCalibrationTitle">标定系数调整</sys:String>
     <sys:String x:Key="LblStandardVoltage">标准电压</sys:String>
@@ -1533,7 +1549,7 @@
     <sys:String x:Key="AppearanceToggleTheme">切换浅色 / 深色主题</sys:String>
     <sys:String x:Key="AppearanceThemeHint">主题切换后程序会重启以应用。</sys:String>
     <sys:String x:Key="AppearanceUiScale">界面缩放</sys:String>
-    <sys:String x:Key="AppearanceUiScaleHint">可选 100% / 110% / 125%，选择后立即生效并记住偏好。</sys:String>
+    <sys:String x:Key="AppearanceUiScaleHint">可选 80% / 90% / 100% / 110% / 125% / 150%，选择后立即生效并记住偏好。</sys:String>
     <sys:String x:Key="TipMockPowerDetail">模拟设备上电或断电；仅模拟模式可见。</sys:String>
     <sys:String x:Key="TipTestBenchSerialDetail">本班流水号，用于产量统计与记录标识。</sys:String>
     <sys:String x:Key="TipTestBenchSnDetail">扫码或手动输入条码后，给设备上电，系统自动开始测试。</sys:String>

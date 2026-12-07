@@ -33,7 +33,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        // 所有窗口统一按工作区钳制：1366×768 / 125% 缩放下也不会超出屏幕或被裁切。
+        // 所有窗口统一按工作区钳制：1366×768 / 150% 缩放下也不会超出屏幕或被裁切。
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
             new RoutedEventHandler(OnAnyWindowLoaded));
 
@@ -280,6 +280,9 @@ public partial class App : Application
     public static double UiScale { get; private set; } = 1.0;
     public static bool IsResultSoundEnabled { get; private set; }
 
+    private const double MinUiScale = 0.8;
+    private const double MaxUiScale = 1.5;
+
     private static readonly (string Key, double BaseSize)[] ScalableFontSizes =
     {
         ("FontSize.CaptionSmall", 12),
@@ -343,13 +346,13 @@ public partial class App : Application
     {
         string? text = LoadUiPreferences().GetValueOrDefault("scale");
         return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double scale)
-            ? Math.Clamp(scale, 1.0, 1.25)
+            ? Math.Clamp(scale, MinUiScale, MaxUiScale)
             : 1.0;
     }
 
     public static void ApplyUiScale(double scale, bool persist = true)
     {
-        UiScale = Math.Round(Math.Clamp(scale, 1.0, 1.25), 2);
+        UiScale = Math.Round(Math.Clamp(scale, MinUiScale, MaxUiScale), 2);
         var resources = Current?.Resources;
         if (resources != null)
         {

@@ -53,7 +53,7 @@ public class ConfigPackageTests : IDisposable
         // 配置包应保持人类可读：中文不转义，便于现场比对与版本管理
         string json = await File.ReadAllTextAsync(path);
         Assert.Contains("产线克隆", json);
-        Assert.Contains("\"SchemaVersion\": 1", json);
+        Assert.Contains("\"SchemaVersion\": 2", json);
 
         // 破坏当前配置：改限值、删机型、改标定、改运行设置
         await using (var db = _factory.CreateDbContext())
@@ -68,11 +68,11 @@ public class ConfigPackageTests : IDisposable
             cal.KP2 = 9.9;
 
             var runtime = await db.RuntimeSettings.FirstAsync();
-            runtime.EnableEta1Test = true;
             runtime.Com4I4D = "COM9";
 
-            var stats = await db.ShiftStatistics.FirstAsync();
-            stats.UseSn = true;
+            // 测试口径随配方：破坏机型上的开关，导入后应被配置包覆盖回来
+            b3.EnableEta1Test = true;
+            b3.UseBarcode = true;
 
             await db.SaveChangesAsync();
         }
@@ -94,10 +94,11 @@ public class ConfigPackageTests : IDisposable
             Assert.Equal(1.06, cal.KP2, 3);
 
             var runtime = await db.RuntimeSettings.FirstAsync();
-            Assert.False(runtime.EnableEta1Test);
             Assert.Equal("COM1", runtime.Com4I4D);
 
-            Assert.False((await db.ShiftStatistics.FirstAsync()).UseSn);
+            // v2：测试项开关 / 条码开关来自配方的机型级字段
+            Assert.False(b3.EnableEta1Test);
+            Assert.False(b3.UseBarcode);
         }
     }
 
@@ -136,9 +137,11 @@ public class ConfigPackageTests : IDisposable
         {
             var cal = await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == "Amend3a");
             cal.KP2 = 2.5;
+            // 用「未迁移」的工位级字段做探针：标签尺寸/测试项开关已是配方字段，
+            // 用它们验证不了 Models 范围内的导入行为。
             var runtime = await db.RuntimeSettings.FirstAsync();
-            runtime.LabelWidthMm = 80;
-            runtime.EnableEta2Test = true;
+            runtime.Com4I4D = "COM9";
+            runtime.LabelPrinterName = "Zebra-Probe";
             await db.SaveChangesAsync();
         }
 
@@ -149,8 +152,9 @@ public class ConfigPackageTests : IDisposable
         {
             Assert.Equal(2.5, (await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == "Amend3a")).KP2, 3);
             var runtime = await db.RuntimeSettings.FirstAsync();
-            Assert.Equal(80, runtime.LabelWidthMm);
-            Assert.True(runtime.EnableEta2Test);
+            // 只导入 Models：工位级探针必须保持现场改过的值，而不是被包里的旧值覆盖
+            Assert.Equal("COM9", runtime.Com4I4D);
+            Assert.Equal("Zebra-Probe", runtime.LabelPrinterName);
         }
     }
 

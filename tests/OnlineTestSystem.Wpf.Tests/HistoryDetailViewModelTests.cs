@@ -54,12 +54,11 @@ public class HistoryDetailViewModelTests : IDisposable
             db.VacuumSettings.Add(model);
             db.SaveChanges();
 
-            var settings = new AppRuntimeSettings
-            {
-                EnableOpenTest = true,
-                EnableVacTest = true
-            };
-            _snapshot = SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = "Amend3a" }, settings).ToJson();
+            // 启用步骤随配方走：直接写在机型上，快照从 model 读取
+            model.EnableOpenTest = true;
+            model.EnableVacTest = true;
+            db.SaveChanges();
+            _snapshot = SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = "Amend3a" }).ToJson();
         }
 
         _repo = new OnlineTestRepository(_factory);

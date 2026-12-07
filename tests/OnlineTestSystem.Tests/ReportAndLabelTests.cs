@@ -47,8 +47,7 @@ public class ReportAndLabelTests
     [Fact]
     public void SpecSnapshot_RoundTrips_AndKeepsSteps()
     {
-        var settings = new AppRuntimeSettings { EnableOpenTest = true, EnableVacTest = true };
-        var json = SpecSnapshot.From(Model(), new CalibrationProfile { ProfileKey = "Amend3a" }, settings, "Sensor").ToJson();
+        var json = SpecSnapshot.From(Model(), new CalibrationProfile { ProfileKey = "Amend3a" }, "Sensor").ToJson();
 
         var parsed = SpecSnapshot.TryParse(json);
 
@@ -73,8 +72,7 @@ public class ReportAndLabelTests
     [Fact]
     public void Builder_PrefersSnapshotOverCurrentModel()
     {
-        var snapshot = SpecSnapshot.From(Model(qHi: 60), new CalibrationProfile { ProfileKey = "Amend3a" },
-            new AppRuntimeSettings { EnableOpenTest = true, EnableVacTest = true }).ToJson();
+        var snapshot = SpecSnapshot.From(Model(qHi: 60), new CalibrationProfile { ProfileKey = "Amend3a" }).ToJson();
 
         var data = new TestReportDataBuilder().Build(SampleRecord(snapshot), Model(qHi: 999), ReportTexts.Default);
 
@@ -122,8 +120,7 @@ public class ReportAndLabelTests
     [Fact]
     public void PdfReport_GeneratesFile_WithEmbeddedChineseFont()
     {
-        var snapshot = SpecSnapshot.From(Model(), new CalibrationProfile { ProfileKey = "Amend3a" },
-            new AppRuntimeSettings { EnableOpenTest = true, EnableVacTest = true }).ToJson();
+        var snapshot = SpecSnapshot.From(Model(), new CalibrationProfile { ProfileKey = "Amend3a" }).ToJson();
         var data = new TestReportDataBuilder().Build(SampleRecord(snapshot), null, ChineseTexts);
 
         string path = Environment.GetEnvironmentVariable("OTS_REPORT_OUT")

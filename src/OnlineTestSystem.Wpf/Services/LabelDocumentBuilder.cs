@@ -14,10 +14,26 @@ namespace OnlineTestSystem.Wpf.Services;
 /// <summary>标签尺寸与目标打印机。尺寸单位 mm，与热敏标签的标称尺寸一致。</summary>
 public sealed record LabelOptions(string PrinterName, double WidthMm, double HeightMm)
 {
-    public static LabelOptions From(AppRuntimeSettings settings) => new(
-        settings.LabelPrinterName ?? string.Empty,
-        settings.LabelWidthMm > 0 ? settings.LabelWidthMm : 60,
-        settings.LabelHeightMm > 0 ? settings.LabelHeightMm : 40);
+    /// <summary>
+    /// 历史兼容重载：尺寸取自全局设置。
+    /// 新代码应使用配方尺寸（<see cref="From(string, double, double)"/>），
+    /// 因为标签规格已随配方走，不同机型可以不同。
+    /// </summary>
+    public static LabelOptions From(AppRuntimeSettings settings)
+    {
+#pragma warning disable CS0618 // 合法用途：补打历史标签时若机型已删除，回退到全局旧值
+        return new LabelOptions(
+            settings.LabelPrinterName ?? string.Empty,
+            settings.LabelWidthMm > 0 ? settings.LabelWidthMm : 60,
+            settings.LabelHeightMm > 0 ? settings.LabelHeightMm : 40);
+#pragma warning restore CS0618
+    }
+
+    /// <summary>打印机名来自工位设置（全局唯一物理打印机），尺寸来自配方。</summary>
+    public static LabelOptions From(string? printerName, double widthMm, double heightMm) => new(
+        printerName ?? string.Empty,
+        widthMm > 0 ? widthMm : 60,
+        heightMm > 0 ? heightMm : 40);
 }
 
 /// <summary>

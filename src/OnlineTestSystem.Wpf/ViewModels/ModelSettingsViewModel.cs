@@ -78,8 +78,7 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private bool _enableEta2Test;
     [ObservableProperty] private bool _enableEta3Test;
     [ObservableProperty] private bool _enableVacTest;
-    [ObservableProperty] private bool _unitIsLiterPerSec = true;
-    public bool UnitIsM3PerMin
+    [ObservableProperty] private bool _unitIsLiterPerSec = true;    public bool UnitIsM3PerMin
     {
         get => !UnitIsLiterPerSec;
         set
@@ -99,6 +98,28 @@ public partial class ModelSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(UnitIsM3PerMin));
         OnPropertyChanged(nameof(FlowUnitLabel));
     }
+
+    // ── 测试口径（随配方）──────────────────────────────────────────────
+    // 这三项不参与判限，但直接改变算出来的 Q / 功率 / 电流 / 真空值，
+    // 因此与限值一样属于「机型参数」，而不是工位设置。
+
+    /// <summary>低于该电压视为 DC 机型，测量值需乘以串联系数。</summary>
+    [ObservableProperty] private double _dcVoltageThreshold = 60;
+    [ObservableProperty] private double _dcSeriesMultiplier = 2;
+
+    /// <summary>
+    /// 标定档绑定的界面值。"Auto" = 按实测电压自动选档（&gt;150V → Amend3a，≤150V → Amend3b），
+    /// 与升级前行为一致；指定档名则本机型固定使用该套系数。
+    /// 落库时空串表示 Auto —— 与 <see cref="VacuumModelSetting.CalibrationProfileKey"/> 的语义一致。
+    /// </summary>
+    [ObservableProperty] private string _calibrationProfileKey = AutoCalibrationKey;
+
+    /// <summary>下拉里的 "Auto" 哨兵值；空串在 ComboBox 里会表现为「未选中」，故界面上不直接用空串。</summary>
+    public const string AutoCalibrationKey = "Auto";
+
+    public ObservableCollection<CalibrationOption> CalibrationOptions { get; } = new();
+
+    public sealed record CalibrationOption(string Key, string Label);
 
     // 现代化附加配置（串口/模拟模式/语言）
     [ObservableProperty] private bool _useMockHardware = true;
@@ -151,6 +172,10 @@ public partial class ModelSettingsViewModel : ObservableObject
 
         Models.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasModels));
 
+        CalibrationOptions.Add(new CalibrationOption(AutoCalibrationKey, Loc.T("CalibAuto", "Auto (by measured voltage)")));
+        CalibrationOptions.Add(new CalibrationOption("Amend3a", "Amend3a (>150 V)"));
+        CalibrationOptions.Add(new CalibrationOption("Amend3b", "Amend3b (≤150 V)"));
+
         ModelView = CollectionViewSource.GetDefaultView(Models);
         ModelView.Filter = obj =>
         {
@@ -190,16 +215,29 @@ public partial class ModelSettingsViewModel : ObservableObject
 
             var active = await _repo.GetActiveModelAsync();
             var runtime = await _repo.GetRuntimeSettingsAsync();
-            var stats = await _repo.GetShiftStatisticsAsync();
 
+            // 测试项开关 / 真空口径 / DC 缩放 / 条码 / 标签尺寸 / 标定档绑定
+            // 自 v2 起全部随配方走，因此统一由 ApplyModelToFields 填表。
             ApplyModelToFields(active);
-            UseBarcode = stats.UseSn;
 
-            EnableOpenTest = runtime.EnableOpenTest;
-            EnableEta1Test = runtime.EnableEta1Test;
-            EnableEta2Test = runtime.EnableEta2Test;
-            EnableEta3Test = runtime.EnableEta3Test;
-            EnableVacTest = runtime.EnableVacTest;
+            if (active.Id == 0)
+            {
+                // 库里还没有任何配方：用全局列作为出厂默认值引导一次，
+                // 否则所有开关都是 false，用户无法开始第一次测试。
+#pragma warning disable CS0618 // 合法用途：仅在此处把全局列读成「新配方的默认值」
+                EnableOpenTest = runtime.EnableOpenTest;
+                EnableEta1Test = runtime.EnableEta1Test;
+                EnableEta2Test = runtime.EnableEta2Test;
+                EnableEta3Test = runtime.EnableEta3Test;
+                EnableVacTest = runtime.EnableVacTest;
+                LegacyDivideMaxHBy3 = runtime.LegacyDivideMaxHBy3;
+                DcVoltageThreshold = runtime.DcVoltageThreshold;
+                DcSeriesMultiplier = runtime.DcSeriesMultiplier;
+                LabelWidthMm = runtime.LabelWidthMm;
+                LabelHeightMm = runtime.LabelHeightMm;
+                AutoPrintLabel = runtime.AutoPrintLabel;
+#pragma warning restore CS0618
+            }
 
             UseMockHardware = runtime.UseMockHardware;
             Com4I4D = runtime.Com4I4D;
@@ -207,13 +245,10 @@ public partial class ModelSettingsViewModel : ObservableObject
             Com218A = runtime.Com218A;
             ComDwsp = runtime.ComDwsp;
             EnableTempHumiSensor = runtime.EnableTempHumiSensor;
-            LegacyDivideMaxHBy3 = runtime.LegacyDivideMaxHBy3;
             SelectedLanguage = runtime.Language;
 
+            // 打印机队列属于工位（一台机器一台标签机）；尺寸属于配方。
             LabelPrinterName = runtime.LabelPrinterName ?? string.Empty;
-            LabelWidthMm = runtime.LabelWidthMm > 0 ? runtime.LabelWidthMm : 60;
-            LabelHeightMm = runtime.LabelHeightMm > 0 ? runtime.LabelHeightMm : 40;
-            AutoPrintLabel = runtime.AutoPrintLabel;
             RefreshPrinters();
 
             await QueryModelsAsync();
@@ -256,9 +291,30 @@ public partial class ModelSettingsViewModel : ObservableObject
         EtaTime3 = m.EtaTime3;
         VacTime = m.VacTime;
         UnitIsLiterPerSec = m.UnitIsLiterPerSec;
+
+        // 随配方走的测试口径
+        EnableOpenTest = m.EnableOpenTest;
+        EnableEta1Test = m.EnableEta1Test;
+        EnableEta2Test = m.EnableEta2Test;
+        EnableEta3Test = m.EnableEta3Test;
+        EnableVacTest = m.EnableVacTest;
+        LegacyDivideMaxHBy3 = m.LegacyDivideMaxHBy3;
+        DcVoltageThreshold = m.DcVoltageThreshold > 0 ? m.DcVoltageThreshold : 60;
+        DcSeriesMultiplier = m.DcSeriesMultiplier > 0 ? m.DcSeriesMultiplier : 1;
+        UseBarcode = m.UseBarcode;
+        LabelWidthMm = m.LabelWidthMm > 0 ? m.LabelWidthMm : 60;
+        LabelHeightMm = m.LabelHeightMm > 0 ? m.LabelHeightMm : 40;
+        AutoPrintLabel = m.AutoPrintLabel;
+        CalibrationProfileKey = string.IsNullOrWhiteSpace(m.CalibrationProfileKey)
+            ? AutoCalibrationKey
+            : m.CalibrationProfileKey;
     }
 
-    private VacuumModelSetting BuildModelFromFields() => new()
+    /// <summary>
+    /// 表单 → 配方实体。公开是为了让单测能直接验证「界面值到落库值的映射」
+    /// （尤其是标定档的 Auto↔空串 转换），而不必走带副作用的整条保存链。
+    /// </summary>
+    public VacuumModelSetting BuildModelFromFields() => new()
     {
         ModelName = ModelName.Trim(),
         LineNum = LineNum,
@@ -286,8 +342,28 @@ public partial class ModelSettingsViewModel : ObservableObject
         EtaTime3 = EtaTime3,
         VacTime = VacTime,
         UnitIsLiterPerSec = UnitIsLiterPerSec,
+        EnableOpenTest = EnableOpenTest,
+        EnableEta1Test = EnableEta1Test,
+        EnableEta2Test = EnableEta2Test,
+        EnableEta3Test = EnableEta3Test,
+        EnableVacTest = EnableVacTest,
+        LegacyDivideMaxHBy3 = LegacyDivideMaxHBy3,
+        DcVoltageThreshold = DcVoltageThreshold,
+        DcSeriesMultiplier = DcSeriesMultiplier,
+        UseBarcode = UseBarcode,
+        LabelWidthMm = LabelWidthMm,
+        LabelHeightMm = LabelHeightMm,
+        AutoPrintLabel = AutoPrintLabel,
+        CalibrationProfileKey = ToStoredCalibrationKey(CalibrationProfileKey),
         AddTime = DateTime.Now
     };
+
+    /// <summary>界面值 → 落库值：Auto/空 都归为空串（引擎按实测电压自动选档）。</summary>
+    private static string ToStoredCalibrationKey(string? uiValue)
+        => string.IsNullOrWhiteSpace(uiValue)
+           || string.Equals(uiValue, AutoCalibrationKey, StringComparison.OrdinalIgnoreCase)
+            ? string.Empty
+            : uiValue.Trim();
 
     public bool ValidateModelFields(out string error)
     {
@@ -325,6 +401,11 @@ public partial class ModelSettingsViewModel : ObservableObject
         if (LabelWidthMm is < 20 or > 150 || LabelHeightMm is < 15 or > 150)
         {
             error = Loc.T("ValLabelSize", "Label size must be 20-150 mm wide and 15-150 mm high.");
+            return false;
+        }
+        if (DcVoltageThreshold <= 0 || DcSeriesMultiplier < 1)
+        {
+            error = Loc.T("ValDcSettings", "DC threshold must be greater than 0 and series multiplier must be at least 1.");
             return false;
         }
         error = string.Empty;
@@ -586,7 +667,7 @@ public partial class ModelSettingsViewModel : ObservableObject
 
         try
         {
-            await _repo.SaveModelConfigurationAsync(model, settings, UseBarcode, audits);
+            await _repo.SaveModelConfigurationAsync(model, settings, audits);
         }
         catch (Exception ex)
         {
@@ -699,7 +780,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         try
         {
             await _repo.SaveModelConfigurationAsync(
-                BuildModelFromFields(), current, UseBarcode, audit == null ? null : new[] { audit });
+                BuildModelFromFields(), current, audit == null ? null : new[] { audit });
         }
         catch (Exception ex)
         {
@@ -719,24 +800,17 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     private AppRuntimeSettings BuildRuntimeSettings(AppRuntimeSettings current)
     {
+        // 只写真正的工位级设置；测试项开关 / 真空口径 / DC 缩放 / 条码 / 标签尺寸
+        // 已归配方（BuildModelFromFields），这里再写会造出第二个真源。
         current.ActiveModelName = ModelName.Trim();
-        current.EnableOpenTest = EnableOpenTest;
-        current.EnableEta1Test = EnableEta1Test;
-        current.EnableEta2Test = EnableEta2Test;
-        current.EnableEta3Test = EnableEta3Test;
-        current.EnableVacTest = EnableVacTest;
         current.UseMockHardware = UseMockHardware;
         current.Com4I4D = Com4I4D;
         current.Com871XC = Com871XC;
         current.Com218A = Com218A;
         current.ComDwsp = ComDwsp;
         current.EnableTempHumiSensor = EnableTempHumiSensor;
-        current.LegacyDivideMaxHBy3 = LegacyDivideMaxHBy3;
         current.Language = SelectedLanguage;
         current.LabelPrinterName = LabelPrinterName?.Trim() ?? string.Empty;
-        current.LabelWidthMm = LabelWidthMm;
-        current.LabelHeightMm = LabelHeightMm;
-        current.AutoPrintLabel = AutoPrintLabel;
         return current;
     }
 

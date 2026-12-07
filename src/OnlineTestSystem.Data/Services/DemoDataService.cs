@@ -49,17 +49,15 @@ public sealed class DemoDataService
                           ?? new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 };
 
         // 演示数据固定启用全部测试步骤，保证历史详情、能力分析与报告有完整的测量项可看。
-        var demoSettings = new AppRuntimeSettings
-        {
-            EnableOpenTest = true,
-            EnableEta1Test = true,
-            EnableEta2Test = true,
-            EnableEta3Test = true,
-            EnableVacTest = true
-        };
+        // 启用步骤现在来自配方本身，因此这里直接覆盖快照里的 Steps，而不去改动机型配置。
         var snapshotByModel = models.ToDictionary(
             m => m.ModelName,
-            m => SpecSnapshot.From(m, calibration, demoSettings).ToJson(),
+            m =>
+            {
+                var snapshot = SpecSnapshot.From(m, calibration);
+                snapshot.Steps = "Open,Eta1,Eta2,Eta3,Vac";
+                return snapshot.ToJson();
+            },
             StringComparer.OrdinalIgnoreCase);
 
         var records = new List<TestRecord>();

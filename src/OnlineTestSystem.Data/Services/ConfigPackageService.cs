@@ -48,7 +48,6 @@ public sealed class ConfigPackageService
         foreach (var calibration in calibrations) calibration.Id = 0;
 
         var settings = await db.RuntimeSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new AppRuntimeSettings();
-        var stats = await db.ShiftStatistics.AsNoTracking().FirstOrDefaultAsync(ct);
 
         return new ConfigPackage
         {
@@ -58,7 +57,7 @@ public sealed class ConfigPackageService
             Note = note?.Trim() ?? string.Empty,
             Models = models,
             Calibrations = calibrations,
-            Settings = ConfigSettings.From(settings, stats?.UseSn ?? false)
+            Settings = ConfigSettings.From(settings)
         };
     }
 
@@ -157,6 +156,16 @@ public sealed class ConfigPackageService
 
             if (model.RotateVol <= 0)
                 issues.Add(new ConfigValidationIssue("CfgErrModelVoltage", name));
+
+            // 标签尺寸与 DC 口径自 v2 起按机型存放，校验也必须逐机型做，不能再只看全局。
+            if (model.LabelWidthMm is < 20 or > 150 || model.LabelHeightMm is < 15 or > 150)
+                issues.Add(new ConfigValidationIssue("CfgErrLabelSize", name));
+
+            if (model.DcVoltageThreshold <= 0 || model.DcSeriesMultiplier < 1)
+                issues.Add(new ConfigValidationIssue("CfgErrDcSettings", name));
+
+            if (model.CalibrationProfileKey is not ("" or "Amend3a" or "Amend3b"))
+                issues.Add(new ConfigValidationIssue("CfgErrCalibrationKey", model.CalibrationProfileKey ?? string.Empty));
         }
 
         foreach (var calibration in package.Calibrations)
@@ -173,12 +182,6 @@ public sealed class ConfigPackageService
         }
 
         var s = package.Settings;
-        if (s.LabelWidthMm is < 20 or > 150 || s.LabelHeightMm is < 15 or > 150)
-            issues.Add(new ConfigValidationIssue("CfgErrLabelSize"));
-
-        if (s.DcVoltageThreshold <= 0 || s.DcSeriesMultiplier < 1)
-            issues.Add(new ConfigValidationIssue("CfgErrDcSettings"));
-
         if (s.DefaultTempC is < -20 or > 60 || s.DefaultHumidityRh is < 0 or > 100
             || s.DefaultPressureKpa is < 80 or > 110)
         {
@@ -321,15 +324,6 @@ public sealed class ConfigPackageService
             {
                 package.Settings.ApplyRuntimeTo(runtime);
 
-                // 条码开关存在班次统计里，但属于工位流程配置：只改 UseSn，不动产量计数
-                var stats = await db.ShiftStatistics.FirstOrDefaultAsync(ct);
-                if (stats == null)
-                {
-                    stats = new ShiftStatistics();
-                    db.ShiftStatistics.Add(stats);
-                }
-                stats.UseSn = package.Settings.UseBarcode;
-
                 // 激活机型必须真实存在，否则主界面会落到空白机型
                 bool activeExists = await db.VacuumSettings.AnyAsync(x => x.ModelName == runtime.ActiveModelName, ct)
                                     || (scope.HasFlag(ConfigImportScope.Models)
@@ -355,6 +349,15 @@ public sealed class ConfigPackageService
         package.Models ??= new List<VacuumModelSetting>();
         package.Calibrations ??= new List<CalibrationProfile>();
         package.Settings ??= new ConfigSettings();
+
+        // v1 → v2：旧包把「测试项开关 / 真空口径 / DC 缩放 / 标签尺寸 / 条码」放在 Settings 上。
+        // v2 起这些参数随配方走，机型里没有值就用旧包的全局值补齐，
+        // 否则导入后所有机型会退化成实体默认值（例如 DC 阈值 0 导致串联系数失效）。
+        if (package.SchemaVersion < 2)
+        {
+            foreach (var model in package.Models)
+                package.Settings.ApplyLegacyTestSettingsTo(model);
+        }
     }
 
     private static void CopyModel(VacuumModelSetting source, VacuumModelSetting target)
@@ -387,6 +390,20 @@ public sealed class ConfigPackageService
         target.RotateVol = source.RotateVol;
         target.UnitIsLiterPerSec = source.UnitIsLiterPerSec;
         target.NgTime = source.NgTime;
+        // v2 新增：随配方走的测试口径与标签规格
+        target.EnableOpenTest = source.EnableOpenTest;
+        target.EnableEta1Test = source.EnableEta1Test;
+        target.EnableEta2Test = source.EnableEta2Test;
+        target.EnableEta3Test = source.EnableEta3Test;
+        target.EnableVacTest = source.EnableVacTest;
+        target.LegacyDivideMaxHBy3 = source.LegacyDivideMaxHBy3;
+        target.DcVoltageThreshold = source.DcVoltageThreshold;
+        target.DcSeriesMultiplier = source.DcSeriesMultiplier;
+        target.UseBarcode = source.UseBarcode;
+        target.LabelWidthMm = source.LabelWidthMm;
+        target.LabelHeightMm = source.LabelHeightMm;
+        target.AutoPrintLabel = source.AutoPrintLabel;
+        target.CalibrationProfileKey = source.CalibrationProfileKey?.Trim() ?? string.Empty;
     }
 
     private static void CopyCalibration(CalibrationProfile source, CalibrationProfile target)

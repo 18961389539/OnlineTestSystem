@@ -74,14 +74,6 @@
                                           controls:ToolTipAssistant.Detail="{DynamicResource TipSysTempHumiDetail}" />
                             <TextBlock Text="{DynamicResource ChkEnableTempHumi}" VerticalAlignment="Center" />
                         </StackPanel>
-
-                        <StackPanel Orientation="Horizontal" Margin="0,0,28,8" VerticalAlignment="Center"
-                                    ToolTip="{DynamicResource TxtLegacyVacTooltip}">
-                            <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding LegacyDivideMaxHBy3}" Margin="0,0,10,0"
-                                          controls:ToolTipAssistant.Title="{DynamicResource ChkLegacyVacDiv3}"
-                                          controls:ToolTipAssistant.Detail="{DynamicResource TipSysLegacyDetail}" />
-                            <TextBlock Text="{DynamicResource ChkLegacyVacDiv3}" VerticalAlignment="Center" />
-                        </StackPanel>
                     </WrapPanel>
 
                     <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,0,0,14" />
@@ -219,43 +211,9 @@
                             </Grid>
 
                             <TextBlock Text="{DynamicResource LblLabelSize}" Style="{StaticResource FieldLabel}" Margin="0,0,0,6" />
-                            <Grid Margin="0,0,0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{DynamicResource SettingsLabelWidth}" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
-                                <TextBox Grid.Column="1" Text="{Binding LabelWidthMm, UpdateSourceTrigger=PropertyChanged}"
-                                         controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelWidth}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipSysLabelWidthDetail}"
-                                         MinWidth="88" Height="32" VerticalContentAlignment="Center" TextAlignment="Right" />
-                                <TextBlock Grid.Column="2" Text="×" Margin="10,0" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource Brush.TextMuted}" />
-                                <TextBlock Grid.Column="3" Text="{DynamicResource SettingsLabelHeight}" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
-                                <TextBox Grid.Column="4" Text="{Binding LabelHeightMm, UpdateSourceTrigger=PropertyChanged}"
-                                         controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelHeight}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipSysLabelHeightDetail}"
-                                         MinWidth="88" Height="32" VerticalContentAlignment="Center" TextAlignment="Right" Margin="0,0,10,0" />
-                                <TextBlock Grid.Column="5" Text="mm" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource Brush.TextMuted}" />
-                            </Grid>
-                            <TextBlock Text="{DynamicResource SettingsLabelSizeHint}" TextWrapping="Wrap"
+                            <TextBlock Text="{DynamicResource MsgLabelSettingsMoved}" TextWrapping="Wrap"
                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                        Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,12" />
-
-                            <StackPanel Orientation="Horizontal"
-                                        controls:ToolTipAssistant.Title="{DynamicResource ChkAutoPrintLabel}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipAutoPrintLabel}">
-                                <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding AutoPrintLabel}"
-                                              Margin="0,0,10,0" />
-                                <TextBlock Text="{DynamicResource ChkAutoPrintLabel}" VerticalAlignment="Center" />
-                            </StackPanel>
                         </StackPanel>
                 </Border>
             </StackPanel>

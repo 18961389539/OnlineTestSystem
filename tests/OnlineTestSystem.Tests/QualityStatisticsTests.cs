@@ -53,11 +53,7 @@ public class QualityStatisticsTests : IDisposable
             EfficLo = 0,
             EfficHi = 90,
             VacuumLo = 0,
-            VacuumHi = 50
-        };
-
-        var settings = new AppRuntimeSettings
-        {
+            VacuumHi = 50,
             EnableOpenTest = open,
             EnableEta1Test = false,
             EnableEta2Test = false,
@@ -65,7 +61,7 @@ public class QualityStatisticsTests : IDisposable
             EnableVacTest = vac
         };
 
-        return SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = "Amend3a" }, settings).ToJson();
+        return SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = "Amend3a" }).ToJson();
     }
 
     private static TestRecord Record(

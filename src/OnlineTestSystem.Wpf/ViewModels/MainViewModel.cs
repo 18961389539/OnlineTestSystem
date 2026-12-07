@@ -426,7 +426,8 @@ public partial class MainViewModel : ObservableObject
         OkNum = stats.OkNum.ToString();
         NgNum = stats.NgNum.ToString();
         OkPercent = stats.TotalNum > 0 ? $"{stats.OkPercent}%" : "—";
-        UseBarcode = stats.UseSn;
+        // 条码开关已随配方走：同一工位切机型可各自决定是否扫条码。
+        UseBarcode = ActiveModel.UseBarcode;
     }
 
     private void OnSnapshotUpdated(TestSnapshot snap)
@@ -560,11 +561,11 @@ public partial class MainViewModel : ObservableObject
     public void RefreshWorkflowSteps(int activeStepIndex, TestPhase phase, JudgementStatus overallStatus)
     {
         var defs = new List<string>(5);
-        if (RuntimeSettings.EnableOpenTest) defs.Add(Loc.T("StepFullOpen", "Full Open Test"));
-        if (RuntimeSettings.EnableEta1Test) defs.Add(Loc.T("StepEfficiency1", "Efficiency 1 Test"));
-        if (RuntimeSettings.EnableEta2Test) defs.Add(Loc.T("StepEfficiency2", "Efficiency 2 Test"));
-        if (RuntimeSettings.EnableEta3Test) defs.Add(Loc.T("StepEfficiency3", "Efficiency 3 Test"));
-        if (RuntimeSettings.EnableVacTest) defs.Add(Loc.T("StepVacuum", "Vacuum Test"));
+        if (ActiveModel.EnableOpenTest) defs.Add(Loc.T("StepFullOpen", "Full Open Test"));
+        if (ActiveModel.EnableEta1Test) defs.Add(Loc.T("StepEfficiency1", "Efficiency 1 Test"));
+        if (ActiveModel.EnableEta2Test) defs.Add(Loc.T("StepEfficiency2", "Efficiency 2 Test"));
+        if (ActiveModel.EnableEta3Test) defs.Add(Loc.T("StepEfficiency3", "Efficiency 3 Test"));
+        if (ActiveModel.EnableVacTest) defs.Add(Loc.T("StepVacuum", "Vacuum Test"));
 
         WorkflowSummaryText = string.Join("  →  ", defs);
 
@@ -680,10 +681,11 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        // 班次/SN 偏好是次要写入，失败不能让测试记录也跟着不落库。
+        // 班次号是次要写入，失败不能让测试记录也跟着不落库。
+        // 条码开关已随配方走，这里只补写班次号。
         try
         {
-            await _repo.SaveShiftUseSnAsync(UseBarcode, SerialNumber);
+            await _repo.SaveShiftSerialNumberAsync(SerialNumber);
         }
         catch (Exception ex)
         {
@@ -840,12 +842,13 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     private void TryAutoPrintLabel(TestRecord record)
     {
-        if (_labelPrinter == null || !RuntimeSettings.AutoPrintLabel) return;
+        // 自动打印与标签尺寸都随配方走：不同机型可以用不同规格的标签。
+        if (_labelPrinter == null || !ActiveModel.AutoPrintLabel) return;
         if (string.IsNullOrWhiteSpace(RuntimeSettings.LabelPrinterName)) return;
 
         _labelPrinter.PrintInBackground(
             record,
-            LabelOptions.From(RuntimeSettings),
+            LabelOptions.From(RuntimeSettings.LabelPrinterName, ActiveModel.LabelWidthMm, ActiveModel.LabelHeightMm),
             error => Log.Warning("Auto label print failed for {RecId}: {Error}", record.RecId, error));
 
         if (_audit != null)
@@ -876,7 +879,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     public Task SaveSerialNumberAsync()
-        => _repo.SaveShiftUseSnAsync(UseBarcode, SerialNumber);
+        => _repo.SaveShiftSerialNumberAsync(SerialNumber);
 
     [RelayCommand]
     private void ToggleMockPower()

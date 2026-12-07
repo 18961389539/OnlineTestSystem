@@ -268,6 +268,8 @@
             <TabItem Header="{DynamicResource TabTestSetup}"
                      controls:ToolTipAssistant.Title="{DynamicResource TabTestSetup}"
                      controls:ToolTipAssistant.Detail="{DynamicResource TipModelTabSetupDetail}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
                 <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,12,0,0" VerticalAlignment="Top">
                     <StackPanel>
                         <TextBlock Text="{DynamicResource GrpTestCombination}" Style="{StaticResource CardTitle}" />
@@ -318,6 +320,117 @@
                                 Click="OnConfirmCombinationClick" />
                     </StackPanel>
                 </Border>
+
+                <!-- 测试口径与标签：随配方走，同一工位切换机型可各用一套 -->
+                <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource GrpTestCaliber}" Style="{StaticResource CardTitle}" />
+                        <TextBlock Text="{DynamicResource LblTestCaliberHint}" FontSize="{DynamicResource FontSize.Caption}"
+                                   Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,2,0,10" />
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="1" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- 左：真空口径 / DC 缩放 / 标定档 -->
+                            <StackPanel Grid.Column="0" Margin="0,0,20,0">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10"
+                                            controls:ToolTipAssistant.Title="{DynamicResource ChkLegacyVacDiv3}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipModelLegacyVacDetail}">
+                                    <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding LegacyDivideMaxHBy3}"
+                                                  Margin="0,0,10,0" />
+                                    <TextBlock Text="{DynamicResource ChkLegacyVacDiv3}" VerticalAlignment="Center" />
+                                </StackPanel>
+
+                                <TextBlock Text="{DynamicResource LblDcCaliber}" Style="{StaticResource FieldLabel}" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="130" /><ColumnDefinition Width="78" /><ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource LblDcThreshold}" Style="{StaticResource FormRowLabel}"
+                                               controls:ToolTipAssistant.Title="{DynamicResource LblDcThreshold}"
+                                               controls:ToolTipAssistant.Detail="{DynamicResource TipModelDcDetail}" />
+                                    <TextBox Grid.Column="1" Text="{Binding DcVoltageThreshold}" Height="30" TextAlignment="Center"
+                                             FontFamily="{DynamicResource FontFamily.Numeric}"
+                                             controls:ToolTipAssistant.Title="{DynamicResource LblDcThreshold}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelDcDetail}" />
+                                    <TextBlock Grid.Column="2" Text="V" Style="{StaticResource FieldLabel}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="130" /><ColumnDefinition Width="78" /><ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource LblDcMultiplier}" Style="{StaticResource FormRowLabel}"
+                                               controls:ToolTipAssistant.Title="{DynamicResource LblDcMultiplier}"
+                                               controls:ToolTipAssistant.Detail="{DynamicResource TipModelDcDetail}" />
+                                    <TextBox Grid.Column="1" Text="{Binding DcSeriesMultiplier}" Height="30" TextAlignment="Center"
+                                             FontFamily="{DynamicResource FontFamily.Numeric}"
+                                             controls:ToolTipAssistant.Title="{DynamicResource LblDcMultiplier}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelDcDetail}" />
+                                    <TextBlock Grid.Column="2" Text="×" Style="{StaticResource FieldLabel}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </Grid>
+
+                                <TextBlock Text="{DynamicResource LblCalibrationProfile}" Style="{StaticResource FieldLabel}" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <ComboBox ItemsSource="{Binding CalibrationOptions}"
+                                          SelectedValuePath="Key" DisplayMemberPath="Label"
+                                          SelectedValue="{Binding CalibrationProfileKey}"
+                                          Height="30" VerticalContentAlignment="Center"
+                                          controls:ToolTipAssistant.Title="{DynamicResource LblCalibrationProfile}"
+                                          controls:ToolTipAssistant.Detail="{DynamicResource TipModelCalibrationDetail}" />
+                            </StackPanel>
+
+                            <Border Grid.Column="1" Background="{DynamicResource Brush.Divider}" Margin="0,2,0,2" />
+
+                            <!-- 右：标签尺寸与自动打印 -->
+                            <StackPanel Grid.Column="2" Margin="20,0,0,0">
+                                <TextBlock Text="{DynamicResource LblLabelSize}" Style="{StaticResource FieldLabel}" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource SettingsLabelWidth}" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
+                                    <TextBox Grid.Column="1" Text="{Binding LabelWidthMm, UpdateSourceTrigger=PropertyChanged}"
+                                             controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelWidth}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelLabelWidthDetail}"
+                                             MinWidth="78" Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                             FontFamily="{DynamicResource FontFamily.Numeric}" />
+                                    <TextBlock Grid.Column="2" Text="×" Margin="10,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.TextMuted}" />
+                                    <TextBlock Grid.Column="3" Text="{DynamicResource SettingsLabelHeight}" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
+                                    <TextBox Grid.Column="4" Text="{Binding LabelHeightMm, UpdateSourceTrigger=PropertyChanged}"
+                                             controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelHeight}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelLabelHeightDetail}"
+                                             MinWidth="78" Height="30" VerticalContentAlignment="Center" TextAlignment="Right" Margin="0,0,10,0"
+                                             FontFamily="{DynamicResource FontFamily.Numeric}" />
+                                    <TextBlock Grid.Column="5" Text="mm" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.TextMuted}" />
+                                </Grid>
+                                <TextBlock Text="{DynamicResource SettingsLabelSizeHint}" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,12" />
+
+                                <StackPanel Orientation="Horizontal"
+                                            controls:ToolTipAssistant.Title="{DynamicResource ChkAutoPrintLabel}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipAutoPrintLabel}">
+                                    <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding AutoPrintLabel}"
+                                                  Margin="0,0,10,0" />
+                                    <TextBlock Text="{DynamicResource ChkAutoPrintLabel}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                </StackPanel>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
 

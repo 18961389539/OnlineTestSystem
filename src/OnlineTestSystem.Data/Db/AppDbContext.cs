@@ -34,6 +34,7 @@ public sealed class AppDbContext : DbContext
             e.ToTable("vacuumset");
             e.HasKey(x => x.Id);
             e.Property(x => x.ModelName).HasMaxLength(50).IsRequired();
+            e.Property(x => x.CalibrationProfileKey).HasMaxLength(20);
             e.HasIndex(x => x.ModelName).IsUnique();
         });
 

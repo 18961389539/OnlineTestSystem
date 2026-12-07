@@ -84,16 +84,13 @@ public class QualityAdvancedAnalysisTests : IDisposable
             EfficLo = 0,
             EfficHi = 90,
             VacuumLo = 0,
-            VacuumHi = 50
-        };
-
-        var settings = new AppRuntimeSettings
-        {
+            VacuumHi = 50,
+            // 启用步骤已随配方走（SpecSnapshot 从 model 读）
             EnableOpenTest = true,
             EnableVacTest = true
         };
 
-        return SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = profile }, settings).ToJson();
+        return SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = profile }).ToJson();
     }
 
     private static TestRecord Record(
