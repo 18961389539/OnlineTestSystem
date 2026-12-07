@@ -24,7 +24,13 @@ public partial class HistoryPageView : UserControl
     private bool _columnLayoutRestored;
     private HistoryGridLayout? _savedLayout;
     private sealed record HistoryColumnState(string Key, double Width, int DisplayIndex);
-    private sealed record HistoryGridLayout(List<HistoryColumnState> Columns, string? SortKey, int? SortDirection);
+    private sealed record HistoryGridLayout(
+        List<HistoryColumnState> Columns,
+        string? SortKey,
+        int? SortDirection,
+        bool? ShowMainMeasurements = null,
+        bool? ShowSubMeasurements = null,
+        bool? ShowExtraColumns = null);
 
     public HistoryPageView()
     {
@@ -72,6 +78,7 @@ public partial class HistoryPageView : UserControl
             }
 
             ApplySavedSort();
+            ApplySavedColumnVisibility();
         }
         catch (Exception ex)
         {
@@ -97,6 +104,16 @@ public partial class HistoryPageView : UserControl
         }
     }
 
+    /// <summary>恢复列分组显示开关（旧偏好没有这些字段时保持默认）。</summary>
+    private void ApplySavedColumnVisibility()
+    {
+        if (_savedLayout == null || DataContext is not HistoryQueryViewModel vm) return;
+        if (_savedLayout.ShowMainMeasurements is bool main) vm.ShowMainMeasurements = main;
+        if (_savedLayout.ShowSubMeasurements is bool sub) vm.ShowSubMeasurements = sub;
+        if (_savedLayout.ShowExtraColumns is bool extra) vm.ShowExtraColumns = extra;
+        ApplyColumnVisibility();
+    }
+
     private void SaveColumnLayout()
     {
         if (!_columnLayoutRestored || HistoryDataGrid == null || HistoryDataGrid.Columns.Count == 0) return;
@@ -115,7 +132,10 @@ public partial class HistoryPageView : UserControl
             var sortColumn = HistoryDataGrid.Columns.FirstOrDefault(column => column.SortDirection != null);
             string? sortKey = sortColumn == null ? null : GetColumnKey(sortColumn);
             int? sortDirection = sortColumn?.SortDirection is ListSortDirection direction ? (int)direction : null;
-            var layout = new HistoryGridLayout(columns, sortKey, sortDirection);
+            var vm = DataContext as HistoryQueryViewModel;
+            var layout = new HistoryGridLayout(
+                columns, sortKey, sortDirection,
+                vm?.ShowMainMeasurements, vm?.ShowSubMeasurements, vm?.ShowExtraColumns);
             _savedLayout = layout;
             App.SaveUiPreference("history.columns", JsonSerializer.Serialize(layout));
         }
@@ -195,6 +215,18 @@ public partial class HistoryPageView : UserControl
             return;
         }
 
+        // 导出全部匹配且命中数很大时先二次确认，避免误操作触发长时间大导出。
+        if (vm.ExportAllMatching && vm.TotalRecordCount > HistoryQueryViewModel.ExportConfirmThreshold)
+        {
+            var proceed = UiNotifier.ShowDialog(
+                Window.GetWindow(this),
+                Loc.F("MsgExportConfirmLarge", "This will export {0} record(s) and may take a while. Continue?", vm.TotalRecordCount),
+                Loc.T("BtnExport", "Export"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (proceed != MessageBoxResult.Yes) return;
+        }
+
         var dlg = new SaveFileDialog
         {
             Filter = "Excel Workbook (*.xlsx)|*.xlsx",
@@ -210,6 +242,12 @@ public partial class HistoryPageView : UserControl
             var path = await vm.ExportToExcelAsync(dlg.FileName);
             if (!string.IsNullOrEmpty(path))
             {
+                // 导出动作写入审计日志，与打印报告/标签保持一致的可追溯口径。
+                var logger = GetServices().GetService<AuditLogger>();
+                if (logger != null)
+                    await logger.LogAsync(AuditActions.ExportRecords, Path.GetFileName(path),
+                        detail: $"rows={vm.TotalRecordCount}; scope={(vm.ExportAllMatching ? "all" : "visible")}");
+
                 UiNotifier.Success(Loc.F("MsgExported", "Exported to {0}", Path.GetFileName(path)));
                 var open = UiNotifier.ShowDialog(
                     Window.GetWindow(this),

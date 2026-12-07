@@ -23,6 +23,9 @@ public sealed class SpecSnapshot
     /// <summary>本次启用的测试步骤，逗号分隔：Open,Eta1,Eta2,Eta3,Vac。</summary>
     public string Steps { get; set; } = string.Empty;
 
+    /// <summary>环境数据来源：Sensor / Default / Mock。空串表示旧记录没有该字段。</summary>
+    public string EnvironmentSource { get; set; } = string.Empty;
+
     public double QLo { get; set; }
     public double QHi { get; set; }
     public double OpenPowerLo { get; set; }
@@ -56,7 +59,11 @@ public sealed class SpecSnapshot
         }
     }
 
-    public static SpecSnapshot From(VacuumModelSetting model, CalibrationProfile calibration, AppRuntimeSettings settings)
+    public static SpecSnapshot From(
+        VacuumModelSetting model,
+        CalibrationProfile calibration,
+        AppRuntimeSettings settings,
+        string environmentSource = "")
     {
         var steps = new List<string>(5);
         if (settings.EnableOpenTest) steps.Add("Open");
@@ -70,6 +77,7 @@ public sealed class SpecSnapshot
             ModelName = model.ModelName,
             CalibrationProfile = calibration.ProfileKey,
             Steps = string.Join(',', steps),
+            EnvironmentSource = environmentSource,
             QLo = model.QLo,
             QHi = model.QHi,
             OpenPowerLo = model.OpenPowerLo,

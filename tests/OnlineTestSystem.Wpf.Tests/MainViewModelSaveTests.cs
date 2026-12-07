@@ -1071,6 +1071,171 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
         }
     }
 
+    [Fact]
+    public Task HistoryRefresh_RequeriesWithLastConditions()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+            await using (var db = factory.CreateDbContext())
+            {
+                await db.Database.EnsureCreatedAsync();
+                db.TestRecords.AddRange(
+                    new TestRecord { RecId = "R1", Sn = "SN-A", ModelName = "M", AddTime = DateTime.Today.AddHours(1) },
+                    new TestRecord { RecId = "R2", Sn = "SN-B", ModelName = "M", AddTime = DateTime.Today.AddHours(2) });
+                await db.SaveChangesAsync();
+            }
+
+            var vm = new HistoryQueryViewModel(new OnlineTestRepository(factory), new ExcelReportExporter())
+            {
+                UseTimeRange = true, FromDate = DateTime.Today, ToDate = DateTime.Today
+            };
+            await vm.QueryAsync();
+            Assert.Equal(2, vm.TotalRecordCount);
+            Assert.True(vm.CanRefresh);
+
+            // 用户改动界面上的条件，但刷新应沿用上次成功查询的条件。
+            vm.Keyword = "changed-but-not-queried";
+            vm.QueryFieldIndex = 2;
+
+            // 数据库新增一条记录后刷新，应拉到新数据。
+            await using (var db = factory.CreateDbContext())
+            {
+                db.TestRecords.Add(new TestRecord { RecId = "R3", Sn = "SN-C", ModelName = "M", AddTime = DateTime.Today.AddHours(3) });
+                await db.SaveChangesAsync();
+            }
+            await vm.RefreshCommand.ExecuteAsync(null);
+
+            Assert.Equal(3, vm.TotalRecordCount);
+            Assert.Equal(3, vm.Records.Count);
+            Assert.Contains(vm.Records, r => r.RecId == "R3");
+        });
+
+    [Fact]
+    public Task HistoryClearCommands_ResetBothKeywords()
+        => ui.RunAsync(() =>
+        {
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
+            var vm = new HistoryQueryViewModel(new OnlineTestRepository(factory), new ExcelReportExporter())
+            {
+                Keyword = "db-keyword",
+                RecordFilter = "table-filter"
+            };
+            Assert.Equal("db-keyword", vm.Keyword);
+            Assert.Equal("table-filter", vm.RecordFilter);
+
+            vm.ClearKeywordCommand.Execute(null);
+            vm.ClearRecordFilterCommand.Execute(null);
+
+            Assert.Equal(string.Empty, vm.Keyword);
+            Assert.Equal(string.Empty, vm.RecordFilter);
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public Task Export_ReportsCancelledAndReenablesButton()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+            await using (var db = factory.CreateDbContext())
+            {
+                await db.Database.EnsureCreatedAsync();
+                db.TestRecords.Add(new TestRecord { RecId = "R1", Sn = "SN-A", AddTime = DateTime.Today });
+                await db.SaveChangesAsync();
+            }
+
+            var vm = new HistoryQueryViewModel(new OnlineTestRepository(factory), new ExcelReportExporter())
+            {
+                UseTimeRange = true, FromDate = DateTime.Today, ToDate = DateTime.Today
+            };
+            await vm.QueryAsync();
+            Assert.True(vm.CanExportNow);
+
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+            string path = NewHistoryExportPath();
+            string? result = await vm.ExportToExcelAsync(path, cts.Token);
+
+            Assert.Null(result);
+            Assert.True(vm.HasStatusError);
+            Assert.Contains("取消", vm.StatusText);
+            Assert.True(vm.CanExportNow);
+            Assert.False(vm.IsExporting);
+            if (File.Exists(path)) File.Delete(path);
+        });
+
+    [Fact]
+    public Task HistoryDetail_ShowsTruncationHintForLongSameSnChain()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+            await using (var db = factory.CreateDbContext())
+            {
+                await db.Database.EnsureCreatedAsync();
+                var rows = Enumerable.Range(0, 52).Select(i => new TestRecord
+                {
+                    RecId = $"R{i:D3}", Sn = "SN-SAME", ModelName = "M",
+                    AddTime = DateTime.Today.AddMinutes(i), TestValue = "OK"
+                });
+                db.TestRecords.AddRange(rows);
+                await db.SaveChangesAsync();
+            }
+
+            var detail = new HistoryDetailViewModel(new OnlineTestRepository(factory));
+            var current = new TestRecord { RecId = "R051", Sn = "SN-SAME", ModelName = "M", AddTime = DateTime.Today.AddMinutes(51), TestValue = "OK" };
+            await detail.LoadAsync(current);
+
+            Assert.False(detail.IsBusy);
+            Assert.False(detail.HasError);
+            Assert.Equal(50, detail.SameSnRecords.Count);
+            Assert.True(detail.HasSameSnHint);
+            Assert.Contains("50", detail.SameSnHint);
+        });
+
+    [Fact]
+    public Task QuickRanges_ClearTableFilterAndUseExpectedDates()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+            await using (var db = factory.CreateDbContext())
+            {
+                await db.Database.EnsureCreatedAsync();
+                db.TestRecords.AddRange(
+                    new TestRecord { RecId = "Y1", Sn = "SN-Y", AddTime = DateTime.Today.AddDays(-1).AddHours(10) },
+                    new TestRecord { RecId = "T1", Sn = "SN-T", AddTime = DateTime.Today.AddHours(10) });
+                await db.SaveChangesAsync();
+            }
+
+            var vm = new HistoryQueryViewModel(new OnlineTestRepository(factory), new ExcelReportExporter());
+            // 默认值应与“近 7 天”快捷范围一致（今天在内共 7 天）。
+            Assert.Equal(DateTime.Today.AddDays(-6), vm.FromDate);
+
+            vm.RecordFilter = "leftover-filter";
+            await vm.QuickYesterdayCommand.ExecuteAsync(null);
+
+            // 快捷范围清空表内筛选，只保留昨天记录。
+            Assert.Equal(string.Empty, vm.RecordFilter);
+            Assert.True(vm.UseTimeRange);
+            Assert.Equal(DateTime.Today.AddDays(-1), vm.FromDate);
+            Assert.Equal(vm.FromDate, vm.ToDate);
+            Assert.Equal(1, vm.TotalRecordCount);
+            Assert.Contains(vm.Records, r => r.RecId == "Y1");
+
+            // “近 7 天”同样清空表内筛选，并覆盖今天与昨天。
+            vm.RecordFilter = "again";
+            await vm.QuickLast7DaysCommand.ExecuteAsync(null);
+            Assert.Equal(string.Empty, vm.RecordFilter);
+            Assert.Equal(DateTime.Today.AddDays(-6), vm.FromDate);
+            Assert.Equal(2, vm.TotalRecordCount);
+        });
+
     private sealed class HistoryQueryInterceptor : DbCommandInterceptor
     {
         public bool FailReads { get; set; }

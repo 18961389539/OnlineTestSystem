@@ -90,7 +90,8 @@ public sealed class MockHardwareState
             return new EnvironmentReading(
                 Math.Round(temperature, 1),
                 Math.Round(humidity, 1),
-                Math.Round(atmosphere, 2));
+                Math.Round(atmosphere, 2),
+                "Mock");
         }
     }
 }

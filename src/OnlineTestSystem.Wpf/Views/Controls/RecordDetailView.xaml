@@ -266,6 +266,8 @@
                 <TextBlock Text="{DynamicResource HdEnvironmentDefault}" Style="{StaticResource HdLabel}"
                            TextWrapping="Wrap" Margin="0,6,0,0"
                            Visibility="{Binding IsEnvironmentDefault, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <TextBlock Text="{Binding EnvironmentSourceText}" Style="{StaticResource HdLabel}"
+                           TextWrapping="Wrap" Margin="0,2,0,0" />
 
                 <!-- 同 SN 复测链 -->
                 <TextBlock Text="{DynamicResource HdSameSn}" Style="{StaticResource HdSectionTitle}" />

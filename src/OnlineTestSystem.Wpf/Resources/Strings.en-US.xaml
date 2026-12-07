@@ -23,6 +23,7 @@
     <sys:String x:Key="LblLastBarcode">Last barcode:</sys:String>
     <sys:String x:Key="LblTestWorkflow">Scan or enter a barcode, then power on to start testing automatically; power off when prompted.</sys:String>
     <sys:String x:Key="BtnReset">Reset</sys:String>
+    <sys:String x:Key="BtnClear">Clear</sys:String>
     <sys:String x:Key="LblBlastAirVolume">Blast Air Volume</sys:String>
     <sys:String x:Key="LblInputPower">Input Power</sys:String>
     <sys:String x:Key="LblOpenCurrent">Open Current</sys:String>
@@ -176,6 +177,8 @@
     <sys:String x:Key="HdClose">Close</sys:String>
     <sys:String x:Key="BtnViewDetail">Details</sys:String>
     <sys:String x:Key="TipViewDetail">View measurements, margin, test conditions and same-SN retests for the selected record</sys:String>
+    <sys:String x:Key="BtnLoadMore">Load more</sys:String>
+    <sys:String x:Key="TipHistoryLoadMore">Append the next batch ordered by time; the yield summary always uses the full query result</sys:String>
     <sys:String x:Key="HdModel">Model</sys:String>
     <sys:String x:Key="HdTime">Test time</sys:String>
     <sys:String x:Key="HdMeasurements">Measurements &amp; margin</sys:String>
@@ -191,6 +194,11 @@
     <sys:String x:Key="HdLimitSource">Limit source</sys:String>
     <sys:String x:Key="HdCalibration">Calibration</sys:String>
     <sys:String x:Key="HdSteps">Test steps</sys:String>
+    <sys:String x:Key="HdEnvSourceFormat">Environment data: {0}</sys:String>
+    <sys:String x:Key="HdEnvSourceSensor">Sensor reading</sys:String>
+    <sys:String x:Key="HdEnvSourceDefault">Configured default</sys:String>
+    <sys:String x:Key="HdEnvSourceMock">Simulated data</sys:String>
+    <sys:String x:Key="HdEnvSourceUnknown">Environment data: not recorded (legacy record)</sys:String>
     <sys:String x:Key="HdLimitSnapshot">Record snapshot</sys:String>
     <sys:String x:Key="HdLimitCurrent">Current model limits</sys:String>
     <sys:String x:Key="HdNotRecorded">Not recorded</sys:String>
@@ -200,6 +208,18 @@
     <sys:String x:Key="HdSameSnUnits">Units: P2 W · Eta % · Vacuum kPa</sys:String>
     <sys:String x:Key="HdSnUntraceable">Barcode is not enabled; retests cannot be linked by SN.</sys:String>
     <sys:String x:Key="HdSingleTest">This SN has only one test record.</sys:String>
+    <sys:String x:Key="HdSameSnTruncated">Showing only the latest {0} retests (this SN has more records).</sys:String>
+    <sys:String x:Key="TipHistoryRefresh">Re-run the previous query against the database to pick up records added after a test; keeps the current conditions.</sys:String>
+    <sys:String x:Key="TipHistoryClearKeyword">Clear the database query keyword above.</sys:String>
+    <sys:String x:Key="TipHistoryClearFilter">Clear the table-only filter keyword (affects loaded rows only).</sys:String>
+    <sys:String x:Key="BtnCancelExport">Cancel export</sys:String>
+    <sys:String x:Key="TipBtnCancelExport">Cancel the in-progress export (takes effect during query and before writing the file).</sys:String>
+    <sys:String x:Key="MsgExportConfirmLarge">This will export {0} record(s) and may take a while. Continue?</sys:String>
+    <sys:String x:Key="MsgExportPreparing">Preparing export...</sys:String>
+    <sys:String x:Key="MsgExportQuerying">Querying all matching records...</sys:String>
+    <sys:String x:Key="MsgExportWriting">Writing {0} record(s) to Excel...</sys:String>
+    <sys:String x:Key="MsgExportDone">Export complete.</sys:String>
+    <sys:String x:Key="MsgExportCancelled">Export cancelled.</sys:String>
     <sys:String x:Key="HdBusy">Loading...</sys:String>
     <sys:String x:Key="HdError">Failed to load detail: {0}</sys:String>
     <sys:String x:Key="HdSelectRecord">Select a row in the history table to view measurements, margin and same-SN retests.</sys:String>
@@ -320,7 +340,9 @@
     <sys:String x:Key="MsgModelDeleted">Deleted model: {0}</sys:String>
     <sys:String x:Key="MsgModelSelected">Selected active model: {0}</sys:String>
     <sys:String x:Key="MsgCombinationSaved">Test combination &amp; runtime settings saved.</sys:String>
-    <sys:String x:Key="MsgHistoryPaged">Showing latest {0} of {1} record(s). Table search only filters loaded records.</sys:String>
+    <sys:String x:Key="MsgHistoryPaged">Showing latest {0} of {1} record(s). Use Load more for older rows; table search only filters loaded records.</sys:String>
+    <sys:String x:Key="MsgHistoryResultScope">Visible {0} · Loaded {1} · Query hits {2} (OK {3} / NG {4})</sys:String>
+    <sys:String x:Key="MsgHistoryLoadMoreFailed">Failed to load more records: {0}</sys:String>
     <sys:String x:Key="MsgHistoryFound">Found {0} record(s).</sys:String>
     <sys:String x:Key="MsgNoRecords">No records to export.</sys:String>
     <sys:String x:Key="MsgExported">Exported {0} record(s) to {1}</sys:String>
@@ -466,6 +488,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="LblKeyword">Keyword:</sys:String>
     <sys:String x:Key="OptAllRecords">All records</sys:String>
     <sys:String x:Key="MsgQueryNeedCondition">Enter a keyword or enable the time range.</sys:String>
+    <sys:String x:Key="MsgQueryNeedConditionNg">Enter a keyword, enable the time range, or enable NG-only.</sys:String>
     <sys:String x:Key="MsgHistoryInvalidDateRange">The start date must be on or before the end date.</sys:String>
 
     <!-- Admin badge -->
@@ -496,6 +519,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="BtnGoDebug">Open Debug</sys:String>
     <sys:String x:Key="LblLiveWaveform">Live Power / Current Waveform</sys:String>
     <sys:String x:Key="ChipToday">Today</sys:String>
+    <sys:String x:Key="ChipYesterday">Yesterday</sys:String>
     <sys:String x:Key="ChipLast7Days">Last 7 Days</sys:String>
     <sys:String x:Key="ChipThisMonth">This Month</sys:String>
     <sys:String x:Key="ChipNgOnly">NG Only</sys:String>
@@ -1148,6 +1172,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="AuditActionDeviceSelfTest">Device self-test</sys:String>
     <sys:String x:Key="AuditActionPrintReport">Report printed</sys:String>
     <sys:String x:Key="AuditActionPrintLabel">Label printed</sys:String>
+    <sys:String x:Key="AuditActionExportRecords">Records exported</sys:String>
     <sys:String x:Key="UaOk">OK</sys:String>
     <sys:String x:Key="UaFailed">Failed</sys:String>
     <sys:String x:Key="UaChangedFields">{0} field(s) changed</sys:String>

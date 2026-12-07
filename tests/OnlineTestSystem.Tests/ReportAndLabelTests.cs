@@ -48,13 +48,14 @@ public class ReportAndLabelTests
     public void SpecSnapshot_RoundTrips_AndKeepsSteps()
     {
         var settings = new AppRuntimeSettings { EnableOpenTest = true, EnableVacTest = true };
-        var json = SpecSnapshot.From(Model(), new CalibrationProfile { ProfileKey = "Amend3a" }, settings).ToJson();
+        var json = SpecSnapshot.From(Model(), new CalibrationProfile { ProfileKey = "Amend3a" }, settings, "Sensor").ToJson();
 
         var parsed = SpecSnapshot.TryParse(json);
 
         Assert.NotNull(parsed);
         Assert.Equal("C3003-B3", parsed!.ModelName);
         Assert.Equal("Amend3a", parsed.CalibrationProfile);
+        Assert.Equal("Sensor", parsed.EnvironmentSource);
         Assert.True(parsed.HasStep("Open"));
         Assert.False(parsed.HasStep("Eta1"));
         Assert.True(parsed.HasStep("Vac"));

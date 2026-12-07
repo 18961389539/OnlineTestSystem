@@ -133,6 +133,43 @@ public class SqliteRepositoryAndExportTests : IDisposable
     }
 
     [Fact]
+    public async Task QueryRecords_NgOnlyCountsAndPaging_Work()
+    {
+        var repo = new OnlineTestRepository(_factory);
+        var t = new DateTime(2026, 12, 5, 8, 0, 0);
+
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.TestRecords.AddRange(
+                new TestRecord { RecId = "P1", Sn = "S1", ModelName = "M", AddTime = t, TestValue = "OK" },
+                new TestRecord { RecId = "N1", Sn = "S2", ModelName = "M", AddTime = t.AddMinutes(1), TestValue = "NG" },
+                new TestRecord { RecId = "N2", Sn = "S3", ModelName = "M", AddTime = t.AddMinutes(2), TestValue = "ng" },
+                new TestRecord { RecId = "P2", Sn = "S4", ModelName = "M", AddTime = t.AddMinutes(3), TestValue = "OK" });
+            await db.SaveChangesAsync();
+        }
+
+        var counts = await repo.GetRecordCountsAsync(HistoryQueryType.All, null, null, null);
+        Assert.Equal(4, counts.Total);
+        Assert.Equal(2, counts.Ok);
+        Assert.Equal(2, counts.Ng);
+
+        var ngRows = await repo.QueryRecordsAsync(HistoryQueryType.All, null, null, null, ngOnly: true);
+        Assert.Equal(2, ngRows.Count);
+        Assert.All(ngRows, row => Assert.Equal("NG", row.TestValue, StringComparer.OrdinalIgnoreCase));
+
+        var page1 = await repo.QueryRecordsPagedAsync(
+            HistoryQueryType.All, null, null, null, maxRows: 1, skipRows: 0, ngOnly: true);
+        Assert.Equal(2, page1.TotalCount);
+        Assert.Single(page1.Records);
+        Assert.Equal("N2", page1.Records[0].RecId);
+
+        var page2 = await repo.QueryRecordsPagedAsync(
+            HistoryQueryType.All, null, null, null, maxRows: 1, skipRows: 1, ngOnly: true);
+        Assert.Single(page2.Records);
+        Assert.Equal("N1", page2.Records[0].RecId);
+    }
+
+    [Fact]
     public async Task LegacyImporter_And_ExcelExporter_WorkWithRealLegacyFiles()
     {
         var legacyDir = @"D:\projects\私活\空气特性在线测试\在线测试20260629英文";

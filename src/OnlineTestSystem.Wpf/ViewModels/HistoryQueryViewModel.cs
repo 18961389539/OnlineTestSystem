@@ -11,6 +11,8 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 
 public partial class HistoryQueryViewModel : ObservableObject
 {
+    private const int PageSize = 1000;
+
     private readonly OnlineTestRepository _repo;
     private readonly ExcelReportExporter _exporter;
     private CancellationTokenSource? _detailLoadCts;
@@ -36,16 +38,46 @@ public partial class HistoryQueryViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ExportVisibleScopeText))]
+    [NotifyPropertyChangedFor(nameof(CanExportNow))]
     private int _visibleRecordCount;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ExportAllScopeText))]
+    [NotifyPropertyChangedFor(nameof(CanLoadMore))]
+    [NotifyPropertyChangedFor(nameof(CanExportNow))]
     private int _totalRecordCount;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResultCountText))]
+    private int _queryOkCount;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResultCountText))]
+    private int _queryNgCount;
     [ObservableProperty] private int _visibleOkCount;
     [ObservableProperty] private int _visibleNgCount;
     [ObservableProperty] private bool _filterNgOnly;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanLoadMore))]
+    private bool _isLoadingMore;
+
+    public bool CanLoadMore => HasQueried && Records.Count < TotalRecordCount && !IsLoadingMore && !QueryCommand.IsRunning;
     [ObservableProperty] private string _resultCountText = string.Empty;
-    [ObservableProperty] private bool _hasQueried;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanLoadMore))]
+    private bool _hasQueried;
     [ObservableProperty] private bool _exportAllMatching;
+
+    // 导出全部匹配时的后台执行状态：进度、取消与按钮可用性
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanExportNow))]
+    private bool _isExporting;
+    [ObservableProperty] private int _exportProgress;
+    [ObservableProperty] private string _exportProgressText = string.Empty;
+
+    private CancellationTokenSource? _exportCts;
+
+    /// <summary>导出阈值：导出全部匹配超过该条数时在 UI 层二次确认。</summary>
+    public const int ExportConfirmThreshold = 5000;
+
+    public bool CanExportNow => CanExport && !IsExporting;
 
     public bool ShowEmptyState => !HasQueried || VisibleRecordCount == 0;
     public string EmptyStateTitle => HasQueried
@@ -73,6 +105,8 @@ public partial class HistoryQueryViewModel : ObservableObject
     public bool CanExport => VisibleRecordCount > 0;
 
     private bool _isUpdatingRecords;
+    private bool _isResetting;
+    private bool _lastNgOnly;
 
     partial void OnRecordFilterChanged(string value)
     {
@@ -81,11 +115,22 @@ public partial class HistoryQueryViewModel : ObservableObject
         UpdateVisibleRecordCount();
     }
 
+    /// <summary>清空数据库查询关键词（上方）。</summary>
+    [RelayCommand]
+    private void ClearKeyword() => Keyword = string.Empty;
+
+    /// <summary>清空表内二次筛选关键词（下方，仅影响已加载行）。</summary>
+    [RelayCommand]
+    private void ClearRecordFilter() => RecordFilter = string.Empty;
+
     partial void OnFilterNgOnlyChanged(bool value)
     {
+        if (_isResetting) return;
         ExportAllMatching = false;
         RecordView.Refresh();
         UpdateVisibleRecordCount();
+        // NG 现在是数据库层条件：已有查询结果时立即重查，避免和分页口径不一致。
+        if (HasQueried && !QueryCommand.IsRunning) _ = QueryAsync();
     }
 
     partial void OnSelectedRecordChanged(TestRecord? value)
@@ -134,9 +179,18 @@ public partial class HistoryQueryViewModel : ObservableObject
 
     partial void OnVisibleRecordCountChanged(int value)
     {
-        ResultCountText = Loc.F("MsgHistoryVisibleCount", "Visible rows: {0}", value);
+        ResultCountText = Loc.F(
+            "MsgHistoryResultScope",
+            "可见 {0} · 已加载 {1} · 查询命中 {2}（OK {3} / NG {4}）",
+            value, Records.Count, TotalRecordCount, QueryOkCount, QueryNgCount);
         OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(CanExport));
+    }
+
+    partial void OnTotalRecordCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(ResultCountText));
+        OnPropertyChanged(nameof(CanLoadMore));
     }
 
     partial void OnHasQueriedChanged(bool value)
@@ -144,14 +198,17 @@ public partial class HistoryQueryViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(EmptyStateTitle));
         OnPropertyChanged(nameof(EmptyStateHint));
+        OnPropertyChanged(nameof(CanLoadMore));
+        OnPropertyChanged(nameof(CanRefresh));
+        RefreshCommand?.NotifyCanExecuteChanged();
     }
 
     // 查询条件：字段下拉 + 单一关键词 + 独立时间范围开关（不再用互斥单选）
     [ObservableProperty] private int _queryFieldIndex;
     [ObservableProperty] private string _keyword = string.Empty;
     [ObservableProperty] private bool _useTimeRange;
-    // 默认给出近 7 天范围：首次勾选时间筛选时不会突然落到"今天"而把历史数据全部过滤掉
-    [ObservableProperty] private DateTime _fromDate = DateTime.Today.AddDays(-7);
+    // 默认与“近 7 天”快捷范围一致（今天在内共 7 天）：首次勾选时间筛选不会落到“今天”而过滤掉历史数据
+    [ObservableProperty] private DateTime _fromDate = DateTime.Today.AddDays(-6);
     [ObservableProperty] private DateTime _toDate = DateTime.Today;
     [ObservableProperty] private string _statusText = string.Empty;
     [ObservableProperty] private bool _hasStatusError;
@@ -190,7 +247,10 @@ public partial class HistoryQueryViewModel : ObservableObject
         {
             if (!_isUpdatingRecords) UpdateVisibleRecordCount();
         };
-        ResultCountText = Loc.F("MsgHistoryVisibleCount", "Visible rows: {0}", 0);
+        ResultCountText = Loc.F(
+            "MsgHistoryResultScope",
+            "可见 {0} · 已加载 {1} · 查询命中 {2}（OK {3} / NG {4}）",
+            0, 0, 0, 0, 0);
     }
 
     [RelayCommand]
@@ -213,21 +273,33 @@ public partial class HistoryQueryViewModel : ObservableObject
     [RelayCommand]
     private void ResetConditions()
     {
-        CancelDetailLoad();
-        IsDetailOpen = false;
-        QueryFieldIndex = 0;
-        Keyword = string.Empty;
-        UseTimeRange = false;
-        FromDate = DateTime.Today.AddDays(-7);
-        ToDate = DateTime.Today;
-        FilterNgOnly = false;
-        RecordFilter = string.Empty;
-        ExportAllMatching = false;
-        Records.Clear();
-        HasQueried = false;
-        TotalRecordCount = 0;
-        UpdateVisibleRecordCount();
-        SetStatus(string.Empty);
+        _isResetting = true;
+        try
+        {
+            CancelDetailLoad();
+            IsDetailOpen = false;
+            QueryFieldIndex = 0;
+            Keyword = string.Empty;
+            UseTimeRange = false;
+            FromDate = DateTime.Today.AddDays(-6);
+            ToDate = DateTime.Today;
+            FilterNgOnly = false;
+            RecordFilter = string.Empty;
+            ExportAllMatching = false;
+            Records.Clear();
+            HasQueried = false;
+            TotalRecordCount = 0;
+            QueryOkCount = 0;
+            QueryNgCount = 0;
+            _lastNgOnly = false;
+            UpdateVisibleRecordCount();
+            SetStatus(string.Empty);
+            OnPropertyChanged(nameof(CanLoadMore));
+        }
+        finally
+        {
+            _isResetting = false;
+        }
     }
 
     [RelayCommand]
@@ -245,12 +317,14 @@ public partial class HistoryQueryViewModel : ObservableObject
         DateTime? from = UseTimeRange ? FromDate : null;
         DateTime? to = UseTimeRange ? ToDate : null;
 
-        // 空关键词且未勾选时间范围时，明确提示而不是静默查全部。
-        if (kw == null && !UseTimeRange)
+        // 空关键词、未勾选时间范围且未勾选仅看 NG 时，明确提示而不是静默查全部。
+        if (kw == null && !UseTimeRange && !FilterNgOnly)
         {
-            SetStatus(Loc.T("MsgQueryNeedCondition", "Enter a keyword or enable the time range."), isError: true);
+            SetStatus(Loc.T("MsgQueryNeedConditionNg", "Enter a keyword, enable the time range, or enable NG-only."), isError: true);
             HasQueried = false;
             TotalRecordCount = 0;
+            QueryOkCount = 0;
+            QueryNgCount = 0;
             Records.Clear();
             UpdateVisibleRecordCount();
             return;
@@ -261,17 +335,24 @@ public partial class HistoryQueryViewModel : ObservableObject
             SetStatus(Loc.T("MsgHistoryInvalidDateRange", "The start date must be on or before the end date."), isError: true);
             HasQueried = false;
             TotalRecordCount = 0;
+            QueryOkCount = 0;
+            QueryNgCount = 0;
             Records.Clear();
             UpdateVisibleRecordCount();
             return;
         }
 
-        var (list, total) = await _repo.QueryRecordsPagedAsync(type, kw, from, to, maxRows: 1000);
+        var (list, total) = await _repo.QueryRecordsPagedAsync(
+            type, kw, from, to, maxRows: PageSize, skipRows: 0, ngOnly: FilterNgOnly);
+        var counts = await _repo.GetRecordCountsAsync(type, kw, from, to, ngOnly: FilterNgOnly);
         _lastQueryType = type;
         _lastKeyword = kw;
         _lastFromDate = from;
         _lastToDate = to;
-        TotalRecordCount = total;
+        _lastNgOnly = FilterNgOnly;
+        TotalRecordCount = counts.Total;
+        QueryOkCount = counts.Ok;
+        QueryNgCount = counts.Ng;
         _isUpdatingRecords = true;
         try
         {
@@ -285,9 +366,88 @@ public partial class HistoryQueryViewModel : ObservableObject
         RecordView.Refresh();
         HasQueried = true;
         UpdateVisibleRecordCount();
-        SetStatus(total > Records.Count
-            ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Table search only filters loaded records.", Records.Count, total)
+        OnPropertyChanged(nameof(CanLoadMore));
+        SetStatus(counts.Total > Records.Count
+            ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Use Load more for older rows; table search only filters loaded records.", Records.Count, counts.Total)
             : Loc.F("MsgHistoryFound", "Found {0} record(s).", Records.Count));
+    }
+
+    /// <summary>
+    /// 用上次的条件重新查询数据库：新测试完成后无需重填条件即可刷新。
+    /// 未查询过或查询进行中时不执行，避免误触发无条件的全量查询。
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanRefresh))]
+    private async Task RefreshAsync()
+    {
+        if (!HasQueried) return;
+        ExportAllMatching = false;
+        var (list, total) = await _repo.QueryRecordsPagedAsync(
+            _lastQueryType, _lastKeyword, _lastFromDate, _lastToDate,
+            maxRows: PageSize, skipRows: 0, ngOnly: _lastNgOnly);
+        var counts = await _repo.GetRecordCountsAsync(
+            _lastQueryType, _lastKeyword, _lastFromDate, _lastToDate, ngOnly: _lastNgOnly);
+        TotalRecordCount = counts.Total;
+        QueryOkCount = counts.Ok;
+        QueryNgCount = counts.Ng;
+        _isUpdatingRecords = true;
+        try
+        {
+            Records.Clear();
+            foreach (var item in list) Records.Add(item);
+        }
+        finally
+        {
+            _isUpdatingRecords = false;
+        }
+        RecordView.Refresh();
+        UpdateVisibleRecordCount();
+        SetStatus(counts.Total > Records.Count
+            ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Use Load more for older rows; table search only filters loaded records.", Records.Count, counts.Total)
+            : Loc.F("MsgHistoryFound", "Found {0} record(s).", Records.Count));
+    }
+
+    public bool CanRefresh => HasQueried && !QueryCommand.IsRunning && RefreshCommand?.IsRunning != true;
+
+    /// <summary>分页加载下一批：统计口径仍以全量查询结果为准。</summary>
+    [RelayCommand]
+    private async Task LoadMoreAsync()
+    {
+        if (!CanLoadMore) return;
+        IsLoadingMore = true;
+        try
+        {
+            var (list, _) = await _repo.QueryRecordsPagedAsync(
+                _lastQueryType, _lastKeyword, _lastFromDate, _lastToDate,
+                maxRows: PageSize, skipRows: Records.Count, ngOnly: _lastNgOnly);
+            var counts = await _repo.GetRecordCountsAsync(
+                _lastQueryType, _lastKeyword, _lastFromDate, _lastToDate, ngOnly: _lastNgOnly);
+            _isUpdatingRecords = true;
+            try
+            {
+                foreach (var item in list) Records.Add(item);
+            }
+            finally
+            {
+                _isUpdatingRecords = false;
+            }
+            RecordView.Refresh();
+            TotalRecordCount = counts.Total;
+            QueryOkCount = counts.Ok;
+            QueryNgCount = counts.Ng;
+            UpdateVisibleRecordCount();
+            SetStatus(counts.Total > Records.Count
+                ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Use Load more for older rows; table search only filters loaded records.", Records.Count, counts.Total)
+                : Loc.F("MsgHistoryFound", "Found {0} record(s).", Records.Count));
+        }
+        catch (Exception ex)
+        {
+            SetStatus(Loc.F("MsgHistoryLoadMoreFailed", "Failed to load more records: {0}", ex.Message), isError: true);
+        }
+        finally
+        {
+            IsLoadingMore = false;
+            OnPropertyChanged(nameof(CanLoadMore));
+        }
     }
 
     private void SetStatus(string message, bool isError = false)
@@ -312,32 +472,35 @@ public partial class HistoryQueryViewModel : ObservableObject
         VisibleNgCount = ng;
     }
 
-    [RelayCommand]
-    private Task QuickTodayAsync()
+    /// <summary>
+    /// 应用快捷时间范围并查询。清空表内二次筛选，避免旧关键字残留导致“时间对了却空表”的困惑。
+    /// 查询关键词（上方）是数据库条件，不影响快捷范围语义，故保留。
+    /// </summary>
+    private Task ApplyQuickRangeAsync(DateTime from, DateTime to)
     {
+        RecordFilter = string.Empty;
         UseTimeRange = true;
-        FromDate = DateTime.Today;
-        ToDate = DateTime.Today;
+        FromDate = from;
+        ToDate = to;
         return QueryAsync();
     }
 
     [RelayCommand]
-    private Task QuickLast7DaysAsync()
+    private Task QuickTodayAsync() => ApplyQuickRangeAsync(DateTime.Today, DateTime.Today);
+
+    [RelayCommand]
+    private Task QuickYesterdayAsync()
     {
-        UseTimeRange = true;
-        FromDate = DateTime.Today.AddDays(-6);
-        ToDate = DateTime.Today;
-        return QueryAsync();
+        var yesterday = DateTime.Today.AddDays(-1);
+        return ApplyQuickRangeAsync(yesterday, yesterday);
     }
+
+    [RelayCommand]
+    private Task QuickLast7DaysAsync() => ApplyQuickRangeAsync(DateTime.Today.AddDays(-6), DateTime.Today);
 
     [RelayCommand]
     private Task QuickThisMonthAsync()
-    {
-        UseTimeRange = true;
-        FromDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-        ToDate = DateTime.Today;
-        return QueryAsync();
-    }
+        => ApplyQuickRangeAsync(new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), DateTime.Today);
 
     /// <summary>
     /// 生成报告数据：限值优先取记录内的规格快照；旧记录没有快照时回退到同名机型。
@@ -360,7 +523,11 @@ public partial class HistoryQueryViewModel : ObservableObject
         return null;
     }
 
-    public async Task<string?> ExportToExcelAsync(string? customSavePath = null)
+    /// <summary>
+    /// 导出 Excel。全量导出走后台线程并支持取消；UI 线程只读一次范围快照。
+    /// 保留原有返回值与状态文案语义，供页面与单测共用。
+    /// </summary>
+    public async Task<string?> ExportToExcelAsync(string? customSavePath = null, CancellationToken ct = default)
     {
         var unavailableReason = GetExportUnavailableReason();
         if (unavailableReason != null)
@@ -369,13 +536,10 @@ public partial class HistoryQueryViewModel : ObservableObject
             return null;
         }
 
-        var exportList = ExportAllMatching
-            ? TotalRecordCount > Records.Count
-                ? await _repo.QueryRecordsAsync(_lastQueryType, _lastKeyword, _lastFromDate, _lastToDate)
-                : Records.ToList()
-            : RecordView.Cast<TestRecord>().ToList();
-
-        if (exportList.Count == 0)
+        // 表内筛选的集合视图只能在 UI 线程访问，先在调用线程做一次快照。
+        bool exportAll = ExportAllMatching;
+        List<TestRecord>? visibleSnapshot = exportAll ? null : RecordView.Cast<TestRecord>().ToList();
+        if (!exportAll && visibleSnapshot!.Count == 0)
         {
             SetStatus(Loc.T("MsgExportQueryResultsChanged", "No matching records remain to export. Please query again."), isError: true);
             return null;
@@ -388,10 +552,83 @@ public partial class HistoryQueryViewModel : ObservableObject
             : App.ExportDirectory;
         Directory.CreateDirectory(exportDir);
         string target = customSavePath ?? Path.Combine(exportDir, $"{DateTime.Now:yyyyMMddHHmmss}.xlsx");
+        string sheetName = Loc.T("XlsxSheetRawRecords", "Raw Records");
 
-        _exporter.ExportRecords(exportList, template, target,
-            Loc.T("XlsxSheetRawRecords", "Raw Records"));
-        SetStatus(Loc.F("MsgExported", "Exported {0} record(s) to {1}", exportList.Count, target));
-        return target;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _exportCts = linked;
+        IsExporting = true;
+        ExportProgress = 0;
+        UpdateExportProgress(0, Loc.T("MsgExportPreparing", "Preparing export..."));
+
+        try
+        {
+            // 查询与写盘放到后台线程：大结果集时界面保持可响应，并可在阶段间取消。
+            var exportList = await Task.Run(async () =>
+            {
+                List<TestRecord> list;
+                if (exportAll && (visibleSnapshot == null))
+                {
+                    UpdateExportProgress(15, Loc.T("MsgExportQuerying", "Querying all matching records..."));
+                    linked.Token.ThrowIfCancellationRequested();
+                    list = await _repo.QueryRecordsAsync(
+                        _lastQueryType, _lastKeyword, _lastFromDate, _lastToDate, _lastNgOnly, linked.Token);
+                }
+                else
+                {
+                    list = exportAll ? Records.ToList() : visibleSnapshot!;
+                }
+
+                if (list.Count == 0) return list;
+                linked.Token.ThrowIfCancellationRequested();
+                UpdateExportProgress(60, Loc.F("MsgExportWriting", "Writing {0} record(s) to Excel...", list.Count));
+                _exporter.ExportRecords(list, template, target, sheetName);
+                return list;
+            }, linked.Token);
+
+            if (exportList.Count == 0)
+            {
+                SetStatus(Loc.T("MsgExportQueryResultsChanged", "No matching records remain to export. Please query again."), isError: true);
+                return null;
+            }
+
+            UpdateExportProgress(100, Loc.T("MsgExportDone", "Export complete."));
+            SetStatus(Loc.F("MsgExported", "Exported {0} record(s) to {1}", exportList.Count, target));
+            return target;
+        }
+        catch (OperationCanceledException)
+        {
+            SetStatus(Loc.T("MsgExportCancelled", "Export cancelled."), isError: true);
+            return null;
+        }
+        finally
+        {
+            IsExporting = false;
+            ExportProgress = 0;
+            ExportProgressText = string.Empty;
+            if (ReferenceEquals(_exportCts, linked)) _exportCts = null;
+        }
+    }
+
+    /// <summary>取消进行中的全量导出（在查询阶段与写盘前生效）。</summary>
+    [RelayCommand]
+    private void CancelExport() => _exportCts?.Cancel();
+
+    /// <summary>后台线程更新进度时切回 UI 线程，测试宿主无 Application 时直接更新。</summary>
+    private void UpdateExportProgress(int percent, string text)
+       {
+        var app = System.Windows.Application.Current;
+        if (app == null || app.Dispatcher.CheckAccess())
+        {
+            ExportProgress = percent;
+            ExportProgressText = text;
+        }
+        else
+        {
+            app.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                ExportProgress = percent;
+                ExportProgressText = text;
+            }));
+        }
     }
 }

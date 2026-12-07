@@ -442,12 +442,17 @@ public sealed class OnlineTestRepository
         DateTime? fromDate,
         DateTime? toDate,
         int maxRows = 1000,
+        int skipRows = 0,
+        bool ngOnly = false,
         CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        var q = BuildRecordQuery(db, queryType, keyword, fromDate, toDate);
+        var q = BuildRecordQuery(db, queryType, keyword, fromDate, toDate, ngOnly);
         int total = await q.CountAsync(ct);
-        var rows = await q.OrderByDescending(x => x.AddTime).Take(maxRows).ToListAsync(ct);
+        var rows = await q.OrderByDescending(x => x.AddTime)
+            .Skip(Math.Max(0, skipRows))
+            .Take(Math.Clamp(maxRows, 1, 5000))
+            .ToListAsync(ct);
         return (rows, total);
     }
 
@@ -456,12 +461,30 @@ public sealed class OnlineTestRepository
         string? keyword,
         DateTime? fromDate,
         DateTime? toDate,
+        bool ngOnly = false,
         CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        return await BuildRecordQuery(db, queryType, keyword, fromDate, toDate)
+        return await BuildRecordQuery(db, queryType, keyword, fromDate, toDate, ngOnly)
             .OrderByDescending(x => x.AddTime)
             .ToListAsync(ct);
+    }
+
+    /// <summary>全量结果统计：不受分页影响，供历史页顶部良率摘要使用。</summary>
+    public async Task<(int Total, int Ok, int Ng)> GetRecordCountsAsync(
+        HistoryQueryType queryType,
+        string? keyword,
+        DateTime? fromDate,
+        DateTime? toDate,
+        bool ngOnly = false,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        var q = BuildRecordQuery(db, queryType, keyword, fromDate, toDate, ngOnly);
+        int total = await q.CountAsync(ct);
+        int ok = await q.CountAsync(x => EF.Functions.Collate(x.TestValue, "NOCASE") == "OK", ct);
+        int ng = await q.CountAsync(x => EF.Functions.Collate(x.TestValue, "NOCASE") == "NG", ct);
+        return (total, ok, ng);
     }
 
     /// <summary>按 SN 精确查询测试记录，用于详情抽屉中的同 SN 复测链。</summary>
@@ -487,7 +510,8 @@ public sealed class OnlineTestRepository
         HistoryQueryType queryType,
         string? keyword,
         DateTime? fromDate,
-        DateTime? toDate)
+        DateTime? toDate,
+        bool ngOnly = false)
     {
         IQueryable<TestRecord> q = db.TestRecords.AsNoTracking();
 
@@ -516,6 +540,8 @@ public sealed class OnlineTestRepository
             var to = toDate.Value.Date.AddDays(1);
             q = q.Where(x => x.AddTime < to);
         }
+        if (ngOnly)
+            q = q.Where(x => EF.Functions.Collate(x.TestValue, "NOCASE") == "NG");
         return q;
     }
 }

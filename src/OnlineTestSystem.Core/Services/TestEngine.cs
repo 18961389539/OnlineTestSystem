@@ -253,10 +253,12 @@ public sealed class TestEngine
                 double t = reading.Value.Temperature is >= 5 and <= 35 ? reading.Value.Temperature : _settings.DefaultTempC;
                 double h = reading.Value.Humidity is >= 10 and <= 80 ? reading.Value.Humidity : _settings.DefaultHumidityRh;
                 double p = reading.Value.AtmosphericPressure is > 95 and < 107 ? reading.Value.AtmosphericPressure : _settings.DefaultPressureKpa;
-                return new EnvironmentReading(t, h, p);
+                string source = string.IsNullOrWhiteSpace(reading.Value.Source) ? "Sensor" : reading.Value.Source;
+                return new EnvironmentReading(t, h, p, source);
             }
         }
-        return new EnvironmentReading(_settings.DefaultTempC, _settings.DefaultHumidityRh, _settings.DefaultPressureKpa);
+        return new EnvironmentReading(
+            _settings.DefaultTempC, _settings.DefaultHumidityRh, _settings.DefaultPressureKpa, "Default");
     }
 
     public async Task<TestRecord?> RunSingleTestSequenceAsync(
@@ -322,7 +324,7 @@ public sealed class TestEngine
                 EnvTempC = env.Temperature,
                 EnvHumiRh = env.Humidity,
                 EnvPressureKpa = env.AtmosphericPressure,
-                SpecSnapshotJson = SpecSnapshot.From(_model, calib, _settings).ToJson()
+                SpecSnapshotJson = SpecSnapshot.From(_model, calib, _settings, env.Source).ToJson()
             };
 
             double exportP = 0, exportEta = 0;

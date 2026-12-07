@@ -74,6 +74,7 @@ public partial class HistoryDetailViewModel : ObservableObject
 
     [ObservableProperty] private bool _hasEnvironment;
     [ObservableProperty] private bool _isEnvironmentDefault;
+    [ObservableProperty] private string _environmentSourceText = string.Empty;
     [ObservableProperty] private string _temperatureText = "—";
     [ObservableProperty] private string _humidityText = "—";
     [ObservableProperty] private string _pressureText = "—";
@@ -168,13 +169,21 @@ public partial class HistoryDetailViewModel : ObservableObject
             }
             HasMeasurements = Measurements.Count > 0;
 
+            // 新记录按测试时冻结的来源标志判定；旧记录没有该字段时才退回数值猜测。
+            string source = snapshot?.EnvironmentSource ?? string.Empty;
+            bool hasSource = !string.IsNullOrWhiteSpace(source);
             bool allZero = record.EnvTempC == 0 && record.EnvHumiRh == 0 && record.EnvPressureKpa == 0;
-            bool defaults = Math.Abs(record.EnvTempC - 20.0) < 1e-9
-                            && Math.Abs(record.EnvHumiRh - 60.0) < 1e-9
-                            && Math.Abs(record.EnvPressureKpa - 101.3) < 1e-9;
+            bool looksLikeDefaults = Math.Abs(record.EnvTempC - 20.0) < 1e-9
+                                     && Math.Abs(record.EnvHumiRh - 60.0) < 1e-9
+                                     && Math.Abs(record.EnvPressureKpa - 101.3) < 1e-9;
 
-            IsEnvironmentDefault = allZero || defaults;
+            IsEnvironmentDefault = hasSource
+                ? string.Equals(source, "Default", StringComparison.OrdinalIgnoreCase)
+                : allZero || looksLikeDefaults;
             HasEnvironment = !IsEnvironmentDefault;
+            EnvironmentSourceText = hasSource
+                ? Loc.F("HdEnvSourceFormat", "环境数据：{0}", EnvironmentSourceLabel(source))
+                : Loc.T("HdEnvSourceUnknown", "环境数据：未记录（旧记录）");
             TemperatureText = HasEnvironment
                 ? record.EnvTempC.ToString("0.0", CultureInfo.InvariantCulture) + " °C"
                 : "—";
@@ -223,11 +232,14 @@ public partial class HistoryDetailViewModel : ObservableObject
             return;
         }
 
-        var list = await _repo.GetRecordsBySnAsync(record.Sn, 50, ct);
+        // 多取一条用于判断是否存在被截断的更旧记录，避免静默截断。
+        const int maxShown = 50;
+        var list = await _repo.GetRecordsBySnAsync(record.Sn, maxShown + 1, ct);
         ct.ThrowIfCancellationRequested();
         if (version != _loadVersion) return;
 
-        foreach (var item in list)
+        bool truncated = list.Count > maxShown;
+        foreach (var item in list.Take(maxShown))
         {
             // 用与报告一致的测量项解析，未启用的步骤显示“—”，而不是把 0 当成实测值。
             var items = _builder.BuildMeasuredItems(item, fallbackModel);
@@ -258,7 +270,12 @@ public partial class HistoryDetailViewModel : ObservableObject
         }
 
         HasSameSnRecords = SameSnRecords.Count > 0;
-        if (SameSnRecords.Count <= 1)
+        if (truncated)
+        {
+            HasSameSnHint = true;
+            SameSnHint = Loc.F("HdSameSnTruncated", "Showing only the latest {0} retests (this SN has more records).", maxShown);
+        }
+        else if (SameSnRecords.Count <= 1)
         {
             HasSameSnHint = true;
             SameSnHint = Loc.T("HdSingleTest", "This SN has only one test record.");
@@ -272,6 +289,14 @@ public partial class HistoryDetailViewModel : ObservableObject
         if (string.Equals(sn, "NA", StringComparison.OrdinalIgnoreCase)) return false;
         return !string.Equals(sn, record.RecId, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static string EnvironmentSourceLabel(string source) => source.ToLowerInvariant() switch
+    {
+        "sensor" => Loc.T("HdEnvSourceSensor", "传感器实测"),
+        "default" => Loc.T("HdEnvSourceDefault", "配置默认值"),
+        "mock" => Loc.T("HdEnvSourceMock", "模拟数据"),
+        _ => source
+    };
 
     private static string ItemLabel(string key) => key switch
     {

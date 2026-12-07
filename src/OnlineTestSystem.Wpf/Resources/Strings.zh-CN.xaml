@@ -23,6 +23,7 @@
     <sys:String x:Key="LblLastBarcode">上次条码：</sys:String>
     <sys:String x:Key="LblTestWorkflow">扫码/录入条码后设备上电，系统自动开始测试；按流程提示断电。</sys:String>
     <sys:String x:Key="BtnReset">清零</sys:String>
+    <sys:String x:Key="BtnClear">清空</sys:String>
     <sys:String x:Key="LblBlastAirVolume">全开风量</sys:String>
     <sys:String x:Key="LblInputPower">全开功率</sys:String>
     <sys:String x:Key="LblOpenCurrent">全开电流</sys:String>
@@ -176,6 +177,8 @@
     <sys:String x:Key="HdClose">关闭</sys:String>
     <sys:String x:Key="BtnViewDetail">详情</sys:String>
     <sys:String x:Key="TipViewDetail">查看选中记录的测量项、余量、测试条件与同 SN 复测记录</sys:String>
+    <sys:String x:Key="BtnLoadMore">加载更多</sys:String>
+    <sys:String x:Key="TipHistoryLoadMore">按时间倒序追加下一批记录；顶部良率统计始终基于全部查询结果</sys:String>
     <sys:String x:Key="HdModel">机型</sys:String>
     <sys:String x:Key="HdTime">测试时间</sys:String>
     <sys:String x:Key="HdMeasurements">测量项与余量</sys:String>
@@ -191,6 +194,11 @@
     <sys:String x:Key="HdLimitSource">限值来源</sys:String>
     <sys:String x:Key="HdCalibration">标定档</sys:String>
     <sys:String x:Key="HdSteps">测试步骤</sys:String>
+    <sys:String x:Key="HdEnvSourceFormat">环境数据：{0}</sys:String>
+    <sys:String x:Key="HdEnvSourceSensor">传感器实测</sys:String>
+    <sys:String x:Key="HdEnvSourceDefault">配置默认值</sys:String>
+    <sys:String x:Key="HdEnvSourceMock">模拟数据</sys:String>
+    <sys:String x:Key="HdEnvSourceUnknown">环境数据：未记录（旧记录）</sys:String>
     <sys:String x:Key="HdLimitSnapshot">记录快照</sys:String>
     <sys:String x:Key="HdLimitCurrent">当前机型限值</sys:String>
     <sys:String x:Key="HdNotRecorded">未记录</sys:String>
@@ -200,6 +208,18 @@
     <sys:String x:Key="HdSameSnUnits">单位：P2 W · 效率 % · 真空 kPa</sys:String>
     <sys:String x:Key="HdSnUntraceable">条码未启用，无法按 SN 关联复测记录。</sys:String>
     <sys:String x:Key="HdSingleTest">该 SN 只有一条测试记录。</sys:String>
+    <sys:String x:Key="HdSameSnTruncated">仅显示最近 {0} 条复测记录（该 SN 记录更多）。</sys:String>
+    <sys:String x:Key="TipHistoryRefresh">按上次的查询条件重新查询数据库，便于查看测试完成后新增的记录；不清空已设置的条件。</sys:String>
+    <sys:String x:Key="TipHistoryClearKeyword">清空上方的数据库查询关键词。</sys:String>
+    <sys:String x:Key="TipHistoryClearFilter">清空表内二次筛选关键词（仅影响已加载行）。</sys:String>
+    <sys:String x:Key="BtnCancelExport">取消导出</sys:String>
+    <sys:String x:Key="TipBtnCancelExport">取消正在进行的导出（在查询阶段与写盘前生效）。</sys:String>
+    <sys:String x:Key="MsgExportConfirmLarge">本次将导出 {0} 条记录，可能需要较长时间。是否继续？</sys:String>
+    <sys:String x:Key="MsgExportPreparing">正在准备导出…</sys:String>
+    <sys:String x:Key="MsgExportQuerying">正在查询全部匹配记录…</sys:String>
+    <sys:String x:Key="MsgExportWriting">正在写入 {0} 条记录到 Excel…</sys:String>
+    <sys:String x:Key="MsgExportDone">导出完成。</sys:String>
+    <sys:String x:Key="MsgExportCancelled">导出已取消。</sys:String>
     <sys:String x:Key="HdBusy">加载中……</sys:String>
     <sys:String x:Key="HdError">加载详情失败：{0}</sys:String>
     <sys:String x:Key="HdSelectRecord">在历史记录表中选择一行，查看测量项、余量与同 SN 复测记录。</sys:String>
@@ -320,7 +340,9 @@
     <sys:String x:Key="MsgModelDeleted">已删除机种：{0}</sys:String>
     <sys:String x:Key="MsgModelSelected">已选为当前机种：{0}</sys:String>
     <sys:String x:Key="MsgCombinationSaved">测试组合与运行设置已保存。</sys:String>
-    <sys:String x:Key="MsgHistoryPaged">显示最新 {0} / {1} 条记录。表内筛选仅针对已加载记录。</sys:String>
+    <sys:String x:Key="MsgHistoryPaged">显示最新 {0} / {1} 条记录。可点“加载更多”继续加载；表内筛选仅针对已加载记录。</sys:String>
+    <sys:String x:Key="MsgHistoryResultScope">可见 {0} · 已加载 {1} · 查询命中 {2}（OK {3} / NG {4}）</sys:String>
+    <sys:String x:Key="MsgHistoryLoadMoreFailed">加载更多记录失败：{0}</sys:String>
     <sys:String x:Key="MsgHistoryFound">共找到 {0} 条记录。</sys:String>
     <sys:String x:Key="MsgNoRecords">没有可导出的记录，请先查询。</sys:String>
     <sys:String x:Key="MsgExported">已导出 {0} 条记录至 {1}</sys:String>
@@ -466,6 +488,7 @@
     <sys:String x:Key="LblKeyword">关键字：</sys:String>
     <sys:String x:Key="OptAllRecords">全部记录</sys:String>
     <sys:String x:Key="MsgQueryNeedCondition">请输入关键字或勾选时间范围。</sys:String>
+    <sys:String x:Key="MsgQueryNeedConditionNg">请输入关键字、勾选时间范围或勾选“仅看 NG”。</sys:String>
     <sys:String x:Key="MsgHistoryInvalidDateRange">开始日期不能晚于结束日期。</sys:String>
 
     <!-- 权限标识 -->
@@ -496,6 +519,7 @@
     <sys:String x:Key="BtnGoDebug">前往调试</sys:String>
     <sys:String x:Key="LblLiveWaveform">功率 / 电流实时波形</sys:String>
     <sys:String x:Key="ChipToday">今天</sys:String>
+    <sys:String x:Key="ChipYesterday">昨天</sys:String>
     <sys:String x:Key="ChipLast7Days">近 7 天</sys:String>
     <sys:String x:Key="ChipThisMonth">本月</sys:String>
     <sys:String x:Key="ChipNgOnly">仅看 NG</sys:String>
@@ -1148,6 +1172,7 @@
     <sys:String x:Key="AuditActionDeviceSelfTest">设备自检</sys:String>
     <sys:String x:Key="AuditActionPrintReport">打印报告</sys:String>
     <sys:String x:Key="AuditActionPrintLabel">打印标签</sys:String>
+    <sys:String x:Key="AuditActionExportRecords">导出记录</sys:String>
     <sys:String x:Key="UaOk">成功</sys:String>
     <sys:String x:Key="UaFailed">失败</sys:String>
     <sys:String x:Key="UaChangedFields">{0} 个字段变化</sys:String>

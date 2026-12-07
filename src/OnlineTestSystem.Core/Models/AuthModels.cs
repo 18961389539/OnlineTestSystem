@@ -174,6 +174,7 @@ public static class AuditActions
     public const string DeviceSelfTest = "DeviceSelfTest";
     public const string PrintReport = "PrintReport";
     public const string PrintLabel = "PrintLabel";
+    public const string ExportRecords = "ExportRecords";
     public const string AcknowledgeQualityAlert = "AcknowledgeQualityAlert";
     public const string ResolveQualityAlert = "ResolveQualityAlert";
     public const string GenerateDemoData = "GenerateDemoData";
@@ -187,7 +188,7 @@ public static class AuditActions
         SaveModel, DeleteModel, SaveCalibration, SaveRuntimeSettings,
         ExportConfigPackage, ImportConfigPackage, ResetShiftStatistics,
         DatabaseBackup, VerifyBackupRestore, ExportDiagnostics, ClearDeviceEvents, SaveMaintenanceSettings,
-        AuditRetention, ClearAudit, ReconnectDevice, DeviceSelfTest, PrintReport, PrintLabel,
+        AuditRetention, ClearAudit, ReconnectDevice, DeviceSelfTest, PrintReport, PrintLabel, ExportRecords,
         AcknowledgeQualityAlert, ResolveQualityAlert, GenerateDemoData, ClearDemoData, RestoreDatabase
     };
 }

@@ -2,7 +2,12 @@ namespace OnlineTestSystem.Core.Models;
 
 public readonly record struct ElectricReading(double Voltage, double Current, double Power, double Frequency);
 
-public readonly record struct EnvironmentReading(double Temperature, double Humidity, double AtmosphericPressure);
+/// <param name="Source">数据来源：Sensor / Default / Mock。随测试记录冻结，详情据此判断是否为实测值。</param>
+public readonly record struct EnvironmentReading(
+    double Temperature,
+    double Humidity,
+    double AtmosphericPressure,
+    string Source = "Sensor");
 
 public enum PressureUnit
 {

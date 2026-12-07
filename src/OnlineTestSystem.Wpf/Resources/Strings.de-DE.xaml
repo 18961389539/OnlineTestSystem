@@ -23,6 +23,7 @@
     <sys:String x:Key="LblLastBarcode">Letzter Barcode:</sys:String>
     <sys:String x:Key="LblTestWorkflow">Barcode scannen oder eingeben, dann einschalten – die Prüfung startet automatisch; bei Aufforderung ausschalten.</sys:String>
     <sys:String x:Key="BtnReset">Zurücksetzen</sys:String>
+    <sys:String x:Key="BtnClear">Löschen</sys:String>
     <sys:String x:Key="LblBlastAirVolume">Blasluftvolumen</sys:String>
     <sys:String x:Key="LblInputPower">Eingangsleistung</sys:String>
     <sys:String x:Key="LblOpenCurrent">Öffnungsstrom</sys:String>
@@ -175,6 +176,8 @@
     <sys:String x:Key="HdClose">Schließen</sys:String>
     <sys:String x:Key="BtnViewDetail">Details</sys:String>
     <sys:String x:Key="TipViewDetail">Messwerte, Reserve, Prüfbedingungen und Nachprüfungen gleicher SN für den ausgewählten Datensatz anzeigen</sys:String>
+    <sys:String x:Key="BtnLoadMore">Mehr laden</sys:String>
+    <sys:String x:Key="TipHistoryLoadMore">Nächsten Satz nach Zeit sortiert anhängen; die Auswertung nutzt weiterhin alle Suchtreffer</sys:String>
     <sys:String x:Key="HdModel">Modell</sys:String>
     <sys:String x:Key="HdTime">Prüfzeit</sys:String>
     <sys:String x:Key="HdMeasurements">Messwerte &amp; Reserve</sys:String>
@@ -190,6 +193,11 @@
     <sys:String x:Key="HdLimitSource">Grenzwertquelle</sys:String>
     <sys:String x:Key="HdCalibration">Kalibrierung</sys:String>
     <sys:String x:Key="HdSteps">Prüfschritte</sys:String>
+    <sys:String x:Key="HdEnvSourceFormat">Umgebungsdaten: {0}</sys:String>
+    <sys:String x:Key="HdEnvSourceSensor">Sensorwert</sys:String>
+    <sys:String x:Key="HdEnvSourceDefault">Konfigurierter Standardwert</sys:String>
+    <sys:String x:Key="HdEnvSourceMock">Simulierte Daten</sys:String>
+    <sys:String x:Key="HdEnvSourceUnknown">Umgebungsdaten: nicht erfasst (Altdatensatz)</sys:String>
     <sys:String x:Key="HdLimitSnapshot">Datensatz-Snapshot</sys:String>
     <sys:String x:Key="HdLimitCurrent">Grenzwerte des aktuellen Modells</sys:String>
     <sys:String x:Key="HdNotRecorded">Nicht erfasst</sys:String>
@@ -199,6 +207,18 @@
     <sys:String x:Key="HdSameSnUnits">Einheiten: P2 W · η % · Vakuum kPa</sys:String>
     <sys:String x:Key="HdSnUntraceable">Barcode ist nicht aktiviert; Nachprüfungen können nicht nach SN verknüpft werden.</sys:String>
     <sys:String x:Key="HdSingleTest">Diese SN hat nur einen Prüfdatensatz.</sys:String>
+    <sys:String x:Key="HdSameSnTruncated">Nur die neuesten {0} Nachprüfungen werden angezeigt (diese SN hat mehr Datensätze).</sys:String>
+    <sys:String x:Key="TipHistoryRefresh">Die letzte Abfrage erneut ausführen, um nach einem Test neu hinzugekommene Datensätze zu sehen; Bedingungen bleiben erhalten.</sys:String>
+    <sys:String x:Key="TipHistoryClearKeyword">Suchbegriff der Datenbankabfrage oben löschen.</sys:String>
+    <sys:String x:Key="TipHistoryClearFilter">Tabellenfilter löschen (wirkt nur auf geladene Zeilen).</sys:String>
+    <sys:String x:Key="BtnCancelExport">Export abbrechen</sys:String>
+    <sys:String x:Key="TipBtnCancelExport">Laufenden Export abbrechen (wirkt während der Abfrage und vor dem Schreiben der Datei).</sys:String>
+    <sys:String x:Key="MsgExportConfirmLarge">Es werden {0} Datensätze exportiert; dies kann länger dauern. Fortfahren?</sys:String>
+    <sys:String x:Key="MsgExportPreparing">Export wird vorbereitet...</sys:String>
+    <sys:String x:Key="MsgExportQuerying">Alle passenden Datensätze werden abgefragt...</sys:String>
+    <sys:String x:Key="MsgExportWriting">{0} Datensätze werden nach Excel geschrieben...</sys:String>
+    <sys:String x:Key="MsgExportDone">Export abgeschlossen.</sys:String>
+    <sys:String x:Key="MsgExportCancelled">Export abgebrochen.</sys:String>
     <sys:String x:Key="HdBusy">Wird geladen...</sys:String>
     <sys:String x:Key="HdError">Details konnten nicht geladen werden: {0}</sys:String>
     <sys:String x:Key="HdSelectRecord">Wählen Sie eine Zeile in der Historientabelle, um Messwerte, Reserve und Nachprüfungen gleicher SN anzuzeigen.</sys:String>
@@ -319,7 +339,9 @@
     <sys:String x:Key="MsgModelDeleted">Modell gelöscht: {0}</sys:String>
     <sys:String x:Key="MsgModelSelected">Aktives Modell: {0}</sys:String>
     <sys:String x:Key="MsgCombinationSaved">Testkombination &amp; Laufzeiteinstellungen gespeichert.</sys:String>
-    <sys:String x:Key="MsgHistoryPaged">Neueste {0} von {1} Datensätzen. Die Tabellensuche filtert nur geladene Datensätze.</sys:String>
+    <sys:String x:Key="MsgHistoryPaged">Neueste {0} von {1} Datensätzen. Mit „Mehr laden“ weitere Zeilen laden; die Tabellensuche filtert nur geladene Datensätze.</sys:String>
+    <sys:String x:Key="MsgHistoryResultScope">Sichtbar {0} · Geladen {1} · Treffer {2} (OK {3} / NG {4})</sys:String>
+    <sys:String x:Key="MsgHistoryLoadMoreFailed">Weitere Datensätze konnten nicht geladen werden: {0}</sys:String>
     <sys:String x:Key="MsgHistoryFound">{0} Datensatz/Datensätze gefunden.</sys:String>
     <sys:String x:Key="MsgNoRecords">Keine Datensätze zum Export.</sys:String>
     <sys:String x:Key="MsgExported">{0} Datensatz/Datensätze exportiert nach {1}</sys:String>
@@ -459,6 +481,7 @@
     <sys:String x:Key="LblKeyword">Stichwort:</sys:String>
     <sys:String x:Key="OptAllRecords">Alle Datensätze</sys:String>
     <sys:String x:Key="MsgQueryNeedCondition">Stichwort eingeben oder Zeitraum aktivieren.</sys:String>
+    <sys:String x:Key="MsgQueryNeedConditionNg">Stichwort eingeben, Zeitraum aktivieren oder „Nur NG“ aktivieren.</sys:String>
     <sys:String x:Key="MsgHistoryInvalidDateRange">Das Startdatum muss vor oder am Enddatum liegen.</sys:String>
 
     <!-- Admin badge -->
@@ -489,6 +512,7 @@
     <sys:String x:Key="BtnGoDebug">Diagnose öffnen</sys:String>
     <sys:String x:Key="LblLiveWaveform">Live-Leistung / Stromverlauf</sys:String>
     <sys:String x:Key="ChipToday">Heute</sys:String>
+    <sys:String x:Key="ChipYesterday">Gestern</sys:String>
     <sys:String x:Key="ChipLast7Days">Letzte 7 Tage</sys:String>
     <sys:String x:Key="ChipThisMonth">Dieser Monat</sys:String>
     <sys:String x:Key="ChipNgOnly">Nur NG</sys:String>
@@ -1141,6 +1165,7 @@
     <sys:String x:Key="AuditActionDeviceSelfTest">Geräteselbsttest</sys:String>
     <sys:String x:Key="AuditActionPrintReport">Bericht gedruckt</sys:String>
     <sys:String x:Key="AuditActionPrintLabel">Etikett gedruckt</sys:String>
+    <sys:String x:Key="AuditActionExportRecords">Datensätze exportiert</sys:String>
     <sys:String x:Key="UaOk">OK</sys:String>
     <sys:String x:Key="UaFailed">Fehlgeschlagen</sys:String>
     <sys:String x:Key="UaChangedFields">{0} Feld(er) geändert</sys:String>
