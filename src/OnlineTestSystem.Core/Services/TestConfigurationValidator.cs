@@ -14,10 +14,12 @@ public static class TestConfigurationValidator
         ArgumentNullException.ThrowIfNull(settings);
 
         if (string.IsNullOrWhiteSpace(model.ModelName))
-            throw new TestConfigurationException("The active test model has no name.");
+            throw new TestConfigurationException(
+                "CfgErrNoModel", "The active test model has no name.");
         if (!model.EnableOpenTest && !model.EnableEta1Test && !model.EnableEta2Test
             && !model.EnableEta3Test && !model.EnableVacTest)
-            throw new TestConfigurationException($"Model '{model.ModelName}' has no enabled test steps.");
+            throw new TestConfigurationException(
+                "CfgErrNoSteps", $"Model '{model.ModelName}' has no enabled test steps.", model.ModelName);
 
         ValidatePositive(model.QTime, nameof(model.QTime), model.ModelName);
         ValidatePositive(model.EtaTime, nameof(model.EtaTime), model.ModelName);
@@ -27,9 +29,8 @@ public static class TestConfigurationValidator
         ValidatePositive(model.RotateVol, nameof(model.RotateVol), model.ModelName);
         ValidatePositive(model.DcVoltageThreshold, nameof(model.DcVoltageThreshold), model.ModelName);
 
-        // 步骤专属参数只在该步骤启用时才有意义：Eta2/Eta3 的时长与孔径在配方页没有输入控件，
-        // 只能由配置包导入或旧版 ini 带入，未启用时留 0 是合法的「占位」。
-        // 无条件校验会让这类配方在**启动装载**时抛错——而启动失败 = 应用直接退出，现场无从自救。
+        // 步骤专属参数只在该步骤启用时才有意义：旧版配置或历史配方可能保留
+        // Eta2/Eta3 的 0 值。未启用时这是合法占位；启用时必须由页面或配置导入提供有效值。
         if (model.EnableEta2Test)
         {
             ValidatePositive(model.EtaTime2, nameof(model.EtaTime2), model.ModelName);
@@ -43,7 +44,8 @@ public static class TestConfigurationValidator
 
         if (!double.IsFinite(model.DcSeriesMultiplier) || model.DcSeriesMultiplier < 1)
             throw new TestConfigurationException(
-                $"Model '{model.ModelName}' has an invalid DC series multiplier.");
+                "CfgErrDcMultiplier",
+                $"Model '{model.ModelName}' has an invalid DC series multiplier.", model.ModelName);
 
         ValidateRange(model.OpenPowerLo, model.OpenPowerHi, nameof(model.OpenPowerHi), model.ModelName);
         ValidateRange(model.QLo, model.QHi, nameof(model.QHi), model.ModelName);
@@ -57,7 +59,9 @@ public static class TestConfigurationValidator
             && !string.Equals(model.CalibrationProfileKey, amend3b.ProfileKey, StringComparison.OrdinalIgnoreCase))
         {
             throw new TestConfigurationException(
-                $"Model '{model.ModelName}' refers to missing calibration profile '{model.CalibrationProfileKey}'.");
+                "CfgErrModelCalibrationKey",
+                $"Model '{model.ModelName}' refers to missing calibration profile '{model.CalibrationProfileKey}'.",
+                model.ModelName, model.CalibrationProfileKey);
         }
 
         ValidateCalibration(amend3a);
@@ -66,7 +70,8 @@ public static class TestConfigurationValidator
         if (!double.IsFinite(settings.DefaultTempC)
             || !double.IsFinite(settings.DefaultHumidityRh)
             || !double.IsFinite(settings.DefaultPressureKpa))
-            throw new TestConfigurationException("The configured default environment contains invalid numbers.");
+            throw new TestConfigurationException(
+                "CfgErrDefaultEnv", "The configured default environment contains invalid numbers.");
     }
 
     private static void ValidateCalibration(CalibrationProfile profile)
@@ -85,20 +90,24 @@ public static class TestConfigurationValidator
         {
             if (!double.IsFinite(value) || value <= 0)
                 throw new TestConfigurationException(
-                    $"Calibration profile '{profile.ProfileKey}' has an invalid {name}.");
+                    "CfgErrCalibrationCoefficient",
+                    $"Calibration profile '{profile.ProfileKey}' has an invalid {name}.",
+                    profile.ProfileKey, name);
         }
     }
 
     private static void ValidateRange(double lower, double upper, string field, string model)
     {
         if (!double.IsFinite(lower) || !double.IsFinite(upper) || lower > upper)
-            throw new TestConfigurationException($"Model '{model}' has an invalid range for {field}.");
+            throw new TestConfigurationException(
+                "CfgErrInvalidField", $"Model '{model}' has an invalid range for {field}.", model, field);
     }
 
     private static void ValidatePositive(double value, string field, string model)
     {
         if (!double.IsFinite(value) || value <= 0)
-            throw new TestConfigurationException($"Model '{model}' has an invalid {field}.");
+            throw new TestConfigurationException(
+                "CfgErrInvalidField", $"Model '{model}' has an invalid {field}.", model, field);
     }
 }
 

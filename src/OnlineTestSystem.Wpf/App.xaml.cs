@@ -220,7 +220,7 @@ public partial class App : Application
                 try { await lifetime.PrepareForExitAsync(); }
                 catch (Exception cleanupEx) { Log.Fatal(cleanupEx, "Application startup cleanup also failed"); }
             }
-            UiNotifier.ShowDialog(null, Loc.F("MsgStartupFailed", "Startup failed: {0}", ex.Message), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+            UiNotifier.ShowDialog(null, Loc.F("MsgStartupFailed", "Startup failed: {0}", ConfigErrorText.Describe(ex)), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(-1);
         }
     }

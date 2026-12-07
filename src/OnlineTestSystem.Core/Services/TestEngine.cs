@@ -389,7 +389,9 @@ public sealed class TestEngine
                 return _amend3b;
 
             throw new TestConfigurationException(
-                $"Calibration profile '{key}' is missing for model '{_model.ModelName}'.");
+                "CfgErrProfileNotFound",
+                $"Calibration profile '{key}' is missing for model '{_model.ModelName}'.",
+                _model.ModelName, key);
         }
         return AirParaCalculator.SelectCalibrationProfile(testVolt, _amend3a, _amend3b);
     }
@@ -806,6 +808,18 @@ public sealed class TestEngine
             _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
             await AbortTestAsync(
                 L("ErrTestCancelled", "Test cancelled - outputs reset"),
+                CancellationToken.None);
+            return null;
+        }
+        catch (TestConfigurationException ex)
+        {
+            // 配方/标定档在开测这一刻被判不合规（例如绑定档名在标定页被改名）。
+            // 策略是 fail-fast：宁可不测，也不能用错系数算出 OK/NG —— 那是静默错数据。
+            // 但提示必须能让现场行动，所以单独走一条文案，不并进“测试序列失败”。
+            LogMessage?.Invoke($"Recipe configuration rejected: {ex.Message}");
+            _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
+            await AbortTestAsync(
+                L("ErrConfigRejected", "Recipe configuration is invalid - test aborted"),
                 CancellationToken.None);
             return null;
         }

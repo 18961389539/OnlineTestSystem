@@ -457,7 +457,8 @@ public partial class MainWindow : Window
                 await EnsureModelSettingsLoadedAsync();
                 ModelSettingsPage.DataContext = _modelSettingsVm;
                 ModelSettingsPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.EditModels);
-                ModelSettingsPage.OnModelSettingsCommittedAsync = () => _vm.ReloadConfigurationAsync();
+                // 走降级路径：配方被拒时只弹顶部告警条 + 暂停生产，不把异常抛进 async void 处理器
+                ModelSettingsPage.OnModelSettingsCommittedAsync = () => _vm.TryReloadConfigurationAsync();
                 break;
 
             case WorkbenchPage.SystemSettings:
@@ -477,7 +478,7 @@ public partial class MainWindow : Window
                     if (accounts == null || _session.CurrentUser == null) return;
                     new ChangePasswordWindow(accounts, _session.CurrentUser.Id) { Owner = this }.ShowDialog();
                 };
-                SystemSettingsPage.OnSettingsSavedAsync = () => _vm.ReloadConfigurationAsync();
+                SystemSettingsPage.OnSettingsSavedAsync = () => _vm.TryReloadConfigurationAsync();
                 break;
 
             case WorkbenchPage.CalibrationDebug:
@@ -582,7 +583,7 @@ public partial class MainWindow : Window
             return false;
         }
         if (!await _modelSettingsVm.PersistActiveRuntimeAsync()) return false;
-        await _vm.ReloadConfigurationAsync();
+        if (!await _vm.TryReloadConfigurationAsync()) return false;
         UiNotifier.Success(Loc.T("MsgCombinationSaved", "Settings saved."));
         return true;
     }
@@ -678,7 +679,7 @@ public partial class MainWindow : Window
                 Loc.F(
                     "MsgForceExitUnsafeOutputs",
                     "Outputs could not be confirmed OFF:\n{0}\n\nKeep the test bench powered off. Close the application anyway?",
-                    ex.Message),
+                    ConfigErrorText.Describe(ex)),
                 Loc.T("TitleConfirmExit", "Confirm Exit"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning,

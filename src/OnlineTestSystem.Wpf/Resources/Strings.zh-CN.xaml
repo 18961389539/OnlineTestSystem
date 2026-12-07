@@ -1568,4 +1568,27 @@
     <sys:String x:Key="TipTestBenchSnDetail">扫码或手动输入条码后，给设备上电，系统自动开始测试。</sys:String>
     <sys:String x:Key="TipTestBenchLastSnDetail">上一次测试的条码，只读，便于复核。</sys:String>
     <sys:String x:Key="TipTestBenchResetDetail">清零本班产量统计；需要重置统计权限。</sys:String>
+    <sys:String x:Key="MsgConfigBlockedSummary">生产已暂停：当前配方未通过配置校验。</sys:String>
+    <sys:String x:Key="ErrConfigRejected">配方配置无效 - 测试中止</sys:String>
+    <sys:String x:Key="CfgErrNoModel">激活配方没有名称，请在配方页填写机种名。</sys:String>
+    <sys:String x:Key="CfgErrNoSteps">机型「{0}」没有启用任何测试项。</sys:String>
+    <sys:String x:Key="CfgErrInvalidField">机型「{0}」的参数 {1} 取值无效（必须大于 0，且下限不得高于上限）。</sys:String>
+    <sys:String x:Key="CfgErrDcMultiplier">机型「{0}」的 DC 串联系数无效（必须 ≥ 1）。</sys:String>
+    <sys:String x:Key="CfgErrModelCalibrationKey">机型「{0}」绑定的标定档「{1}」不存在，请重新选择或改回自动。</sys:String>
+    <sys:String x:Key="CfgErrCalibrationCoefficient">标定档「{0}」的系数 {1} 无效（必须大于 0）。</sys:String>
+    <sys:String x:Key="CfgErrDefaultEnv">工位默认环境值包含无效数字，请检查系统设置。</sys:String>
+    <sys:String x:Key="CfgErrActiveModelMissing">当前激活机型「{0}」已不存在，请重新选择配方。</sys:String>
+    <sys:String x:Key="CfgErrCalibrationProfilesMissing">标定档 Amend3a 与 Amend3b 必须都已配置。</sys:String>
+    <sys:String x:Key="CfgErrProfileNotFound">机型「{0}」绑定的标定档「{1}」不存在，本次测试已中止。</sys:String>
+    <sys:String x:Key="CfgErrNoActiveModel">当前没有激活的配方，请先在配方页新增并选中一个机种。</sys:String>
+    <sys:String x:Key="HwErrOutputsUnsafe">控制器未确认全部输出已关闭，请保持测试台断电并联系维护。</sys:String>
+    <sys:String x:Key="HwErrResumeBlocked">输出未确认关闭，自动恢复已被阻止，请先排除硬件问题。</sys:String>
+    <sys:String x:Key="RstErrBackupMissing">备份文件不存在。</sys:String>
+    <sys:String x:Key="RstErrBackupEmpty">备份文件为空。</sys:String>
+    <sys:String x:Key="RstErrIntegrity">SQLite 完整性检查返回「{0}」。</sys:String>
+    <sys:String x:Key="RstErrAnchorUnreadable">备份的审计锚定侧车无法读取。</sys:String>
+    <sys:String x:Key="RstErrAnchorMismatch">审计锚定侧车与备份数据库不匹配（历史可能被改动）。</sys:String>
+    <sys:String x:Key="RstErrStage">恢复校验在「{0}」阶段失败：{1}</sys:String>
+    <sys:String x:Key="RstErrProductionMissing">生产数据库不存在，无法恢复。</sys:String>
+    <sys:String x:Key="RstWarnAnchorUpdate">数据库已替换，但外部审计锚定未能更新，请运行一次完整性校验。</sys:String>
 </ResourceDictionary>

@@ -71,7 +71,9 @@ public sealed class OnlineTestRepository
                 .FirstOrDefaultAsync(x => x.ModelName == settings.ActiveModelName, ct);
             if (found == null)
                 throw new OnlineTestSystem.Core.Services.TestConfigurationException(
-                    $"The configured active model '{settings.ActiveModelName}' does not exist.");
+                    "CfgErrActiveModelMissing",
+                    $"The configured active model '{settings.ActiveModelName}' does not exist.",
+                    settings.ActiveModelName);
             return found;
         }
         return await db.VacuumSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new VacuumModelSetting();
@@ -139,6 +141,7 @@ public sealed class OnlineTestRepository
         var b = await db.CalibrationProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.ProfileKey == "Amend3b", ct);
         if (a == null || b == null)
             throw new OnlineTestSystem.Core.Services.TestConfigurationException(
+                "CfgErrCalibrationProfilesMissing",
                 "Both Amend3a and Amend3b calibration profiles must be configured.");
         return (a, b);
     }

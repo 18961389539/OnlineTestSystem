@@ -89,6 +89,16 @@ public partial class MainViewModel : ObservableObject
     private DateTimeOffset? _lastMeterUpdatedAt;
     private TestPhase _lastSnapshotPhase = TestPhase.Idle;
     private bool _isUnsafeState;
+
+    /// <summary>配方被校验拒绝 → 生产暂停中。为 true 时顶部告警条由配置错误占用。</summary>
+    private bool _configurationBlocked;
+    private TestConfigurationException? _configurationError;
+
+    /// <summary>当前是否因配方不合规而暂停生产（界面可据此禁用/提示）。</summary>
+    public bool IsConfigurationBlocked => _configurationBlocked;
+
+    /// <summary>最近一次被拒绝的配置错误，供诊断与"重试"操作复用。</summary>
+    public TestConfigurationException? ConfigurationError => _configurationError;
     /// <summary>最近一条测试记录：语言切换后据此重算待机摘要文案。</summary>
     private TestRecord? _lastTestRecord;
     /// <summary>最近一次硬件连接错误：启动早期先按默认语言生成告警，语言生效后据此重算。</summary>
@@ -251,19 +261,26 @@ public partial class MainViewModel : ObservableObject
     public async Task InitializeAsync(Action<string, double>? report = null)
     {
         report?.Invoke(Loc.T("SplashLoadConfig", "Loading configuration..."), 0.35);
-        await ReloadConfigurationAsync();
+
+        // 配方不合规不再让整个应用起不来（以前会一路抛到 App.Startup 的 catch-all → Shutdown(-1)，
+        // 现场除了改数据库没有任何自救手段）。降级为：界面照常打开、顶部告警条说明原因、
+        // 监控不启动（因此也不会自动开测），操作员去配方页改好保存即可自动恢复。
+        bool configured = await TryReloadConfigurationAsync();
 
         // 上次运行期间数据库写不进去的测试记录在这里补存；失败则保留队列，等下次启动/保存再试。
         report?.Invoke(Loc.T("SplashRetryPending", "Retrying unsaved test results..."), 0.45);
         await ReplayPendingRecordsAsync();
 
-        report?.Invoke(Loc.T("SplashConnectHardware", "Connecting hardware..."), 0.65);
-        var errors = await _runtime.StartAsync(
-            new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _amend3a, _amend3b));
+        if (configured)
+        {
+            report?.Invoke(Loc.T("SplashConnectHardware", "Connecting hardware..."), 0.65);
+            var errors = await _runtime.StartAsync(
+                new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _amend3a, _amend3b));
+            UpdateHardwareWarning(errors);
+        }
+
         IsLiveElectricAvailable = null;
         LastMeterUpdateText = Loc.T("TxtMeterWaiting", "Waiting for meter data");
-        UpdateHardwareWarning(errors);
-
         report?.Invoke(Loc.T("SplashReady", "Ready"), 1.0);
     }
 
@@ -272,12 +289,100 @@ public partial class MainViewModel : ObservableObject
         var configuration = await _runtime.LoadConfigurationAsync();
         RuntimeSettings = configuration.Settings;
         ActiveModel = configuration.Model;
-        var stats = await _repo.GetShiftStatisticsAsync();
-        var (recent, _) = await _repo.QueryRecordsPagedAsync(HistoryQueryType.All, null, null, null, 1);
-
         _amend3a = configuration.Amend3a;
         _amend3b = configuration.Amend3b;
 
+        ApplyModelToUi();
+
+        var stats = await _repo.GetShiftStatisticsAsync();
+        var (recent, _) = await _repo.QueryRecordsPagedAsync(HistoryQueryType.All, null, null, null, 1);
+        RefreshWorkflowSteps(0, TestPhase.Idle, JudgementStatus.NotTested);
+        ApplyStats(stats);
+        UpdateLastTestFromRecord(recent.FirstOrDefault());
+    }
+
+    /// <summary>
+    /// 重载运行时配置，但**不把异常抛给界面**：配方被校验拒绝时降级为
+    /// 「顶部告警条 + 暂停生产」，并返回 false。
+    /// 返回 true 表示配置已生效（含从阻断状态恢复后自动重启监控）。
+    /// </summary>
+    public async Task<bool> TryReloadConfigurationAsync()
+    {
+        bool wasBlocked = _configurationBlocked;
+        try
+        {
+            await ReloadConfigurationAsync();
+        }
+        catch (TestConfigurationException ex)
+        {
+            await BlockOnConfigurationAsync(ex);
+            return false;
+        }
+
+        _configurationBlocked = false;
+        _configurationError = null;
+        OnPropertyChanged(nameof(IsConfigurationBlocked));
+
+        // 之前就是因为配置不合规被暂停的，现在配置修好了：把监控接回去。
+        // （普通的 PauseMonitoringAsync 不动这个标志，所以不会被这里误唤醒。）
+        if (wasBlocked && _runtime.IsPaused)
+        {
+            var errors = await _runtime.StartAsync(
+                new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _amend3a, _amend3b));
+            IsLiveElectricAvailable = null;
+            LastMeterUpdateText = Loc.T("TxtMeterWaiting", "Waiting for meter data");
+            UpdateHardwareWarning(errors);
+        }
+
+        return true;
+    }
+
+    /// <summary>配方被校验拒绝：暂停生产、把配方读出来展示、顶部给出可行动的原因。</summary>
+    private async Task BlockOnConfigurationAsync(TestConfigurationException ex)
+    {
+        _configurationBlocked = true;
+        _configurationError = ex;
+        Log.Error(ex, "Runtime configuration was rejected; production is blocked");
+
+        // 尽力把当前配方读出来展示（不校验、不喂引擎），否则界面全是空字段，操作员无从下手。
+        try
+        {
+            var display = await _runtime.LoadConfigurationForDisplayAsync();
+            RuntimeSettings = display.Settings;
+            ActiveModel = display.Model;
+            _amend3a = display.Amend3a;
+            _amend3b = display.Amend3b;
+            ApplyModelToUi();
+        }
+        catch (Exception displayEx)
+        {
+            Log.Warning(displayEx, "Failed to load the rejected configuration for display");
+        }
+
+        // 引擎绝不能继续用旧口径跑生产：配置既然不一致，先把监控停掉。
+        if (!_runtime.IsPaused)
+        {
+            try
+            {
+                await _runtime.PauseAsync();
+            }
+            catch (HardwareSafetyException hw)
+            {
+                Log.Error(hw, "Pausing after a rejected configuration left the outputs unsafe");
+            }
+        }
+
+        HasHardwareWarning = true;
+        HardwareWarning = Loc.T(
+            "MsgConfigBlockedSummary",
+            "Production is paused: the active recipe does not pass configuration checks.");
+        HardwareWarningDetail = ConfigErrorText.Describe(ex);
+        OnPropertyChanged(nameof(IsConfigurationBlocked));
+    }
+
+    /// <summary>把当前配方映射到测量区展示字段（纯赋值，不碰引擎、不查库）。</summary>
+    private void ApplyModelToUi()
+    {
         IsMockMode = RuntimeSettings.UseMockHardware;
         IsMockPoweredOn = _hw.MockState.CleanerPoweredOn;
         ModelNameText = ActiveModel.ModelName;
@@ -297,10 +402,6 @@ public partial class MainViewModel : ObservableObject
         VacLo = ActiveModel.VacuumLo.ToString("0.##");
         CurrentLanguageLabel = LanguageLabel(RuntimeSettings.Language);
         IsDarkTheme = App.IsDarkTheme;
-
-        RefreshWorkflowSteps(0, TestPhase.Idle, JudgementStatus.NotTested);
-        ApplyStats(stats);
-        UpdateLastTestFromRecord(recent.FirstOrDefault());
     }
 
     /// <summary>把最近一条测试记录格式化为待机摘要，让空着的测量区也有信息价值。</summary>
@@ -329,7 +430,9 @@ public partial class MainViewModel : ObservableObject
 
     public async Task ResumeMonitoringAsync()
     {
-        await ReloadConfigurationAsync();
+        // 恢复也必须走降级路径：配方还是不合规就不该把监控接回去。
+        if (!await TryReloadConfigurationAsync()) return;
+
         var errors = await _runtime.StartAsync(
             new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _amend3a, _amend3b));
         IsLiveElectricAvailable = null;
@@ -340,6 +443,11 @@ public partial class MainViewModel : ObservableObject
     private void UpdateHardwareWarning(IReadOnlyList<string> errors)
     {
         _lastHardwareErrors = errors.ToArray();
+
+        // 配置被拒期间，告警条必须留给配置错误（那才是操作员要处理的事）；
+        // 恢复后再把硬件状态显示回来。
+        if (_configurationBlocked) return;
+
         if (errors.Count == 0)
         {
             HasHardwareWarning = false;

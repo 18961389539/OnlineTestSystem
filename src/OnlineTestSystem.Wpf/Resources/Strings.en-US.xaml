@@ -1568,4 +1568,27 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="TipTestBenchSnDetail">Scan or type the barcode; power on the unit and the test starts automatically.</sys:String>
     <sys:String x:Key="TipTestBenchLastSnDetail">Barcode of the previous test, read-only for verification.</sys:String>
     <sys:String x:Key="TipTestBenchResetDetail">Clear shift output statistics; requires reset-statistics permission.</sys:String>
+    <sys:String x:Key="MsgConfigBlockedSummary">Production is paused: the active recipe does not pass configuration checks.</sys:String>
+    <sys:String x:Key="ErrConfigRejected">Recipe configuration is invalid - test aborted</sys:String>
+    <sys:String x:Key="CfgErrNoModel">The active recipe has no name. Enter a model name on the recipe page.</sys:String>
+    <sys:String x:Key="CfgErrNoSteps">Model '{0}' has no test steps enabled.</sys:String>
+    <sys:String x:Key="CfgErrInvalidField">Model '{0}' has an invalid value for {1} (must be greater than 0, and the lower limit must not exceed the upper limit).</sys:String>
+    <sys:String x:Key="CfgErrDcMultiplier">Model '{0}' has an invalid DC series multiplier (must be at least 1).</sys:String>
+    <sys:String x:Key="CfgErrModelCalibrationKey">Model '{0}' refers to missing calibration profile '{1}'. Pick another profile or switch back to Auto.</sys:String>
+    <sys:String x:Key="CfgErrCalibrationCoefficient">Calibration profile '{0}' has an invalid {1} (must be greater than 0).</sys:String>
+    <sys:String x:Key="CfgErrDefaultEnv">The configured default environment contains invalid numbers. Check the system settings.</sys:String>
+    <sys:String x:Key="CfgErrActiveModelMissing">The configured active model '{0}' no longer exists. Select a recipe again.</sys:String>
+    <sys:String x:Key="CfgErrCalibrationProfilesMissing">Both Amend3a and Amend3b calibration profiles must be configured.</sys:String>
+    <sys:String x:Key="CfgErrProfileNotFound">Calibration profile '{1}' bound to model '{0}' is missing; the test was aborted.</sys:String>
+    <sys:String x:Key="CfgErrNoActiveModel">No active recipe is configured. Add and select a model on the recipe page first.</sys:String>
+    <sys:String x:Key="HwErrOutputsUnsafe">The controller did not confirm that all outputs are OFF. Keep the bench powered down and contact maintenance.</sys:String>
+    <sys:String x:Key="HwErrResumeBlocked">Automatic resume is blocked because the outputs were not confirmed OFF. Resolve the hardware condition first.</sys:String>
+    <sys:String x:Key="RstErrBackupMissing">Backup file does not exist.</sys:String>
+    <sys:String x:Key="RstErrBackupEmpty">Backup file is empty.</sys:String>
+    <sys:String x:Key="RstErrIntegrity">SQLite integrity check returned '{0}'.</sys:String>
+    <sys:String x:Key="RstErrAnchorUnreadable">The backup's audit anchor sidecar is unreadable.</sys:String>
+    <sys:String x:Key="RstErrAnchorMismatch">The audit anchor sidecar does not match the backup database (history may have been altered).</sys:String>
+    <sys:String x:Key="RstErrStage">Restore verification failed at stage '{0}': {1}</sys:String>
+    <sys:String x:Key="RstErrProductionMissing">The production database does not exist; nothing to restore.</sys:String>
+    <sys:String x:Key="RstWarnAnchorUpdate">The database was replaced, but the external audit anchor could not be updated. Run an integrity check.</sys:String>
 </ResourceDictionary>

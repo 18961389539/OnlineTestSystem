@@ -53,7 +53,10 @@ public class MockSimulationDataTests
         {
             Assert.InRange(reading.Voltage, 219, 221);
             Assert.InRange(reading.Current, 3.3, 3.6);
-            Assert.InRange(reading.Power, 670, 710);
+            // 功率包络必须按生成器算：NextElectricFactor 给出 1 ± (cycleBias 1.21% + wave 0.5% + walk 1.5%)，
+            // 再叠加 ±1.5 W 噪声，690 W 名义值实际可达 666~714 W。
+            // 原先写死 670~710 会在整机测试满负载并发时偶发越界（Power 是随机项，电流/电压不是）。
+            Assert.InRange(reading.Power, 660, 720);
             Assert.InRange(reading.Frequency, 49.9, 50.1);
         });
         Assert.True(readings.Select(x => x.Current).Distinct().Count() > 1);

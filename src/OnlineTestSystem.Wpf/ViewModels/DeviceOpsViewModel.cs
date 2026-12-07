@@ -689,7 +689,8 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
                     lifecyclePaused = false;
                     StartPolling();
                 }
-                UiNotifier.Error(Loc.F("MsgRestoreSelectedFailed", "Restore failed: {0}", result.Error ?? "unknown error"));
+                UiNotifier.Error(Loc.F("MsgRestoreSelectedFailed", "Restore failed: {0}",
+                    Loc.T(result.ErrorKey ?? string.Empty, result.Error ?? "unknown error")));
                 return;
             }
 
@@ -701,7 +702,7 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
                 + (string.IsNullOrWhiteSpace(result.Warning)
                     ? string.Empty
                     : "\n\n" + Loc.T("MsgRestoreAnchorWarning", "Audit-anchor warning: ")
-                    + result.Warning),
+                    + Loc.T(result.WarningKey ?? string.Empty, result.Warning)),
                 Loc.T("BtnRestoreSelectedBackup", "Restore selected backup"),
                 System.Windows.MessageBoxButton.OK,
                 System.Windows.MessageBoxImage.Information);
@@ -772,7 +773,7 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
                 null,
                 Loc.F("MsgRestoreVerifyFail",
                     "Restore verification failed for {0}.\n\nReason: {1}\n\nProduction database was not modified.",
-                    fileName, result.Error ?? "unknown error"),
+                    fileName, Loc.T(result.ErrorKey ?? string.Empty, result.Error ?? "unknown error")),
                 Loc.T("BtnVerifyRestore", "Verify Restore"),
                 System.Windows.MessageBoxButton.OK,
                 System.Windows.MessageBoxImage.Error);

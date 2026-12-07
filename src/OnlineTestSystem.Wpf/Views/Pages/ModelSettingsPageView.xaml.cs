@@ -100,7 +100,7 @@ public partial class ModelSettingsPageView : UserControl
         }
         catch (Exception ex)
         {
-            UiNotifier.ShowDialog(Window.GetWindow(this), Loc.F("MsgImportFailed", "Import failed: {0}", ex.Message), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+            UiNotifier.ShowDialog(Window.GetWindow(this), Loc.F("MsgImportFailed", "Import failed: {0}", ConfigErrorText.Describe(ex)), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -123,7 +123,7 @@ public partial class ModelSettingsPageView : UserControl
                 Window.GetWindow(this),
                 Loc.F("MsgConfigReloadFailed",
                     "Saved, but the runtime configuration was rejected:\n{0}\n\nFix the recipe and save again.",
-                    ex.Message),
+                    ConfigErrorText.Describe(ex)),
                 Loc.T("TitleError", "Error"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -134,7 +134,7 @@ public partial class ModelSettingsPageView : UserControl
                 Window.GetWindow(this),
                 Loc.F("MsgConfigReloadError",
                     "Saved, but reloading the runtime configuration failed:\n{0}",
-                    ex.Message),
+                    ConfigErrorText.Describe(ex)),
                 Loc.T("TitleError", "Error"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);

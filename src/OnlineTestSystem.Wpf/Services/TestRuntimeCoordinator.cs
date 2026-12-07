@@ -42,12 +42,26 @@ public sealed class TestRuntimeCoordinator : IAsyncDisposable
         var model = await _repo.GetActiveModelAsync(ct);
         if (model.Id <= 0)
             throw new TestConfigurationException(
+                "CfgErrNoActiveModel",
                 "No active model is configured. Add and select a model before starting production.");
         var (amend3a, amend3b) = await _repo.GetCalibrationProfilesAsync(ct);
         TestConfigurationValidator.Validate(model, settings, amend3a, amend3b);
 
         _engine.UpdateConfiguration(model, settings, amend3a, amend3b);
         _healthMonitor?.ApplySettings(settings);
+        return new TestRuntimeConfiguration(settings, model, amend3a, amend3b);
+    }
+
+    /// <summary>
+    /// 只把配方读出来供界面展示：不做校验、也不更新引擎。
+    /// 用于「配方被校验拒绝」的降级路径 —— 这时不能让界面变成一片空白，
+    /// 操作员得能看见当前配方才知道要改哪一项。
+    /// </summary>
+    public async Task<TestRuntimeConfiguration> LoadConfigurationForDisplayAsync(CancellationToken ct = default)
+    {
+        var settings = await _repo.GetRuntimeSettingsAsync(ct);
+        var model = await _repo.GetActiveModelAsync(ct);
+        var (amend3a, amend3b) = await _repo.GetCalibrationProfilesAsync(ct);
         return new TestRuntimeConfiguration(settings, model, amend3a, amend3b);
     }
 
@@ -95,6 +109,7 @@ public sealed class TestRuntimeCoordinator : IAsyncDisposable
 
             if (outputsUnsafe)
                 throw new HardwareSafetyException(
+                    "HwErrOutputsUnsafe",
                     "The controller did not confirm that all outputs are OFF. Keep the bench powered down.");
         }
         finally

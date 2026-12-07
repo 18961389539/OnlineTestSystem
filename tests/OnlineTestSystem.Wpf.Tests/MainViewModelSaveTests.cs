@@ -1038,6 +1038,100 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             Assert.Equal(1, vm.VisibleNgCount);
         });
 
+    [Fact]
+    public Task Initialize_RejectedRecipe_KeepsUiOpenAndBlocksProductionUntilFixed()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+            await using (var db = factory.CreateDbContext())
+            {
+                await DatabaseInitializer.InitializeAsync(db);
+                var settings = await db.RuntimeSettings.SingleAsync();
+                settings.UseMockHardware = true;
+                // 把激活配方的功率下限改到上限之上，校验器必然拒绝。
+                var model = await db.VacuumSettings.SingleAsync(m => m.ModelName == settings.ActiveModelName);
+                model.OpenPowerLo = model.OpenPowerHi + 10;
+                await db.SaveChangesAsync();
+            }
+
+            var repo = new OnlineTestRepository(factory);
+            await using var hw = new HardwareManager();
+            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+            var vm = new MainViewModel(repo, hw, engine);
+
+            // 配方不合规不再让程序退出：界面照开，只把生产挡住。
+            await vm.InitializeAsync();
+
+            Assert.True(vm.IsConfigurationBlocked);
+            Assert.NotNull(vm.ConfigurationError);
+            Assert.Equal("CfgErrInvalidField", vm.ConfigurationError!.Code);
+            Assert.True(vm.HasHardwareWarning);
+            Assert.Equal(
+                Loc.T("MsgConfigBlockedSummary", "Production is paused: the active recipe does not pass configuration checks."),
+                vm.HardwareWarning);
+            Assert.Contains("取值无效", vm.HardwareWarningDetail);
+            Assert.DoesNotContain("invalid range", vm.HardwareWarningDetail);
+            // 被拒时不该去连硬件、也不该起监控。
+            Assert.False(hw.IO.IsConnected);
+
+            // 配方还没修好，手动「继续监控」也不能把生产接回去。
+            await vm.ResumeMonitoringAsync();
+            Assert.True(vm.IsConfigurationBlocked);
+            Assert.False(hw.IO.IsConnected);
+
+            await using (var db = factory.CreateDbContext())
+            {
+                var activeName = (await db.RuntimeSettings.SingleAsync()).ActiveModelName;
+                var model = await db.VacuumSettings.SingleAsync(m => m.ModelName == activeName);
+                model.OpenPowerLo = 0;
+                await db.SaveChangesAsync();
+            }
+
+            // 修好保存后重载：阻断解除，监控自动恢复，告警条让回硬件状态。
+            Assert.True(await vm.TryReloadConfigurationAsync());
+            Assert.False(vm.IsConfigurationBlocked);
+            Assert.Null(vm.ConfigurationError);
+            Assert.False(vm.HasHardwareWarning);
+            Assert.True(hw.IO.IsConnected);
+            await engine.StopMonitorAsync();
+        });
+
+    [Fact]
+    public Task ConfigErrorText_LocalizesCodedExceptionsAndFallsBackSafely()
+        => ui.RunAsync(() =>
+        {
+            // 带码：换成中文文案并填占位参数。
+            Assert.Equal(
+                "机型「C3003-B3」的参数 OpenPowerHi 取值无效（必须大于 0，且下限不得高于上限）。",
+                ConfigErrorText.Describe(new TestConfigurationException(
+                    "CfgErrInvalidField", "Model 'C3003-B3' has an invalid range for OpenPowerHi.",
+                    "C3003-B3", "OpenPowerHi")));
+
+            // 带码但资源缺键：退回英文原文，不显示空串。
+            Assert.Equal("Raw technical text.",
+                ConfigErrorText.Describe(new TestConfigurationException("CfgErrNotRegistered", "Raw technical text.")));
+
+            // 本地化文案需要参数而抛出点漏传：退回英文原文，不把 "{0}" 显示给操作员。
+            Assert.Equal("Model '' refers to missing calibration profile ''.",
+                ConfigErrorText.Describe(new TestConfigurationException(
+                    "CfgErrModelCalibrationKey", "Model '' refers to missing calibration profile ''.")));
+
+            // 无码的旧抛出点：直接用英文描述。
+            Assert.Equal("Plain old message.",
+                ConfigErrorText.Describe(new TestConfigurationException("Plain old message.")));
+
+            // 硬件安全异常同构。
+            Assert.Equal("控制器未确认全部输出已关闭，请保持测试台断电并联系维护。",
+                ConfigErrorText.Describe(new HardwareSafetyException(
+                    "HwErrOutputsUnsafe", "The controller did not confirm that all outputs are OFF.")));
+
+            // 无关异常原样透出，不做任何猜测。
+            Assert.Equal("boom", ConfigErrorText.Describe(new IOException("boom")));
+            return Task.CompletedTask;
+        });
+
     private static string NewHistoryExportPath()
         => Path.Combine(Path.GetTempPath(), $"ots-{Guid.NewGuid().ToString("N")[..12]}.xlsx");
 

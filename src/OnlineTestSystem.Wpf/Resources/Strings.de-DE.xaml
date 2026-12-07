@@ -1561,4 +1561,27 @@
     <sys:String x:Key="TipTestBenchSnDetail">Barcode scannen oder eingeben; Gerät einschalten, dann startet der Test automatisch.</sys:String>
     <sys:String x:Key="TipTestBenchLastSnDetail">Barcode des vorherigen Tests, schreibgeschützt zur Kontrolle.</sys:String>
     <sys:String x:Key="TipTestBenchResetDetail">Schichtstatistik zurücksetzen; erfordert das Recht zum Zurücksetzen.</sys:String>
+    <sys:String x:Key="MsgConfigBlockedSummary">Produktion angehalten: Das aktive Rezept besteht die Konfigurationsprüfung nicht.</sys:String>
+    <sys:String x:Key="ErrConfigRejected">Rezeptkonfiguration ungültig - Test abgebrochen</sys:String>
+    <sys:String x:Key="CfgErrNoModel">Das aktive Rezept hat keinen Namen. Bitte auf der Rezeptseite einen Modellnamen eintragen.</sys:String>
+    <sys:String x:Key="CfgErrNoSteps">Modell „{0}“ hat keine aktiven Testschritte.</sys:String>
+    <sys:String x:Key="CfgErrInvalidField">Modell „{0}“ hat einen ungültigen Wert für {1} (größer als 0, Untergrenze nicht über Obergrenze).</sys:String>
+    <sys:String x:Key="CfgErrDcMultiplier">Modell „{0}“ hat einen ungültigen DC-Reihenfaktor (mindestens 1).</sys:String>
+    <sys:String x:Key="CfgErrModelCalibrationKey">Modell „{0}“ verweist auf das fehlende Kalibrierprofil „{1}“. Bitte anderes Profil wählen oder auf Auto zurückstellen.</sys:String>
+    <sys:String x:Key="CfgErrCalibrationCoefficient">Kalibrierprofil „{0}“ hat einen ungültigen Wert für {1} (größer als 0).</sys:String>
+    <sys:String x:Key="CfgErrDefaultEnv">Die Standardumgebung enthält ungültige Zahlen. Bitte die Systemeinstellungen prüfen.</sys:String>
+    <sys:String x:Key="CfgErrActiveModelMissing">Das aktive Modell „{0}“ existiert nicht mehr. Bitte Rezept erneut wählen.</sys:String>
+    <sys:String x:Key="CfgErrCalibrationProfilesMissing">Beide Kalibrierprofile Amend3a und Amend3b müssen vorhanden sein.</sys:String>
+    <sys:String x:Key="CfgErrProfileNotFound">Das dem Modell „{0}“ zugeordnete Kalibrierprofil „{1}“ fehlt; der Test wurde abgebrochen.</sys:String>
+    <sys:String x:Key="CfgErrNoActiveModel">Kein aktives Rezept konfiguriert. Bitte zuerst auf der Rezeptseite ein Modell anlegen und auswählen.</sys:String>
+    <sys:String x:Key="HwErrOutputsUnsafe">Die Steuerung hat nicht bestätigt, dass alle Ausgänge AUS sind. Prüfstand stromlos halten und Wartung kontaktieren.</sys:String>
+    <sys:String x:Key="HwErrResumeBlocked">Automatische Fortsetzung blockiert, weil die Ausgänge nicht als AUS bestätigt wurden. Zuerst die Hardware prüfen.</sys:String>
+    <sys:String x:Key="RstErrBackupMissing">Sicherungsdatei existiert nicht.</sys:String>
+    <sys:String x:Key="RstErrBackupEmpty">Sicherungsdatei ist leer.</sys:String>
+    <sys:String x:Key="RstErrIntegrity">SQLite-Integritätsprüfung ergab „{0}“.</sys:String>
+    <sys:String x:Key="RstErrAnchorUnreadable">Die Anker-Datei der Sicherung ist nicht lesbar.</sys:String>
+    <sys:String x:Key="RstErrAnchorMismatch">Die Anker-Datei passt nicht zur Sicherungsdatenbank (Verlauf möglicherweise verändert).</sys:String>
+    <sys:String x:Key="RstErrStage">Wiederherstellungsprüfung in Phase „{0}“ fehlgeschlagen: {1}</sys:String>
+    <sys:String x:Key="RstErrProductionMissing">Die Produktionsdatenbank existiert nicht; nichts wiederherzustellen.</sys:String>
+    <sys:String x:Key="RstWarnAnchorUpdate">Datenbank ersetzt, aber die externe Anker-Datei konnte nicht aktualisiert werden. Bitte Integritätsprüfung ausführen.</sys:String>
 </ResourceDictionary>

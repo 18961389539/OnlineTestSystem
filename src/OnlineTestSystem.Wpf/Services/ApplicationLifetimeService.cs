@@ -55,6 +55,7 @@ public sealed class ApplicationLifetimeService : IAsyncDisposable
             if (!_suspended) return;
             if (_unsafeHardwareState)
                 throw new HardwareSafetyException(
+                    "HwErrResumeBlocked",
                     "Automatic resume is blocked because the outputs were not confirmed OFF. Resolve the hardware condition first.");
             await _main.ResumeMonitoringAsync();
             _maintenance.Start();

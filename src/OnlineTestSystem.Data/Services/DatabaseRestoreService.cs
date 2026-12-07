@@ -12,13 +12,17 @@ public sealed record RestoreVerificationResult(
     int ModelCount,
     int CalibrationCount,
     int AuditCount,
-    int UserCount);
+    int UserCount,
+    /// <summary>Error 的本地化资源键；界面用 <c>Loc.T(ErrorKey, Error)</c> 取文案。</summary>
+    string? ErrorKey = null);
 
 public sealed record RestoreExecutionResult(
     bool Success,
     string PreRestorePath,
     string? Error,
-    string? Warning = null);
+    string? Warning = null,
+    string? ErrorKey = null,
+    string? WarningKey = null);
 
 /// <summary>
 /// 备份恢复演练：把备份复制到独立目录，再按应用启动路径打开（含迁移与种子），
@@ -47,9 +51,9 @@ public sealed class DatabaseRestoreService
         try
         {
             if (string.IsNullOrWhiteSpace(backupPath) || !File.Exists(backupPath))
-                return Failed(string.Empty, "Backup file does not exist.");
+                return Failed(string.Empty, "RstErrBackupMissing", "Backup file does not exist.");
             if (new FileInfo(backupPath).Length == 0)
-                return Failed(string.Empty, "Backup file is empty.");
+                return Failed(string.Empty, "RstErrBackupEmpty", "Backup file is empty.");
 
             Directory.CreateDirectory(restoreRoot);
             string directory = Path.Combine(restoreRoot, $"Restore_{DateTime.Now:yyyyMMdd_HHmmss_fff}");
@@ -73,7 +77,8 @@ public sealed class DatabaseRestoreService
             }
             await db.Database.CloseConnectionAsync();
             if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
-                return Failed(restoredPath, $"SQLite integrity check returned '{integrity}'.");
+                return Failed(restoredPath, "RstErrIntegrity",
+                    "SQLite integrity check returned '{0}'.", integrity ?? "(null)");
 
             // 与应用启动一致的路径：缺迁移就补迁移、缺种子就补种子；
             // 如果备份来自旧版本，这一步还能验证升级不会在恢复副本上崩掉。
@@ -86,7 +91,7 @@ public sealed class DatabaseRestoreService
             {
                 var anchor = await AuditAnchorStore.ReadPathAsync(sidecarPath, ct);
                 if (anchor == null)
-                    return Failed(restoredPath, "Audit anchor sidecar is unreadable.");
+                    return Failed(restoredPath, "RstErrAnchorUnreadable", "Audit anchor sidecar is unreadable.");
 
                 if (anchor.LastId > 0 && !string.IsNullOrEmpty(anchor.LastHash))
                 {
@@ -95,7 +100,7 @@ public sealed class DatabaseRestoreService
                     if (anchoredHead == null
                         || !string.Equals(anchoredHead.Hash, anchor.LastHash, StringComparison.OrdinalIgnoreCase))
                     {
-                        return Failed(restoredPath, "Audit anchor sidecar does not match the backup database.");
+                        return Failed(restoredPath, "RstErrAnchorMismatch", "Audit anchor sidecar does not match the backup database.");
                     }
                 }
             }
@@ -111,7 +116,7 @@ public sealed class DatabaseRestoreService
         }
         catch (Exception ex)
         {
-            return Failed(restoredPath, $"{stage}: {ex.Message}");
+            return Failed(restoredPath, "RstErrStage", "{0}: {1}", stage, ex.Message);
         }
         finally
         {
@@ -137,10 +142,13 @@ public sealed class DatabaseRestoreService
         {
             var verification = await VerifyAsync(backupPath, restoreRoot, ct);
             if (!verification.Success)
-                return new RestoreExecutionResult(false, string.Empty, verification.Error);
+                return new RestoreExecutionResult(
+                    false, string.Empty, verification.Error, ErrorKey: verification.ErrorKey);
 
             if (string.IsNullOrWhiteSpace(productionPath) || !File.Exists(productionPath))
-                return new RestoreExecutionResult(false, string.Empty, "Production database does not exist.");
+                return new RestoreExecutionResult(
+                    false, string.Empty, "Production database does not exist.",
+                    ErrorKey: "RstErrProductionMissing");
 
             using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
             Directory.CreateDirectory(preRestoreDirectory);
@@ -189,7 +197,8 @@ public sealed class DatabaseRestoreService
                     true,
                     preRestorePath,
                     null,
-                    "The database was replaced, but the external audit anchor could not be updated. " + ex.Message);
+                    "The database was replaced, but the external audit anchor could not be updated. " + ex.Message,
+                    WarningKey: "RstWarnAnchorUpdate");
             }
             return new RestoreExecutionResult(false, string.Empty, ex.Message);
         }
@@ -253,6 +262,11 @@ public sealed class DatabaseRestoreService
         return deleted;
     }
 
-    private static RestoreVerificationResult Failed(string restoredPath, string error)
-        => new(false, restoredPath, error, 0, 0, 0, 0, 0);
+    private static RestoreVerificationResult Failed(
+        string restoredPath,
+        string errorKey,
+        string errorFormat,
+        params object[] args)
+        => new(false, restoredPath, args.Length == 0 ? errorFormat : string.Format(errorFormat, args),
+            0, 0, 0, 0, 0, errorKey);
 }
