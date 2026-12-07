@@ -28,12 +28,6 @@ public sealed class SpecSnapshot
     /// <summary>环境数据来源：Sensor / Default / Mock。空串表示旧记录没有该字段。</summary>
     public string EnvironmentSource { get; set; } = string.Empty;
 
-    /// <summary>环境数据质量：Measured / Mock / Mixed / Default / Invalid。</summary>
-    public string EnvironmentQuality { get; set; } = string.Empty;
-
-    /// <summary>使用默认值替代的环境字段，逗号分隔。</summary>
-    public string EnvironmentFallbackFields { get; set; } = string.Empty;
-
     public double QLo { get; set; }
     public double QHi { get; set; }
     public double OpenPowerLo { get; set; }
@@ -79,7 +73,6 @@ public sealed class SpecSnapshot
             DcVoltageThreshold?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "?",
             DcSeriesMultiplier?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "?");
 
-
     public bool HasStep(string step)
         => Steps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Any(x => string.Equals(x, step, StringComparison.OrdinalIgnoreCase));
@@ -104,18 +97,6 @@ public sealed class SpecSnapshot
         VacuumModelSetting model,
         CalibrationProfile calibration,
         string environmentSource = "")
-        => From(model, calibration, new EnvironmentReading(
-            0, 0, 0, environmentSource,
-            string.Equals(environmentSource, "Mock", StringComparison.OrdinalIgnoreCase)
-                ? EnvironmentDataQuality.Mock
-                : string.Equals(environmentSource, "Default", StringComparison.OrdinalIgnoreCase)
-                    ? EnvironmentDataQuality.Default
-                    : EnvironmentDataQuality.Measured));
-
-    public static SpecSnapshot From(
-        VacuumModelSetting model,
-        CalibrationProfile calibration,
-        EnvironmentReading environment)
     {
         // 启用步骤、限值、算法口径全部来自配方（VacuumModelSetting）。
         // 早期实现从全局 AppRuntimeSettings 取步骤，导致「同一记录用另一机型的开关复算」的错误。
@@ -131,9 +112,7 @@ public sealed class SpecSnapshot
             ModelName = model.ModelName,
             CalibrationProfile = calibration.ProfileKey,
             Steps = string.Join(',', steps),
-            EnvironmentSource = environment.Source,
-            EnvironmentQuality = environment.Quality.ToString(),
-            EnvironmentFallbackFields = environment.FallbackFields,
+            EnvironmentSource = environmentSource,
             QLo = model.QLo,
             QHi = model.QHi,
             OpenPowerLo = model.OpenPowerLo,
