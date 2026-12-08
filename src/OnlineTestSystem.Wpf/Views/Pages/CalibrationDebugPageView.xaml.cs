@@ -36,7 +36,10 @@ public partial class CalibrationDebugPageView : UserControl
             }).Task;
     }
 
-    private async void OnSaveCalibrationClick(object sender, RoutedEventArgs e)
+    private void OnSaveCalibrationClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(SaveCalibrationAsync, Loc.T("ActSaveCalibration", "Saving calibration"));
+
+    private async Task SaveCalibrationAsync()
     {
         if (CalibrationCard.DataContext is not CalibrationViewModel calibVm) return;
         if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;

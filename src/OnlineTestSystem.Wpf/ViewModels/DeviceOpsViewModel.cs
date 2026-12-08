@@ -154,6 +154,21 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isRefreshing;
     [ObservableProperty] private bool _isBusy;
 
+    /// <summary>主从布局：左列选中的设备，右侧详情与该设备的事件都跟着它走。</summary>
+    [ObservableProperty] private DeviceHealthItem? _selectedDevice;
+    public bool HasSelectedDevice => SelectedDevice is not null;
+
+    /// <summary>选中设备即联动事件筛选，避免“设备选择”和“事件过滤”两套逻辑并存。</summary>
+    partial void OnSelectedDeviceChanged(DeviceHealthItem? value)
+    {
+        OnPropertyChanged(nameof(HasSelectedDevice));
+        if (value is null) return;
+
+        var option = EventDeviceOptions.FirstOrDefault(
+            x => string.Equals(x.Value, value.Device.ToString(), StringComparison.OrdinalIgnoreCase));
+        if (option is not null) SelectedEventDevice = option;
+    }
+
     // ── 演示数据（仅用于历史/质量页演示与培训，按 DEMO- 前缀识别）──────────
     [ObservableProperty] private int _demoDays = 7;
     [ObservableProperty] private int _demoRecordsPerDay = 100;
@@ -223,6 +238,7 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
         };
 
         RefreshDevices();
+        SelectedDevice = Devices.FirstOrDefault();
     }
 
     public void StartPolling()

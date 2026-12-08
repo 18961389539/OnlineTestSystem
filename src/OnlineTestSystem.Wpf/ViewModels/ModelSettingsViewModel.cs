@@ -29,10 +29,50 @@ public partial class ModelSettingsViewModel : ObservableObject
     partial void OnModelFilterChanged(string value) => ModelView.Refresh();
 
     [ObservableProperty] private VacuumModelSetting? _selectedModelRow;
-    [ObservableProperty] private bool _isAdminLoggedIn;
+    partial void OnSelectedModelRowChanged(VacuumModelSetting? value)
+    {
+        OnPropertyChanged(nameof(CanActivateSelectedModel));
+        OnPropertyChanged(nameof(IsSelectedModelActive));
+    }
+
+    [ObservableProperty] private string _activeModelName = string.Empty;
+    partial void OnActiveModelNameChanged(string value)
+    {
+        OnPropertyChanged(nameof(CanActivateSelectedModel));
+        OnPropertyChanged(nameof(IsSelectedModelActive));
+    }
+
+    [ObservableProperty] private string _editingModelName = string.Empty;
+    partial void OnEditingModelNameChanged(string value)
+        => OnPropertyChanged(nameof(WillOverwriteAnotherRecipe));
+
+    [ObservableProperty] private bool _canEditModels;
+
+    public bool IsSelectedModelActive =>
+        SelectedModelRow != null
+        && string.Equals(SelectedModelRow.ModelName, ActiveModelName, StringComparison.OrdinalIgnoreCase);
+
+    public bool CanActivateSelectedModel =>
+        SelectedModelRow != null
+        && !IsDirty
+        && !IsSelectedModelActive;
+
+    public bool WillOverwriteAnotherRecipe
+    {
+        get
+        {
+            string targetName = ModelName.Trim();
+            return !string.IsNullOrWhiteSpace(targetName)
+                   && Models.Any(x =>
+                       string.Equals(x.ModelName, targetName, StringComparison.OrdinalIgnoreCase)
+                       && !string.Equals(x.ModelName, EditingModelName, StringComparison.OrdinalIgnoreCase));
+        }
+    }
 
     // 表单编辑字段
     [ObservableProperty] private string _modelName = string.Empty;
+    partial void OnModelNameChanged(string value)
+        => OnPropertyChanged(nameof(WillOverwriteAnotherRecipe));
     [ObservableProperty] private int _lineNum = 1;
     [ObservableProperty] private double _openPowerLo;
     [ObservableProperty] private double _openPowerHi;
@@ -133,7 +173,11 @@ public partial class ModelSettingsViewModel : ObservableObject
         _importer = importer;
         _audit = audit;
 
-        Models.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasModels));
+        Models.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasModels));
+            OnPropertyChanged(nameof(WillOverwriteAnotherRecipe));
+        };
 
         PopulateCalibrationOptions();
 
@@ -148,11 +192,12 @@ public partial class ModelSettingsViewModel : ObservableObject
         PropertyChanged += (_, e) =>
         {
             if (!_isLoading && e.PropertyName is not (
-                nameof(ModelFilter) or nameof(SelectedModelRow) or nameof(IsAdminLoggedIn) or nameof(StatusNotice) or nameof(StatusNoticeBrush) or
+                nameof(ModelFilter) or nameof(SelectedModelRow) or nameof(CanEditModels) or nameof(StatusNotice) or nameof(StatusNoticeBrush) or
+                nameof(ActiveModelName) or nameof(EditingModelName) or
+                nameof(CanActivateSelectedModel) or nameof(IsSelectedModelActive) or
                 nameof(FlowUnitLabel) or nameof(UnitIsM3PerMin) or nameof(IsDirty)))
             {
-                IsDirty = true;
-                OnPropertyChanged(nameof(IsDirty));
+                SetDirty(true);
             }
         };
     }
@@ -163,14 +208,15 @@ public partial class ModelSettingsViewModel : ObservableObject
         try
         {
             var active = await _repo.GetActiveModelAsync();
+            var runtime = await _repo.GetRuntimeSettingsAsync();
+            ActiveModelName = runtime.ActiveModelName;
 
             // 测试项开关 / 真空口径 / DC 缩放 / 条码 / 标签尺寸 / 标定档绑定
             // 自 v2 起全部随配方走，因此统一由 ApplyModelToFields 填表。
             ApplyModelToFields(active);
 
             await QueryModelsAsync();
-            IsDirty = false;
-            OnPropertyChanged(nameof(IsDirty));
+            SetDirty(false);
         }
         finally
         {
@@ -180,6 +226,7 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     public void ApplyModelToFields(VacuumModelSetting m)
     {
+        EditingModelName = m.ModelName;
         ModelName = m.ModelName;
         LineNum = m.LineNum;
         OpenPowerLo = m.OpenPowerLo;
@@ -217,7 +264,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         EnableVacTest = m.EnableVacTest;
         LegacyDivideMaxHBy3 = m.LegacyDivideMaxHBy3;
         DcVoltageThreshold = m.DcVoltageThreshold > 0 ? m.DcVoltageThreshold : 60;
-        DcSeriesMultiplier = m.DcSeriesMultiplier > 0 ? m.DcSeriesMultiplier : 1;
+        DcSeriesMultiplier = m.DcSeriesMultiplier > 0 ? m.DcSeriesMultiplier : 2;
         UseBarcode = m.UseBarcode;
         LabelWidthMm = m.LabelWidthMm > 0 ? m.LabelWidthMm : 60;
         LabelHeightMm = m.LabelHeightMm > 0 ? m.LabelHeightMm : 40;
@@ -376,16 +423,29 @@ public partial class ModelSettingsViewModel : ObservableObject
     [RelayCommand]
     public async Task QueryModelsAsync()
     {
+        string? selectedName = string.IsNullOrWhiteSpace(EditingModelName)
+            ? SelectedModelRow?.ModelName
+            : EditingModelName;
         var list = await _repo.GetAllModelsAsync();
         Models.Clear();
         foreach (var item in list) Models.Add(item);
+        SelectedModelRow = Models.FirstOrDefault(x =>
+            string.Equals(x.ModelName, selectedName, StringComparison.OrdinalIgnoreCase));
     }
 
-    [RelayCommand]
-    public async Task<bool> SaveModelAsync()
+    public async Task<bool> SaveModelAsync(bool allowOverwrite = false)
     {
         if (!ValidateModelFields(out var error)) { SetStatusNotice(error, isError: true); return false; }
-        if (!await PersistActiveModelAsync()) return false;
+        if (!allowOverwrite && await WouldOverwriteSavedRecipeAsync())
+        {
+            SetStatusNotice(
+                Loc.F("MsgOverwriteModelConfirmationRequired",
+                    "Recipe '{0}' already exists. Confirm overwrite before saving.",
+                    ModelName.Trim()),
+                isError: true);
+            return false;
+        }
+        if (!await PersistRecipeAsync()) return false;
         SetStatusNotice(Loc.F("MsgModelSaved", "Saved model: {0}", ModelName.Trim()));
         return true;
     }
@@ -418,6 +478,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         }
 
         await QueryModelsAsync();
+        ActiveModelName = (await _repo.GetRuntimeSettingsAsync()).ActiveModelName;
         if (string.Equals(ModelName.Trim(), deletedName, StringComparison.OrdinalIgnoreCase))
         {
             var active = await _repo.GetActiveModelAsync();
@@ -425,8 +486,7 @@ public partial class ModelSettingsViewModel : ObservableObject
             try
             {
                 ApplyModelToFields(active);
-                IsDirty = false;
-                OnPropertyChanged(nameof(IsDirty));
+                SetDirty(false);
             }
             finally
             {
@@ -441,38 +501,132 @@ public partial class ModelSettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public async Task<bool> SelectModelAsync()
+    public async Task<bool> ActivateSelectedModelAsync()
     {
-        if (SelectedModelRow != null)
+        if (SelectedModelRow == null)
         {
-            _isLoading = true;
-            try
-            {
-                ApplyModelToFields(SelectedModelRow);
-            }
-            finally
-            {
-                _isLoading = false;
-            }
+            SetStatusNotice(Loc.T("MsgModelSelectRequired", "Select a recipe first."), isError: true);
+            return false;
         }
-        if (!ValidateModelFields(out var error)) { SetStatusNotice(error, isError: true); return false; }
-        if (!await PersistActiveModelAsync()) return false;
-        SetStatusNotice(Loc.F("MsgModelSelected", "Selected active model: {0}", ModelName));
+
+        if (IsDirty)
+        {
+            SetStatusNotice(Loc.T("MsgSaveRecipeBeforeActivate",
+                "Save or discard the recipe edits before activating it."), isError: true);
+            return false;
+        }
+
+        string modelName = SelectedModelRow.ModelName;
+        if (string.Equals(modelName, ActiveModelName, StringComparison.OrdinalIgnoreCase))
+        {
+            SetStatusNotice(Loc.F("MsgModelAlreadyActive", "Recipe '{0}' is already active.", modelName));
+            return false;
+        }
+
+        var before = await _repo.GetRuntimeSettingsAsync();
+        var after = await _repo.GetRuntimeSettingsAsync();
+        after.ActiveModelName = modelName;
+        var audit = _audit?.Create(AuditActions.ActivateModel, modelName, before, after);
+
+        try
+        {
+            await _repo.ActivateModelWithAuditAsync(modelName, audit);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Activate model {Model} failed", modelName);
+            SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message), isError: true);
+            return false;
+        }
+
+        ActiveModelName = modelName;
+        OnPropertyChanged(nameof(CanActivateSelectedModel));
+        SetStatusNotice(Loc.F("MsgModelSelected", "Selected active model: {0}", modelName));
+
+        if (_audit != null && audit != null)
+            await _audit.AnchorAsync(audit);
         return true;
     }
 
-    [RelayCommand]
-    public async Task<bool> ConfirmCombinationAsync()
+    public bool LoadSelectedModelForEditing(bool discardUnsavedChanges = false)
     {
-        if (!ValidateModelFields(out var error)) { SetStatusNotice(error, isError: true); return false; }
-        if (!await PersistActiveModelAsync()) return false;
-        SetStatusNotice(Loc.T("MsgRecipeSettingsSaved", "Recipe settings saved."));
+        if (SelectedModelRow == null) return false;
+        if (IsDirty && !discardUnsavedChanges) return false;
+        if (!IsDirty
+            && string.Equals(EditingModelName, SelectedModelRow.ModelName, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        _isLoading = true;
+        try
+        {
+            ApplyModelToFields(SelectedModelRow);
+            SetDirty(false);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+
+        SetStatusNotice(Loc.F(
+            "MsgModelLoadedForEditing",
+            "Loaded '{0}' for editing. Active production recipe remains '{1}'.",
+            EditingModelName,
+            ActiveModelName));
         return true;
+    }
+
+    public void RestoreSelectionToEditingModel()
+    {
+        var editing = Models.FirstOrDefault(x =>
+            string.Equals(x.ModelName, EditingModelName, StringComparison.OrdinalIgnoreCase));
+        SelectedModelRow = editing;
     }
 
     public void ShowValidationNotice(string message) => SetStatusNotice(message, isError: true);
 
     public async Task DiscardChangesAsync() => await LoadAsync();
+
+    public async Task<bool> DiscardEditingChangesAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            var model = await _repo.GetModelByNameAsync(EditingModelName)
+                        ?? await _repo.GetActiveModelAsync();
+            ApplyModelToFields(model);
+            await QueryModelsAsync();
+            SetDirty(false);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+
+        SetStatusNotice(Loc.F("MsgRecipeChangesDiscarded", "Discarded unsaved changes to '{0}'.", EditingModelName));
+        return true;
+    }
+
+    public string CopyForNew()
+    {
+        string sourceName = string.IsNullOrWhiteSpace(EditingModelName)
+            ? ModelName.Trim()
+            : EditingModelName;
+        if (string.IsNullOrWhiteSpace(sourceName)) sourceName = "MODEL";
+
+        string candidate = sourceName + "-COPY";
+        int suffix = 2;
+        while (Models.Any(x => string.Equals(x.ModelName, candidate, StringComparison.OrdinalIgnoreCase)))
+            candidate = $"{sourceName}-COPY-{suffix++}";
+
+        SelectedModelRow = null;
+        ModelName = candidate;
+        SetDirty(true);
+        SetStatusNotice(Loc.F(
+            "MsgRecipeCopiedForNew",
+            "Copied recipe values to '{0}'. Edit the name and save to create it.",
+            candidate));
+        return candidate;
+    }
 
     private void PopulateCalibrationOptions()
     {
@@ -495,8 +649,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         PopulateCalibrationOptions();
 
         CalibrationProfileKey = selected;
-        IsDirty = wasDirty;
-        OnPropertyChanged(nameof(IsDirty));
+        SetDirty(wasDirty);
     }
 
     private static Brush OkBrush => ThemeBrush.Get("Brush.Pass", 0xFF0072B2);
@@ -508,39 +661,64 @@ public partial class ModelSettingsViewModel : ObservableObject
         StatusNoticeBrush = isError ? ErrorBrush : OkBrush;
     }
 
-    private async Task<bool> PersistActiveModelAsync()
+    private async Task<bool> PersistRecipeAsync()
     {
         var model = BuildModelFromFields();
         var beforeModel = await _repo.GetModelByNameAsync(model.ModelName);
-        var beforeSettings = await _repo.GetRuntimeSettingsAsync();
-        var afterSettings = await _repo.GetRuntimeSettingsAsync();
-        afterSettings.ActiveModelName = model.ModelName;
-
+        if (beforeModel != null)
+            model.ModelName = beforeModel.ModelName;
         var audits = new List<AuditEntry>();
         if (_audit != null)
-        {
             audits.Add(_audit.Create(AuditActions.SaveModel, model.ModelName, beforeModel, model));
-            audits.Add(_audit.Create(AuditActions.SaveRuntimeSettings, "runtime_settings", beforeSettings, afterSettings));
-        }
 
         try
         {
-            await _repo.SaveModelConfigurationAsync(model, model.ModelName, audits);
+            await _repo.SaveModelConfigurationAsync(model, audits);
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Save active model configuration failed");
+            Log.Error(ex, "Save recipe configuration failed");
             SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message), isError: true);
             return false;
         }
 
+        EditingModelName = model.ModelName;
         await QueryModelsAsync();
-        IsDirty = false;
-        OnPropertyChanged(nameof(IsDirty));
+        if (SelectedModelRow != null)
+        {
+            _isLoading = true;
+            try
+            {
+                ApplyModelToFields(SelectedModelRow);
+            }
+            finally
+            {
+                _isLoading = false;
+            }
+        }
+        SetDirty(false);
 
         if (_audit != null && audits.Count > 0)
             await _audit.AnchorAsync(audits[^1]);
         return true;
+    }
+
+    private async Task<bool> WouldOverwriteSavedRecipeAsync()
+    {
+        string targetName = ModelName.Trim();
+        if (string.IsNullOrWhiteSpace(targetName)
+            || string.Equals(targetName, EditingModelName, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        return await _repo.GetModelByNameAsync(targetName) != null;
+    }
+
+    private void SetDirty(bool value)
+    {
+        if (IsDirty == value) return;
+        IsDirty = value;
+        OnPropertyChanged(nameof(IsDirty));
+        OnPropertyChanged(nameof(CanActivateSelectedModel));
     }
 
     public async Task<LegacyImportResult> ImportLegacyAsync(string folderPath)

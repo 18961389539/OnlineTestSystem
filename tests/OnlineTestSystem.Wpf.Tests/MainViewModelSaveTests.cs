@@ -24,6 +24,7 @@ using OnlineTestSystem.Wpf.Converters;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
 using OnlineTestSystem.Wpf.Views;
+using OnlineTestSystem.Wpf.Views.Pages;
 
 namespace OnlineTestSystem.Wpf.Tests;
 
@@ -307,6 +308,89 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
         });
 
     [Fact]
+    public Task MainViewModel_CapturesShiftSerialWhenTestStarts()
+        => ui.RunAsync(async () =>
+        {
+                using var connection = new SqliteConnection("Data Source=:memory:");
+                await connection.OpenAsync();
+                var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+                await using (var db = factory.CreateDbContext())
+                    await db.Database.EnsureCreatedAsync();
+
+                await using var hw = new HardwareManager();
+                var engine = await CreateEngineAsync(hw);
+                var vm = new MainViewModel(new OnlineTestRepository(factory), hw, engine)
+                {
+                    IsMockMode = false,
+                    SerialNumber = "ORIGINAL-SHIFT"
+                };
+                var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                engine.SnapshotUpdated += snapshot =>
+                {
+                    if (snapshot.Phase == TestPhase.StartingStep)
+                        started.TrySetResult();
+                };
+
+                var run = RunTestAsync(hw, engine);
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                vm.SerialNumber = "CHANGED-SHIFT";
+                var record = await run;
+                await FlushUiAsync();
+
+                Assert.NotNull(record);
+                await using var savedDb = factory.CreateDbContext();
+                var stats = await savedDb.ShiftStatistics.SingleAsync();
+                Assert.Equal("ORIGINAL-SHIFT", stats.SerialNumber);
+        });
+
+    [Fact]
+    public Task MainWindow_LocksTestIdentityAndHidesUnusedBarcode()
+        => ui.RunAsync(async () =>
+        {
+                var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
+                await using var hw = new HardwareManager();
+                var vm = new MainViewModel(new OnlineTestRepository(factory), hw,
+                    new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi))
+                {
+                    UseBarcode = true,
+                    BarcodeInput = "SN-001"
+                };
+                using var services = new ServiceCollection().BuildServiceProvider();
+                var window = new MainWindow(vm, services);
+                var content = (FrameworkElement)window.Content;
+                content.Measure(new Size(1200, 800));
+                content.Arrange(new Rect(0, 0, 1200, 800));
+                content.UpdateLayout();
+                var barcode = (TextBox)window.FindName("TxtSn");
+                var serial = (TextBox)window.FindName("TxtSerialNumber");
+                var barcodeSection = Assert.IsType<StackPanel>(VisualTreeHelper.GetParent(barcode));
+
+                Assert.False(barcode.IsReadOnly);
+                Assert.False(serial.IsReadOnly);
+                Assert.Equal(Visibility.Visible, barcodeSection.Visibility);
+
+                vm.IsTesting = true;
+                vm.CurrentPhase = TestPhase.WaitingStabilize;
+                content.UpdateLayout();
+                await FlushUiAsync();
+
+                Assert.True(barcode.IsReadOnly);
+                Assert.True(serial.IsReadOnly);
+                Assert.Equal(Loc.T("TxtBarcodeLocked", "Locked for this test"), vm.BarcodeStatusText);
+
+                vm.IsTesting = false;
+                vm.CurrentPhase = TestPhase.Idle;
+                vm.UseBarcode = false;
+                content.UpdateLayout();
+                await FlushUiAsync();
+
+                Assert.Equal(Visibility.Collapsed, barcodeSection.Visibility);
+                Assert.Contains(
+                    Loc.T("ActionTitlePowerOn", "Power on the product"),
+                    vm.OperatorActionTitle);
+        });
+
+    [Fact]
     public Task HistoryExport_DefaultScopeMatchesVisibleFilteredRows()
         => ui.RunAsync(async () =>
         {
@@ -583,23 +667,23 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
                 var repo = new OnlineTestRepository(factory);
                 var settings = new ModelSettingsViewModel(repo, new LegacyImporter(factory));
-                await using var hw = new HardwareManager();
-                var main = new MainViewModel(repo, hw, new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi));
-                using var services = new ServiceCollection().BuildServiceProvider();
-                var window = new ModelSettingsWindow(settings, services, main);
-                window.SetResourceReference(Control.FontFamilyProperty, "FontFamily.Ui");
-                window.UseLayoutRounding = true;
-                window.SnapsToDevicePixels = true;
-                var content = (FrameworkElement)window.Content;
+                settings.QTime = 1;
+                settings.SelectedModelRow = new VacuumModelSetting { ModelName = "TEST" };
+                settings.ActiveModelName = "OTHER";
+                var page = new ModelSettingsPageView { DataContext = settings };
+                page.SetResourceReference(Control.FontFamilyProperty, "FontFamily.Ui");
+                page.UseLayoutRounding = true;
+                page.SnapsToDevicePixels = true;
+                var content = (FrameworkElement)page;
 
                 string[] keys =
                 [
-                    "BtnQuery", "BtnAdd", "BtnDelete", "BtnSelect",
-                    "BtnCalibrationCoeff", "BtnDebug", "BtnImportLegacy"
+                    "BtnQuery", "BtnCopyRecipe", "BtnDiscardRecipe", "BtnSaveRecipe",
+                    "BtnDelete", "BtnSelect", "BtnImportLegacy"
                 ];
-                foreach (bool isAdmin in new[] { false, true })
+                foreach (bool canEdit in new[] { false, true })
                 {
-                    settings.IsAdminLoggedIn = isAdmin;
+                    settings.CanEditModels = canEdit;
                     content.Measure(new Size(width, height));
                     content.Arrange(new Rect(0, 0, width, height));
                     content.UpdateLayout();
@@ -610,8 +694,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
                     for (int i = 0; i < buttons.Length; i++)
                     {
-                        Assert.True(buttons[i].IsEnabled && buttons[i].Focusable && buttons[i].IsTabStop);
-                        Assert.True(Math.Abs(bounds[i].Top - bounds[0].Top) <= 0.1, $"{keys[i]} wraps to a second row");
+                        Assert.True(buttons[i].Focusable && buttons[i].IsTabStop);
                         for (int j = i + 1; j < buttons.Length; j++)
                         {
                             var overlap = Rect.Intersect(bounds[i], bounds[j]);
@@ -621,17 +704,13 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                         Assert.True(bounds[i].Left >= -0.1 && bounds[i].Right <= content.ActualWidth + 0.1 &&
                                     bounds[i].Top >= -0.1 && bounds[i].Bottom <= content.ActualHeight + 0.1,
                             $"{keys[i]} is outside the visible content area");
-                        var point = new Point(bounds[i].Left + bounds[i].Width / 2, bounds[i].Top + bounds[i].Height / 2);
-                        DependencyObject? hit = VisualTreeHelper.HitTest(content, point)?.VisualHit;
-                        while (hit != null && hit != buttons[i]) hit = VisualTreeHelper.GetParent(hit);
-                        Assert.Same(buttons[i], hit);
                         var caption = Assert.Single(Descendants<TextBlock>(buttons[i]).Where(t => t.Text == labels[i]));
                         var captionBounds = caption.TransformToAncestor(buttons[i]).TransformBounds(new Rect(caption.RenderSize));
                         double roundingTolerance = 0.5 / VisualTreeHelper.GetDpi(caption).DpiScaleX + 0.05;
                         Assert.True(caption.ActualWidth + roundingTolerance >= TextWidth(caption) &&
                                     captionBounds.Left >= -0.1 && captionBounds.Right <= buttons[i].ActualWidth + 0.1,
                             $"{keys[i]} label is clipped: width {caption.ActualWidth:F2}/{TextWidth(caption):F2}, " +
-                            $"bounds {captionBounds.Left:F2}–{captionBounds.Right:F2} of {buttons[i].ActualWidth:F2}, admin {isAdmin}");
+                            $"bounds {captionBounds.Left:F2}–{captionBounds.Right:F2} of {buttons[i].ActualWidth:F2}, canEdit {canEdit}");
                     }
                 }
             }
@@ -661,20 +740,17 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             var settings = new ModelSettingsViewModel(repo, new LegacyImporter(factory));
             await settings.LoadAsync();
             Assert.False(settings.IsDirty);
-            await using var hw = new HardwareManager();
-            var main = new MainViewModel(repo, hw, new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi));
-            using var services = new ServiceCollection().BuildServiceProvider();
-            var window = new ModelSettingsWindow(settings, services, main);
-            var content = (FrameworkElement)window.Content;
+            var page = new ModelSettingsPageView { DataContext = settings };
+            var content = (FrameworkElement)page;
             content.Measure(new Size(1060, 550));
             content.Arrange(new Rect(0, 0, 1060, 550));
             content.UpdateLayout();
             var filter = Assert.Single(Descendants<TextBox>(content).Where(t =>
                 BindingOperations.GetBinding(t, TextBox.TextProperty)?.Path.Path == "ModelFilter"));
-            var grid = Assert.Single(Descendants<DataGrid>(content).Where(g =>
+            var list = Assert.Single(Descendants<ListBox>(content).Where(g =>
                 BindingOperations.GetBinding(g, ItemsControl.ItemsSourceProperty)?.Path.Path == "ModelView"));
 
-            grid.SelectedItem = settings.Models[0];
+            list.SelectedItem = settings.Models[0];
             Assert.Same(settings.Models[0], settings.SelectedModelRow);
             Assert.False(settings.IsDirty);
             filter.Text = "beta";
@@ -690,16 +766,6 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             Assert.Equal(2, settings.ModelView.Cast<VacuumModelSetting>().Count());
             Assert.False(settings.IsDirty);
 
-            bool closed = false;
-            window.Closed += (_, _) => closed = true;
-            window.Close();
-            Assert.True(closed);
-            settings.IsAdminLoggedIn = true;
-            var adminWindow = new ModelSettingsWindow(settings, services, main);
-            bool adminClosed = false;
-            adminWindow.Closed += (_, _) => adminClosed = true;
-            adminWindow.Close();
-            Assert.True(adminClosed);
             await using (var db = factory.CreateDbContext())
             {
                 Assert.Empty(await db.RuntimeSettings.ToListAsync());

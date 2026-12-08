@@ -1,8 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
 using Microsoft.Win32;
+using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
+using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
 
@@ -11,25 +15,76 @@ namespace OnlineTestSystem.Wpf.Views.Pages;
 public partial class ModelSettingsPageView : UserControl
 {
     public Func<bool>? EnsureAdminUnlocked { get; set; }
+    public Func<bool>? EnsureActivationUnlocked { get; set; }
     public Func<Task>? OnModelSettingsCommittedAsync { get; set; }
+    private bool _restoringSelection;
 
     public ModelSettingsPageView()
     {
         InitializeComponent();
     }
 
-    private async void OnAddClick(object sender, RoutedEventArgs e)
+    private void OnCopyClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(CopyRecipeAsync, Loc.T("ActCopyRecipe", "Copying recipe"));
+
+    private async Task CopyRecipeAsync()
     {
         if (DataContext is not ModelSettingsViewModel vm) return;
         if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
-        if (await vm.SaveModelAsync())
+        if (!EnsureInputsValid()) return;
+
+        vm.CopyForNew();
+        ModelNameBox.Focus();
+        ModelNameBox.SelectAll();
+        UiNotifier.Info(vm.StatusNotice);
+        await Task.CompletedTask;
+    }
+
+    private void OnDiscardClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(DiscardRecipeAsync, Loc.T("ActDiscardRecipe", "Discarding recipe changes"));
+
+    private async Task DiscardRecipeAsync()
+    {
+        if (DataContext is not ModelSettingsViewModel vm || !vm.IsDirty) return;
+        var confirm = UiNotifier.ShowDialog(
+            Window.GetWindow(this),
+            Loc.F(
+                "MsgConfirmDiscardRecipeEdits",
+                "Discard all unsaved changes to recipe '{0}'?",
+                vm.EditingModelName),
+            Loc.T("TitleDiscardChanges", "Discard Changes"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        if (await vm.DiscardEditingChangesAsync())
+            UiNotifier.Info(vm.StatusNotice);
+    }
+
+    private void OnAddClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(SaveRecipeAsync, Loc.T("ActSaveRecipe", "Saving recipe"));
+
+    private async Task SaveRecipeAsync()
+    {
+        if (DataContext is not ModelSettingsViewModel vm) return;
+        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
+        if (!EnsureInputsValid()) return;
+        bool allowOverwrite = vm.WillOverwriteAnotherRecipe;
+        if (allowOverwrite && !ConfirmOverwriteIfNeeded(vm)) return;
+        if (await vm.SaveModelAsync(allowOverwrite))
         {
             UiNotifier.Success(vm.StatusNotice);
             await ReloadAfterCommitAsync();
         }
+        else
+            UiNotifier.Warning(vm.StatusNotice);
     }
 
-    private async void OnDeleteClick(object sender, RoutedEventArgs e)
+    private void OnDeleteClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(DeleteRecipeAsync, Loc.T("ActDeleteRecipe", "Deleting recipe"));
+
+    private async Task DeleteRecipeAsync()
     {
         if (DataContext is not ModelSettingsViewModel vm || vm.SelectedModelRow == null) return;
         if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
@@ -39,49 +94,189 @@ public partial class ModelSettingsPageView : UserControl
             Loc.T("TitleConfirm", "Confirm"),
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
-        if (confirm == MessageBoxResult.Yes)
-        {
-            if (await vm.DeleteSelectedModelAsync())
-                UiNotifier.Info(vm.StatusNotice);
-            else
-                UiNotifier.Warning(vm.StatusNotice);
-        }
-    }
+        if (confirm != MessageBoxResult.Yes) return;
 
-    private async void OnSelectClick(object sender, RoutedEventArgs e)
-    {
-        if (DataContext is not ModelSettingsViewModel vm) return;
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
-        if (await vm.SelectModelAsync())
+        if (await vm.DeleteSelectedModelAsync())
         {
-            UiNotifier.Success(vm.StatusNotice);
+            UiNotifier.Info(vm.StatusNotice);
             await ReloadAfterCommitAsync();
         }
+        else
+            UiNotifier.Warning(vm.StatusNotice);
     }
 
-    private async void OnConfirmCombinationClick(object sender, RoutedEventArgs e)
+    private void OnActivateClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ActivateFromButtonAsync, Loc.T("ActActivateRecipe", "Activating recipe"));
+
+    private async Task ActivateFromButtonAsync()
     {
         if (DataContext is not ModelSettingsViewModel vm) return;
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
-        if (await vm.ConfirmCombinationAsync())
-        {
-            UiNotifier.Success(vm.StatusNotice);
-            await ReloadAfterCommitAsync();
-        }
+        await ActivateSelectedAsync(vm);
     }
 
-    private async void OnDataGridDoubleClick(object sender, MouseButtonEventArgs e)
+    private void OnRecipeListDoubleClick(object sender, MouseButtonEventArgs e)
+        => AsyncHandler.Run(() => ActivateFromRowAsync(e), Loc.T("ActActivateRecipe", "Activating recipe"));
+
+    private async Task ActivateFromRowAsync(MouseButtonEventArgs e)
     {
         if (DataContext is not ModelSettingsViewModel vm || vm.SelectedModelRow == null) return;
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
-        if (await vm.SelectModelAsync())
+        var item = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+        if (item?.DataContext is not VacuumModelSetting clicked
+            || !ReferenceEquals(clicked, vm.SelectedModelRow))
+            return;
+
+        await ActivateSelectedAsync(vm);
+    }
+
+    private void OnRecipeListSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_restoringSelection || DataContext is not ModelSettingsViewModel vm || vm.SelectedModelRow == null)
+            return;
+        if (string.Equals(
+                vm.EditingModelName,
+                vm.SelectedModelRow.ModelName,
+                StringComparison.OrdinalIgnoreCase))
+            return;
+
+        bool hasInputErrors = HasInvalidInputs();
+        if (vm.IsDirty || hasInputErrors)
+        {
+            var discard = UiNotifier.ShowDialog(
+                Window.GetWindow(this),
+                Loc.F(
+                    "MsgDiscardRecipeEditsForSelection",
+                    "Recipe '{0}' has unsaved changes. Discard them and load '{1}' for editing?",
+                    vm.EditingModelName,
+                    vm.SelectedModelRow.ModelName),
+                Loc.T("TitleDiscardChanges", "Discard Changes"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+            if (discard != MessageBoxResult.Yes)
+            {
+                _restoringSelection = true;
+                try
+                {
+                    vm.RestoreSelectionToEditingModel();
+                }
+                finally
+                {
+                    _restoringSelection = false;
+                }
+                return;
+            }
+        }
+
+        vm.LoadSelectedModelForEditing(discardUnsavedChanges: vm.IsDirty || hasInputErrors);
+    }
+
+    private async Task ActivateSelectedAsync(ModelSettingsViewModel vm)
+    {
+        if (!EnsureInputsValid()) return;
+        if (!vm.CanActivateSelectedModel)
+        {
+            if (vm.IsDirty)
+                UiNotifier.Warning(Loc.T(
+                    "MsgSaveRecipeBeforeActivate",
+                    "Save or discard the recipe edits before activating it."));
+            return;
+        }
+        if (EnsureActivationUnlocked != null && !EnsureActivationUnlocked()) return;
+
+        var selected = vm.SelectedModelRow!;
+        var confirm = UiNotifier.ShowDialog(
+            Window.GetWindow(this),
+            Loc.F(
+                "MsgConfirmActivateModel",
+                "Activate recipe '{0}' for production? New tests will use this recipe.",
+                selected.ModelName),
+            Loc.T("TitleConfirm", "Confirm"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.No);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        if (await vm.ActivateSelectedModelAsync())
         {
             UiNotifier.Success(vm.StatusNotice);
             await ReloadAfterCommitAsync();
         }
     }
 
-    private async void OnImportLegacyClick(object sender, RoutedEventArgs e)
+    private bool ConfirmOverwriteIfNeeded(ModelSettingsViewModel vm)
+    {
+        return UiNotifier.ShowDialog(
+                   Window.GetWindow(this),
+                   Loc.F(
+                       "MsgConfirmOverwriteModel",
+                       "Recipe '{0}' already exists. Overwrite all of its parameters with the current form?",
+                       vm.ModelName.Trim()),
+                   Loc.T("TitleOverwriteRecipe", "Overwrite Recipe"),
+                   MessageBoxButton.YesNo,
+                   MessageBoxImage.Warning,
+                   MessageBoxResult.No)
+               == MessageBoxResult.Yes;
+    }
+
+    public bool HasInvalidInputs()
+    {
+        foreach (var element in VisualDescendants(this))
+        {
+            if (element is UIElement { IsEnabled: false }) continue;
+            if (element is RangeInputBox { HasRangeError: true }) return true;
+            if (element is TextBox textBox
+                && BindingOperations.GetBindingExpression(textBox, TextBox.TextProperty) is { } expression
+                && expression.ParentBinding.ValidationRules.Count > 0)
+            {
+                expression.UpdateSource();
+                if (Validation.GetHasError(textBox)
+                    || expression.ParentBinding.ValidationRules.Any(rule =>
+                        !rule.Validate(textBox.Text, System.Globalization.CultureInfo.CurrentCulture).IsValid))
+                    return true;
+            }
+            if (Validation.GetHasError(element)) return true;
+        }
+        return false;
+    }
+
+    private bool EnsureInputsValid()
+    {
+        if (!HasInvalidInputs()) return true;
+        UiNotifier.Warning(Loc.T(
+            "MsgRecipeInputInvalid",
+            "Fix the highlighted numeric fields before continuing."));
+        return false;
+    }
+
+    private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject root)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var nested in VisualDescendants(child)) yield return nested;
+        }
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current != null)
+        {
+            if (current is T match) return match;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return null;
+    }
+
+    private void OnImportLegacyClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ImportLegacyAsync, Loc.T("ActImportLegacy", "Importing legacy data"));
+
+    /// <summary>
+    /// 导入失败有"哪一步没成功"的专有文案，所以内部自己接住异常；
+    /// 外层 <see cref="AsyncHandler"/> 只兜底选目录之后、页面可能已失效这类意外。
+    /// </summary>
+    private async Task ImportLegacyAsync()
     {
         if (DataContext is not ModelSettingsViewModel vm) return;
         if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;

@@ -8,15 +8,21 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!-- 标题与峰值图例分列两栏：右栏变窄时标题省略号截断，不再和图例叠字 -->
         <Grid Grid.Row="0" Margin="0,0,0,6">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                 <Path Data="{DynamicResource Icon.Pulse}" Width="14" Height="14" Stretch="Uniform"
                       Fill="{DynamicResource Brush.Info}" Margin="0,0,6,0" VerticalAlignment="Center" />
                 <TextBlock Text="{DynamicResource LblLiveWaveform}"
                            FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold"
-                           Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center" />
+                           Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource Brush.Info}" Margin="0,0,4,0" />
                 <TextBlock x:Name="TxtPowerPeak" Text="0 W" FontFamily="{DynamicResource FontFamily.Numeric}"
                            FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}"

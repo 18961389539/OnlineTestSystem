@@ -204,7 +204,10 @@ public partial class HistoryPageView : UserControl
         ColUnitColumn.Visibility = extra;
     }
 
-    private async void OnExportClick(object sender, RoutedEventArgs e)
+    private void OnExportClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ExportAsync, Loc.T("BtnExport", "Export"));
+
+    private async Task ExportAsync()
     {
         if (DataContext is not HistoryQueryViewModel vm) return;
 
@@ -269,7 +272,10 @@ public partial class HistoryPageView : UserControl
         }
     }
 
-    private async void OnPrintReportClick(object sender, RoutedEventArgs e)
+    private void OnPrintReportClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(PrintReportAsync, Loc.T("BtnPrintReport", "Print Report"));
+
+    private async Task PrintReportAsync()
     {
         if (DataContext is not HistoryQueryViewModel vm) return;
         if (vm.SelectedRecord is not { } record)
@@ -318,7 +324,10 @@ public partial class HistoryPageView : UserControl
         }
     }
 
-    private async void OnPrintLabelClick(object sender, RoutedEventArgs e)
+    private void OnPrintLabelClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(PrintLabelAsync, Loc.T("BtnPrintLabel", "Print Label"));
+
+    private async Task PrintLabelAsync()
     {
         if (DataContext is not HistoryQueryViewModel vm) return;
         if (vm.SelectedRecord is not { } record)
@@ -400,7 +409,8 @@ public partial class HistoryPageView : UserControl
         return name;
     }
 
-    private void OnOpenExportFolderClick(object sender, RoutedEventArgs e)    {
+    private void OnOpenExportFolderClick(object sender, RoutedEventArgs e)
+    {
         string dir = string.IsNullOrWhiteSpace(App.ExportDirectory)
             ? Path.Combine(AppContext.BaseDirectory, "Exports")
             : App.ExportDirectory;

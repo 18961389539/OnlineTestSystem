@@ -1,11 +1,15 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
+using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Wpf.Converters;
 using OnlineTestSystem.Wpf.ViewModels;
 using OnlineTestSystem.Wpf.Views.Pages;
 
@@ -53,9 +57,8 @@ public class ModelSettingsPageTests : IDisposable
             page.Arrange(new Rect(0, 0, 1400, 900));
             page.UpdateLayout();
 
-            // 「测试口径与标签」在第二个页签里：TabControl 未选中的内容不会实例化，必须先切过去
-            var tabs = Descendants(page).OfType<TabControl>().First();
-            Assert.Equal(2, tabs.Items.Count);
+            // 工作台式布局所有字段一屏可见，不再需要切换页签才能实例化控件
+            Assert.Empty(Descendants(page).OfType<TabControl>());
 
             var eta2TimeBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "EtaTime2Box");
             var eta3TimeBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "EtaTime3Box");
@@ -65,10 +68,6 @@ public class ModelSettingsPageTests : IDisposable
             Assert.False(eta3TimeBox.IsEnabled);
             Assert.False(eta2HoleBox.IsEnabled);
             Assert.False(eta3HoleBox.IsEnabled);
-
-            tabs.SelectedIndex = 1;
-
-            page.UpdateLayout();
 
             // 页面里必须真的存在「标定档」下拉，且选项覆盖 Auto / Amend3a / Amend3b
             var combos = Descendants(page).OfType<ComboBox>().ToList();
@@ -286,6 +285,308 @@ public class ModelSettingsPageTests : IDisposable
             Assert.False(systemVm.IsDirty);
         });
 
+    [Fact]
+    public Task Page_SingleClickLoadsRecipeWithoutActivatingIt()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            string activeName = vm.ActiveModelName;
+            var other = vm.Models.First(x =>
+                !string.Equals(x.ModelName, activeName, StringComparison.OrdinalIgnoreCase));
+            var list = Descendants(page).OfType<ListBox>().Single(x => x.Name == "RecipeList");
+
+            Assert.False(vm.CanActivateSelectedModel);
+            list.SelectedItem = other;
+
+            Assert.Equal(other.ModelName, vm.ModelName);
+            Assert.Equal(activeName, vm.ActiveModelName);
+            Assert.Equal(activeName, (await repo.GetRuntimeSettingsAsync()).ActiveModelName);
+            Assert.False(vm.IsDirty);
+            Assert.True(vm.CanActivateSelectedModel);
+        });
+
+    [Fact]
+    public Task SaveAndActivate_RequireExplicitProductionSwitch()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            string originalActive = vm.ActiveModelName;
+            var other = vm.Models.First(x =>
+                !string.Equals(x.ModelName, originalActive, StringComparison.OrdinalIgnoreCase));
+            vm.SelectedModelRow = other;
+            Assert.True(vm.LoadSelectedModelForEditing());
+            Assert.Equal(originalActive, vm.ActiveModelName);
+
+            double savedQHi = vm.QHi;
+            vm.QHi = savedQHi + 7;
+            Assert.True(vm.IsDirty);
+            Assert.False(vm.CanActivateSelectedModel);
+            Assert.False(await vm.ActivateSelectedModelAsync());
+            Assert.Equal(originalActive, (await repo.GetRuntimeSettingsAsync()).ActiveModelName);
+
+            Assert.True(await vm.SaveModelAsync());
+            Assert.Equal(originalActive, vm.ActiveModelName);
+            Assert.Equal(originalActive, (await repo.GetRuntimeSettingsAsync()).ActiveModelName);
+            Assert.Equal(savedQHi + 7, (await repo.GetModelByNameAsync(other.ModelName))!.QHi);
+            Assert.True(vm.CanActivateSelectedModel);
+
+            Assert.True(await vm.ActivateSelectedModelAsync());
+            Assert.Equal(other.ModelName, vm.ActiveModelName);
+            Assert.Equal(other.ModelName, (await repo.GetRuntimeSettingsAsync()).ActiveModelName);
+            Assert.False(vm.CanActivateSelectedModel);
+        });
+
+    [Fact]
+    public Task CopyAndDiscard_RestoreSavedRecipeWithoutActivating()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            string sourceName = vm.ModelName;
+            double sourceQHi = vm.QHi;
+            string activeName = vm.ActiveModelName;
+            string copyName = vm.CopyForNew();
+
+            Assert.NotEqual(sourceName, copyName);
+            Assert.Equal(copyName, vm.ModelName);
+            Assert.Equal(sourceName, vm.EditingModelName);
+            Assert.True(vm.IsDirty);
+            Assert.Null(vm.SelectedModelRow);
+            Assert.Null(await repo.GetModelByNameAsync(copyName));
+            Assert.Equal(activeName, vm.ActiveModelName);
+
+            vm.QHi = sourceQHi + 11;
+            Assert.True(await vm.DiscardEditingChangesAsync());
+
+            Assert.Equal(sourceName, vm.ModelName);
+            Assert.Equal(sourceName, vm.EditingModelName);
+            Assert.Equal(sourceQHi, vm.QHi);
+            Assert.False(vm.IsDirty);
+            Assert.Equal(sourceName, vm.SelectedModelRow?.ModelName);
+            Assert.Equal(activeName, (await repo.GetRuntimeSettingsAsync()).ActiveModelName);
+        });
+
+    [Fact]
+    public Task ApplyModelToFields_UsesCurrentDcMultiplierDefault()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await Task.CompletedTask;
+
+            vm.ApplyModelToFields(new VacuumModelSetting
+            {
+                ModelName = "LEGACY",
+                DcSeriesMultiplier = 0
+            });
+
+            Assert.Equal(2, vm.DcSeriesMultiplier);
+        });
+
+    [Fact]
+    public Task SavingUnderAnotherExistingName_RequiresOverwriteApproval()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var target = vm.Models.First(x =>
+                !string.Equals(x.ModelName, vm.EditingModelName, StringComparison.OrdinalIgnoreCase));
+            double targetQHi = target.QHi;
+            vm.ModelName = target.ModelName.ToLowerInvariant();
+            vm.QHi = targetQHi + 13;
+
+            Assert.True(vm.WillOverwriteAnotherRecipe);
+            Assert.False(await vm.SaveModelAsync());
+            Assert.Equal(targetQHi, (await repo.GetModelByNameAsync(target.ModelName))!.QHi);
+
+            Assert.True(await vm.SaveModelAsync(allowOverwrite: true));
+            Assert.Equal(targetQHi + 13, (await repo.GetModelByNameAsync(target.ModelName))!.QHi);
+            Assert.Equal(target.ModelName, vm.ModelName);
+            Assert.Equal(2, vm.Models.Count);
+            Assert.False(vm.WillOverwriteAnotherRecipe);
+        });
+
+    [Fact]
+    public Task Page_ValidatesNumericInputsBeforeTheyReachTheViewModel()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var rotateBox = Descendants(page).OfType<TextBox>().Single(box =>
+                BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == "RotateVol");
+            double savedVoltage = vm.RotateVol;
+
+            rotateBox.Text = "not-a-number";
+            Assert.True(Validation.GetHasError(rotateBox));
+            Assert.True(page.HasInvalidInputs());
+            Assert.Equal(savedVoltage, vm.RotateVol);
+
+            rotateBox.Text = "0";
+            Assert.True(Validation.GetHasError(rotateBox));
+            Assert.Equal(savedVoltage, vm.RotateVol);
+
+            rotateBox.Text = 225.5.ToString(CultureInfo.InvariantCulture);
+            Assert.False(Validation.GetHasError(rotateBox));
+            Assert.False(page.HasInvalidInputs());
+            Assert.Equal(225.5, vm.RotateVol);
+
+            var powerRange = Descendants(page).OfType<RangeInputBox>().First();
+            powerRange.LowerText = "800";
+            powerRange.UpperText = "200";
+            Assert.True(powerRange.HasRangeError);
+            Assert.True(page.HasInvalidInputs());
+        });
+
+    [Fact]
+    public Task Page_IgnoresDisabledStepPlaceholdersButValidatesThemWhenEnabled()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+            vm.EnableEta2Test = false;
+            vm.EtaTime2 = 0;
+            vm.PHosize2 = 0;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var eta2TimeBox = Descendants(page).OfType<TextBox>().Single(box => box.Name == "EtaTime2Box");
+            Assert.False(eta2TimeBox.IsEnabled);
+            Assert.False(page.HasInvalidInputs());
+
+            vm.EnableEta2Test = true;
+            page.UpdateLayout();
+            Assert.True(eta2TimeBox.IsEnabled);
+            Assert.Equal("0", eta2TimeBox.Text);
+            var eta2Binding = BindingOperations.GetBindingExpression(
+                eta2TimeBox, TextBox.TextProperty)!;
+            var eta2Rule = Assert.IsType<NumericValidationRule>(
+                eta2Binding.ParentBinding.ValidationRules.Single());
+            Assert.True(eta2Rule.Integer);
+            Assert.Equal(1, eta2Rule.Minimum);
+            Assert.False(eta2Rule.Validate("0", CultureInfo.InvariantCulture).IsValid);
+            Assert.True(page.HasInvalidInputs());
+
+            vm.EtaTime2 = 1;
+            vm.PHosize2 = 16;
+            page.UpdateLayout();
+            Assert.False(page.HasInvalidInputs());
+        });
+
+    [Fact]
+    public Task Page_RecipeListShowsActiveRecipeAndConfigurationSummary()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var list = Descendants(page).OfType<ListBox>().Single(x => x.Name == "RecipeList");
+            var summaryParameters = VisualDescendants(list)
+                .OfType<TextBlock>()
+                .SelectMany(block => new[] { BindingOperations.GetBinding(block, TextBlock.TextProperty) }
+                    .Concat(BindingOperations.GetMultiBinding(block, TextBlock.TextProperty)?.Bindings
+                            .OfType<Binding>() ?? Enumerable.Empty<Binding>()))
+                .Where(binding => binding?.Converter is RecipeTableSummaryConverter)
+                .Select(binding => binding!.ConverterParameter?.ToString())
+                .ToHashSet();
+            Assert.True(new[] { "Steps", "FlowUnit" }.All(summaryParameters.Contains));
+
+            var sample = vm.Models.First();
+            sample.EnableOpenTest = true;
+            sample.EnableEta1Test = true;
+            sample.EnableEta2Test = true;
+            sample.EnableEta3Test = true;
+            sample.EnableVacTest = true;
+            sample.UnitIsLiterPerSec = false;
+            sample.UseBarcode = true;
+            sample.CalibrationProfileKey = string.Empty;
+            var summary = new RecipeTableSummaryConverter();
+            Assert.Equal(5, summary.Convert(sample, typeof(string), "Steps", CultureInfo.InvariantCulture)!
+                .ToString()!.Split(" / ").Length);
+            Assert.Equal("m³/min", summary.Convert(
+                sample, typeof(string), "FlowUnit", CultureInfo.InvariantCulture));
+            Assert.NotEmpty(summary.Convert(
+                sample, typeof(string), "Barcode", CultureInfo.InvariantCulture)!.ToString()!);
+            Assert.NotEmpty(summary.Convert(
+                sample, typeof(string), "Calibration", CultureInfo.InvariantCulture)!.ToString()!);
+
+            var active = vm.Models.Single(model =>
+                string.Equals(model.ModelName, vm.ActiveModelName, StringComparison.OrdinalIgnoreCase));
+            var other = vm.Models.First(model =>
+                !string.Equals(model.ModelName, vm.ActiveModelName, StringComparison.OrdinalIgnoreCase));
+            list.SelectedItem = other;
+            list.UpdateLayout();
+
+            var activeItem = Assert.IsType<ListBoxItem>(list.ItemContainerGenerator.ContainerFromItem(active));
+            var activeBorder = VisualDescendants(activeItem).OfType<Border>().First();
+            Assert.Equal(
+                (Brush)Application.Current.FindResource("Brush.PassSurface"),
+                activeBorder.Background);
+            Assert.True((bool)new StringEqualsConverter().Convert(
+                new object[] { active.ModelName, vm.ActiveModelName },
+                typeof(bool),
+                null!,
+                CultureInfo.InvariantCulture));
+        });
+
+    [Fact]
+    public Task Page_UsesTwoPaneWorkbenchLayout()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            Assert.Empty(Descendants(page).OfType<TabControl>());
+            Assert.Empty(Descendants(page).OfType<DataGrid>());
+            Assert.Empty(Descendants(page).OfType<GridSplitter>());
+
+            var list = Descendants(page).OfType<ListBox>().Single(x => x.Name == "RecipeList");
+            var editor = Descendants(page).OfType<ScrollViewer>().Single(x => x.Name == "EditorScroll");
+            Assert.True(list.ActualWidth > 200 && list.ActualWidth < 400);
+            Assert.True(editor.ActualHeight > 400);
+
+            var listBounds = list.TransformToAncestor(page).TransformBounds(new Rect(list.RenderSize));
+            var editorBounds = editor.TransformToAncestor(page).TransformBounds(new Rect(editor.RenderSize));
+            Assert.True(editorBounds.Left >= listBounds.Right - 0.1);
+        });
+
     /// <summary>逻辑树递归：DataTemplate 里的控件也在其中，够用来断言控件已实例化。</summary>
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
@@ -294,6 +595,17 @@ public class ModelSettingsPageTests : IDisposable
             if (child is not DependencyObject dep) continue;
             yield return dep;
             foreach (var nested in Descendants(dep)) yield return nested;
+        }
+    }
+
+    private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject root)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var nested in VisualDescendants(child)) yield return nested;
         }
     }
 

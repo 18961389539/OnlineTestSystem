@@ -28,6 +28,15 @@ public enum WorkbenchPage
 
 public sealed record WorkflowStepItem(int Number, string Title, string State);
 
+public enum ResultSaveState
+{
+    None,
+    Pending,
+    Saved,
+    Failed,
+    Mock
+}
+
 public partial class MainViewModel : ObservableObject
 {
     private readonly OnlineTestRepository _repo;
@@ -88,6 +97,7 @@ public partial class MainViewModel : ObservableObject
 
     private DateTimeOffset? _lastMeterUpdatedAt;
     private TestPhase _lastSnapshotPhase = TestPhase.Idle;
+    private string? _activeShiftSerialNumber;
     private bool _isUnsafeState;
 
     /// <summary>配方被校验拒绝 → 生产暂停中。为 true 时顶部告警条由配置错误占用。</summary>
@@ -124,6 +134,8 @@ public partial class MainViewModel : ObservableObject
     // 测试进度
     [ObservableProperty] private int _stepIndex;
     [ObservableProperty] private int _totalSteps;
+    [ObservableProperty] private int _stepRemainingSeconds;
+    [ObservableProperty] private TestPhase _currentPhase = TestPhase.Idle;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProgressPercentText))]
     private double _overallProgress;
@@ -133,6 +145,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _workflowSummaryText = string.Empty;
     /// <summary>合并后的步骤条直接显示百分比，不再单独占一行进度文案。</summary>
     public string ProgressPercentText => $"{OverallProgress * 100:0}%";
+    [ObservableProperty] private ResultSaveState _resultPersistenceStatus = ResultSaveState.None;
 
     // 待机态测量区：暂无实时测量值时展示上一次测试摘要
     [ObservableProperty] private string _lastTestSummaryText = string.Empty;
@@ -143,6 +156,161 @@ public partial class MainViewModel : ObservableObject
     private bool _hasLiveMeasurements;
     /// <summary>待机时在测量区顶部显示一条紧凑的上次测试摘要；六项测量行始终保留。</summary>
     public bool ShowIdleLastTestSummary => !IsTesting && !HasLiveMeasurements;
+
+    public bool HasBarcode => !string.IsNullOrWhiteSpace(BarcodeInput);
+    public bool ShowBarcodeSection => UseBarcode;
+    public bool ShowResultPersistenceStatus => ResultPersistenceStatus != ResultSaveState.None;
+    public bool ShowIdleWorkflowGuidance => !IsTesting
+        && OverallStatus == JudgementStatus.NotTested
+        && CurrentPhase is TestPhase.Idle or TestPhase.WaitingStart;
+
+    public string OperatorActionTone
+    {
+        get
+        {
+            if (_configurationBlocked || _isUnsafeState || HasHardwareWarning || CurrentPhase == TestPhase.Failed)
+                return "Danger";
+            if (IsTesting)
+                return "Active";
+            if (CurrentPhase == TestPhase.Completed)
+            {
+                if (OverallStatus == JudgementStatus.Ng || ResultPersistenceStatus is ResultSaveState.Failed or ResultSaveState.Mock)
+                    return "Warning";
+                return "Success";
+            }
+            return HasBarcode || !UseBarcode ? "Ready" : "Info";
+        }
+    }
+
+    public string OperatorActionStateText
+    {
+        get
+        {
+            if (_configurationBlocked || HasHardwareWarning)
+                return Loc.T("ActionStateNotReady", "Not ready");
+            if (_isUnsafeState || CurrentPhase == TestPhase.Failed)
+                return Loc.T("ActionStateStopped", "Stopped");
+            if (IsTesting)
+                return Loc.T("ActionStateTesting", "Testing");
+            if (CurrentPhase == TestPhase.Completed)
+                return OverallStatus == JudgementStatus.Ok
+                    ? Loc.T("ActionStateCompleteOk", "Test OK")
+                    : Loc.T("ActionStateCompleteNg", "Test NG");
+            if (UseBarcode && !HasBarcode)
+                return Loc.T("ActionStateScan", "Scan barcode");
+            return Loc.T("ActionStatePowerOn", "Ready to power on");
+        }
+    }
+
+    public string OperatorActionTitle
+    {
+        get
+        {
+            if (_configurationBlocked)
+                return Loc.T("ActionTitleBlocked", "Production paused");
+            if (_isUnsafeState)
+                return Loc.T("ActionTitleUnsafe", "Keep the test bench powered off");
+            if (HasHardwareWarning)
+                return Loc.T("ActionTitleHardware", "Check the connected equipment");
+            if (IsTesting || CurrentPhase == TestPhase.Failed)
+                return StepMessage;
+            if (CurrentPhase == TestPhase.Completed)
+            {
+                if (OverallStatus == JudgementStatus.Ok)
+                    return Loc.T("ActionTitleResultOk", "Test passed");
+                if (OverallStatus == JudgementStatus.Ng)
+                    return Loc.T("ActionTitleResultNg", "Test did not pass");
+            }
+            if (UseBarcode && !HasBarcode)
+                return Loc.T("ActionTitleScan", "Scan the product barcode");
+            return Loc.T("ActionTitlePowerOn", "Power on the product");
+        }
+    }
+
+    public string OperatorActionDetail
+    {
+        get
+        {
+            if (_configurationBlocked || _isUnsafeState || HasHardwareWarning)
+                return string.IsNullOrWhiteSpace(HardwareWarning)
+                    ? StepMessage
+                    : HardwareWarning;
+            if (CurrentPhase == TestPhase.Failed)
+                return Loc.T("ActionDetailFailed", "Confirm the product is powered off, resolve the issue, then continue.");
+            if (IsTesting)
+            {
+                if (StepIndex <= 0)
+                    return Loc.T("ActionDetailStarting", "Preparing the test bench. Keep the unit and connections unchanged.");
+                return StepRemainingSeconds > 0
+                    ? Loc.F("ActionDetailTestingRemaining",
+                        "Step {0} of {1} · about {2}s remaining. Keep the unit and connections unchanged.",
+                        StepIndex, TotalSteps, StepRemainingSeconds)
+                    : Loc.F("ActionDetailTesting",
+                        "Step {0} of {1}. Keep the unit and connections unchanged.",
+                        StepIndex, TotalSteps);
+            }
+            if (CurrentPhase == TestPhase.Completed)
+            {
+                if (ResultPersistenceStatus == ResultSaveState.Failed)
+                    return Loc.T("ActionDetailSaveFailed",
+                        "Measurement is complete, but the record is not saved yet. Review the persistent warning below.");
+                if (ResultPersistenceStatus == ResultSaveState.Mock)
+                    return Loc.T("ActionDetailMockResult", "This is a mock result and was not written to production records.");
+                if (ResultPersistenceStatus == ResultSaveState.Pending)
+                    return Loc.T("ActionDetailSaving", "The measurement is complete. Saving the result...");
+                return Loc.T("ActionDetailComplete",
+                    "The result was saved. Power off the unit, then prepare the next product.");
+            }
+            if (UseBarcode && !HasBarcode)
+                return Loc.T("ActionDetailScan",
+                    "Scan or type the barcode. It will be locked automatically when the test starts.");
+            if (UseBarcode)
+                return Loc.F("ActionDetailBarcodeReady",
+                    "Barcode {0} is ready. Power on the unit to start automatically; do not scan another product.",
+                    BarcodeInput.Trim());
+            return Loc.T("ActionDetailNoBarcode",
+                "This recipe does not require a barcode. Power on the unit to start automatically.");
+        }
+    }
+
+    public string OperatorActionProgressText
+    {
+        get
+        {
+            if (IsTesting)
+                return string.IsNullOrWhiteSpace(ProgressText)
+                    ? ProgressPercentText
+                    : $"{ProgressText} · {ProgressPercentText}";
+            if (CurrentPhase == TestPhase.Completed)
+                return ResultPersistenceText;
+            if (UseBarcode && !HasBarcode)
+                return Loc.T("ActionMetricWaitingBarcode", "Barcode not scanned");
+            if (UseBarcode)
+                return Loc.T("ActionMetricBarcodeReady", "Barcode ready");
+            return Loc.T("ActionMetricWaitingPower", "Waiting for power");
+        }
+    }
+
+    public string BarcodeStatusText
+    {
+        get
+        {
+            if (IsTesting)
+                return Loc.T("TxtBarcodeLocked", "Locked for this test");
+            if (HasBarcode)
+                return Loc.T("TxtBarcodeReady", "Barcode ready");
+            return Loc.T("TxtScannerStandby", "Ready to scan");
+        }
+    }
+
+    public string ResultPersistenceText => ResultPersistenceStatus switch
+    {
+        ResultSaveState.Pending => Loc.T("ResultSavePending", "Saving result"),
+        ResultSaveState.Saved => Loc.T("ResultSaveSaved", "Result saved"),
+        ResultSaveState.Failed => Loc.T("ResultSaveFailed", "Result not saved"),
+        ResultSaveState.Mock => Loc.T("ResultSaveMock", "Mock result not saved"),
+        _ => string.Empty
+    };
 
     // 产量统计 & 条码
     [ObservableProperty] private string _serialNumber = "0";
@@ -322,6 +490,7 @@ public partial class MainViewModel : ObservableObject
         _configurationBlocked = false;
         _configurationError = null;
         OnPropertyChanged(nameof(IsConfigurationBlocked));
+        NotifyOperatorStateChanged();
 
         // 之前就是因为配置不合规被暂停的，现在配置修好了：把监控接回去。
         // （普通的 PauseMonitoringAsync 不动这个标志，所以不会被这里误唤醒。）
@@ -378,6 +547,7 @@ public partial class MainViewModel : ObservableObject
             "Production is paused: the active recipe does not pass configuration checks.");
         HardwareWarningDetail = ConfigErrorText.Describe(ex);
         OnPropertyChanged(nameof(IsConfigurationBlocked));
+        NotifyOperatorStateChanged();
     }
 
     /// <summary>把当前配方映射到测量区展示字段（纯赋值，不碰引擎、不查库）。</summary>
@@ -545,6 +715,9 @@ public partial class MainViewModel : ObservableObject
 
     private void OnSnapshotUpdated(TestSnapshot snap)
     {
+        bool justStarted = snap.Phase == TestPhase.StartingStep && _lastSnapshotPhase != TestPhase.StartingStep;
+        if (justStarted)
+            _activeShiftSerialNumber = SerialNumber;
         bool justCompleted = snap.Phase == TestPhase.Completed && _lastSnapshotPhase != TestPhase.Completed;
         _lastSnapshotPhase = snap.Phase;
         if (justCompleted)
@@ -552,6 +725,9 @@ public partial class MainViewModel : ObservableObject
 
         Application.Current?.Dispatcher.BeginInvoke(() =>
         {
+            CurrentPhase = snap.Phase;
+            if (justStarted)
+                ResultPersistenceStatus = ResultSaveState.None;
             TemperatureText = snap.Environment.Temperature.ToString("0.0");
             HumidityText = snap.Environment.Humidity.ToString("0.0");
             PressureText = snap.Environment.AtmosphericPressure.ToString("0.0");
@@ -590,7 +766,10 @@ public partial class MainViewModel : ObservableObject
             bool wasUnsafe = _isUnsafeState;
             _isUnsafeState = snap.Phase == TestPhase.Unsafe;
             if (wasUnsafe != _isUnsafeState)
+            {
                 OnPropertyChanged(nameof(OverallVerdictText));
+                NotifyOperatorStateChanged();
+            }
             if (_isUnsafeState)
             {
                 HasHardwareWarning = true;
@@ -615,6 +794,7 @@ public partial class MainViewModel : ObservableObject
 
             StepIndex = snap.StepIndex;
             TotalSteps = snap.TotalSteps;
+            StepRemainingSeconds = snap.StepRemainingSeconds;
             HasProgress = IsTesting && snap.TotalSteps > 0;
             OverallProgress = HasProgress
                 ? ((snap.StepIndex - 1) + snap.StepProgress) / snap.TotalSteps
@@ -652,7 +832,40 @@ public partial class MainViewModel : ObservableObject
         RefreshWorkflowSteps(StepIndex, _engine.CurrentSnapshot.Phase, OverallStatus);
         OnPropertyChanged(nameof(OverallDisplay));
         OnPropertyChanged(nameof(OverallVerdictText));
+        NotifyOperatorStateChanged();
         RefreshSessionInfo();
+    }
+
+    partial void OnBarcodeInputChanged(string value) => NotifyOperatorStateChanged();
+    partial void OnUseBarcodeChanged(bool value) => NotifyOperatorStateChanged();
+    partial void OnIsTestingChanged(bool value) => NotifyOperatorStateChanged();
+    partial void OnCurrentPhaseChanged(TestPhase value) => NotifyOperatorStateChanged();
+    partial void OnOverallStatusChanged(JudgementStatus value) => NotifyOperatorStateChanged();
+    partial void OnStepMessageChanged(string value) => NotifyOperatorStateChanged();
+    partial void OnStepIndexChanged(int value) => NotifyOperatorStateChanged();
+    partial void OnTotalStepsChanged(int value) => NotifyOperatorStateChanged();
+    partial void OnStepRemainingSecondsChanged(int value) => NotifyOperatorStateChanged();
+    partial void OnProgressTextChanged(string value) => NotifyOperatorStateChanged();
+    partial void OnOverallProgressChanged(double value) => NotifyOperatorStateChanged();
+    partial void OnResultPersistenceStatusChanged(ResultSaveState value) => NotifyOperatorStateChanged();
+    partial void OnRecordSaveErrorChanged(string value) => NotifyOperatorStateChanged();
+    partial void OnHasHardwareWarningChanged(bool value) => NotifyOperatorStateChanged();
+    partial void OnHardwareWarningChanged(string value) => NotifyOperatorStateChanged();
+    partial void OnIsMockModeChanged(bool value) => NotifyOperatorStateChanged();
+
+    private void NotifyOperatorStateChanged()
+    {
+        OnPropertyChanged(nameof(HasBarcode));
+        OnPropertyChanged(nameof(ShowBarcodeSection));
+        OnPropertyChanged(nameof(ShowResultPersistenceStatus));
+        OnPropertyChanged(nameof(ShowIdleWorkflowGuidance));
+        OnPropertyChanged(nameof(OperatorActionTone));
+        OnPropertyChanged(nameof(OperatorActionStateText));
+        OnPropertyChanged(nameof(OperatorActionTitle));
+        OnPropertyChanged(nameof(OperatorActionDetail));
+        OnPropertyChanged(nameof(OperatorActionProgressText));
+        OnPropertyChanged(nameof(BarcodeStatusText));
+        OnPropertyChanged(nameof(ResultPersistenceText));
     }
 
     /// <summary>会话变化（登录/切换/锁定）后刷新顶栏用户信息与管理员标记。</summary>
@@ -809,6 +1022,7 @@ public partial class MainViewModel : ObservableObject
                 BarcodeInput = string.Empty;
                 _completionStepMessage = Loc.T("MsgMockNotSaved", "MOCK MODE - result NOT saved");
                 StepMessage = _completionStepMessage;
+                ResultPersistenceStatus = ResultSaveState.Mock;
                 // 模拟台架测试完成后自动断电归位，方便下一次演示
                 _hw.MockState.CleanerPoweredOn = false;
                 IsMockPoweredOn = false;
@@ -817,7 +1031,9 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        var outcome = await _results.SaveAsync(record, SerialNumber);
+        Application.Current?.Dispatcher.Invoke(() =>
+            ResultPersistenceStatus = ResultSaveState.Pending);
+        var outcome = await _results.SaveAsync(record, _activeShiftSerialNumber ?? SerialNumber);
         if (outcome.Persisted && outcome.Statistics != null)
         {
             Application.Current?.Dispatcher.Invoke(() =>
@@ -828,6 +1044,7 @@ public partial class MainViewModel : ObservableObject
                 BarcodeInput = string.Empty;
                 _completionStepMessage = Loc.T("MsgDataSaveOk", "Data Save OK");
                 StepMessage = _completionStepMessage;
+                ResultPersistenceStatus = ResultSaveState.Saved;
                 UiNotifier.Success($"{record.Sn} · {record.TestValue}");
                 TryAutoPrintLabel(record);
             });
@@ -854,6 +1071,7 @@ public partial class MainViewModel : ObservableObject
                         record.RecId, record.Sn, record.TestValue);
                 _completionStepMessage = Loc.T("MsgDataSaveFail", "Data Save Fail");
                 StepMessage = _completionStepMessage;
+                ResultPersistenceStatus = ResultSaveState.Failed;
             });
         }
     }

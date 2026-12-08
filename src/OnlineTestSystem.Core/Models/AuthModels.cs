@@ -157,6 +157,7 @@ public static class AuditActions
     public const string ResetUserPassword = "ResetUserPassword";
     public const string DeleteUser = "DeleteUser";
     public const string SaveModel = "SaveModel";
+    public const string ActivateModel = "ActivateModel";
     public const string DeleteModel = "DeleteModel";
     public const string SaveCalibration = "SaveCalibration";
     public const string SaveRuntimeSettings = "SaveRuntimeSettings";
@@ -185,7 +186,7 @@ public static class AuditActions
     {
         Login, LoginFailed, Logout, SessionTimeout, ChangeOwnPassword,
         CreateUser, UpdateUser, ResetUserPassword, DeleteUser,
-        SaveModel, DeleteModel, SaveCalibration, SaveRuntimeSettings,
+        SaveModel, ActivateModel, DeleteModel, SaveCalibration, SaveRuntimeSettings,
         ExportConfigPackage, ImportConfigPackage, ResetShiftStatistics,
         DatabaseBackup, VerifyBackupRestore, ExportDiagnostics, ClearDeviceEvents, SaveMaintenanceSettings,
         AuditRetention, ClearAudit, ReconnectDevice, DeviceSelfTest, PrintReport, PrintLabel, ExportRecords,

@@ -49,6 +49,19 @@ public partial class SystemSettingsViewModel : ObservableObject
     [ObservableProperty] private string _connectionErrorTip = string.Empty;
     [ObservableProperty] private Brush _connectionSummaryBrush = Brushes.Gray;
 
+    [ObservableProperty] private int _selectedCategoryIndex;
+    [ObservableProperty] private string _detectedPortsSummary = string.Empty;
+    [ObservableProperty] private string _portOverviewState = "Ok";
+    [ObservableProperty] private string _overviewBadgeText = string.Empty;
+    [ObservableProperty] private string _readyDevicesFractionText = "0 / 4";
+    [ObservableProperty] private double _readyDevicesRatio;
+    [ObservableProperty] private bool _hasDevicesIssue;
+    [ObservableProperty] private bool _hasPortValidationMessage;
+    [ObservableProperty] private string _currentModeText = string.Empty;
+    [ObservableProperty] private string _currentLanguageText = string.Empty;
+    [ObservableProperty] private string _currentThemeText = string.Empty;
+    [ObservableProperty] private string _currentPrinterText = string.Empty;
+
     public bool IsDirty { get; private set; }
 
     public SystemSettingsViewModel(
@@ -69,12 +82,22 @@ public partial class SystemSettingsViewModel : ObservableObject
             {
                 RefreshPortDiagnostics();
             }
+            else if (e.PropertyName is nameof(SelectedLanguage) or nameof(LabelPrinterName))
+            {
+                RefreshOverviewMetadata();
+            }
 
             if (!_isLoading && e.PropertyName is not (
                 nameof(StatusNotice) or nameof(StatusNoticeBrush) or
                 nameof(PortValidationMessage) or nameof(PortValidationBrush) or
                 nameof(ConnectionSummary) or nameof(ConnectionErrorTip) or nameof(ConnectionSummaryBrush) or
                 nameof(Com4I4DStatus) or nameof(Com871XCStatus) or nameof(Com218AStatus) or nameof(ComDwspStatus) or
+                nameof(SelectedCategoryIndex) or nameof(DetectedPortsSummary) or
+                nameof(PortOverviewState) or nameof(OverviewBadgeText) or
+                nameof(ReadyDevicesFractionText) or nameof(ReadyDevicesRatio) or
+                nameof(HasDevicesIssue) or nameof(HasPortValidationMessage) or
+                nameof(CurrentModeText) or nameof(CurrentLanguageText) or
+                nameof(CurrentThemeText) or nameof(CurrentPrinterText) or
                 nameof(IsResultSoundEnabled) or nameof(IsDirty)))
             {
                 IsDirty = true;
@@ -321,10 +344,35 @@ public partial class SystemSettingsViewModel : ObservableObject
             SetStatusNotice(Loc.F("MsgPortsRefreshed", "Serial ports refreshed: {0} detected.", _detectedPorts.Count));
     }
 
-    public void RefreshLocalizedText() => RefreshPortDiagnostics();
+    public void RefreshLocalizedText()
+    {
+        RefreshPortDiagnostics();
+        RefreshOverviewMetadata();
+    }
+
+    private void RefreshOverviewMetadata()
+    {
+        CurrentModeText = UseMockHardware
+            ? Loc.T("SysModeMockShort", "Mock")
+            : Loc.T("SysModeRealShort", "Real bench");
+        CurrentLanguageText = SelectedLanguage switch
+        {
+            "zh-CN" => Loc.T("LangChinese", "Chinese"),
+            "de-DE" => Loc.T("LangGerman", "German"),
+            _ => Loc.T("LangEnglish", "English")
+        };
+        CurrentThemeText = App.IsDarkTheme
+            ? Loc.T("SysThemeDark", "Dark Console")
+            : Loc.T("SysThemeLight", "Light");
+        CurrentPrinterText = string.IsNullOrWhiteSpace(LabelPrinterName)
+            ? Loc.T("SysPrinterAsk", "Ask on print")
+            : LabelPrinterName.Trim();
+    }
 
     private void RefreshPortDiagnostics()
     {
+        RefreshOverviewMetadata();
+
         if (UseMockHardware)
         {
             var mockStatus = new PortStatus(Loc.T("PortStatusMock", "● simulated"), OkBrush);
@@ -334,6 +382,13 @@ public partial class SystemSettingsViewModel : ObservableObject
             ComDwspStatus = mockStatus;
             PortValidationMessage = Loc.T("MsgMockPortConfig", "Mock hardware is active — all four devices are simulated; no wiring or serial ports are required.");
             PortValidationBrush = OkBrush;
+            HasPortValidationMessage = !string.IsNullOrWhiteSpace(PortValidationMessage);
+            DetectedPortsSummary = Loc.T("MockConnectionSummary", "4 simulated devices online");
+            PortOverviewState = "Mock";
+            OverviewBadgeText = Loc.T("SysOverviewMockBadge", "Mock mode");
+            ReadyDevicesFractionText = "4 / 4";
+            ReadyDevicesRatio = 100;
+            HasDevicesIssue = false;
             ConnectionSummary = Loc.T("MockConnectionSummary", "4 simulated devices online");
             ConnectionSummaryBrush = OkBrush;
             ConnectionErrorTip = string.Empty;
@@ -346,23 +401,41 @@ public partial class SystemSettingsViewModel : ObservableObject
         Com218AStatus = StatusFor(checks[2]);
         ComDwspStatus = StatusFor(checks[3]);
 
+        var enabledChecks = checks.Where(c => c.State != "Disabled").ToList();
+        int okCount = enabledChecks.Count(c => c.State == "Ok");
+        int totalEnabled = enabledChecks.Count;
+        int issueCount = enabledChecks.Count(c => c.State != "Ok");
+        ReadyDevicesFractionText = $"{okCount} / {totalEnabled}";
+        ReadyDevicesRatio = totalEnabled > 0 ? Math.Round(okCount * 100.0 / totalEnabled, 1) : 100;
+        DetectedPortsSummary = Loc.F("SysDetectedPortsCount", "{0} available port(s) detected", _detectedPorts.Count);
+
         var bad = checks.FirstOrDefault(c => c.State is "Empty" or "Invalid" or "Duplicate");
         int missing = checks.Count(c => c.State == "Missing");
         if (bad != null)
         {
             PortValidationMessage = Loc.F("MsgPortConfigError", "✗ {0}: check serial port configuration", bad.Device);
             PortValidationBrush = ErrorBrush;
+            PortOverviewState = "Error";
+            OverviewBadgeText = Loc.F("SysOverviewIssueCount", "{0} issue(s)", issueCount);
+            HasDevicesIssue = true;
         }
         else if (missing > 0)
         {
-            PortValidationMessage = string.Empty;
+            PortValidationMessage = Loc.F("MsgPortConfigWarning", "{0} port(s) not detected — check wiring or refresh", missing);
             PortValidationBrush = WarnBrush;
+            PortOverviewState = "Warning";
+            OverviewBadgeText = Loc.F("SysOverviewIssueCount", "{0} issue(s)", issueCount);
+            HasDevicesIssue = true;
         }
         else
         {
             PortValidationMessage = Loc.T("MsgPortConfigOk", "✓ Serial port configuration OK");
             PortValidationBrush = OkBrush;
+            PortOverviewState = "Ok";
+            OverviewBadgeText = Loc.T("SysOverviewAllReady", "All ready");
+            HasDevicesIssue = false;
         }
+        HasPortValidationMessage = !string.IsNullOrWhiteSpace(PortValidationMessage);
 
         if (_hardware == null)
         {

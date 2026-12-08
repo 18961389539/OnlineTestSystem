@@ -27,6 +27,17 @@ public partial class SystemSettingsPageView : UserControl
     private void OnSaveSystemSettingsClick(object sender, RoutedEventArgs e)
         => AsyncHandler.Run(SaveSystemSettingsAsync, Loc.T("NavSettings", "System settings"));
 
+    private void OnDiscardChangesClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(DiscardChangesAsync, Loc.T("SysBtnDiscard", "Discard Changes"));
+
+    private async Task DiscardChangesAsync()
+    {
+        if (DataContext is not SystemSettingsViewModel vm) return;
+        await vm.DiscardChangesAsync();
+        App.ApplyLanguage(vm.SelectedLanguage);
+        UiNotifier.Info(Loc.T("MsgSystemSettingsDiscarded", "Unsaved system settings discarded."));
+    }
+
     private async Task SaveSystemSettingsAsync()
     {
         if (DataContext is not SystemSettingsViewModel vm) return;

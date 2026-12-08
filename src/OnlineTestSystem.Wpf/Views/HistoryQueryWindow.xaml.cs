@@ -43,7 +43,10 @@ public partial class HistoryQueryWindow : Window
         return false;
     }
 
-    private async void OnExportClick(object sender, RoutedEventArgs e)
+    private void OnExportClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ExportAsync, Loc.T("BtnExport", "Export"));
+
+    private async Task ExportAsync()
     {
         var unavailableReason = _vm.GetExportUnavailableReason();
         if (unavailableReason != null)

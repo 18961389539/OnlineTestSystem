@@ -539,6 +539,47 @@ public class TestEngineMockTests
     }
 
     [Fact]
+    public async Task RunSingleTestSequenceAsync_CapturesBarcodeWhenTestStarts()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            QTime = 1, OpenHosize = 50, RotateVol = 220,
+            EnableOpenTest = true, EnableVacTest = false
+        };
+
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        string barcode = "ORIGINAL-SN";
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi)
+        {
+            IsUseBarcodeEnabled = () => true,
+            GetCurrentBarcode = () => barcode
+        };
+        engine.SnapshotUpdated += snapshot =>
+        {
+            if (snapshot.Phase == TestPhase.StartingStep)
+                started.TrySetResult();
+        };
+        engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
+
+        var run = engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        barcode = "CHANGED-SN";
+
+        var record = await run;
+
+        Assert.NotNull(record);
+        Assert.Equal("ORIGINAL-SN", record.Sn);
+    }
+
+    [Fact]
     public async Task RunSingleTestSequenceAsync_WhenRelayFails_AbortsWithoutSavingRecord()
     {
         // 回归 P0-6：VB6 把 OperateOnOff 返回值全部丢弃，板卡掉线时气缸不动但流程照走完，

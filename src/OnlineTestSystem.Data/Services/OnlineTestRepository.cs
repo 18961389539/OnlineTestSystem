@@ -83,9 +83,10 @@ public sealed class OnlineTestRepository
     public async Task<VacuumModelSetting?> GetModelByNameAsync(string modelName, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(modelName)) return null;
+        string normalized = modelName.Trim().ToUpperInvariant();
         await using var db = await _factory.CreateDbContextAsync(ct);
         return await db.VacuumSettings.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.ModelName == modelName, ct);
+            .FirstOrDefaultAsync(x => x.ModelName.ToUpper() == normalized, ct);
     }
 
     public async Task SaveOrUpdateModelAsync(VacuumModelSetting model, CancellationToken ct = default)    {
@@ -95,32 +96,47 @@ public sealed class OnlineTestRepository
     }
 
     /// <summary>
-    /// 配方保存：机型、当前机型名与审计共用一次 SaveChanges。
-    /// 工位级运行设置不经此入口写入，避免配方页覆盖串口、语言或打印机配置。
+    /// 配方保存只写机型与审计，不改变当前生产机型。
+    /// 当前机型切换必须显式调用 <see cref="ActivateModelWithAuditAsync"/>。
     /// 条码开关随配方走，因此不再单独写 shift_statistics。
     /// </summary>
     public async Task SaveModelConfigurationAsync(
         VacuumModelSetting model,
-        string activeModelName,
         IReadOnlyList<AuditEntry>? audits,
         CancellationToken ct = default)
     {
         using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         await ApplyModelAsync(db, model, ct);
+        await AttachAuditsAsync(db, audits, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>显式切换当前生产机型；只写 ActiveModelName，不重写配方或工位设置。</summary>
+    public async Task ActivateModelWithAuditAsync(
+        string modelName,
+        AuditEntry? audit,
+        CancellationToken ct = default)
+    {
+        using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        bool modelExists = await db.VacuumSettings.AnyAsync(x => x.ModelName == modelName, ct);
+        if (!modelExists)
+            throw new OnlineTestSystem.Core.Services.TestConfigurationException(
+                $"The selected model '{modelName}' does not exist.");
 
         var runtime = await db.RuntimeSettings.FirstOrDefaultAsync(ct);
         if (runtime == null)
         {
-            runtime = new AppRuntimeSettings { ActiveModelName = activeModelName };
+            runtime = new AppRuntimeSettings { ActiveModelName = modelName };
             db.RuntimeSettings.Add(runtime);
         }
         else
         {
-            runtime.ActiveModelName = activeModelName;
+            runtime.ActiveModelName = modelName;
         }
 
-        await AttachAuditsAsync(db, audits, ct);
+        if (audit != null) await AuditChain.AttachAsync(db, audit, ct);
         await db.SaveChangesAsync(ct);
     }
 
@@ -205,7 +221,9 @@ public sealed class OnlineTestRepository
 
     private static async Task ApplyModelAsync(AppDbContext db, VacuumModelSetting model, CancellationToken ct)
     {
-        var existing = await db.VacuumSettings.FirstOrDefaultAsync(x => x.ModelName == model.ModelName, ct);
+        string normalized = model.ModelName.Trim().ToUpperInvariant();
+        var existing = await db.VacuumSettings
+            .FirstOrDefaultAsync(x => x.ModelName.ToUpper() == normalized, ct);
         if (existing == null)
         {
             model.AddTime = DateTime.Now;

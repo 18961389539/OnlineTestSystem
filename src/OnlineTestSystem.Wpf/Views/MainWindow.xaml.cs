@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private bool _isSavingBeforeClose;
     private bool _monitoringPausedByNav;
     private bool _navResumeBlockedBySafety;
+    private bool _switchingPage;
 
     private HistoryQueryViewModel? _historyVm;
     private ModelSettingsViewModel? _modelSettingsVm;
@@ -109,13 +110,9 @@ public partial class MainWindow : Window
         {
             _hasLoaded = true;
             UpdateMaximizeVisual();
-            TxtSn.Focus();
+            FocusBarcodeInput();
         };
-        Activated += (_, _) =>
-        {
-            if (_vm.IsTestBenchPage && !TxtSerialNumber.IsKeyboardFocusWithin)
-                TxtSn.Focus();
-        };
+        Activated += (_, _) => FocusBarcodeInput();
         Closing += OnWindowClosing;
 
         // 切换语言后，把各 VM 里用 C# 拼接的文案也刷一遍，避免中英混排。
@@ -270,10 +267,10 @@ public partial class MainWindow : Window
         AppearancePopup.IsOpen = false;
     }
 
-    private async void OnToggleThemeClick(object sender, RoutedEventArgs e)
+    private void OnToggleThemeClick(object sender, RoutedEventArgs e)
     {
         AppearancePopup.IsOpen = false;
-        await RequestThemeChangeAsync();
+        AsyncHandler.Run(RequestThemeChangeAsync, Loc.T("MsgThemeRestartTitle", "Switch Theme"));
     }
 
     private void OnUiScaleClick(object sender, RoutedEventArgs e)
@@ -292,10 +289,11 @@ public partial class MainWindow : Window
     /// </summary>
     private void OnPreviewTextInput(object sender, TextCompositionEventArgs e)
     {
-        if (!_vm.IsTestBenchPage || string.IsNullOrEmpty(e.Text) || e.Text == " ") return;
+        if (!_vm.IsTestBenchPage || !_vm.UseBarcode || string.IsNullOrEmpty(e.Text) || e.Text == " ") return;
         if (e.Text.Any(char.IsControl) || IsTextInputFocused()) return;
         if (Keyboard.FocusedElement is not DependencyObject focused || Window.GetWindow(focused) != this) return;
 
+        if (_vm.IsTesting) return;
         TxtSn.Focus();
         TxtSn.AppendText(e.Text);
         TxtSn.CaretIndex = TxtSn.Text.Length;
@@ -315,7 +313,7 @@ public partial class MainWindow : Window
         return false;
     }
 
-    private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (Keyboard.Modifiers == ModifierKeys.Control
             && _vm.CurrentPage == WorkbenchPage.Quality
@@ -355,7 +353,7 @@ public partial class MainWindow : Window
         if (page == 0) return;
 
         e.Handled = true;
-        await SwitchPageAsync((WorkbenchPage)(page - 1));
+        Navigate((WorkbenchPage)(page - 1));
     }
 
     /// <summary>
@@ -416,6 +414,38 @@ public partial class MainWindow : Window
     {
         if (_vm.CurrentPage == target) return;
         if (!_vm.CanSwitchPage && target != WorkbenchPage.TestBench) return;
+
+        _switchingPage = true;
+        try
+        {
+            await SwitchPageCoreAsync(target);
+        }
+        finally
+        {
+            _switchingPage = false;
+        }
+    }
+
+    /// <summary>
+    /// 导航的唯一出口：同步挡并发 + 异常兜底。
+    /// <para>
+    /// 切页里有多个 await（未保存确认、停机、加载页面数据），快速连点会让两条切换交叉执行，
+    /// 互相踩 <c>_monitoringPausedByNav</c> / <c>_navResumeBlockedBySafety</c>——
+    /// 一条刚恢复监控、另一条又把它暂停。所以切换期间的第二次点击直接丢弃。
+    /// </para>
+    /// <para>
+    /// 上报用 <see cref="AsyncHandler"/>：失败时能说出"切换页面"这个动作，
+    /// 而不是全局兜底那句没有上下文的 "Unhandled UI exception"。
+    /// </para>
+    /// </summary>
+    private void Navigate(WorkbenchPage target)
+    {
+        if (_switchingPage) return;
+        AsyncHandler.Run(() => SwitchPageAsync(target), Loc.T("ActNavigate", "Switching page"));
+    }
+
+    private async Task SwitchPageCoreAsync(WorkbenchPage target)
+    {
         if (_vm.CurrentPage == WorkbenchPage.DeviceOps)
             _opsVm?.PausePolling();
 
@@ -479,6 +509,7 @@ public partial class MainWindow : Window
                 await EnsureModelSettingsLoadedAsync();
                 ModelSettingsPage.DataContext = _modelSettingsVm;
                 ModelSettingsPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.EditModels);
+                ModelSettingsPage.EnsureActivationUnlocked = () => EnsurePermission(AppPermission.RunTest);
                 // 走降级路径：配方被拒时只弹顶部告警条 + 暂停生产，不把异常抛进 async void 处理器
                 ModelSettingsPage.OnModelSettingsCommittedAsync = () => _vm.TryReloadConfigurationAsync();
                 break;
@@ -572,7 +603,15 @@ public partial class MainWindow : Window
         }
 
         if (target == WorkbenchPage.TestBench)
-            TxtSn.Focus();
+            FocusBarcodeInput();
+    }
+
+    private void FocusBarcodeInput()
+    {
+        if (!_vm.IsTestBenchPage || !_vm.UseBarcode || _vm.IsTesting
+            || TxtSerialNumber.IsKeyboardFocusWithin || !TxtSn.IsVisible)
+            return;
+        TxtSn.Focus();
     }
 
     private void FadeInPage(WorkbenchPage page)
@@ -608,7 +647,7 @@ public partial class MainWindow : Window
             await _modelSettingsVm.LoadAsync();
         }
 
-        _modelSettingsVm.IsAdminLoggedIn = !_authEnabled || _session.Has(AppPermission.EditModels);
+        _modelSettingsVm.CanEditModels = !_authEnabled || _session.Has(AppPermission.EditModels);
     }
 
     private async Task EnsureSystemSettingsLoadedAsync()
@@ -651,13 +690,36 @@ public partial class MainWindow : Window
         {
             if (!EnsurePermission(AppPermission.EditModels)) return false;
             if (_modelSettingsVm == null) return false;
+            if (ModelSettingsPage.HasInvalidInputs())
+            {
+                var message = Loc.T(
+                    "MsgRecipeInputInvalid",
+                    "Fix the highlighted numeric fields before continuing.");
+                UiNotifier.ShowDialog(this, message, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
             if (!_modelSettingsVm.ValidateModelFields(out var modelError))
             {
                 _modelSettingsVm.ShowValidationNotice(modelError);
                 UiNotifier.ShowDialog(this, modelError, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
-            if (!await _modelSettingsVm.SaveModelAsync()) return false;
+            bool allowOverwrite = _modelSettingsVm.WillOverwriteAnotherRecipe;
+            if (allowOverwrite)
+            {
+                var overwrite = UiNotifier.ShowDialog(
+                    this,
+                    Loc.F(
+                        "MsgConfirmOverwriteModel",
+                        "Recipe '{0}' already exists. Overwrite all of its parameters with the current form?",
+                        _modelSettingsVm.ModelName.Trim()),
+                    Loc.T("TitleOverwriteRecipe", "Overwrite Recipe"),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No);
+                if (overwrite != MessageBoxResult.Yes) return false;
+            }
+            if (!await _modelSettingsVm.SaveModelAsync(allowOverwrite)) return false;
         }
         else
         {
@@ -679,14 +741,14 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private async void OnNavTestBenchClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.TestBench);
-    private async void OnNavHistoryClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.History);
-    private async void OnNavModelSettingsClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.ModelSettings);
-    private async void OnNavCalibrationDebugClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.CalibrationDebug);
-    private async void OnNavSystemSettingsClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.SystemSettings);
-    private async void OnNavDeviceOpsClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.DeviceOps);
-    private async void OnNavQualityClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.Quality);
-    private async void OnNavUsersAuditClick(object sender, RoutedEventArgs e) => await SwitchPageAsync(WorkbenchPage.UsersAudit);
+    private void OnNavTestBenchClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.TestBench);
+    private void OnNavHistoryClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.History);
+    private void OnNavModelSettingsClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.ModelSettings);
+    private void OnNavCalibrationDebugClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.CalibrationDebug);
+    private void OnNavSystemSettingsClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.SystemSettings);
+    private void OnNavDeviceOpsClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.DeviceOps);
+    private void OnNavQualityClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.Quality);
+    private void OnNavUsersAuditClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.UsersAudit);
 
     private void OnWindowStateChanged(object? sender, EventArgs e) => UpdateMaximizeVisual();
 
@@ -707,15 +769,35 @@ public partial class MainWindow : Window
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 
-    private async void OnWindowClosing(object? sender, CancelEventArgs e)
+    private void OnWindowClosing(object? sender, CancelEventArgs e)
     {
         if (!_hasLoaded || _allowClose) return;
-        if (_isSavingBeforeClose)
-        {
-            e.Cancel = true;
-            return;
-        }
 
+        // 关闭链路里有 await（未保存确认、停硬件、保存流水号）。async void 处理器一旦 yield，
+        // WPF 就已经按当时的 e.Cancel 决定关不关了——窗口会在停机动作还没跑完时先消失。
+        // 所以这里同步取消本次关闭；真正关闭统一由 ConfirmAndCloseAsync 末尾的
+        // _allowClose = true + Close() 完成，任何"用户反悔"的分支只要 return 就行。
+        e.Cancel = true;
+        if (_isSavingBeforeClose) return;
+        _isSavingBeforeClose = true;
+        AsyncHandler.Run(ConfirmAndCloseAsync, Loc.T("ActCloseApp", "Exiting application"));
+    }
+
+    private async Task ConfirmAndCloseAsync()
+    {
+        try
+        {
+            await ConfirmAndCloseCoreAsync();
+        }
+        finally
+        {
+            // 只有真正关掉（_allowClose）才保持置位，其余路径都允许重新发起关闭。
+            if (!_allowClose) _isSavingBeforeClose = false;
+        }
+    }
+
+    private async Task ConfirmAndCloseCoreAsync()
+    {
         if (_vm.IsTesting)
         {
             var confirm = UiNotifier.ShowDialog(
@@ -724,11 +806,7 @@ public partial class MainWindow : Window
                 Loc.T("TitleConfirmExit", "Confirm Exit"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
-            if (confirm != MessageBoxResult.Yes)
-            {
-                e.Cancel = true;
-                return;
-            }
+            if (confirm != MessageBoxResult.Yes) return;
         }
 
         if (_vm.CurrentPage == WorkbenchPage.CalibrationDebug && _debugVm != null)
@@ -742,22 +820,12 @@ public partial class MainWindow : Window
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning,
                     MessageBoxResult.No);
-                if (confirmLeave != MessageBoxResult.Yes)
-                {
-                    e.Cancel = true;
-                    return;
-                }
+                if (confirmLeave != MessageBoxResult.Yes) return;
             }
         }
 
-        if (!await ConfirmSaveDirtySettingsAsync())
-        {
-            e.Cancel = true;
-            return;
-        }
+        if (!await ConfirmSaveDirtySettingsAsync()) return;
 
-        e.Cancel = true;
-        _isSavingBeforeClose = true;
         try
         {
             if (_debugVm != null) await _debugVm.CleanupAsync();
@@ -768,7 +836,6 @@ public partial class MainWindow : Window
         }
         catch (OnlineTestSystem.Core.Services.HardwareSafetyException ex)
         {
-            _isSavingBeforeClose = false;
             (System.Windows.Application.Current as App)?.CancelRestartRequest();
             Log.Error(ex, "Hardware safety state could not be confirmed before closing");
             var forceExit = UiNotifier.ShowDialog(
@@ -781,12 +848,10 @@ public partial class MainWindow : Window
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning,
                 MessageBoxResult.No);
-            if (forceExit != MessageBoxResult.Yes)
-                return;
+            if (forceExit != MessageBoxResult.Yes) return;
         }
         catch (Exception ex)
         {
-            _isSavingBeforeClose = false;
             if (_lifetime != null)
             {
                 try { await _lifetime.ResumeAsync(); }
@@ -799,7 +864,7 @@ public partial class MainWindow : Window
                 Loc.F(
                     "MsgSaveSnFailed",
                     "Failed to stop safely and save the current work. The application will remain open.\n{0}",
-                    ex.Message),
+                    ConfigErrorText.Describe(ex)),
                 Loc.T("TitleSaveError", "Save Error"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);

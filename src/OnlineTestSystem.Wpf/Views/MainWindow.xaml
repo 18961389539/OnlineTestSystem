@@ -430,678 +430,787 @@
 
             <!-- 右侧内容区 -->
             <Grid Grid.Column="1">
-                <!-- 1. 在线测试驾驶舱：内容区可滚动，底部步骤/进度条固定，低分辨率下也能看到当前步骤 -->
+                <!-- 1. 在线测试页 · 操作流布局（方案 B）
+                     左轨 = 当前动作 + 输入 + 流程步骤 + 进度；中栏 = 测量 + 横置判定条；右栏 = 电参 / 波形 / 产量。
+                     原先顶部的动作大卡与底部步骤条已合并进左轨，固定 chrome 让出的高度全部留给测量区。 -->
                 <Grid x:Name="TestBenchHost"
                       Visibility="{Binding IsTestBenchPage, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- 硬件告警条：固定在滚动区上方，硬件故障始终可见，也避免长文案把滚动内容撑宽 -->
-                    <Border Grid.Row="0" Margin="16,10,16,0" Padding="12,8"
-                            Background="{DynamicResource Brush.DangerSurface}"
-                            BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
-                            CornerRadius="{StaticResource Radius.Md}"
-                            Visibility="{Binding HasHardwareWarning, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="{DynamicResource BtnGoDebug}"
-                                    Height="28" Padding="12,0" Margin="12,0,0,0"
-                                    Style="{StaticResource DialogButton}"
-                                    controls:ToolTipAssistant.Title="{DynamicResource BtnGoDebug}"
-                                    controls:ToolTipAssistant.Detail="{DynamicResource TipNavCalibrationDetail}"
-                                    IsEnabled="{Binding CanSwitchPage}"
-                                    Click="OnNavCalibrationDebugClick" />
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Data="{DynamicResource Icon.Warning}" Width="16" Height="16" Stretch="Uniform"
-                                      Fill="{DynamicResource Brush.Danger}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding HardwareWarning}" Foreground="{DynamicResource Brush.DangerText}"
-                                           FontWeight="SemiBold" FontSize="{DynamicResource FontSize.Body}" TextWrapping="Wrap"
-                                           VerticalAlignment="Center" ToolTip="{Binding HardwareWarningDetail}"
-                                           AutomationProperties.Name="{Binding HardwareWarning}" />
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
+                    <!-- 异常提示只在出问题时占位；正常生产时这一行高度接近 0，不再常驻大红卡 -->
+                    <StackPanel Grid.Row="0" Margin="16,10,16,0">
+                        <Border Padding="12,8"
+                                Background="{DynamicResource Brush.DangerSurface}"
+                                BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
+                                CornerRadius="{StaticResource Radius.Md}"
+                                Visibility="{Binding HasHardwareWarning, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="{DynamicResource BtnGoDebug}"
+                                        Height="28" Padding="12,0" Margin="12,0,0,0"
+                                        Style="{StaticResource DialogButton}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnGoDebug}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipNavCalibrationDetail}"
+                                        IsEnabled="{Binding CanSwitchPage}"
+                                        Click="OnNavCalibrationDebugClick" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="{DynamicResource Icon.Warning}" Width="16" Height="16" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.Danger}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding HardwareWarning}" Foreground="{DynamicResource Brush.DangerText}"
+                                               FontWeight="SemiBold" FontSize="{DynamicResource FontSize.Body}" TextWrapping="Wrap"
+                                               VerticalAlignment="Center" ToolTip="{Binding HardwareWarningDetail}"
+                                               AutomationProperties.Name="{Binding HardwareWarning}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <Border Margin="0,8,0,0" Padding="10,7" CornerRadius="{StaticResource Radius.Sm}"
+                                Background="{DynamicResource Brush.DangerSurface}"
+                                BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
+                                Visibility="{Binding HasRecordSaveError, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <TextBlock Text="{Binding RecordSaveError}" TextWrapping="Wrap"
+                                       FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Brush.DangerText}"
+                                       AutomationProperties.Name="{Binding RecordSaveError}"
+                                       AutomationProperties.LiveSetting="Assertive" />
+                        </Border>
+                    </StackPanel>
 
                     <ScrollViewer x:Name="MainContentScrollViewer" Grid.Row="1"
                                   HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
                                   CanContentScroll="False">
-                    <Grid Margin="16,10,16,10" MinWidth="900" MinHeight="600">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
+                    <Grid Margin="16,10,16,10" MinWidth="900" MinHeight="460">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="252" />
+                            <ColumnDefinition Width="2.15*" MinWidth="380" />
+                            <ColumnDefinition Width="1.25*" MinWidth="238" />
+                        </Grid.ColumnDefinitions>
 
-                        <!-- 环境与机型条 -->
-                        <Border Grid.Row="0" Style="{StaticResource Card}" Padding="18,12" Margin="0,0,0,12">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.1*" />
-                        <ColumnDefinition Width="1.1*" />
-                        <ColumnDefinition Width="1.3*" />
-                        <ColumnDefinition Width="1.7*" />
-                        <ColumnDefinition Width="1*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <StackPanel Grid.Column="0">
-                        <TextBlock Text="{DynamicResource LblTemperature}" FontSize="{DynamicResource FontSize.Caption}"
-                                   Foreground="{DynamicResource Brush.TextMuted}" />
-                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                            <TextBlock Text="{Binding TemperatureText}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                       FontSize="{DynamicResource FontSize.Title}" Foreground="{DynamicResource Brush.ValueText}" />
-                            <TextBlock Text="°C" FontSize="{DynamicResource FontSize.Caption}" Margin="3,0,0,2"
-                                       VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
-                        </StackPanel>
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="1">
-                        <TextBlock Text="{DynamicResource LblHumidity}" FontSize="{DynamicResource FontSize.Caption}"
-                                   Foreground="{DynamicResource Brush.TextMuted}" />
-                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                            <TextBlock Text="{Binding HumidityText}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                       FontSize="{DynamicResource FontSize.Title}" Foreground="{DynamicResource Brush.ValueText}" />
-                            <TextBlock Text="%RH" FontSize="{DynamicResource FontSize.Caption}" Margin="3,0,0,2"
-                                       VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
-                        </StackPanel>
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="{DynamicResource LblAtmPressure}" FontSize="{DynamicResource FontSize.Caption}"
-                                   Foreground="{DynamicResource Brush.TextMuted}" />
-                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                            <TextBlock Text="{Binding PressureText}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                       FontSize="{DynamicResource FontSize.Title}" Foreground="{DynamicResource Brush.ValueText}" />
-                            <TextBlock Text="kPa" FontSize="{DynamicResource FontSize.Caption}" Margin="3,0,0,2"
-                                       VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
-                        </StackPanel>
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="3">
-                        <TextBlock Text="{DynamicResource LblModelName}" FontSize="{DynamicResource FontSize.Caption}"
-                                   Foreground="{DynamicResource Brush.TextMuted}" />
-                        <TextBlock Text="{Binding ModelNameText}" FontSize="{DynamicResource FontSize.Title}"
-                                   Foreground="{DynamicResource Brush.ValueText}" Margin="0,2,0,0"
-                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding ModelNameText}" />
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="4">
-                        <TextBlock Text="{DynamicResource LblTestTime}" FontSize="{DynamicResource FontSize.Caption}"
-                                   Foreground="{DynamicResource Brush.TextMuted}" />
-                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                            <TextBlock Text="{Binding TestTimeText}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                       FontSize="{DynamicResource FontSize.Title}" Foreground="{DynamicResource Brush.ValueText}" />
-                            <TextBlock Text="s" FontSize="{DynamicResource FontSize.Caption}" Margin="3,0,0,2"
-                                       VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
-                        </StackPanel>
-                    </StackPanel>
-
-                    <controls:PageGuideButton Grid.Column="5" Body="{DynamicResource GuideTestBenchBody}"
-                                              ManualPageIndex="0" Margin="12,0,0,0" VerticalAlignment="Center" />
-                </Grid>
-            </Border>
-
-
-            <!-- 三栏工作区 -->
-            <Grid Grid.Row="1" MinHeight="480">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.05*" MinWidth="235" />
-                    <ColumnDefinition Width="1.75*" MinWidth="375" />
-                    <ColumnDefinition Width="1.05*" MinWidth="250" />
-                </Grid.ColumnDefinitions>
-
-                <!-- 左：产量统计 -->
-                <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-
-                        <Grid Grid.Row="0" Margin="0,0,0,12">
-                            <TextBlock Text="{DynamicResource GrpProductStats}" Style="{StaticResource CardTitle}" Margin="0" />
-                            <Button HorizontalAlignment="Right" Content="{DynamicResource BtnReset}"
-                                    Style="{StaticResource DialogButton}" Height="28" Padding="10,0"
-                                    IsEnabled="{Binding CanResetStats}"
-                                    controls:ToolTipAssistant.Title="{DynamicResource BtnReset}"
-                                    controls:ToolTipAssistant.Detail="{DynamicResource TipTestBenchResetDetail}"
-                                    Command="{Binding ResetStatsCommand}" />
-                        </Grid>
-
-                        <StackPanel Grid.Row="4" Margin="0,0,0,12">
-                            <TextBlock Text="{DynamicResource LblSerialNumber}" FontSize="{DynamicResource FontSize.Caption}"
-                                       Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
-                            <TextBox x:Name="TxtSerialNumber" Height="30"
-                                     Text="{Binding SerialNumber, UpdateSourceTrigger=PropertyChanged}"
-                                     controls:ToolTipAssistant.Title="{DynamicResource LblSerialNumber}"
-                                     controls:ToolTipAssistant.Detail="{DynamicResource TipTestBenchSerialDetail}"
-                                     Background="{DynamicResource Brush.EditableSurface}"
-                                     FontSize="{DynamicResource FontSize.Body}" TextAlignment="Center"
-                                     VerticalContentAlignment="Center" />
-                        </StackPanel>
-
-                        <Grid Grid.Row="2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
-                                    BorderThickness="1" CornerRadius="{DynamicResource Radius.Md}" Padding="10,8" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <TextBlock Text="{DynamicResource LblTotal}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" />
-                                    <TextBlock Text="{Binding TotalNum}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                               FontSize="{DynamicResource FontSize.Number}" FontWeight="Bold" />
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Column="1" Background="{DynamicResource Brush.PassSurface}" BorderBrush="{DynamicResource Brush.PassOutline}"
-                                    BorderThickness="1" CornerRadius="{DynamicResource Radius.Md}" Padding="10,8" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <TextBlock Text="{DynamicResource LblQualified}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" />
-                                    <TextBlock Text="{Binding OkNum}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                               FontSize="{DynamicResource FontSize.Number}" FontWeight="Bold"
-                                               Foreground="{DynamicResource Brush.Pass}" />
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Column="2" Background="{DynamicResource Brush.FailSurface}" BorderBrush="{DynamicResource Brush.FailOutline}"
-                                    BorderThickness="1" CornerRadius="{DynamicResource Radius.Md}" Padding="10,8">
-                                <StackPanel>
-                                    <TextBlock Text="{DynamicResource LblUnqualified}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" />
-                                    <TextBlock Text="{Binding NgNum}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                               FontSize="{DynamicResource FontSize.Number}" FontWeight="Bold"
-                                               Foreground="{DynamicResource Brush.Fail}" />
-                                </StackPanel>
-                            </Border>
-                        </Grid>
-
-                        <Border Grid.Row="3" Margin="0,12,0,0" Background="{DynamicResource Brush.InfoSurface}"
-                                BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
-                                CornerRadius="{DynamicResource Radius.Md}" Padding="14,8">
+                        <!-- ===== 左轨：操作流（动作 → 输入 → 步骤 → 进度） ===== -->
+                        <Border Grid.Column="0" Style="{StaticResource Card}" Padding="14,12" Margin="0,0,12,0">
                             <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{DynamicResource LblPassRate}" FontSize="{DynamicResource FontSize.BodyStrong}"
-                                           FontWeight="SemiBold" Foreground="{DynamicResource Brush.InfoDeep}"
-                                           VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding OkPercent}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                               FontSize="{DynamicResource FontSize.Kpi}" FontWeight="Bold"
-                                               Foreground="{Binding OkPercent, Converter={StaticResource PassRateBrushConverter}}"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Text="{DynamicResource TxtPassRateWaiting}" FontSize="{DynamicResource FontSize.Caption}"
-                                               Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center"
-                                               Margin="8,0,0,0">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding HasTestStats}" Value="False">
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <!-- 工位头：机型 + 环境压缩成一行，不再独占整条横幅 -->
+                                <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                            <TextBlock Text="{DynamicResource LblModelName}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                                            <TextBlock Text="{Binding ModelNameText}" FontSize="{DynamicResource FontSize.BodyStrong}"
+                                                       FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding ModelNameText}"
+                                                       Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <controls:PageGuideButton Grid.Column="1" Body="{DynamicResource GuideTestBenchBody}"
+                                                                  ManualPageIndex="0" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <WrapPanel Margin="0,7,0,0">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,9,0"
+                                                    controls:ToolTipAssistant.Title="{DynamicResource LblTemperature}">
+                                            <TextBlock Text="{Binding TemperatureText}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                       FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Brush.ValueText}" />
+                                            <TextBlock Text="°C" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="2,0,0,1"
+                                                       VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,9,0"
+                                                    controls:ToolTipAssistant.Title="{DynamicResource LblHumidity}">
+                                            <TextBlock Text="{Binding HumidityText}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                       FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Brush.ValueText}" />
+                                            <TextBlock Text="%RH" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="2,0,0,1"
+                                                       VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,9,0"
+                                                    controls:ToolTipAssistant.Title="{DynamicResource LblAtmPressure}">
+                                            <TextBlock Text="{Binding PressureText}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                       FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Brush.ValueText}" />
+                                            <TextBlock Text="kPa" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="2,0,0,1"
+                                                       VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal"
+                                                    controls:ToolTipAssistant.Title="{DynamicResource LblTestTime}">
+                                            <TextBlock Text="{Binding TestTimeText}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                       FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Brush.ValueText}" />
+                                            <TextBlock Text="s" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="2,0,0,1"
+                                                       VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
+                                        </StackPanel>
+                                    </WrapPanel>
                                 </StackPanel>
-                            </Grid>
-                        </Border>
 
-                        <StackPanel Grid.Row="1" Margin="0,0,0,10">
-                            <Grid Margin="0,0,0,4">
-                                <TextBlock Text="{DynamicResource LblBarcode}" FontSize="{DynamicResource FontSize.Caption}"
-                                           Foreground="{DynamicResource Brush.TextMuted}" />
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                    <Ellipse Width="7" Height="7" Margin="0,0,4,0" VerticalAlignment="Center">
-                                        <Ellipse.Style>
-                                            <Style TargetType="Ellipse">
-                                                <Setter Property="Fill" Value="{DynamicResource Brush.TextDisabled}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsKeyboardFocusWithin, ElementName=TxtSn}" Value="True">
-                                                        <Setter Property="Fill" Value="{DynamicResource Brush.Pass}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Ellipse.Style>
-                                    </Ellipse>
-                                    <TextBlock FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="{DynamicResource TxtScannerStandby}" />
-                                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsKeyboardFocusWithin, ElementName=TxtSn}" Value="True">
-                                                        <Setter Property="Text" Value="{DynamicResource TxtScannerReady}" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </StackPanel>
-                            </Grid>
-                            <TextBox x:Name="TxtSn" Height="38"
-                                     Text="{Binding BarcodeInput, UpdateSourceTrigger=PropertyChanged}"
-                                     controls:ToolTipAssistant.Title="{DynamicResource LblBarcode}"
-                                     controls:ToolTipAssistant.Detail="{DynamicResource TipTestBenchSnDetail}"
-                                     Background="{DynamicResource Brush.EditableSurface}"
-                                     FontSize="{DynamicResource FontSize.BodyStrong}" TextAlignment="Center"
-                                     VerticalContentAlignment="Center"
-                                     AutomationProperties.HelpText="{DynamicResource LblTestWorkflow}" />
-                            <!-- 就地说明真实触发方式：扫码/输入后上电，电流达到阈值即自动开始测试 -->
-                            <TextBlock Text="{DynamicResource TipTestBenchSnDetail}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Foreground="{DynamicResource Brush.TextMuted}" TextAlignment="Center"
-                                       TextWrapping="Wrap" Margin="0,4,0,0" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Row="5" Margin="0,0,0,12">
-                            <TextBlock Text="{DynamicResource LblLastBarcode}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
-                            <TextBox Height="32" IsReadOnly="True" Text="{Binding LastBarcode}"
-                                     controls:ToolTipAssistant.Title="{DynamicResource LblLastBarcode}"
-                                     controls:ToolTipAssistant.Detail="{DynamicResource TipTestBenchLastSnDetail}"
-                                     Background="{DynamicResource Brush.SurfaceMuted}"
-                                     FontSize="{DynamicResource FontSize.Body}" TextAlignment="Center"
-                                     VerticalContentAlignment="Center" />
-                        </StackPanel>
-
-                    </Grid>
-                </Border>
-
-                <!-- 中：测量项 -->
-                <Border Grid.Column="1" Style="{StaticResource Card}" Margin="0,0,12,0" Padding="12,12">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="{DynamicResource GrpMeasurements}" Style="{StaticResource CardTitle}" />
-                        <Grid Grid.Row="1">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-
-                            <!-- 待机：测量行始终保留，上方用一条紧凑摘要替代原来的大块空状态 -->
-                            <Border Grid.Row="0" Background="{DynamicResource Brush.SurfaceMuted}"
-                                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                                    CornerRadius="{StaticResource Radius.Md}" Padding="12,8" Margin="0,0,0,10"
-                                    Visibility="{Binding ShowIdleLastTestSummary, Converter={StaticResource BoolToVisibilityConverter}}">
-                                <StackPanel>
-                                    <TextBlock Text="{DynamicResource TxtLastTestTitle}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" FontWeight="SemiBold"
-                                               Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                    <TextBlock Text="{Binding LastTestSummaryText}" FontSize="{DynamicResource FontSize.Caption}"
-                                               FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"
-                                               Margin="0,3,0,0" TextWrapping="Wrap"
-                                               Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                    <TextBlock Text="{Binding LastTestDetailText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,3,0,0"
-                                               TextWrapping="Wrap" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                               Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                    <TextBlock Text="{DynamicResource TxtNoLastTest}" FontSize="{DynamicResource FontSize.Caption}"
-                                               Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"
-                                               Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
-                                </StackPanel>
-                            </Border>
-
-                            <!-- 六项测量行始终显示：无值时为 —，同时保留上下限，操作员随时能看到判定口径。
-                                 极长数值只在测量区内横向滚动，不把整页撑出横向滚动条。 -->
-                            <ScrollViewer x:Name="MeasurementScrollViewer" Grid.Row="1"
-                                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
-                                          CanContentScroll="False">
-                            <StackPanel VerticalAlignment="Center"
-                                        MinWidth="{Binding ActualWidth, ElementName=MeasurementScrollViewer}">
-                                <controls:MeasurementRow Label="{DynamicResource LblBlastAirVolume}"
-                                                         Unit="{Binding FlowUnitText}" Value="{Binding OpenFlow}"
-                                                         Upper="{Binding QUp}" Lower="{Binding QLo}" />
-                                <controls:MeasurementRow Label="{DynamicResource LblInputPower}"
-                                                         Unit="W" Value="{Binding OpenPower}"
-                                                         Upper="{Binding PUp}" Lower="{Binding PLo}" />
-                                <controls:MeasurementRow Label="{DynamicResource LblOpenCurrent}"
-                                                         Unit="A" Value="{Binding OpenCurrent}"
-                                                         Upper="{Binding IUp}" Lower="{Binding ILo}" />
-                                <controls:MeasurementRow Label="{DynamicResource LblInletPower}"
-                                                         Unit="W" Value="{Binding InletPower}"
-                                                         Upper="{Binding P2Hi}" Lower="{Binding P2Lo}" />
-                                <controls:MeasurementRow Label="{DynamicResource LblInletEfficiency}"
-                                                         Unit="%" Value="{Binding InletEfficiency}"
-                                                         Upper="{Binding EtaHi}" Lower="{Binding EtaLo}" />
-                                <controls:MeasurementRow Label="{DynamicResource LblMaxVacuum}"
-                                                         Unit="kPa" Value="{Binding MaxVacuum}"
-                                                         Upper="{Binding VacUp}" Lower="{Binding VacLo}" />
-                            </StackPanel>
-                            </ScrollViewer>
-                        </Grid>
-                    </Grid>
-                </Border>
-
-                <!-- 右：实时电参 + 实时波形 + 总判定 -->
-                <Grid Grid.Column="2">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <Border Grid.Row="0" Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12">
-                        <StackPanel>
-                            <TextBlock Text="{DynamicResource GrpLiveElectric}" Style="{StaticResource CardTitle}" />
-                            <UniformGrid Columns="2" Margin="0,0,0,10">
-                                <Border Background="{DynamicResource Brush.EditableSurface}" BorderBrush="{DynamicResource Brush.Divider}"
-                                        BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}" Padding="8,6" Margin="0,0,6,6">
+                                <!-- 当前动作：原顶部大卡压缩进左轨，仍用 OperatorActionTone 驱动语义色 -->
+                                <Border Grid.Row="1" Padding="11,10" BorderThickness="1" Margin="0,0,0,10"
+                                        CornerRadius="{StaticResource Radius.Md}"
+                                        AutomationProperties.Name="{Binding OperatorActionTitle}"
+                                        AutomationProperties.LiveSetting="Polite">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.InfoOutline}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding OperatorActionTone}" Value="Ready">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.SuccessSurface}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.SuccessOutline}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding OperatorActionTone}" Value="Active">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.InfoSurfaceAlt}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Info}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding OperatorActionTone}" Value="Success">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Pass}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding OperatorActionTone}" Value="Warning">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding OperatorActionTone}" Value="Danger">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
                                     <StackPanel>
-                                        <TextBlock Text="{DynamicResource LblVoltage}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
-                                        <DockPanel>
-                                            <TextBlock Text="V" DockPanel.Dock="Right" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
-                                            <TextBlock Text="{Binding RtVoltage}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
-                                        </DockPanel>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Background="{DynamicResource Brush.ElectricSurface}" BorderBrush="{DynamicResource Brush.Divider}"
-                                        BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}" Padding="8,6" Margin="0,0,0,6">
-                                    <StackPanel>
-                                        <TextBlock Text="{DynamicResource LblCurrent}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
-                                        <DockPanel>
-                                            <TextBlock Text="A" DockPanel.Dock="Right" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
-                                            <TextBlock Text="{Binding RtCurrent}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
-                                        </DockPanel>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Background="{DynamicResource Brush.ElectricSurface}" BorderBrush="{DynamicResource Brush.Divider}"
-                                        BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}" Padding="8,6" Margin="0,0,6,0">
-                                    <StackPanel>
-                                        <TextBlock Text="{DynamicResource LblPower}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
-                                        <DockPanel>
-                                            <TextBlock Text="W" DockPanel.Dock="Right" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
-                                            <TextBlock Text="{Binding RtPower}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
-                                        </DockPanel>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Background="{DynamicResource Brush.ElectricSurface}" BorderBrush="{DynamicResource Brush.Divider}"
-                                        BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}" Padding="8,6">
-                                    <StackPanel>
-                                        <TextBlock Text="{DynamicResource LblFrequency}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
-                                        <DockPanel>
-                                            <TextBlock Text="Hz" DockPanel.Dock="Right" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
-                                            <TextBlock Text="{Binding RtFrequency}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
-                                        </DockPanel>
-                                    </StackPanel>
-                                </Border>
-                            </UniformGrid>
-
-                            <controls:LiveWaveformChart Samples="{Binding WaveformSamples}" Height="106" />
-                        </StackPanel>
-                    </Border>
-
-                    <Border Grid.Row="1" CornerRadius="{DynamicResource Radius.Lg}" BorderThickness="2" Padding="14">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
-                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding OverallStatus}" Value="Ok">
-                                        <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Pass}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding OverallStatus}" Value="Ng">
-                                        <Setter Property="Background" Value="{DynamicResource Brush.FailSurface}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Fail}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Text="{DynamicResource GrpVerdict}" Style="{StaticResource CardTitle}"
-                                       TextAlignment="Center" Margin="0,0,0,4" />
-                            <TextBlock x:Name="TxtOverallVerdict" Grid.Row="1" Text="{Binding OverallVerdictText}" HorizontalAlignment="Center"
-                                       VerticalAlignment="Center" FontWeight="Bold"
-                                       RenderTransformOrigin="0.5,0.5">
-                                <TextBlock.RenderTransform>
-                                    <ScaleTransform ScaleX="1" ScaleY="1" />
-                                </TextBlock.RenderTransform>
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="FontSize" Value="{DynamicResource FontSize.Verdict}" />
-                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ok">
-                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ng">
-                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
-                                            </DataTrigger>
-                                            <!-- 未测试时用“待测”文案和小字号，避免破折号被误读为故障 -->
-                                            <DataTrigger Binding="{Binding OverallStatus}" Value="NotTested">
-                                                <Setter Property="FontSize" Value="{DynamicResource FontSize.Number}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ok">
-                                                <DataTrigger.EnterActions>
-                                                    <BeginStoryboard>
-                                                        <Storyboard>
-                                                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" From="0.82" To="1.0" Duration="0:0:0.25" />
-                                                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" From="0.82" To="1.0" Duration="0:0:0.25" />
-                                                        </Storyboard>
-                                                    </BeginStoryboard>
-                                                </DataTrigger.EnterActions>
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ng">
-                                                <DataTrigger.EnterActions>
-                                                    <BeginStoryboard>
-                                                        <Storyboard>
-                                                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" From="0.82" To="1.0" Duration="0:0:0.25" />
-                                                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" From="0.82" To="1.0" Duration="0:0:0.25" />
-                                                        </Storyboard>
-                                                    </BeginStoryboard>
-                                                </DataTrigger.EnterActions>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <Border Grid.Row="2" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Danger}"
-                                    BorderThickness="1" CornerRadius="{DynamicResource Radius.Sm}" Padding="8,6">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ng">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <TextBlock Text="{Binding NgReasonText}" Foreground="{DynamicResource Brush.DangerText}"
-                                           FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
-                                           TextWrapping="Wrap" LineHeight="20" ToolTip="{Binding NgReasonText}" />
-                            </Border>
-
-                            <!-- 未测试时：补上当前机型的测试流程，避免大卡片只有一根破折号 -->
-                            <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                        Margin="0,0,0,12" MaxWidth="300">
-                                <StackPanel.Style>
-                                    <Style TargetType="StackPanel">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding OverallStatus}" Value="NotTested">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </StackPanel.Style>
-                                <TextBlock Text="{DynamicResource TxtVerdictSopTitle}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                           Foreground="{DynamicResource Brush.InfoDeep}" FontWeight="SemiBold"
-                                           HorizontalAlignment="Center" />
-                                <TextBlock Text="{Binding WorkflowSummaryText}" FontSize="{DynamicResource FontSize.Caption}"
-                                           Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold"
-                                           TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,0" />
-                                <TextBlock Text="{DynamicResource LblVerdictWaiting}" FontSize="{DynamicResource FontSize.Caption}"
-                                           Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"
-                                           TextAlignment="Center" Margin="0,8,0,0" />
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </Grid>
-            </Grid>
-
-        </Grid>
-                    </ScrollViewer>
-
-                    <!-- 固定底栏：合并后的步骤条 + 进度 + 状态提示，低分辨率下无需滚动即可看到当前步骤 -->
-                    <Border Grid.Row="2" Style="{StaticResource Card}" Padding="14,10" Margin="16,0,16,10"
-                            AutomationProperties.Name="{Binding StepMessage}">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <ItemsControl ItemsSource="{Binding WorkflowSteps}" HorizontalAlignment="Center">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <WrapPanel Orientation="Horizontal" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border CornerRadius="{StaticResource Radius.Md}" BorderThickness="1"
-                                                    Padding="10,6" Margin="0,0,6,6" MinWidth="140">
-                                                <Border.Style>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center">
+                                                <Path.Style>
+                                                    <Style TargetType="Path">
+                                                        <Setter Property="Data" Value="{DynamicResource Icon.TestBench}" />
+                                                        <Setter Property="Fill" Value="{DynamicResource Brush.Info}" />
                                                         <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding State}" Value="Active">
-                                                                <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
-                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Info}" />
+                                                            <DataTrigger Binding="{Binding OperatorActionTone}" Value="Ready">
+                                                                <Setter Property="Data" Value="{DynamicResource Icon.Check}" />
+                                                                <Setter Property="Fill" Value="{DynamicResource Brush.Success}" />
                                                             </DataTrigger>
-                                                            <DataTrigger Binding="{Binding State}" Value="Done">
-                                                                <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
-                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.PassOutline}" />
+                                                            <DataTrigger Binding="{Binding OperatorActionTone}" Value="Success">
+                                                                <Setter Property="Data" Value="{DynamicResource Icon.Check}" />
+                                                                <Setter Property="Fill" Value="{DynamicResource Brush.Pass}" />
                                                             </DataTrigger>
-                                                            <DataTrigger Binding="{Binding State}" Value="Failed">
-                                                                <Setter Property="Background" Value="{DynamicResource Brush.FailSurface}" />
-                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Fail}" />
+                                                            <DataTrigger Binding="{Binding OperatorActionTone}" Value="Warning">
+                                                                <Setter Property="Data" Value="{DynamicResource Icon.Warning}" />
+                                                                <Setter Property="Fill" Value="{DynamicResource Brush.Warning}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding OperatorActionTone}" Value="Danger">
+                                                                <Setter Property="Data" Value="{DynamicResource Icon.Warning}" />
+                                                                <Setter Property="Fill" Value="{DynamicResource Brush.Danger}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
-                                                </Border.Style>
-                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                    <Border Width="20" Height="20" CornerRadius="10" Margin="0,0,8,0">
+                                                </Path.Style>
+                                            </Path>
+                                            <TextBlock Text="{Binding OperatorActionStateText}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center"
+                                                       Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding OperatorActionTitle}"
+                                                   FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Bold"
+                                                   Foreground="{DynamicResource Brush.TextPrimary}" TextWrapping="Wrap"
+                                                   Margin="0,5,0,0" />
+                                        <TextBlock Text="{Binding OperatorActionDetail}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"
+                                                   Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding OperatorActionProgressText}"
+                                                   FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                   FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
+                                                   Foreground="{DynamicResource Brush.InfoDeep}"
+                                                   TextWrapping="Wrap" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 输入：扫码/录入紧贴动作提示，不再埋在统计卡中间 -->
+                                <StackPanel Grid.Row="2" Margin="0,0,0,8">
+                                    <TextBlock Text="{DynamicResource LblSerialNumber}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
+                                    <TextBox x:Name="TxtSerialNumber" Height="32"
+                                             Text="{Binding SerialNumber, UpdateSourceTrigger=PropertyChanged}"
+                                             IsReadOnly="{Binding IsTesting}"
+                                             controls:ToolTipAssistant.Title="{DynamicResource LblSerialNumber}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipTestBenchSerialDetail}"
+                                             Background="{DynamicResource Brush.EditableSurface}"
+                                             FontSize="{DynamicResource FontSize.Body}" TextAlignment="Center"
+                                             VerticalContentAlignment="Center" />
+                                </StackPanel>
+
+                                <StackPanel x:Name="BarcodeSection" Grid.Row="3" Margin="0,0,0,8"
+                                            Visibility="{Binding ShowBarcodeSection, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource LblBarcode}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <Ellipse Width="7" Height="7" Margin="0,0,4,0" VerticalAlignment="Center">
+                                                <Ellipse.Style>
+                                                    <Style TargetType="Ellipse">
+                                                        <Setter Property="Fill" Value="{DynamicResource Brush.TextDisabled}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasBarcode}" Value="True">
+                                                                <Setter Property="Fill" Value="{DynamicResource Brush.Pass}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsTesting}" Value="True">
+                                                                <Setter Property="Fill" Value="{DynamicResource Brush.Info}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Ellipse.Style>
+                                            </Ellipse>
+                                            <TextBlock Text="{Binding BarcodeStatusText}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" MaxWidth="120">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasBarcode}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsTesting}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBox x:Name="TxtSn" Height="38"
+                                             Text="{Binding BarcodeInput, UpdateSourceTrigger=PropertyChanged}"
+                                             IsReadOnly="{Binding IsTesting}"
+                                             controls:ToolTipAssistant.Title="{DynamicResource LblBarcode}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipTestBenchSnDetail}"
+                                             Background="{DynamicResource Brush.EditableSurface}"
+                                             FontSize="{DynamicResource FontSize.BodyStrong}" TextAlignment="Center"
+                                             VerticalContentAlignment="Center"
+                                             AutomationProperties.HelpText="{DynamicResource LblTestWorkflow}" />
+                                    <TextBlock Text="{DynamicResource TipTestBenchSnDetail}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextAlignment="Center"
+                                               TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    <TextBlock Text="{DynamicResource LblLastBarcode}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,6,0,3" />
+                                    <TextBox Height="28" IsReadOnly="True" Text="{Binding LastBarcode}"
+                                             controls:ToolTipAssistant.Title="{DynamicResource LblLastBarcode}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipTestBenchLastSnDetail}"
+                                             Background="{DynamicResource Brush.SurfaceMuted}"
+                                             FontSize="{DynamicResource FontSize.Caption}" TextAlignment="Center"
+                                             VerticalContentAlignment="Center" />
+                                </StackPanel>
+
+                                <!-- 流程步骤：竖向轨，当前步骤高亮；原底部横向步骤条已合并到这里 -->
+                                <Grid Grid.Row="4" Margin="0,2,0,0">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="{DynamicResource TxtVerdictSopTitle}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
+                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding WorkflowSteps}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border CornerRadius="{StaticResource Radius.Md}" BorderThickness="1"
+                                                            Padding="8,7" Margin="0,0,0,4">
                                                         <Border.Style>
                                                             <Style TargetType="Border">
-                                                                <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding State}" Value="Active">
-                                                                        <Setter Property="Background" Value="{DynamicResource Brush.Info}" />
+                                                                        <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Info}" />
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding State}" Value="Done">
-                                                                        <Setter Property="Background" Value="{DynamicResource Brush.Pass}" />
+                                                                        <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.PassOutline}" />
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding State}" Value="Failed">
-                                                                        <Setter Property="Background" Value="{DynamicResource Brush.Fail}" />
+                                                                        <Setter Property="Background" Value="{DynamicResource Brush.FailSurface}" />
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Fail}" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </Border.Style>
-                                                        <TextBlock Text="{Binding Number}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                                   FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                            <TextBlock.Style>
-                                                                <Style TargetType="TextBlock">
-                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding State}" Value="Active">
-                                                                            <Setter Property="Foreground" Value="White" />
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding State}" Value="Done">
-                                                                            <Setter Property="Foreground" Value="White" />
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding State}" Value="Failed">
-                                                                            <Setter Property="Foreground" Value="White" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </TextBlock.Style>
-                                                        </TextBlock>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Border Width="20" Height="20" CornerRadius="10" Margin="0,0,8,0"
+                                                                    VerticalAlignment="Center">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding State}" Value="Active">
+                                                                                <Setter Property="Background" Value="{DynamicResource Brush.Info}" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding State}" Value="Done">
+                                                                                <Setter Property="Background" Value="{DynamicResource Brush.Pass}" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding State}" Value="Failed">
+                                                                                <Setter Property="Background" Value="{DynamicResource Brush.Fail}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <TextBlock Text="{Binding Number}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                                           FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                                                                           HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding State}" Value="Active">
+                                                                                    <Setter Property="Foreground" Value="White" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding State}" Value="Done">
+                                                                                    <Setter Property="Foreground" Value="White" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding State}" Value="Failed">
+                                                                                    <Setter Property="Foreground" Value="White" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </Border>
+                                                            <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSize.Caption}"
+                                                                       FontWeight="SemiBold" VerticalAlignment="Center"
+                                                                       TextWrapping="Wrap"
+                                                                       Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                        </StackPanel>
                                                     </Border>
-                                                    <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSize.Caption}"
-                                                               FontWeight="SemiBold" VerticalAlignment="Center"
-                                                               Foreground="{DynamicResource Brush.TextPrimary}" />
-                                                </StackPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                                    <TextBlock Text="{Binding ProgressText}" FontSize="{DynamicResource FontSize.Caption}"
-                                               FontWeight="SemiBold" Foreground="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding ProgressPercentText}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                               FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
-                                               Foreground="{DynamicResource Brush.Info}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+
+                                <!-- 进度：步骤轨底部常驻，扫一眼就知道整轮走到哪 -->
+                                <StackPanel Grid.Row="5" Margin="0,8,0,0">
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding ProgressText}" FontSize="{DynamicResource FontSize.Caption}"
+                                                   FontWeight="SemiBold" Foreground="{DynamicResource Brush.Info}"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" Text="{Binding ProgressPercentText}"
+                                                   FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                   FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
+                                                   Foreground="{DynamicResource Brush.Info}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                    </Grid>
+                                    <ProgressBar Minimum="0" Maximum="1" Value="{Binding OverallProgress}"
+                                                 Height="8" Foreground="{DynamicResource Brush.Info}"
+                                                 Background="{DynamicResource Brush.Divider}" />
                                 </StackPanel>
                             </Grid>
-                            <ProgressBar Grid.Row="1" Minimum="0" Maximum="1" Value="{Binding OverallProgress}"
-                                         Height="8" Foreground="{DynamicResource Brush.Info}"
-                                         Background="{DynamicResource Brush.Divider}" Margin="0,10,0,0" />
-                            <StackPanel Grid.Row="2" HorizontalAlignment="Center" Margin="0,10,0,0">
-                                <StackPanel HorizontalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <Ellipse Width="12" Height="12" Margin="0,0,10,0" VerticalAlignment="Center">
-                                            <Ellipse.Style>
-                                                <Style TargetType="Ellipse">
-                                                    <Setter Property="Fill" Value="{DynamicResource Brush.TextDisabled}" />
+                        </Border>
+
+                        <!-- ===== 中栏：测量项目 + 横置判定条 ===== -->
+                        <Border Grid.Column="1" Style="{StaticResource Card}" Padding="14,12" Margin="0,0,12,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Text="{DynamicResource GrpMeasurements}" Style="{StaticResource CardTitle}"
+                                           Margin="0,0,0,4" />
+
+                                <!-- 六项测量行始终显示：无值时为 —，同时保留上下限。
+                                     行高按可用空间均分（MinHeight 保证窄屏不被压扁），极长数值只在测量区内横向滚动。 -->
+                                <ScrollViewer x:Name="MeasurementScrollViewer" Grid.Row="1"
+                                              HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                              CanContentScroll="False">
+                                    <Grid MinWidth="{Binding ActualWidth, ElementName=MeasurementScrollViewer}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" MinHeight="62" />
+                                            <RowDefinition Height="*" MinHeight="62" />
+                                            <RowDefinition Height="*" MinHeight="62" />
+                                            <RowDefinition Height="*" MinHeight="62" />
+                                            <RowDefinition Height="*" MinHeight="62" />
+                                            <RowDefinition Height="*" MinHeight="62" />
+                                        </Grid.RowDefinitions>
+                                        <controls:MeasurementRow Grid.Row="0" VerticalAlignment="Center"
+                                                                 Label="{DynamicResource LblBlastAirVolume}"
+                                                                 Unit="{Binding FlowUnitText}" Value="{Binding OpenFlow}"
+                                                                 Upper="{Binding QUp}" Lower="{Binding QLo}" />
+                                        <controls:MeasurementRow Grid.Row="1" VerticalAlignment="Center"
+                                                                 Label="{DynamicResource LblInputPower}"
+                                                                 Unit="W" Value="{Binding OpenPower}"
+                                                                 Upper="{Binding PUp}" Lower="{Binding PLo}" />
+                                        <controls:MeasurementRow Grid.Row="2" VerticalAlignment="Center"
+                                                                 Label="{DynamicResource LblOpenCurrent}"
+                                                                 Unit="A" Value="{Binding OpenCurrent}"
+                                                                 Upper="{Binding IUp}" Lower="{Binding ILo}" />
+                                        <controls:MeasurementRow Grid.Row="3" VerticalAlignment="Center"
+                                                                 Label="{DynamicResource LblInletPower}"
+                                                                 Unit="W" Value="{Binding InletPower}"
+                                                                 Upper="{Binding P2Hi}" Lower="{Binding P2Lo}" />
+                                        <controls:MeasurementRow Grid.Row="4" VerticalAlignment="Center"
+                                                                 Label="{DynamicResource LblInletEfficiency}"
+                                                                 Unit="%" Value="{Binding InletEfficiency}"
+                                                                 Upper="{Binding EtaHi}" Lower="{Binding EtaLo}" />
+                                        <controls:MeasurementRow Grid.Row="5" VerticalAlignment="Center"
+                                                                 Label="{DynamicResource LblMaxVacuum}"
+                                                                 Unit="kPa" Value="{Binding MaxVacuum}"
+                                                                 Upper="{Binding VacUp}" Lower="{Binding VacLo}" />
+                                    </Grid>
+                                </ScrollViewer>
+
+                                <!-- 判定条：横置在中栏底部，视线正中，宽而不挤 -->
+                                <Border Grid.Row="2" CornerRadius="{StaticResource Radius.Lg}" BorderThickness="2"
+                                        Padding="14,10" Margin="0,12,0,0" MinHeight="96">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding OverallStatus}" Value="Ok">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Pass}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding OverallStatus}" Value="Ng">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.FailSurface}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Fail}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border Grid.Column="0" Width="46" Height="46" CornerRadius="23"
+                                                Margin="0,0,14,0" Background="{DynamicResource Brush.Surface}"
+                                                VerticalAlignment="Center">
+                                            <Path Width="23" Height="23" Stretch="Uniform"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <Path.Style>
+                                                    <Style TargetType="Path">
+                                                        <Setter Property="Data" Value="{DynamicResource Icon.TestBench}" />
+                                                        <Setter Property="Fill" Value="{DynamicResource Brush.Info}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ok">
+                                                                <Setter Property="Data" Value="{DynamicResource Icon.Check}" />
+                                                                <Setter Property="Fill" Value="{DynamicResource Brush.Pass}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ng">
+                                                                <Setter Property="Data" Value="{DynamicResource Icon.Warning}" />
+                                                                <Setter Property="Fill" Value="{DynamicResource Brush.Fail}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Path.Style>
+                                            </Path>
+                                        </Border>
+
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                                            <TextBlock Text="{DynamicResource GrpVerdict}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                                            <TextBlock x:Name="TxtOverallVerdict" Text="{Binding OverallVerdictText}"
+                                                       FontWeight="Bold" Margin="0,1,0,0"
+                                                       RenderTransformOrigin="0.5,0.5">
+                                                <TextBlock.RenderTransform>
+                                                    <ScaleTransform ScaleX="1" ScaleY="1" />
+                                                </TextBlock.RenderTransform>
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="FontSize" Value="{DynamicResource FontSize.Kpi}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ok">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ng">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                            </DataTrigger>
+                                                            <!-- 未测试时用“待测”文案和小字号，避免破折号被误读为故障 -->
+                                                            <DataTrigger Binding="{Binding OverallStatus}" Value="NotTested">
+                                                                <Setter Property="FontSize" Value="{DynamicResource FontSize.Number}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ok">
+                                                                <DataTrigger.EnterActions>
+                                                                    <BeginStoryboard>
+                                                                        <Storyboard>
+                                                                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" From="0.82" To="1.0" Duration="0:0:0.25" />
+                                                                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" From="0.82" To="1.0" Duration="0:0:0.25" />
+                                                                        </Storyboard>
+                                                                    </BeginStoryboard>
+                                                                </DataTrigger.EnterActions>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ng">
+                                                                <DataTrigger.EnterActions>
+                                                                    <BeginStoryboard>
+                                                                        <Storyboard>
+                                                                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" From="0.82" To="1.0" Duration="0:0:0.25" />
+                                                                            <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" From="0.82" To="1.0" Duration="0:0:0.25" />
+                                                                        </Storyboard>
+                                                                    </BeginStoryboard>
+                                                                </DataTrigger.EnterActions>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+
+                                            <!-- NG 原因：只在判不合格时出现，紧跟判定文案 -->
+                                            <TextBlock Text="{Binding NgReasonText}" Foreground="{DynamicResource Brush.DangerText}"
+                                                       FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold"
+                                                       TextWrapping="Wrap" Margin="0,4,0,0" ToolTip="{Binding NgReasonText}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ng">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+
+                                        <!-- 保存状态：判定条右端，班组一眼确认这条是否已入库 -->
+                                        <Border Grid.Column="2" Padding="10,6" VerticalAlignment="Center"
+                                                BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}"
+                                                Visibility="{Binding ShowResultPersistenceStatus, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.InfoOutline}" />
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsTesting}" Value="True">
-                                                            <Setter Property="Fill" Value="{DynamicResource Brush.Info}" />
+                                                        <DataTrigger Binding="{Binding ResultPersistenceStatus}" Value="Saved">
+                                                            <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Pass}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding ResultPersistenceStatus}" Value="Failed">
+                                                            <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding ResultPersistenceStatus}" Value="Mock">
+                                                            <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
-                                            </Ellipse.Style>
-                                        </Ellipse>
-                                        <TextBlock Text="{Binding StepMessage}" FontSize="{DynamicResource FontSize.Title}" FontWeight="Bold"
-                                                   Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
-                                    </StackPanel>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding ResultPersistenceText}" HorizontalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
+                                                       TextAlignment="Center" TextWrapping="Wrap" MaxWidth="150"
+                                                       Foreground="{DynamicResource Brush.TextPrimary}"
+                                                       AutomationProperties.Name="{Binding ResultPersistenceText}"
+                                                       AutomationProperties.LiveSetting="Polite" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Border>
 
-                                    <TextBlock Text="{DynamicResource LblTestWorkflow}" FontSize="{DynamicResource FontSize.Caption}"
-                                               Foreground="{DynamicResource Brush.TextSecondary}" TextAlignment="Center"
-                                               TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-                                    <Border Margin="0,6,0,0" Padding="8,5" CornerRadius="{DynamicResource Radius.Sm}"
-                                            Background="{DynamicResource Brush.DangerSurface}"
-                                            BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
-                                            Visibility="{Binding HasRecordSaveError, Converter={StaticResource BoolToVisibilityConverter}}">
-                                        <TextBlock Text="{Binding RecordSaveError}" TextWrapping="Wrap"
-                                                   FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource Brush.DangerText}"
-                                                   AutomationProperties.Name="{Binding RecordSaveError}"
-                                                   AutomationProperties.LiveSetting="Assertive" />
+                        <!-- ===== 右栏：实时电参 / 波形 / 上次测试 + 产量 ===== -->
+                        <Grid Grid.Column="2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- 电参卡占满右侧剩余高度：波形随窗口高度拉伸，三栏底边对齐 -->
+                            <Border Grid.Row="0" Style="{StaticResource Card}" Padding="14,12">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="{DynamicResource GrpLiveElectric}" Style="{StaticResource CardTitle}" />
+                                    <UniformGrid Grid.Row="1" Columns="2" Margin="0,0,0,10">
+                                        <Border Background="{DynamicResource Brush.EditableSurface}" BorderBrush="{DynamicResource Brush.Divider}"
+                                                BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}" Padding="8,6" Margin="0,0,6,6">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource LblVoltage}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                                                <DockPanel>
+                                                    <TextBlock Text="V" DockPanel.Dock="Right" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
+                                                    <TextBlock Text="{Binding RtVoltage}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Background="{DynamicResource Brush.ElectricSurface}" BorderBrush="{DynamicResource Brush.Divider}"
+                                                BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}" Padding="8,6" Margin="0,0,0,6">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource LblCurrent}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                                                <DockPanel>
+                                                    <TextBlock Text="A" DockPanel.Dock="Right" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
+                                                    <TextBlock Text="{Binding RtCurrent}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Background="{DynamicResource Brush.ElectricSurface}" BorderBrush="{DynamicResource Brush.Divider}"
+                                                BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}" Padding="8,6" Margin="0,0,6,0">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource LblPower}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                                                <DockPanel>
+                                                    <TextBlock Text="W" DockPanel.Dock="Right" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
+                                                    <TextBlock Text="{Binding RtPower}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Background="{DynamicResource Brush.ElectricSurface}" BorderBrush="{DynamicResource Brush.Divider}"
+                                                BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}" Padding="8,6">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource LblFrequency}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                                                <DockPanel>
+                                                    <TextBlock Text="Hz" DockPanel.Dock="Right" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
+                                                    <TextBlock Text="{Binding RtFrequency}" FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </UniformGrid>
+
+                                    <controls:LiveWaveformChart Grid.Row="2" Samples="{Binding WaveformSamples}" />
+                                </Grid>
+                            </Border>
+
+                            <!-- 上次测试（待机摘要）与产量统计合并到同一张卡：右栏不再有第三块空态区域 -->
+                            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="14,12" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                                            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                            CornerRadius="{StaticResource Radius.Md}" Padding="10,7"
+                                            Visibility="{Binding ShowIdleLastTestSummary, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource TxtLastTestTitle}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" FontWeight="SemiBold"
+                                                       Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                            <TextBlock Text="{Binding LastTestSummaryText}" FontSize="{DynamicResource FontSize.Caption}"
+                                                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"
+                                                       Margin="0,3,0,0" TextWrapping="Wrap"
+                                                       Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                            <TextBlock Text="{Binding LastTestDetailText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,3,0,0"
+                                                       TextWrapping="Wrap" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                       Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                            <TextBlock Text="{DynamicResource TxtNoLastTest}" FontSize="{DynamicResource FontSize.Caption}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"
+                                                       Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Grid Margin="0,10,0,0">
+                                        <TextBlock Text="{DynamicResource GrpProductStats}" Style="{StaticResource CardTitle}" Margin="0" />
+                                        <Button HorizontalAlignment="Right" Content="{DynamicResource BtnReset}"
+                                                Style="{StaticResource DialogButton}" Height="26" Padding="10,0"
+                                                IsEnabled="{Binding CanResetStats}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnReset}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipTestBenchResetDetail}"
+                                                Command="{Binding ResetStatsCommand}" />
+                                    </Grid>
+
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
+                                                BorderThickness="1" CornerRadius="{DynamicResource Radius.Md}" Padding="8,6" Margin="0,0,6,0">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource LblTotal}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                           Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding TotalNum}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                           FontSize="{DynamicResource FontSize.Number}" FontWeight="Bold" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="1" Background="{DynamicResource Brush.PassSurface}" BorderBrush="{DynamicResource Brush.PassOutline}"
+                                                BorderThickness="1" CornerRadius="{DynamicResource Radius.Md}" Padding="8,6" Margin="0,0,6,0">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource LblQualified}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                           Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding OkNum}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                           FontSize="{DynamicResource FontSize.Number}" FontWeight="Bold"
+                                                           Foreground="{DynamicResource Brush.Pass}" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="2" Background="{DynamicResource Brush.FailSurface}" BorderBrush="{DynamicResource Brush.FailOutline}"
+                                                BorderThickness="1" CornerRadius="{DynamicResource Radius.Md}" Padding="8,6">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource LblUnqualified}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                           Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding NgNum}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                           FontSize="{DynamicResource FontSize.Number}" FontWeight="Bold"
+                                                           Foreground="{DynamicResource Brush.Fail}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+
+                                    <Border Margin="0,8,0,0" Background="{DynamicResource Brush.InfoSurface}"
+                                            BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                                            CornerRadius="{DynamicResource Radius.Md}" Padding="10,7">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{DynamicResource LblPassRate}" FontSize="{DynamicResource FontSize.Caption}"
+                                                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.InfoDeep}"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding OkPercent}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                           FontSize="{DynamicResource FontSize.Number}" FontWeight="Bold"
+                                                           Foreground="{Binding OkPercent, Converter={StaticResource PassRateBrushConverter}}"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource TxtPassRateWaiting}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                           Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center"
+                                                           Margin="6,0,0,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasTestStats}" Value="False">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Grid>
                                     </Border>
                                 </StackPanel>
-                            </StackPanel>
+                            </Border>
                         </Grid>
-                    </Border>
+                    </Grid>
+                    </ScrollViewer>
                 </Grid>
 
                 <!-- 2. 历史记录页 —— Visibility 绑在外层 Host 上：

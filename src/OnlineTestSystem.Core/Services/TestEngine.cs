@@ -423,6 +423,8 @@ public sealed class TestEngine
         try
         {
             testScope = BeginTestScope?.Invoke();
+            bool useBarcode = IsUseBarcodeEnabled();
+            string barcodeAtStart = GetCurrentBarcode()?.Trim() ?? string.Empty;
             var recId = TestRecordId.Create();
             var startedAt = DateTime.UtcNow;
             _lastSampleFailure = null;
@@ -451,21 +453,23 @@ public sealed class TestEngine
 
             var calib = ResolveCalibrationProfile(initialElec.Voltage);
 
-            if (!await InitCylindersAsync(ct))
-            {
-                await AbortTestAsync(L("ErrCylinderInit", "Cylinder Init Error - Test Fail"), ct);
-                return null;
-            }
-
             var snap = new TestSnapshot
             {
                 Phase = TestPhase.StartingStep,
                 StepMessage = L("StepTesting", "Testing..."),
                 ElapsedSeconds = 0,
+                StepIndex = 0,
+                TotalSteps = _totalSteps,
                 LiveElectric = initialElec,
                 Environment = env
             };
             Publish(snap);
+
+            if (!await InitCylindersAsync(ct))
+            {
+                await AbortTestAsync(L("ErrCylinderInit", "Cylinder Init Error - Test Fail"), ct);
+                return null;
+            }
 
             var record = new TestRecord
             {
@@ -765,8 +769,8 @@ public sealed class TestEngine
                 await TrySetChannelAsync(4, true, ct);
             }
 
-            string sn = GetCurrentBarcode()?.Trim() ?? string.Empty;
-            if (IsUseBarcodeEnabled())
+            string sn = barcodeAtStart;
+            if (useBarcode)
             {
                 while (string.IsNullOrEmpty(sn))
                 {
@@ -789,7 +793,7 @@ public sealed class TestEngine
                     sn = prompted.Trim();
                 }
             }
-            record.Sn = IsUseBarcodeEnabled() ? sn : recId;
+            record.Sn = useBarcode ? sn : recId;
 
             Publish(CurrentSnapshot with
             {

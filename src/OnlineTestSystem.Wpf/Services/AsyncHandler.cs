@@ -17,9 +17,21 @@ namespace OnlineTestSystem.Wpf.Services;
 /// </summary>
 public static class AsyncHandler
 {
+    /// <summary>
+    /// 事件处理器的唯一入口：必须由<b>同步</b>方法调用，例如
+    /// <c>private void OnSaveClick(...) =&gt; AsyncHandler.Run(SaveAsync, Loc.T("ActSaveRecipe", "Saving recipe"));</c>
+    /// </summary>
     /// <param name="operation">实际要跑的动作。</param>
     /// <param name="operationName">已经本地化的动作名（用于提示与日志）。</param>
     public static async void Run(Func<Task> operation, string operationName)
+        => await RunAsync(operation, operationName);
+
+    /// <summary>
+    /// <see cref="Run"/> 的可等待版本。分离出来是为了让"吞掉取消、上报失败"这段逻辑
+    /// 能被测试直接验证——<c>async void</c> 本身无法被等待，也捕获不到断言失败。
+    /// 业务代码不要用它来代替正常的事件处理器写法：失败时会弹模态框，不适合放进事务或后台流程。
+    /// </summary>
+    public static async Task RunAsync(Func<Task> operation, string operationName)
     {
         try
         {

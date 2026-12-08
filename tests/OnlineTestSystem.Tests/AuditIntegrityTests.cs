@@ -303,7 +303,7 @@ public class AuditIntegrityTests : IDisposable
         };
 
         await Assert.ThrowsAnyAsync<Exception>(() =>
-            repo.SaveModelConfigurationAsync(model, model.ModelName, audits: new[] { invalidAudit }));
+            repo.SaveModelConfigurationAsync(model, audits: new[] { invalidAudit }));
 
         var reloadedModel = await repo.GetModelByNameAsync("C3003-B3");
         var reloadedSettings = await repo.GetRuntimeSettingsAsync();
