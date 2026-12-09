@@ -632,6 +632,63 @@ public class ModelSettingsPageTests : IDisposable
             Assert.True(editorBounds.Left >= listBounds.Right - 0.1);
         });
 
+    [Fact]
+    public Task Page_DisablesUncheckedStepInputs_TracksEstimatedDuration_AndFocusesFirstInvalidInput()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+            vm.CanEditModels = true;
+
+            vm.EnableOpenTest = true;
+            vm.EnableEta1Test = true;
+            vm.EnableEta2Test = false;
+            vm.EnableEta3Test = false;
+            vm.EnableVacTest = true;
+            vm.QTime = 4;
+            vm.EtaTime = 5;
+            vm.VacTime = 6;
+            Assert.Equal(15, vm.EstimatedTestDurationSeconds);
+            Assert.Contains("15", vm.EstimatedTestDurationText);
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var qTimeBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "QTimeBox");
+            var openHoleBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "OpenHosizeBox");
+            var etaTimeBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "EtaTimeBox");
+            var pHoleBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "PHosizeBox");
+            var vacTimeBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "VacTimeBox");
+
+            Assert.True(qTimeBox.IsEnabled);
+            Assert.True(openHoleBox.IsEnabled);
+            Assert.True(etaTimeBox.IsEnabled);
+            Assert.True(pHoleBox.IsEnabled);
+            Assert.True(vacTimeBox.IsEnabled);
+
+            vm.EnableOpenTest = false;
+            vm.EnableEta1Test = false;
+            vm.EnableVacTest = false;
+            page.UpdateLayout();
+
+            Assert.False(qTimeBox.IsEnabled);
+            Assert.False(openHoleBox.IsEnabled);
+            Assert.False(etaTimeBox.IsEnabled);
+            Assert.False(pHoleBox.IsEnabled);
+            Assert.False(vacTimeBox.IsEnabled);
+            Assert.Equal(0, vm.EstimatedTestDurationSeconds);
+
+            var powerRange = Descendants(page).OfType<RangeInputBox>().First();
+            powerRange.LowerText = "900";
+            powerRange.UpperText = "100";
+            Assert.False(page.EnsureInputsValidForSave(out string message));
+            Assert.Contains(powerRange.Label, message);
+            Assert.Contains(powerRange.Label, vm.StatusNotice);
+        });
+
     /// <summary>逻辑树递归：DataTemplate 里的控件也在其中，够用来断言控件已实例化。</summary>
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

@@ -795,6 +795,55 @@ public class TestEngineMockTests
         Assert.Equal(errors.Count, hw.LastConnectionErrors.Count);
     }
 
+    [Fact]
+    public async Task MonitorLoopAsync_PublishesIsWaitingPowerOffUntilCleanerPoweredOff()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            QTime = 1,
+            OpenHosize = 50,
+            RotateVol = 220,
+            EnableOpenTest = true,
+            EnableVacTest = false
+        };
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
+
+        var waitingPowerOff = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clearedPowerOff = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool sawWaiting = false;
+        engine.SnapshotUpdated += snapshot =>
+        {
+            if (snapshot.IsWaitingPowerOff)
+            {
+                sawWaiting = true;
+                waitingPowerOff.TrySetResult();
+            }
+            else if (sawWaiting && snapshot.Phase == TestPhase.WaitingStart && !snapshot.IsWaitingPowerOff)
+            {
+                clearedPowerOff.TrySetResult();
+            }
+        };
+
+        engine.StartMonitor();
+        try
+        {
+            await waitingPowerOff.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            hw.MockState.CleanerPoweredOn = false;
+            await clearedPowerOff.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            hw.MockState.CleanerPoweredOn = false;
+            await engine.StopMonitorAsync();
+        }
+    }
+
     /// <summary>测试替身：指定通道在指定状态下返回失败（模拟继电器板无应答 / 应答不符）。</summary>
     private sealed class FailingIoController : IIOController
     {

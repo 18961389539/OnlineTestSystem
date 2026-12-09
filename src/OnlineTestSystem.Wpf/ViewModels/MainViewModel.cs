@@ -254,6 +254,10 @@ public partial class MainViewModel : ObservableObject
                 if (ResultPersistenceStatus == ResultSaveState.Failed)
                     return Loc.T("ActionDetailSaveFailed",
                         "Measurement is complete, but the record is not saved yet. Review the persistent warning below.");
+                if (IsWaitingPowerOff)
+                    return Loc.F("ActionDetailWaitingPowerOff",
+                        "Live current {0} A detected — power off the unit before starting the next test.",
+                        RtCurrent);
                 if (ResultPersistenceStatus == ResultSaveState.Mock)
                     return Loc.T("ActionDetailMockResult", "This is a mock result and was not written to production records.");
                 if (ResultPersistenceStatus == ResultSaveState.Pending)
@@ -282,7 +286,11 @@ public partial class MainViewModel : ObservableObject
                     ? ProgressPercentText
                     : $"{ProgressText} · {ProgressPercentText}";
             if (CurrentPhase == TestPhase.Completed)
+            {
+                if (IsWaitingPowerOff && ResultPersistenceStatus != ResultSaveState.Failed)
+                    return Loc.F("ActionMetricWaitingPowerOff", "Waiting power off · {0} A", RtCurrent);
                 return ResultPersistenceText;
+            }
             if (UseBarcode && !HasBarcode)
                 return Loc.T("ActionMetricWaitingBarcode", "Barcode not scanned");
             if (UseBarcode)
@@ -297,6 +305,8 @@ public partial class MainViewModel : ObservableObject
         {
             if (IsTesting)
                 return Loc.T("TxtBarcodeLocked", "Locked for this test");
+            if (IsBarcodeConfirmed && HasBarcode)
+                return Loc.T("TxtBarcodeConfirmed", "Confirmed · power on");
             if (HasBarcode)
                 return Loc.T("TxtBarcodeReady", "Barcode ready");
             return Loc.T("TxtScannerStandby", "Ready to scan");
@@ -321,8 +331,16 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _ngNum = "0";
     [ObservableProperty] private string _okPercent = "0%";
     [ObservableProperty] private string _barcodeInput = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BarcodeStatusText))]
+    private bool _isBarcodeConfirmed;
     [ObservableProperty] private string _lastBarcode = string.Empty;
     [ObservableProperty] private bool _useBarcode;
+    [ObservableProperty] private bool _isWaitingPowerOff;
+
+    public TestRecord? LastTestRecord => _lastTestRecord;
+    public bool CanPrintLastLabel => HasLastTest && !IsTesting && HasRolePermission(AppPermission.PrintReport);
+    public bool CanViewLastDetail => HasLastTest && !IsTesting && HasRolePermission(AppPermission.ViewHistory);
 
     /// <summary>尚无产量时用「— / 待测试」代替 0%，避免被误读为真实良率。</summary>
     public bool HasTestStats => int.TryParse(TotalNum, out var n) && n > 0;
@@ -331,6 +349,8 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanSwitchPage))]
     [NotifyPropertyChangedFor(nameof(CanResetStats))]
     [NotifyPropertyChangedFor(nameof(ShowIdleLastTestSummary))]
+    [NotifyPropertyChangedFor(nameof(CanPrintLastLabel))]
+    [NotifyPropertyChangedFor(nameof(CanViewLastDetail))]
     private bool _isTesting;
     public bool CanSwitchPage => !IsTesting;
     public bool CanResetStats => !IsTesting;
@@ -615,14 +635,19 @@ public partial class MainViewModel : ObservableObject
             HasLastTest = false;
             LastTestSummaryText = string.Empty;
             LastTestDetailText = string.Empty;
-            return;
+        }
+        else
+        {
+            HasLastTest = true;
+            LastTestSummaryText = Loc.F("TxtLastTestSummary", "上次：{0} · {1} · {2:MM-dd HH:mm}",
+                record.Sn, record.TestValue, record.AddTime);
+            LastTestDetailText = Loc.F("TxtLastTestDetail", "风量 {0:0.00} {1} · 功率 {2:0.00} W · 真空 {3:0.00} kPa",
+                record.TestQ, record.Unit, record.TestOpenPower, record.TestVacuum);
         }
 
-        HasLastTest = true;
-        LastTestSummaryText = Loc.F("TxtLastTestSummary", "上次：{0} · {1} · {2:MM-dd HH:mm}",
-            record.Sn, record.TestValue, record.AddTime);
-        LastTestDetailText = Loc.F("TxtLastTestDetail", "风量 {0:0.00} {1} · 功率 {2:0.00} W · 真空 {3:0.00} kPa",
-            record.TestQ, record.Unit, record.TestOpenPower, record.TestVacuum);
+        OnPropertyChanged(nameof(LastTestRecord));
+        OnPropertyChanged(nameof(CanPrintLastLabel));
+        OnPropertyChanged(nameof(CanViewLastDetail));
     }
 
     public async Task PauseMonitoringAsync()
@@ -823,6 +848,7 @@ public partial class MainViewModel : ObservableObject
                 or TestPhase.Sampling
                 or TestPhase.SwitchingStep
                 or TestPhase.Finalizing;
+            IsWaitingPowerOff = snap.IsWaitingPowerOff;
 
             StepIndex = snap.StepIndex;
             TotalSteps = snap.TotalSteps;
@@ -868,7 +894,17 @@ public partial class MainViewModel : ObservableObject
         RefreshSessionInfo();
     }
 
-    partial void OnBarcodeInputChanged(string value) => NotifyOperatorStateChanged();
+    partial void OnBarcodeInputChanged(string value)
+    {
+        IsBarcodeConfirmed = false;
+        NotifyOperatorStateChanged();
+    }
+    partial void OnIsWaitingPowerOffChanged(bool value) => NotifyOperatorStateChanged();
+    partial void OnRtCurrentChanged(string value)
+    {
+        if (IsWaitingPowerOff)
+            NotifyOperatorStateChanged();
+    }
     partial void OnUseBarcodeChanged(bool value) => NotifyOperatorStateChanged();
     partial void OnIsTestingChanged(bool value) => NotifyOperatorStateChanged();
     partial void OnCurrentPhaseChanged(TestPhase value) => NotifyOperatorStateChanged();
@@ -943,6 +979,8 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CanAccessQualityPage));
         OnPropertyChanged(nameof(CanAccessUsersAuditPage));
         OnPropertyChanged(nameof(ShowResetStatsButton));
+        OnPropertyChanged(nameof(CanPrintLastLabel));
+        OnPropertyChanged(nameof(CanViewLastDetail));
     }
 
     private static string RoleLabel(UserRole role) => role switch
@@ -1161,6 +1199,49 @@ public partial class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             Log.Warning(ex, "Auto quality alert scan failed");
+        }
+    }
+
+    /// <summary>确认扫码或输入条码：清理首尾空白并标记为可被下一次扫码直接替换。</summary>
+    public bool ConfirmBarcodeInput()
+    {
+        if (IsTesting) return false;
+        string trimmed = BarcodeInput.Trim();
+        if (trimmed.Length == 0)
+        {
+            BarcodeInput = string.Empty;
+            IsBarcodeConfirmed = false;
+            return false;
+        }
+
+        if (!string.Equals(BarcodeInput, trimmed, StringComparison.Ordinal))
+            BarcodeInput = trimmed;
+
+        IsBarcodeConfirmed = true;
+        return true;
+    }
+
+    [RelayCommand]
+    private void ClearBarcode()
+    {
+        if (IsTesting) return;
+        BarcodeInput = string.Empty;
+        IsBarcodeConfirmed = false;
+    }
+
+    [RelayCommand]
+    private async Task RetryPendingSaveAsync()
+    {
+        await ReplayPendingRecordsAsync();
+        if (!HasRecordSaveError)
+        {
+            if (ResultPersistenceStatus == ResultSaveState.Failed)
+                ResultPersistenceStatus = ResultSaveState.Saved;
+            UiNotifier.Success(Loc.T("MsgPendingSavedSuccess", "Pending test records were saved."));
+        }
+        else
+        {
+            UiNotifier.Warning(RecordSaveError);
         }
     }
 

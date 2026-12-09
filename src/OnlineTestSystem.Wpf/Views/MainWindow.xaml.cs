@@ -433,10 +433,77 @@ public partial class MainWindow : Window
         if (Keyboard.FocusedElement is not DependencyObject focused || Window.GetWindow(focused) != this) return;
 
         if (_vm.IsTesting) return;
+        bool shouldReplace = _vm.IsBarcodeConfirmed
+            || (TxtSn.Text.Length > 0 && TxtSn.SelectionLength == TxtSn.Text.Length);
         TxtSn.Focus();
-        TxtSn.AppendText(e.Text);
-        TxtSn.CaretIndex = TxtSn.Text.Length;
+        if (shouldReplace)
+        {
+            TxtSn.Text = e.Text;
+            TxtSn.CaretIndex = TxtSn.Text.Length;
+        }
+        else
+        {
+            TxtSn.AppendText(e.Text);
+            TxtSn.CaretIndex = TxtSn.Text.Length;
+        }
         e.Handled = true;
+    }
+
+    private void OnClearBarcodeClick(object sender, RoutedEventArgs e)
+    {
+        _vm.ClearBarcodeCommand.Execute(null);
+        TxtSn.Focus();
+    }
+
+    private void OnBarcodePreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_vm.IsTesting) return;
+
+        if (e.Key == Key.Escape)
+        {
+            _vm.ClearBarcodeCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Enter && _vm.ConfirmBarcodeInput())
+        {
+            TxtSn.SelectAll();
+            e.Handled = true;
+        }
+    }
+
+    private void OnReprintLastLabelClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ReprintLastLabelAsync, Loc.T("BtnReprintLabel", "Reprint label"));
+
+    private async Task ReprintLastLabelAsync()
+    {
+        if (!_vm.CanPrintLastLabel || _vm.LastTestRecord is not { } record) return;
+        if (!EnsurePermission(AppPermission.PrintReport)) return;
+
+        var printer = _services.GetService<LabelPrintService>() ?? new LabelPrintService();
+        var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
+        double width = snapshot?.LabelWidthMm is > 0 ? snapshot.LabelWidthMm.Value : _vm.ActiveModel.LabelWidthMm;
+        double height = snapshot?.LabelHeightMm is > 0 ? snapshot.LabelHeightMm.Value : _vm.ActiveModel.LabelHeightMm;
+        var options = LabelOptions.From(_vm.RuntimeSettings.LabelPrinterName, width, height);
+        var document = printer.BuildDocument(record, options);
+
+        new LabelPreviewWindow(document, printer, options) { Owner = this }.ShowDialog();
+
+        if (_audit != null)
+            await _audit.LogAsync(AuditActions.PrintLabel, record.RecId,
+                detail: $"{record.Sn} · {record.ModelName} · {record.TestValue}");
+    }
+
+    private void OnViewLastDetailClick(object sender, RoutedEventArgs e)
+    {
+        if (!_vm.CanViewLastDetail || _vm.LastTestRecord is not { } record) return;
+        if (!EnsurePermission(AppPermission.ViewHistory)) return;
+
+        var repo = _services.GetRequiredService<OnlineTestRepository>();
+        var builder = _services.GetService<TestReportDataBuilder>();
+        var detailVm = new HistoryDetailViewModel(repo, builder);
+        new RecordDetailWindow(detailVm, record) { Owner = this }.ShowDialog();
     }
 
     private static bool IsTextInputFocused()
@@ -860,11 +927,8 @@ public partial class MainWindow : Window
         {
             if (!EnsurePermission(AppPermission.EditModels)) return false;
             if (_modelSettingsVm == null) return false;
-            if (ModelSettingsPage.HasInvalidInputs())
+            if (!ModelSettingsPage.EnsureInputsValidForSave(out var message))
             {
-                var message = Loc.T(
-                    "MsgRecipeInputInvalid",
-                    "Fix the highlighted numeric fields before continuing.");
                 UiNotifier.ShowDialog(this, message, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }

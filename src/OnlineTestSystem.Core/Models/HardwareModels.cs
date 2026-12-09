@@ -106,6 +106,7 @@ public sealed record TestSnapshot
     public double StepProgress { get; init; }
     /// <summary>当前步骤稳定等待的剩余秒数。</summary>
     public int StepRemainingSeconds { get; init; }
+    public bool IsWaitingPowerOff { get; init; }
     public ElectricReading LiveElectric { get; init; }
     public EnvironmentReading Environment { get; init; } = new(20.0, 60.0, 101.3);
 

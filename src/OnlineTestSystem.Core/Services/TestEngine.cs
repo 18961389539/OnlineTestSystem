@@ -252,8 +252,16 @@ public sealed class TestEngine
                         _voltageMismatchConfirmed = false;
                         if (DateTime.UtcNow >= _holdMessageUntilUtc)
                         {
-                            Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0 });
+                            Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0, IsWaitingPowerOff = false });
                         }
+                        else
+                        {
+                            Publish(CurrentSnapshot with { IsWaitingPowerOff = false });
+                        }
+                    }
+                    else if (!CurrentSnapshot.IsWaitingPowerOff)
+                    {
+                        Publish(CurrentSnapshot with { IsWaitingPowerOff = true });
                     }
                     await Task.Delay(250, ct);
                     continue;
@@ -460,6 +468,7 @@ public sealed class TestEngine
                 ElapsedSeconds = 0,
                 StepIndex = 0,
                 TotalSteps = _totalSteps,
+                IsWaitingPowerOff = false,
                 LiveElectric = initialElec,
                 Environment = env
             };
@@ -820,7 +829,7 @@ public sealed class TestEngine
                 }
             }
 
-            Publish(CurrentSnapshot with { Phase = TestPhase.Completed });
+            Publish(CurrentSnapshot with { Phase = TestPhase.Completed, IsWaitingPowerOff = false });
             return record;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

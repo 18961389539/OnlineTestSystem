@@ -108,6 +108,16 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private bool _enableEta2Test;
     [ObservableProperty] private bool _enableEta3Test;
     [ObservableProperty] private bool _enableVacTest;
+
+    public int EstimatedTestDurationSeconds =>
+        (EnableOpenTest ? Math.Max(0, QTime) : 0)
+        + (EnableEta1Test ? Math.Max(0, EtaTime) : 0)
+        + (EnableEta2Test ? Math.Max(0, EtaTime2) : 0)
+        + (EnableEta3Test ? Math.Max(0, EtaTime3) : 0)
+        + (EnableVacTest ? Math.Max(0, VacTime) : 0);
+
+    public string EstimatedTestDurationText =>
+        Loc.F("ModelEstimatedDuration", "Est. cycle time: {0}s", EstimatedTestDurationSeconds);
     [ObservableProperty] private bool _unitIsLiterPerSec = true;    public bool UnitIsM3PerMin
     {
         get => !UnitIsLiterPerSec;
@@ -191,11 +201,22 @@ public partial class ModelSettingsViewModel : ObservableObject
 
         PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName is nameof(EnableOpenTest) or nameof(EnableEta1Test)
+                or nameof(EnableEta2Test) or nameof(EnableEta3Test) or nameof(EnableVacTest)
+                or nameof(QTime) or nameof(EtaTime) or nameof(EtaTime2)
+                or nameof(EtaTime3) or nameof(VacTime))
+            {
+                OnPropertyChanged(nameof(EstimatedTestDurationSeconds));
+                OnPropertyChanged(nameof(EstimatedTestDurationText));
+            }
+
             if (!_isLoading && e.PropertyName is not (
                 nameof(ModelFilter) or nameof(SelectedModelRow) or nameof(CanEditModels) or nameof(StatusNotice) or nameof(StatusNoticeBrush) or
                 nameof(ActiveModelName) or nameof(EditingModelName) or
                 nameof(CanActivateSelectedModel) or nameof(IsSelectedModelActive) or
-                nameof(FlowUnitLabel) or nameof(UnitIsM3PerMin) or nameof(IsDirty)))
+                nameof(FlowUnitLabel) or nameof(UnitIsM3PerMin) or
+                nameof(EstimatedTestDurationSeconds) or nameof(EstimatedTestDurationText) or
+                nameof(IsDirty)))
             {
                 SetDirty(true);
             }
@@ -413,10 +434,11 @@ public partial class ModelSettingsViewModel : ObservableObject
     private static bool IsInvalidRange(double lower, double upper)
         => !double.IsFinite(lower) || !double.IsFinite(upper) || lower > upper;
 
-    /// <summary>语言切换后刷新由 C# 计算的配方文案。</summary>
+    /// <summary>语言切换后重算由 C# 计算的配方文案。</summary>
     public void RefreshLocalizedText()
     {
         OnPropertyChanged(nameof(FlowUnitLabel));
+        OnPropertyChanged(nameof(EstimatedTestDurationText));
         RefreshCalibrationOptionLabels();
     }
 

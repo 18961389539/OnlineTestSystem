@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using OnlineTestSystem.Wpf;
 using OnlineTestSystem.Wpf.Services;
 
@@ -21,7 +22,8 @@ public partial class BarcodeInputWindow : Window
                 Loc.T("MsgBarcodeDiscard", "Barcode is required when 'Use Barcode' is enabled.\nDiscard saving this test record?"),
                 Loc.T("TitleBarcodeRequired", "Barcode Required"),
                 MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
             if (res != MessageBoxResult.Yes)
             {
                 e.Cancel = true;
@@ -30,13 +32,20 @@ public partial class BarcodeInputWindow : Window
         };
     }
 
+    private void OnBarcodeTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (TxtError.Visibility == Visibility.Visible)
+            TxtError.Visibility = Visibility.Collapsed;
+    }
+
     private void OnConfirmClick(object sender, RoutedEventArgs e)
     {
         var val = BarcodeBox.Text.Trim();
         if (string.IsNullOrEmpty(val))
         {
-            UiNotifier.ShowDialog(this, Loc.T("MsgBarcodeEmpty", "Barcode is empty, please input barcode."), Loc.T("TitleNotice", "Notice"), MessageBoxButton.OK, MessageBoxImage.Information);
+            TxtError.Visibility = Visibility.Visible;
             BarcodeBox.Focus();
+            BarcodeBox.SelectAll();
             return;
         }
         _confirmed = true;
@@ -44,4 +53,6 @@ public partial class BarcodeInputWindow : Window
         DialogResult = true;
         Close();
     }
+
+    private void OnCancelClick(object sender, RoutedEventArgs e) => Close();
 }

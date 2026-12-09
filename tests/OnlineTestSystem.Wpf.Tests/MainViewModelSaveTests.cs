@@ -1626,6 +1626,110 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             Assert.Equal(2, vm.TotalRecordCount);
         });
 
+    [Fact]
+    public Task MainViewModel_BarcodeConfirmClear_WaitingPowerOff_AndRetryPendingSave()
+        => ui.RunAsync(async () =>
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+            await using (var db = factory.CreateDbContext())
+                await DatabaseInitializer.InitializeAsync(db);
+
+            string pendingDir = Path.Combine(Path.GetTempPath(), $"ots_pending_retry_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(pendingDir);
+            try
+            {
+                var repo = new OnlineTestRepository(factory);
+                var pendingStore = new PendingTestRecordStore(pendingDir);
+                await using var hw = new HardwareManager();
+                var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+                var vm = new MainViewModel(repo, hw, engine, pendingStore: pendingStore)
+                {
+                    UseBarcode = true
+                };
+
+                vm.BarcodeInput = "  SN-1001  ";
+                Assert.True(vm.ConfirmBarcodeInput());
+                Assert.Equal("SN-1001", vm.BarcodeInput);
+                Assert.True(vm.IsBarcodeConfirmed);
+
+                // 再次修改条码应解除已确认状态
+                vm.BarcodeInput = "SN-1002";
+                Assert.False(vm.IsBarcodeConfirmed);
+
+                vm.ClearBarcodeCommand.Execute(null);
+                Assert.Equal(string.Empty, vm.BarcodeInput);
+                Assert.False(vm.IsBarcodeConfirmed);
+
+                // 等待断电状态应在完成态提示残余电流
+                vm.CurrentPhase = TestPhase.Completed;
+                vm.ResultPersistenceStatus = ResultSaveState.Saved;
+                vm.RtCurrent = "2.35";
+                vm.IsWaitingPowerOff = true;
+                Assert.Contains("2.35", vm.OperatorActionDetail);
+                Assert.Contains("2.35", vm.OperatorActionProgressText);
+
+                // 无历史记录时上次测试快捷操作不可用
+                Assert.False(vm.CanPrintLastLabel);
+                Assert.False(vm.CanViewLastDetail);
+
+                // 待存记录手动重试补存
+                await pendingStore.EnqueueAsync(new TestRecord
+                {
+                    RecId = "R-RETRY-1",
+                    Sn = "SN-RETRY",
+                    ModelName = "C3003-B3",
+                    TestValue = "OK",
+                    AddTime = DateTime.Now
+                });
+                vm.RecordSaveError = "Pending";
+                vm.ResultPersistenceStatus = ResultSaveState.Failed;
+                await vm.RetryPendingSaveCommand.ExecuteAsync(null);
+                Assert.False(vm.HasRecordSaveError);
+                Assert.Equal(ResultSaveState.Saved, vm.ResultPersistenceStatus);
+                Assert.Single(await repo.QueryRecordsAsync(HistoryQueryType.ByRecId, "R-RETRY-1", null, null));
+
+                // 重载后上次记录快捷操作可用，测试中自动禁用
+                await vm.ReloadConfigurationAsync();
+                vm.CurrentPhase = TestPhase.Completed;
+                Assert.NotNull(vm.LastTestRecord);
+                Assert.True(vm.CanPrintLastLabel);
+                Assert.True(vm.CanViewLastDetail);
+
+                vm.IsTesting = true;
+                Assert.False(vm.CanPrintLastLabel);
+                Assert.False(vm.CanViewLastDetail);
+            }
+            finally
+            {
+                if (Directory.Exists(pendingDir))
+                    Directory.Delete(pendingDir, recursive: true);
+            }
+        });
+
+    [Fact]
+    public Task BarcodeInputWindow_HasCancelButtonAndInlineEmptyError()
+        => ui.RunAsync(async () =>
+        {
+            await Task.CompletedTask;
+            var dlg = new BarcodeInputWindow();
+            var content = (FrameworkElement)dlg.Content;
+            content.Measure(new Size(450, 290));
+            content.Arrange(new Rect(0, 0, 450, 290));
+            content.UpdateLayout();
+
+            var cancelBtn = (Button)dlg.FindName("BtnCancel");
+            var confirmBtn = (Button)dlg.FindName("BtnConfirm");
+            var errorTxt = (TextBlock)dlg.FindName("TxtError");
+            Assert.True(cancelBtn.IsCancel);
+            Assert.True(confirmBtn.IsDefault);
+            Assert.Equal(Visibility.Collapsed, errorTxt.Visibility);
+
+            confirmBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(Visibility.Visible, errorTxt.Visibility);
+        });
+
     private sealed class HistoryQueryInterceptor : DbCommandInterceptor
     {
         public bool FailReads { get; set; }

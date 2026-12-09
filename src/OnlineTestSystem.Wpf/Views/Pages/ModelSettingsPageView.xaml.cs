@@ -78,7 +78,14 @@ public partial class ModelSettingsPageView : UserControl
             await ReloadAfterCommitAsync();
         }
         else
+        {
+            if (string.IsNullOrWhiteSpace(vm.ModelName))
+            {
+                ModelNameBox.BringIntoView();
+                ModelNameBox.Focus();
+            }
             UiNotifier.Warning(vm.StatusNotice);
+        }
     }
 
     private void OnDeleteClick(object sender, RoutedEventArgs e)
@@ -218,12 +225,36 @@ public partial class ModelSettingsPageView : UserControl
                == MessageBoxResult.Yes;
     }
 
-    public bool HasInvalidInputs()
+    public bool HasInvalidInputs() => FindFirstInvalidInput(out _, out _);
+
+    public bool EnsureInputsValidForSave(out string message)
     {
-        foreach (var element in VisualDescendants(this))
+        if (!FindFirstInvalidInput(out var invalidElement, out var fieldLabel))
         {
-            if (element is UIElement { IsEnabled: false }) continue;
-            if (element is RangeInputBox { HasRangeError: true }) return true;
+            message = string.Empty;
+            return true;
+        }
+
+        FocusInvalidInput(invalidElement);
+        message = string.IsNullOrWhiteSpace(fieldLabel)
+            ? Loc.T("MsgRecipeInputInvalid", "Fix the highlighted numeric fields before continuing.")
+            : Loc.F("MsgRecipeFieldInvalid", "Check '{0}': fix the highlighted numeric field before continuing.", fieldLabel);
+        (DataContext as ModelSettingsViewModel)?.ShowValidationNotice(message);
+        return false;
+    }
+
+    private bool FindFirstInvalidInput(out DependencyObject? invalidElement, out string? fieldLabel)
+    {
+        foreach (var element in EnabledVisualDescendants(this))
+        {
+            if (element is RangeInputBox { HasRangeError: true } range)
+            {
+                invalidElement = range;
+                fieldLabel = string.IsNullOrWhiteSpace(range.Label)
+                    ? Loc.T("GrpSetParameters", "Limits")
+                    : range.Label;
+                return true;
+            }
             if (element is TextBox textBox
                 && BindingOperations.GetBindingExpression(textBox, TextBox.TextProperty) is { } expression
                 && expression.ParentBinding.ValidationRules.Count > 0)
@@ -232,30 +263,65 @@ public partial class ModelSettingsPageView : UserControl
                 if (Validation.GetHasError(textBox)
                     || expression.ParentBinding.ValidationRules.Any(rule =>
                         !rule.Validate(textBox.Text, System.Globalization.CultureInfo.CurrentCulture).IsValid))
+                {
+                    invalidElement = textBox;
+                    fieldLabel = ToolTipAssistant.GetTitle(textBox);
                     return true;
+                }
             }
-            if (Validation.GetHasError(element)) return true;
+            if (Validation.GetHasError(element))
+            {
+                invalidElement = element;
+                fieldLabel = ToolTipAssistant.GetTitle(element);
+                return true;
+            }
         }
+
+        invalidElement = null;
+        fieldLabel = null;
         return false;
+    }
+
+    private static void FocusInvalidInput(DependencyObject? invalidElement)
+    {
+        if (invalidElement is RangeInputBox range)
+        {
+            range.BringIntoView();
+            range.FocusFirstInvalidBox();
+            return;
+        }
+
+        if (invalidElement is TextBox textBox)
+        {
+            textBox.BringIntoView();
+            textBox.Focus();
+            textBox.SelectAll();
+            return;
+        }
+
+        if (invalidElement is FrameworkElement fe)
+        {
+            fe.BringIntoView();
+            fe.Focus();
+        }
     }
 
     private bool EnsureInputsValid()
     {
-        if (!HasInvalidInputs()) return true;
-        UiNotifier.Warning(Loc.T(
-            "MsgRecipeInputInvalid",
-            "Fix the highlighted numeric fields before continuing."));
+        if (EnsureInputsValidForSave(out var message)) return true;
+        UiNotifier.Warning(message);
         return false;
     }
 
-    private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject root)
+    private static IEnumerable<DependencyObject> EnabledVisualDescendants(DependencyObject root)
     {
         int count = VisualTreeHelper.GetChildrenCount(root);
         for (int i = 0; i < count; i++)
         {
             var child = VisualTreeHelper.GetChild(root, i);
+            if (child is UIElement { IsEnabled: false }) continue;
             yield return child;
-            foreach (var nested in VisualDescendants(child)) yield return nested;
+            foreach (var nested in EnabledVisualDescendants(child)) yield return nested;
         }
     }
 

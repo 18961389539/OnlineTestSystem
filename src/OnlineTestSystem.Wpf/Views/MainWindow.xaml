@@ -553,11 +553,21 @@
                                 Background="{DynamicResource Brush.DangerSurface}"
                                 BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
                                 Visibility="{Binding HasRecordSaveError, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <TextBlock Text="{Binding RecordSaveError}" TextWrapping="Wrap"
-                                       FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource Brush.DangerText}"
-                                       AutomationProperties.Name="{Binding RecordSaveError}"
-                                       AutomationProperties.LiveSetting="Assertive" />
+                            <DockPanel>
+                                <Button x:Name="BtnRetryPendingSave" DockPanel.Dock="Right"
+                                        Content="{DynamicResource BtnRetrySave}"
+                                        Height="28" Padding="10,0" Margin="12,0,0,0"
+                                        Style="{StaticResource DialogButton}"
+                                        Command="{Binding RetryPendingSaveCommand}" />
+                                <Border Background="Transparent">
+                                    <TextBlock Text="{Binding RecordSaveError}" TextWrapping="Wrap"
+                                               FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.DangerText}"
+                                               VerticalAlignment="Center"
+                                               AutomationProperties.Name="{Binding RecordSaveError}"
+                                               AutomationProperties.LiveSetting="Assertive" />
+                                </Border>
+                            </DockPanel>
                         </Border>
                     </StackPanel>
 
@@ -849,12 +859,71 @@
                                     <TextBox x:Name="TxtSn" Height="38"
                                              Text="{Binding BarcodeInput, UpdateSourceTrigger=PropertyChanged}"
                                              IsReadOnly="{Binding IsTesting}"
+                                             PreviewKeyDown="OnBarcodePreviewKeyDown"
                                              controls:ToolTipAssistant.Title="{DynamicResource LblBarcode}"
                                              controls:ToolTipAssistant.Detail="{DynamicResource TipTestBenchSnDetail}"
                                              Background="{DynamicResource Brush.EditableSurface}"
                                              FontSize="{DynamicResource FontSize.BodyStrong}" TextAlignment="Center"
                                              VerticalContentAlignment="Center"
-                                             AutomationProperties.HelpText="{DynamicResource LblTestWorkflow}" />
+                                             AutomationProperties.HelpText="{DynamicResource LblTestWorkflow}">
+                                        <TextBox.Style>
+                                            <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="TextBox">
+                                                            <Border x:Name="Bd"
+                                                                    Background="{TemplateBinding Background}"
+                                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                                    CornerRadius="{StaticResource Radius.Sm}"
+                                                                    SnapsToDevicePixels="True">
+                                                                <Grid>
+                                                                    <ScrollViewer x:Name="PART_ContentHost" Margin="26,0,26,0"
+                                                                                  VerticalAlignment="Center" />
+                                                                    <Button x:Name="BtnClearBarcode" HorizontalAlignment="Right"
+                                                                            Width="24" Height="24" Margin="0,0,5,0"
+                                                                            Background="Transparent" BorderThickness="0"
+                                                                            Cursor="Hand" Focusable="False"
+                                                                            Click="OnClearBarcodeClick"
+                                                                            controls:ToolTipAssistant.Title="{DynamicResource BtnClearBarcode}"
+                                                                            AutomationProperties.Name="{DynamicResource BtnClearBarcode}">
+                                                                        <Button.Style>
+                                                                            <Style TargetType="Button">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding HasBarcode}" Value="False">
+                                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                                    </DataTrigger>
+                                                                                    <DataTrigger Binding="{Binding IsTesting}" Value="True">
+                                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </Button.Style>
+                                                                        <Path Data="{DynamicResource Icon.Close}" Width="10" Height="10"
+                                                                              Stretch="Uniform"
+                                                                              Fill="{DynamicResource Brush.TextSecondary}" />
+                                                                    </Button>
+                                                                </Grid>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.InfoOutline}" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Info}" />
+                                                                </Trigger>
+                                                                <DataTrigger Binding="{Binding IsBarcodeConfirmed}" Value="True">
+                                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Pass}" />
+                                                                    <Setter TargetName="Bd" Property="BorderThickness" Value="1.5" />
+                                                                </DataTrigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </TextBox.Style>
+                                    </TextBox>
                                     <TextBlock Text="{DynamicResource TipTestBenchSnDetail}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.TextMuted}" TextAlignment="Center"
                                                TextWrapping="Wrap" Margin="0,4,0,0" />
@@ -1274,6 +1343,27 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,3,0,0"
                                                        TextWrapping="Wrap" FontFamily="{DynamicResource FontFamily.Numeric}"
                                                        Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,7,0,0"
+                                                        Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                <Button x:Name="BtnReprintLastLabel" Content="{DynamicResource BtnReprintLabel}"
+                                                        Height="24" Padding="8,0" Margin="0,0,6,0"
+                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                        Style="{StaticResource DialogButton}"
+                                                        IsEnabled="{Binding CanPrintLastLabel}"
+                                                        Visibility="{Binding CanPrintLastLabel, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                        controls:ToolTipAssistant.Title="{DynamicResource BtnReprintLabel}"
+                                                        controls:ToolTipAssistant.Detail="{DynamicResource TipReprintLastLabel}"
+                                                        Click="OnReprintLastLabelClick" />
+                                                <Button x:Name="BtnViewLastDetail" Content="{DynamicResource BtnViewLastDetail}"
+                                                        Height="24" Padding="8,0"
+                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                        Style="{StaticResource DialogButton}"
+                                                        IsEnabled="{Binding CanViewLastDetail}"
+                                                        Visibility="{Binding CanViewLastDetail, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                        controls:ToolTipAssistant.Title="{DynamicResource BtnViewLastDetail}"
+                                                        controls:ToolTipAssistant.Detail="{DynamicResource TipViewLastDetail}"
+                                                        Click="OnViewLastDetailClick" />
+                                            </StackPanel>
                                             <TextBlock Text="{DynamicResource TxtNoLastTest}" FontSize="{DynamicResource FontSize.Caption}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"
                                                        Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />

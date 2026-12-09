@@ -96,6 +96,16 @@ public partial class RangeInputBox : UserControl
         SetRangeError(lo > hi, Loc.T("ValRangeOrder", "下限不能大于上限。"));
     }
 
+    public void FocusFirstInvalidBox()
+    {
+        string lower = (LowerText ?? string.Empty).Trim();
+        var target = lower.Length == 0 || !TryParseNumber(lower, out _)
+            ? LowerBox
+            : UpperBox;
+        target.Focus();
+        target.SelectAll();
+    }
+
     private static bool TryParseNumber(string text, out double value)
         => double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value)
            || double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
