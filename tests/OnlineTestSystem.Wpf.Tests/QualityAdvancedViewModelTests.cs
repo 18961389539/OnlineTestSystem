@@ -1,6 +1,8 @@
+using System.Windows;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.ViewModels;
+using OnlineTestSystem.Wpf.Views.Controls;
 
 namespace OnlineTestSystem.Wpf.Tests;
 
@@ -24,8 +26,14 @@ public class QualityAdvancedViewModelTests(WpfDispatcherFixture ui)
             Assert.True(vm.HasPatterns);
             Assert.True(vm.HasPairs);
             Assert.True(vm.HasEvents);
+            Assert.True(vm.HasTimeline);
             Assert.True(vm.HasTrends);
             Assert.True(vm.HasDistributions);
+
+            Assert.Equal(2, vm.Timeline.Count);
+            var device = Assert.Single(vm.Timeline.Where(x => x.IsDeviceEvent));
+            Assert.Contains("-40.0", device.ImpactText);
+            Assert.True(device.IsDeclined);
 
             var change = Assert.Single(vm.ChangeComparisons);
             Assert.Equal("M1", change.ModelName);
@@ -44,6 +52,11 @@ public class QualityAdvancedViewModelTests(WpfDispatcherFixture ui)
             Assert.NotNull(vm.SelectedDistribution);
             Assert.True(vm.HasBins);
             Assert.Equal(2, vm.DistributionBins.Count);
+
+            var view = new QualityAdvancedView { DataContext = vm };
+            view.Measure(new Size(1400, 1200));
+            view.Arrange(new Rect(0, 0, 1400, 1200));
+            view.UpdateLayout();
         });
 
     private static QualityAdvancedSummary BuildSummary(QualityQuery query)
@@ -106,7 +119,46 @@ public class QualityAdvancedViewModelTests(WpfDispatcherFixture ui)
                     CurrentP5MarginPercent: 6, ForecastP5MarginPercent: 2, MarginDeltaPerDay: -0.1,
                     Risk: TrendRiskLevel.High)
             },
-            Distributions: new[] { distribution });
+            Distributions: new[] { distribution })
+        {
+            Timeline = new[]
+            {
+                new QualityTimelineEntry(
+                    Kind: QualityTimelineEntryKind.DeviceEvent,
+                    At: changedAt.AddMinutes(5),
+                    Until: null,
+                    ModelName: string.Empty,
+                    LineNum: null,
+                    Device: nameof(DeviceKind.Io),
+                    EventKind: nameof(DeviceEventKind.Disconnected),
+                    Message: "offline",
+                    Total: 0,
+                    Ok: 0,
+                    Ng: 0,
+                    BeforeTotal: 10,
+                    BeforeOk: 9,
+                    AfterTotal: 10,
+                    AfterOk: 5,
+                    ChangedKeys: Array.Empty<string>()),
+                new QualityTimelineEntry(
+                    Kind: QualityTimelineEntryKind.SpecChange,
+                    At: changedAt,
+                    Until: null,
+                    ModelName: "M1",
+                    LineNum: 1,
+                    Device: string.Empty,
+                    EventKind: string.Empty,
+                    Message: string.Empty,
+                    Total: 0,
+                    Ok: 0,
+                    Ng: 0,
+                    BeforeTotal: 10,
+                    BeforeOk: 9,
+                    AfterTotal: 12,
+                    AfterOk: 12,
+                    ChangedKeys: new[] { QualityStatisticsKeys.ItemFlow })
+            }
+        };
     }
 
     private sealed class FakeAdvancedService(QualityAdvancedSummary summary) : QualityAdvancedAnalysisService(null!)

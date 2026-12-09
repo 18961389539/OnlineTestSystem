@@ -16,6 +16,80 @@ public enum QualityGroupBy
     Model = 3
 }
 
+/// <summary>质量统计打开历史记录时的来源，供历史页生成可读的下钻说明。</summary>
+public enum QualityDrilldownSource
+{
+    Bucket = 0,
+    NgReason = 1,
+    Capability = 2,
+    Alert = 3
+}
+
+/// <summary>
+/// 从质量统计带到历史查询的结构化筛选条件。
+/// ToExclusive 使用半开区间，支持小时/班次桶和预警窗口的精确下钻。
+/// </summary>
+public sealed record QualityDrilldownRequest(
+    QualityDrilldownSource Source,
+    DateTime FromInclusive,
+    DateTime ToExclusive,
+    string? ModelName = null,
+    int? LineNum = null,
+    string? Result = null,
+    string? ItemKey = null,
+    bool ItemMustBeNg = false,
+    string? SpecVersionKey = null,
+    bool LegacySpecOnly = false);
+
+/// <summary>测试记录数据质量检查的共享口径。</summary>
+public static class QualityRecordData
+{
+    public static bool HasTraceableSerialNumber(TestRecord record)
+    {
+        string sn = (record.Sn ?? string.Empty).Trim();
+        if (sn.Length == 0) return false;
+        if (string.Equals(sn, "NA", StringComparison.OrdinalIgnoreCase)) return false;
+        return !string.Equals(sn, record.RecId, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool HasValidSpecSnapshot(TestRecord record)
+        => SpecSnapshot.TryParse(record.SpecSnapshotJson) != null;
+
+    /// <summary>
+    /// 只有实测或可明确判为有效的环境条件才参与相关性/健康统计。
+    /// 旧记录没有来源标记时，保留原有规则：全 0 或配置默认三元组视为不可用。
+    /// </summary>
+    public static bool HasUsableEnvironment(
+        TestRecord record,
+        SpecSnapshot? snapshot = null)
+    {
+        snapshot ??= SpecSnapshot.TryParse(record.SpecSnapshotJson);
+        if (!string.IsNullOrWhiteSpace(snapshot?.EnvironmentSource))
+        {
+            return !IsUnusableEnvironmentValue(snapshot.EnvironmentSource)
+                   && !IsUnusableEnvironmentValue(snapshot.EnvironmentQuality);
+        }
+
+        bool allZero = record.EnvTempC == 0
+                       && record.EnvHumiRh == 0
+                       && record.EnvPressureKpa == 0;
+        bool defaults = Math.Abs(record.EnvTempC - 20.0) < 1e-9
+                        && Math.Abs(record.EnvHumiRh - 60.0) < 1e-9
+                        && Math.Abs(record.EnvPressureKpa - 101.3) < 1e-9;
+        return !allZero && !defaults;
+    }
+
+    private static bool IsUnusableEnvironmentValue(string? value)
+        => string.Equals(value, "Default", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(value, "Mock", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(value, "Mixed", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(value, "Invalid", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(value, nameof(EnvironmentDataQuality.Default), StringComparison.OrdinalIgnoreCase)
+           || string.Equals(value, nameof(EnvironmentDataQuality.Mock), StringComparison.OrdinalIgnoreCase)
+           || string.Equals(value, nameof(EnvironmentDataQuality.Mixed), StringComparison.OrdinalIgnoreCase)
+           || string.Equals(value, nameof(EnvironmentDataQuality.Invalid), StringComparison.OrdinalIgnoreCase);
+}
+
 /// <summary>
 /// 一次质量统计查询。区间按「整天」处理：From 当天 00:00 起、To 当天 24:00 止，
 /// 与历史查询页的日期语义保持一致（避免 To 默认值把当天数据截断）。
@@ -86,7 +160,9 @@ public sealed record CapabilityRow(
     bool LimitsFromSnapshot,
     bool EnoughSamples,
     string Unit = "",
-    DateTime? SpecFrom = null)
+    DateTime? SpecFrom = null,
+    string? SpecVersionKey = null,
+    bool LegacySpecOnly = false)
 {
     public bool HasLimits => Lsl.HasValue && Usl.HasValue;
 }
@@ -100,6 +176,130 @@ public sealed record TaktStats(
     int IdleCount,
     double IdleSeconds,
     double UnitsPerHour);
+
+/// <summary>数据质量健康等级。</summary>
+public enum QualityDataHealthStatus
+{
+    NoData = 0,
+    Healthy = 1,
+    Watch = 2,
+    Critical = 3
+}
+
+/// <summary>
+/// 当前统计区间的数据完整性和分析可信度。综合分取追溯、快照、环境、NG定位四项均值，
+/// 能力样本充分度单独用于把状态提升到 Watch，但不因样本少误判数据损坏。
+/// </summary>
+public sealed record QualityDataHealth(
+    int TotalRecords,
+    int TraceableRecords,
+    int ValidSnapshotRecords,
+    int MissingSnapshotRecords,
+    int InvalidSnapshotRecords,
+    int UsableEnvironmentRecords,
+    int NgRecords,
+    int LocatedNgRecords,
+    int CapabilitySeries,
+    int SufficientCapabilitySeries)
+{
+    public const double HealthyThresholdPercent = 95.0;
+    public const double CriticalThresholdPercent = 80.0;
+
+    public static QualityDataHealth Empty { get; } = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+    public bool HasData => TotalRecords > 0;
+
+    public int UntraceableRecords => TotalRecords - TraceableRecords;
+
+    public int UnavailableSnapshotRecords => MissingSnapshotRecords + InvalidSnapshotRecords;
+
+    public int ExcludedEnvironmentRecords => TotalRecords - UsableEnvironmentRecords;
+
+    public int UnlocatedNgRecords => NgRecords - LocatedNgRecords;
+
+    public int InsufficientCapabilitySeries => CapabilitySeries - SufficientCapabilitySeries;
+
+    public double TraceabilityPercent => Percent(TraceableRecords, TotalRecords);
+
+    public double SnapshotPercent => Percent(ValidSnapshotRecords, TotalRecords);
+
+    public double EnvironmentPercent => Percent(UsableEnvironmentRecords, TotalRecords);
+
+    public double NgLocationPercent => NgRecords > 0
+        ? Percent(LocatedNgRecords, NgRecords)
+        : 100;
+
+    public double CapabilitySamplePercent => CapabilitySeries > 0
+        ? Percent(SufficientCapabilitySeries, CapabilitySeries)
+        : 0;
+
+    /// <summary>四项数据完整度的等权平均；无 NG 时 NG 定位项按 100% 计算。</summary>
+    public double ScorePercent => HasData
+        ? Math.Round(
+            (TraceabilityPercent + SnapshotPercent + EnvironmentPercent + NgLocationPercent) / 4.0,
+            1)
+        : 0;
+
+    public QualityDataHealthStatus Status
+    {
+        get
+        {
+            if (!HasData) return QualityDataHealthStatus.NoData;
+
+            double worst = Math.Min(
+                Math.Min(TraceabilityPercent, SnapshotPercent),
+                Math.Min(EnvironmentPercent, NgLocationPercent));
+            if (worst < CriticalThresholdPercent)
+                return QualityDataHealthStatus.Critical;
+            if (worst < HealthyThresholdPercent || InsufficientCapabilitySeries > 0 || CapabilitySeries == 0)
+                return QualityDataHealthStatus.Watch;
+            return QualityDataHealthStatus.Healthy;
+        }
+    }
+
+    private static double Percent(int part, int total)
+        => total > 0 ? Math.Round(part * 100.0 / total, 1) : 0;
+}
+
+/// <summary>
+/// 一个完整周期内可用于对比的质量指标。WorstCpk 取该周期各“机型×规格×测量项”
+/// 能力行的最低有效 Cpk（缺失时用 Ppk），防止平均值掩盖最弱项。
+/// </summary>
+public sealed record QualityPeriodMetrics(
+    DateTime From,
+    DateTime To,
+    int Total,
+    int Ok,
+    int Ng,
+    double? WorstCpk,
+    double? AverageTaktSeconds,
+    int CapabilitySeries)
+{
+    public bool HasData => Total > 0;
+
+    public double YieldPercent => Total > 0
+        ? Math.Round(Ok * 100.0 / Total, 1)
+        : 0;
+
+    public double NgRatePercent => Total > 0
+        ? Math.Round(Ng * 100.0 / Total, 1)
+        : 0;
+
+    public static QualityPeriodMetrics Empty(DateTime from, DateTime to)
+        => new(from, to, 0, 0, 0, null, null, 0);
+}
+
+/// <summary>当前区间、上一等长区间和去年同期的比较结果。</summary>
+public sealed record QualityComparisonSummary(
+    QualityPeriodMetrics Current,
+    QualityPeriodMetrics Previous,
+    QualityPeriodMetrics YearAgo)
+{
+    public static QualityComparisonSummary Empty { get; } = new(
+        QualityPeriodMetrics.Empty(DateTime.MinValue, DateTime.MinValue),
+        QualityPeriodMetrics.Empty(DateTime.MinValue, DateTime.MinValue),
+        QualityPeriodMetrics.Empty(DateTime.MinValue, DateTime.MinValue));
+}
 
 /// <summary>一次质量统计的完整结果。</summary>
 public sealed record QualitySummary(
@@ -126,6 +326,10 @@ public sealed record QualitySummary(
     public double NgPercent => Total > 0 ? Math.Round(Ng * 100.0 / Total, 1) : 0;
 
     public bool HasData => Total > 0;
+
+    public QualityDataHealth DataHealth { get; init; } = QualityDataHealth.Empty;
+
+    public QualityComparisonSummary Comparisons { get; init; } = QualityComparisonSummary.Empty;
 }
 
 /// <summary>统计结果里用到的固定键，避免各处硬编码字符串。</summary>

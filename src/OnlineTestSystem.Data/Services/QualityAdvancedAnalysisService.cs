@@ -24,6 +24,8 @@ public class QualityAdvancedAnalysisService
     private const int MaxEventRows = 20;
     private const int MaxTrendRows = 20;
     private const int MaxDistributionRows = 30;
+    private const int MaxTimelineRows = 400;
+    private const int TimelineImpactMinutes = 30;
     private const int MinDistributionSamples = 5;
     private const int MinTrendBuckets = 4;
     private const int MinBucketSamples = 3;
@@ -71,6 +73,8 @@ public class QualityAdvancedAnalysisService
             .ToList();
 
         var downtime = BuildDowntime(records);
+        var allChanges = BuildChanges(rows);
+        var timeline = BuildTimeline(records, events, allChanges);
 
         if (records.Count == 0)
         {
@@ -85,7 +89,11 @@ public class QualityAdvancedAnalysisService
                 BuildDeviceEventPareto(events),
                 downtime,
                 Array.Empty<TrendForecastRow>(),
-                Array.Empty<DistributionRow>());
+                Array.Empty<DistributionRow>())
+            {
+                Timeline = timeline.Entries,
+                TimelineTruncated = timeline.Truncated
+            };
         }
 
         var (patterns, pairs) = BuildDefectPatterns(rows);
@@ -95,13 +103,17 @@ public class QualityAdvancedAnalysisService
             query.To,
             string.IsNullOrWhiteSpace(query.ModelName) ? null : query.ModelName,
             records.Count,
-            BuildChanges(rows),
+            allChanges.Take(MaxChangeRows).ToList(),
             patterns,
             pairs,
             BuildDeviceEventPareto(events),
             downtime,
             BuildTrendForecasts(rows),
-            BuildDistributions(rows));
+            BuildDistributions(rows))
+        {
+            Timeline = timeline.Entries,
+            TimelineTruncated = timeline.Truncated
+        };
     }
 
     // ── 变更前后对比 ─────────────────────────────────────────────────────
@@ -164,9 +176,210 @@ public class QualityAdvancedAnalysisService
 
         return result
             .OrderByDescending(x => x.ChangedAt)
-            .Take(MaxChangeRows)
             .ToList();
     }
+
+    // ── 质量时间线 ───────────────────────────────────────────────────────
+
+    private static (IReadOnlyList<QualityTimelineEntry> Entries, bool Truncated) BuildTimeline(
+        IReadOnlyList<TestRecord> records,
+        IReadOnlyList<DeviceEvent> events,
+        IReadOnlyList<ChangeComparisonRow> changes)
+    {
+        var entries = new List<QualityTimelineEntry>(
+            records.Count + events.Count + changes.Count);
+        var orderedRecords = records
+            .OrderBy(x => x.AddTime)
+            .ThenBy(x => x.RecId)
+            .ToList();
+
+        foreach (var group in orderedRecords
+                     .GroupBy(x => new
+                     {
+                         At = x.AddTime.Date.AddHours(x.AddTime.Hour),
+                         x.ModelName,
+                         x.LineNum
+                     }))
+        {
+            int total = group.Count();
+            int ok = group.Count(x => IsOk(x.TestValue));
+            entries.Add(new QualityTimelineEntry(
+                Kind: QualityTimelineEntryKind.Production,
+                At: group.Key.At,
+                Until: group.Key.At.AddHours(1),
+                ModelName: group.Key.ModelName ?? string.Empty,
+                LineNum: group.Key.LineNum,
+                Device: string.Empty,
+                EventKind: string.Empty,
+                Message: string.Empty,
+                Total: total,
+                Ok: ok,
+                Ng: total - ok,
+                BeforeTotal: 0,
+                BeforeOk: 0,
+                AfterTotal: 0,
+                AfterOk: 0,
+                ChangedKeys: Array.Empty<string>()));
+        }
+
+        foreach (var evt in events.OrderBy(x => x.Timestamp))
+        {
+            var (beforeTotal, beforeOk) = CountWindow(
+                orderedRecords,
+                evt.Timestamp.AddMinutes(-TimelineImpactMinutes),
+                evt.Timestamp,
+                modelName: null,
+                lineNum: null);
+            var (afterTotal, afterOk) = CountWindow(
+                orderedRecords,
+                evt.Timestamp,
+                evt.Timestamp.AddMinutes(TimelineImpactMinutes),
+                modelName: null,
+                lineNum: null);
+
+            entries.Add(new QualityTimelineEntry(
+                Kind: QualityTimelineEntryKind.DeviceEvent,
+                At: evt.Timestamp,
+                Until: null,
+                ModelName: string.Empty,
+                LineNum: null,
+                Device: evt.Device ?? string.Empty,
+                EventKind: evt.Kind ?? string.Empty,
+                Message: evt.Message ?? string.Empty,
+                Total: 0,
+                Ok: 0,
+                Ng: 0,
+                BeforeTotal: beforeTotal,
+                BeforeOk: beforeOk,
+                AfterTotal: afterTotal,
+                AfterOk: afterOk,
+                ChangedKeys: Array.Empty<string>()));
+        }
+
+        foreach (var change in changes)
+        {
+            entries.Add(new QualityTimelineEntry(
+                Kind: QualityTimelineEntryKind.SpecChange,
+                At: change.ChangedAt,
+                Until: null,
+                ModelName: change.ModelName,
+                LineNum: null,
+                Device: string.Empty,
+                EventKind: string.Empty,
+                Message: string.Empty,
+                Total: 0,
+                Ok: 0,
+                Ng: 0,
+                BeforeTotal: change.BeforeCount,
+                BeforeOk: change.BeforeOk,
+                AfterTotal: change.AfterCount,
+                AfterOk: change.AfterOk,
+                ChangedKeys: change.ChangedKeys));
+        }
+
+        for (int i = 1; i < orderedRecords.Count; i++)
+        {
+            var previous = orderedRecords[i - 1];
+            var current = orderedRecords[i];
+            if (previous.AddTime.Date != current.AddTime.Date) continue;
+
+            double gapSeconds = (current.AddTime - previous.AddTime).TotalSeconds;
+            if (gapSeconds <= IdleThresholdSeconds) continue;
+
+            bool sameModel = string.Equals(
+                previous.ModelName,
+                current.ModelName,
+                StringComparison.OrdinalIgnoreCase);
+            bool sameLine = previous.LineNum == current.LineNum;
+            var (beforeTotal, beforeOk) = CountWindow(
+                orderedRecords,
+                previous.AddTime.AddMinutes(-TimelineImpactMinutes),
+                previous.AddTime,
+                sameModel ? previous.ModelName : null,
+                sameLine ? previous.LineNum : null);
+            var (afterTotal, afterOk) = CountWindow(
+                orderedRecords,
+                current.AddTime,
+                current.AddTime.AddMinutes(TimelineImpactMinutes),
+                sameModel ? current.ModelName : null,
+                sameLine ? current.LineNum : null);
+
+            entries.Add(new QualityTimelineEntry(
+                Kind: QualityTimelineEntryKind.Downtime,
+                At: previous.AddTime,
+                Until: current.AddTime,
+                ModelName: sameModel ? previous.ModelName ?? string.Empty : string.Empty,
+                LineNum: sameLine ? previous.LineNum : null,
+                Device: string.Empty,
+                EventKind: string.Empty,
+                Message: string.Empty,
+                Total: 0,
+                Ok: 0,
+                Ng: 0,
+                BeforeTotal: beforeTotal,
+                BeforeOk: beforeOk,
+                AfterTotal: afterTotal,
+                AfterOk: afterOk,
+                ChangedKeys: Array.Empty<string>()));
+        }
+
+        var ordered = entries
+            .OrderByDescending(x => x.At)
+            .ThenBy(x => TimelineKindOrder(x.Kind))
+            .ToList();
+        bool truncated = ordered.Count > MaxTimelineRows;
+        return (
+            truncated ? ordered.Take(MaxTimelineRows).ToList() : ordered,
+            truncated);
+    }
+
+    private static (int Total, int Ok) CountWindow(
+        IReadOnlyList<TestRecord> records,
+        DateTime from,
+        DateTime to,
+        string? modelName,
+        int? lineNum)
+    {
+        int total = 0;
+        int ok = 0;
+        int start = LowerBoundByTime(records, from);
+        for (int i = start; i < records.Count; i++)
+        {
+            var record = records[i];
+            if (record.AddTime >= to) break;
+            if (!string.IsNullOrWhiteSpace(modelName)
+                && !string.Equals(record.ModelName, modelName, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (lineNum.HasValue && record.LineNum != lineNum.Value) continue;
+
+            total++;
+            if (IsOk(record.TestValue)) ok++;
+        }
+        return (total, ok);
+    }
+
+    private static int LowerBoundByTime(IReadOnlyList<TestRecord> records, DateTime value)
+    {
+        int low = 0;
+        int high = records.Count;
+        while (low < high)
+        {
+            int middle = low + ((high - low) / 2);
+            if (records[middle].AddTime < value)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+        return low;
+    }
+
+    private static int TimelineKindOrder(QualityTimelineEntryKind kind) => kind switch
+    {
+        QualityTimelineEntryKind.SpecChange => 0,
+        QualityTimelineEntryKind.DeviceEvent => 1,
+        QualityTimelineEntryKind.Downtime => 2,
+        _ => 3
+    };
 
     private static IReadOnlyList<string> DiffSnapshotKeys(SpecSnapshot? before, SpecSnapshot? after)
     {

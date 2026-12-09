@@ -236,6 +236,29 @@
                             Command="{Binding QuickThisMonthCommand}" />
                 </WrapPanel>
 
+                <Border Background="{DynamicResource Brush.InfoSurface}"
+                        BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                        CornerRadius="{StaticResource Radius.Sm}" Padding="10,7" Margin="0,10,0,0"
+                        Visibility="{Binding HasQualityDrilldown, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="{DynamicResource Icon.Quality}" Width="14" Height="14" Stretch="Uniform"
+                                  Fill="{DynamicResource Brush.Info}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding QualityDrilldownText}" TextWrapping="Wrap"
+                                       FontSize="{DynamicResource FontSize.Caption}"
+                                       Foreground="{DynamicResource Brush.InfoDeep}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Height="26" Padding="9,0" Margin="10,0,0,0"
+                                Style="{StaticResource DialogButton}"
+                                Content="{DynamicResource BtnClearQualityDrilldown}"
+                                Command="{Binding ClearQualityDrilldownCommand}" />
+                    </Grid>
+                </Border>
+
                 <!-- 校验类错误就近显示在查询按钮下方，而不是甩到页面最底部 -->
                 <TextBlock Text="{Binding StatusText}" Margin="0,8,0,0" FontSize="{DynamicResource FontSize.Caption}"
                            Foreground="{DynamicResource Brush.DangerText}" TextWrapping="Wrap">
@@ -368,6 +391,7 @@
                         <ToggleButton Content="{DynamicResource ChipNgOnly}"
                                       Style="{StaticResource ChipToggleStyle}"
                                       IsChecked="{Binding FilterNgOnly}"
+                                      IsEnabled="{Binding IsNgOnlyLocked, Converter={StaticResource InverseBoolConverter}}"
                                       controls:ToolTipAssistant.Title="{DynamicResource ChipNgOnly}"
                                       controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryNgOnly}"
                                       VerticalAlignment="Center" />

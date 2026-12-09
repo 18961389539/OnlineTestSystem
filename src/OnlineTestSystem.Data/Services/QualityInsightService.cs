@@ -56,7 +56,7 @@ public class QualityInsightService
             To: query.To,
             ModelName: string.IsNullOrWhiteSpace(query.ModelName) ? null : query.ModelName,
             RecordsAnalyzed: records.Count,
-            MissingSnapshotRecords: records.Count(x => string.IsNullOrWhiteSpace(x.SpecSnapshotJson)),
+            MissingSnapshotRecords: records.Count(x => !QualityRecordData.HasValidSpecSnapshot(x)),
             EnvironmentExcludedRecords: excludedEnvironment,
             TooManyRecords: records.Count > MaxRecordsForFastAnalysis,
             FirstPass: BuildFirstPass(records),
@@ -70,7 +70,7 @@ public class QualityInsightService
 
     private static FirstPassStats BuildFirstPass(IReadOnlyList<TestRecord> records)
     {
-        var traceable = records.Where(IsTraceableSn).ToList();
+        var traceable = records.Where(QualityRecordData.HasTraceableSerialNumber).ToList();
         int untraceable = records.Count - traceable.Count;
 
         var groups = traceable
@@ -102,7 +102,7 @@ public class QualityInsightService
 
     private static IReadOnlyList<RetestRow> BuildRetests(IReadOnlyList<TestRecord> records)
         => records
-            .Where(IsTraceableSn)
+            .Where(QualityRecordData.HasTraceableSerialNumber)
             .GroupBy(x => x.Sn.Trim(), StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderBy(x => x.AddTime).ThenBy(x => x.RecId).ToList())
             .Where(g => g.Count > 1)
@@ -123,8 +123,8 @@ public class QualityInsightService
     private static (IReadOnlyList<EnvironmentCorrelationRow> Rows, int Excluded) BuildEnvironment(
         IReadOnlyList<RecordWithItems> rows)
     {
-        int excluded = rows.Count(x => IsDefaultEnvironment(x.Record));
-        var valid = rows.Where(x => !IsDefaultEnvironment(x.Record)).ToList();
+        int excluded = rows.Count(x => !QualityRecordData.HasUsableEnvironment(x.Record));
+        var valid = rows.Where(x => QualityRecordData.HasUsableEnvironment(x.Record)).ToList();
 
         var result = new List<EnvironmentCorrelationRow>(
             valid.Select(x => x.Record.ModelName).Distinct(StringComparer.OrdinalIgnoreCase).Count()
@@ -168,26 +168,6 @@ public class QualityInsightService
         }
 
         return (result, excluded);
-    }
-
-    private static bool IsDefaultEnvironment(TestRecord record)
-    {
-        var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
-        if (!string.IsNullOrWhiteSpace(snapshot?.EnvironmentSource))
-        {
-            return string.Equals(snapshot.EnvironmentSource, "Default", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(snapshot.EnvironmentSource, "Mixed", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(snapshot.EnvironmentSource, "Invalid", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(snapshot.EnvironmentQuality, nameof(EnvironmentDataQuality.Default), StringComparison.OrdinalIgnoreCase)
-                || string.Equals(snapshot.EnvironmentQuality, nameof(EnvironmentDataQuality.Mixed), StringComparison.OrdinalIgnoreCase)
-                || string.Equals(snapshot.EnvironmentQuality, nameof(EnvironmentDataQuality.Invalid), StringComparison.OrdinalIgnoreCase);
-        }
-
-        bool allZero = record.EnvTempC == 0 && record.EnvHumiRh == 0 && record.EnvPressureKpa == 0;
-        bool defaults = Math.Abs(record.EnvTempC - 20.0) < 1e-9
-                        && Math.Abs(record.EnvHumiRh - 60.0) < 1e-9
-                        && Math.Abs(record.EnvPressureKpa - 101.3) < 1e-9;
-        return allZero || defaults;
     }
 
     private static double? Pearson(IReadOnlyList<double> xs, IReadOnlyList<double> ys)
@@ -280,7 +260,7 @@ public class QualityInsightService
 
         foreach (var row in rows)
         {
-            bool hasSnapshot = !string.IsNullOrWhiteSpace(row.Record.SpecSnapshotJson);
+            bool hasSnapshot = QualityRecordData.HasValidSpecSnapshot(row.Record);
 
             foreach (var item in row.Items.Values)
             {
@@ -334,14 +314,6 @@ public class QualityInsightService
         models.TryGetValue(record.ModelName ?? string.Empty, out var model);
         return _builder.BuildMeasuredItems(record, model)
             .ToDictionary(item => item.Key, StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static bool IsTraceableSn(TestRecord record)
-    {
-        string sn = (record.Sn ?? string.Empty).Trim();
-        if (sn.Length == 0) return false;
-        if (string.Equals(sn, "NA", StringComparison.OrdinalIgnoreCase)) return false;
-        return !string.Equals(sn, record.RecId, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsOk(string? value)

@@ -256,6 +256,64 @@ public class QualityAdvancedAnalysisTests : IDisposable
         Assert.Equal(t.AddMinutes(1), summary.Downtime.LongestStopStart);
     }
 
+    [Fact]
+    public async Task Timeline_CombinesQualityDeviceSpecAndDowntimeWithImpact()
+    {
+        var t = new DateTime(2026, 12, 4, 9, 0, 0);
+
+        await SeedAsync(
+            Record("R1", "SN-1", t, ok: true),
+            Record("R2", "SN-2", t.AddMinutes(10), ok: false, q: 70),
+            Record(
+                "R3", "SN-3", t.AddMinutes(40), ok: false, q: 70,
+                snapshot: SnapshotJson(qHi: 70)));
+
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            db.DeviceEvents.Add(new DeviceEvent
+            {
+                Timestamp = t.AddMinutes(15),
+                Device = nameof(DeviceKind.Electric),
+                Kind = nameof(DeviceEventKind.Error),
+                Message = "meter error"
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var summary = await _service.BuildAsync(Query(t.Date, t.Date));
+
+        Assert.True(summary.HasTimeline);
+        Assert.False(summary.TimelineTruncated);
+        Assert.Equal(
+            summary.Timeline.OrderByDescending(x => x.At).Select(x => x.At),
+            summary.Timeline.Select(x => x.At));
+
+        var production = Assert.Single(
+            summary.Timeline.Where(x => x.Kind == QualityTimelineEntryKind.Production));
+        Assert.Equal(3, production.Total);
+        Assert.Equal(1, production.Ok);
+        Assert.Equal(2, production.Ng);
+        Assert.Equal(33.3, production.YieldPercent);
+
+        var device = Assert.Single(
+            summary.Timeline.Where(x => x.Kind == QualityTimelineEntryKind.DeviceEvent));
+        Assert.Equal("meter error", device.Message);
+        Assert.Equal(50.0, device.BeforeYieldPercent);
+        Assert.Equal(0.0, device.AfterYieldPercent);
+        Assert.Equal(-50.0, device.YieldDeltaPoints);
+
+        var spec = Assert.Single(
+            summary.Timeline.Where(x => x.Kind == QualityTimelineEntryKind.SpecChange));
+        Assert.Contains(QualityStatisticsKeys.ItemFlow, spec.ChangedKeys);
+        Assert.Equal(2, spec.BeforeTotal);
+        Assert.Equal(1, spec.AfterTotal);
+
+        var stop = Assert.Single(
+            summary.Timeline.Where(x => x.Kind == QualityTimelineEntryKind.Downtime));
+        Assert.Equal(t.AddMinutes(10), stop.At);
+        Assert.Equal(t.AddMinutes(40), stop.Until);
+    }
+
     // ── Cpk / 余量趋势预测 ───────────────────────────────────────────────
 
     [Fact]

@@ -44,15 +44,10 @@ public sealed class QualityStatisticsService
 
         await using var db = await _factory.CreateDbContextAsync(ct);
 
-        IQueryable<TestRecord> q = db.TestRecords.AsNoTracking()
-            .Where(x => x.AddTime >= query.RangeStart && x.AddTime < query.RangeEndExclusive);
-
-        if (!string.IsNullOrWhiteSpace(query.ModelName))
-            q = q.Where(x => x.ModelName == query.ModelName);
-        if (query.LineNum.HasValue)
-            q = q.Where(x => x.LineNum == query.LineNum.Value);
-
-        var records = await q.OrderBy(x => x.AddTime).ToListAsync(ct);
+        var records = await BuildFilteredRecordQuery(db, query)
+            .Where(x => x.AddTime >= query.RangeStart && x.AddTime < query.RangeEndExclusive)
+            .OrderBy(x => x.AddTime)
+            .ToListAsync(ct);
 
         var models = await db.VacuumSettings.AsNoTracking().ToListAsync(ct);
         var modelByName = models
@@ -66,6 +61,16 @@ public sealed class QualityStatisticsService
         var (reasons, occurrences, withoutReason) = BuildNgReasons(records, modelByName);
         var capability = BuildCapability(records, modelByName);
         var takt = BuildTakt(records, idleThresholdSeconds);
+        var dataHealth = BuildDataHealth(records, withoutReason, capability);
+        var comparisons = await BuildComparisonsAsync(
+            db,
+            query,
+            records,
+            modelByName,
+            capability,
+            takt,
+            idleThresholdSeconds,
+            ct);
 
         return new QualitySummary(
             From: query.RangeStart,
@@ -84,7 +89,11 @@ public sealed class QualityStatisticsService
             Buckets: buckets,
             NgReasons: reasons,
             Capability: capability,
-            Takt: takt);
+            Takt: takt)
+        {
+            DataHealth = dataHealth,
+            Comparisons = comparisons
+        };
     }
 
     /// <summary>区间内出现过的机型名，供筛选下拉使用。</summary>
@@ -109,6 +118,153 @@ public sealed class QualityStatisticsService
             if (IsOk(record)) count++;
         }
         return count;
+    }
+
+    private static QualityDataHealth BuildDataHealth(
+        IReadOnlyList<TestRecord> records,
+        int unlocatedNgRecords,
+        IReadOnlyList<CapabilityRow> capability)
+    {
+        if (records.Count == 0) return QualityDataHealth.Empty;
+
+        int traceable = 0;
+        int validSnapshot = 0;
+        int missingSnapshot = 0;
+        int invalidSnapshot = 0;
+        int usableEnvironment = 0;
+        int ng = 0;
+
+        foreach (var record in records)
+        {
+            if (QualityRecordData.HasTraceableSerialNumber(record))
+                traceable++;
+            if (!IsOk(record))
+                ng++;
+
+            var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
+            if (snapshot != null)
+                validSnapshot++;
+            else if (string.IsNullOrWhiteSpace(record.SpecSnapshotJson))
+                missingSnapshot++;
+            else
+                invalidSnapshot++;
+
+            if (QualityRecordData.HasUsableEnvironment(record, snapshot))
+                usableEnvironment++;
+        }
+
+        int sufficient = capability.Count(x => x.EnoughSamples);
+        return new QualityDataHealth(
+            TotalRecords: records.Count,
+            TraceableRecords: traceable,
+            ValidSnapshotRecords: validSnapshot,
+            MissingSnapshotRecords: missingSnapshot,
+            InvalidSnapshotRecords: invalidSnapshot,
+            UsableEnvironmentRecords: usableEnvironment,
+            NgRecords: ng,
+            LocatedNgRecords: Math.Max(0, ng - unlocatedNgRecords),
+            CapabilitySeries: capability.Count,
+            SufficientCapabilitySeries: sufficient);
+    }
+
+    private async Task<QualityComparisonSummary> BuildComparisonsAsync(
+        AppDbContext db,
+        QualityQuery query,
+        IReadOnlyList<TestRecord> currentRecords,
+        IReadOnlyDictionary<string, VacuumModelSetting> modelByName,
+        IReadOnlyList<CapabilityRow> currentCapability,
+        TaktStats currentTakt,
+        double idleThresholdSeconds,
+        CancellationToken ct)
+    {
+        int rangeDays = (query.RangeEndExclusive - query.RangeStart).Days;
+        var previousFrom = query.RangeStart.AddDays(-rangeDays);
+        var previousToExclusive = query.RangeStart;
+        var yearAgoFrom = query.RangeStart.AddYears(-1);
+        var yearAgoToExclusive = query.RangeEndExclusive.AddYears(-1);
+
+        var comparisonRecords = await BuildFilteredRecordQuery(db, query)
+            .Where(x =>
+                (x.AddTime >= previousFrom && x.AddTime < previousToExclusive)
+                || (x.AddTime >= yearAgoFrom && x.AddTime < yearAgoToExclusive))
+            .OrderBy(x => x.AddTime)
+            .ToListAsync(ct);
+
+        var previousRecords = comparisonRecords
+            .Where(x => x.AddTime >= previousFrom && x.AddTime < previousToExclusive)
+            .ToList();
+        var yearAgoRecords = comparisonRecords
+            .Where(x => x.AddTime >= yearAgoFrom && x.AddTime < yearAgoToExclusive)
+            .ToList();
+
+        var current = BuildPeriodMetrics(
+            query.RangeStart,
+            query.RangeEndExclusive.AddDays(-1),
+            currentRecords,
+            currentCapability,
+            currentTakt);
+        var previous = BuildComparisonPeriod(
+            previousFrom,
+            previousToExclusive,
+            previousRecords,
+            modelByName,
+            idleThresholdSeconds);
+        var yearAgo = BuildComparisonPeriod(
+            yearAgoFrom,
+            yearAgoToExclusive,
+            yearAgoRecords,
+            modelByName,
+            idleThresholdSeconds);
+
+        return new QualityComparisonSummary(current, previous, yearAgo);
+    }
+
+    private QualityPeriodMetrics BuildComparisonPeriod(
+        DateTime from,
+        DateTime toExclusive,
+        IReadOnlyList<TestRecord> records,
+        IReadOnlyDictionary<string, VacuumModelSetting> modelByName,
+        double idleThresholdSeconds)
+    {
+        var capability = BuildCapability(records, modelByName);
+        var takt = BuildTakt(records, idleThresholdSeconds);
+        return BuildPeriodMetrics(
+            from,
+            toExclusive.AddDays(-1),
+            records,
+            capability,
+            takt);
+    }
+
+    private static QualityPeriodMetrics BuildPeriodMetrics(
+        DateTime from,
+        DateTime to,
+        IReadOnlyList<TestRecord> records,
+        IReadOnlyList<CapabilityRow> capability,
+        TaktStats takt)
+    {
+        if (records.Count == 0)
+            return QualityPeriodMetrics.Empty(from, to);
+
+        int ok = CountOk(records);
+        double? worstCpk = null;
+        foreach (var row in capability)
+        {
+            double? index = row.Cpk ?? row.Ppk;
+            if (!index.HasValue) continue;
+            if (!worstCpk.HasValue || index.Value < worstCpk.Value)
+                worstCpk = index.Value;
+        }
+
+        return new QualityPeriodMetrics(
+            From: from,
+            To: to,
+            Total: records.Count,
+            Ok: ok,
+            Ng: records.Count - ok,
+            WorstCpk: worstCpk,
+            AverageTaktSeconds: takt.SampleCount > 0 ? takt.AverageSeconds : null,
+            CapabilitySeries: capability.Count);
     }
 
     // ── 分组桶 ────────────────────────────────────────────────────────────
@@ -348,7 +504,17 @@ public sealed class QualityStatisticsService
                 QualityStatisticsKeys.ItemVacuum => "kPa",
                 _ => string.Empty
             };
-            rows.Add(ComputeCapability(modelName, key, list, lsl, usl, limitsFromSnapshot, specFrom, unit));
+            rows.Add(ComputeCapability(
+                modelName,
+                key,
+                list,
+                lsl,
+                usl,
+                limitsFromSnapshot,
+                specFrom,
+                unit,
+                snapshot != null ? SnapshotKey(snapshot) : null,
+                legacySpecOnly: snapshot == null));
         }
     }
 
@@ -380,7 +546,9 @@ public sealed class QualityStatisticsService
         double usl,
         bool limitsFromSnapshot,
         DateTime? specFrom,
-        string unit)
+        string unit,
+        string? specVersionKey,
+        bool legacySpecOnly)
     {
         int n = values.Count;
         double mean = values.Average();
@@ -429,7 +597,9 @@ public sealed class QualityStatisticsService
             LimitsFromSnapshot: limitsFromSnapshot,
             EnoughSamples: n >= RecommendedCapabilitySamples,
             Unit: unit,
-            SpecFrom: specFrom);
+            SpecFrom: specFrom,
+            SpecVersionKey: specVersionKey,
+            LegacySpecOnly: legacySpecOnly);
     }
 
     private static bool TryGetLimits(
@@ -557,5 +727,17 @@ public sealed class QualityStatisticsService
     {
         if (string.IsNullOrWhiteSpace(modelName)) return null;
         return modelByName.TryGetValue(modelName, out var model) ? model : null;
+    }
+
+    private static IQueryable<TestRecord> BuildFilteredRecordQuery(
+        AppDbContext db,
+        QualityQuery query)
+    {
+        IQueryable<TestRecord> records = db.TestRecords.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(query.ModelName))
+            records = records.Where(x => x.ModelName == query.ModelName);
+        if (query.LineNum.HasValue)
+            records = records.Where(x => x.LineNum == query.LineNum.Value);
+        return records;
     }
 }

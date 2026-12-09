@@ -214,7 +214,7 @@ public partial class QualityInsightsViewModel : ObservableObject
         SnapshotHint = HasSnapshotHint
             ? Loc.F(
                 "QiSnapshotHint",
-                "{0} record(s) have no spec snapshot; their limits fall back to the current model.",
+                "{0} record(s) have a missing or invalid spec snapshot; their limits fall back to the current model.",
                 summary.MissingSnapshotRecords)
             : string.Empty;
 

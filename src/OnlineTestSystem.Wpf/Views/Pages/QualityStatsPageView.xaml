@@ -58,6 +58,24 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
         </Style>
+        <Style x:Key="QaDrillButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource Radius.Sm}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <UserControl.InputBindings>
@@ -186,6 +204,13 @@
                                  Width="56" Height="30" VerticalContentAlignment="Center" TextAlignment="Center" />
                         <TextBlock Text="%" VerticalAlignment="Center" Margin="4,0,0,0"
                                    Foreground="{DynamicResource Brush.TextSecondary}" />
+
+                        <TextBlock Text="{DynamicResource QaTargetCpk}" Style="{StaticResource QaFilterLabel}"
+                                   Margin="18,0,8,0" />
+                        <TextBox Text="{Binding TargetCpk, UpdateSourceTrigger=PropertyChanged}"
+                                 controls:ToolTipAssistant.Title="{DynamicResource QaTargetCpk}"
+                                 controls:ToolTipAssistant.Detail="{DynamicResource TipQaTargetCpkDetail}"
+                                 Width="58" Height="30" VerticalContentAlignment="Center" TextAlignment="Center" />
                     </WrapPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -286,6 +311,267 @@
                 </Border>
             </UniformGrid>
 
+            <!-- 数据质量健康 -->
+            <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12"
+                    Visibility="{Binding HasDataHealth, Converter={StaticResource BoolToVisibilityConverter}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="210" />
+                        <ColumnDefinition Width="1" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="0,0,18,0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{DynamicResource Icon.Quality}" Width="16" Height="16" Stretch="Uniform"
+                                  Fill="{DynamicResource Brush.Info}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource QaDataHealthTitle}" Style="{StaticResource CardTitle}" Margin="0" />
+                        </StackPanel>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding DataHealthScoreText}" FontSize="{DynamicResource FontSize.Subtitle}"
+                                       FontFamily="{DynamicResource FontFamily.Numeric}" FontWeight="Bold"
+                                       VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DataHealthHealthy}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding DataHealthCritical}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Border Grid.Column="1" CornerRadius="{StaticResource Radius.Sm}" Padding="7,2"
+                                    Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DataHealthHealthy}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding DataHealthCritical}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding DataHealthStatusText}"
+                                           FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DataHealthHealthy}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding DataHealthCritical}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Border>
+                        </Grid>
+                        <TextBlock Text="{Binding DataHealthSummaryText}" Margin="0,5,0,0"
+                                   FontSize="{DynamicResource FontSize.CaptionSmall}" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                        <Button Height="27" Padding="10,0" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                Style="{StaticResource DialogButton}"
+                                Content="{DynamicResource QaDataHealthOpenInsights}"
+                                controls:ToolTipAssistant.Title="{DynamicResource QaDataHealthOpenInsights}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipQaDataHealthOpenInsights}"
+                                Command="{Binding ShowInsightsTabCommand}" />
+                    </StackPanel>
+
+                    <Border Grid.Column="1" Background="{DynamicResource Brush.Divider}" />
+
+                    <ItemsControl Grid.Column="2" Margin="18,0,0,0"
+                                  ItemsSource="{Binding DataHealthMetrics}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="5" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}"
+                                        Padding="10,8" Margin="0,0,8,0">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding NeedsAttention}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.WarningOutline}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Label}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" />
+                                        <TextBlock Text="{Binding ValueText}" Margin="0,4,0,0"
+                                                   FontSize="{DynamicResource FontSize.Body}" FontWeight="Bold"
+                                                   FontFamily="{DynamicResource FontFamily.Numeric}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding NeedsAttention}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding DetailText}" Margin="0,3,0,0"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextSecondary}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Border>
+
+            <!-- 同比 / 环比 / 基准 -->
+            <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12"
+                    Visibility="{Binding HasComparisons, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                        <TextBlock Text="{DynamicResource QaCompareTitle}" Style="{StaticResource CardTitle}" Margin="0" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ComparisonNote}" Style="{StaticResource QaKpiSub}" Margin="0,0,0,8" />
+
+                    <DataGrid ItemsSource="{Binding Comparisons}" AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" CanUserSortColumns="False" SelectionMode="Single"
+                              HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                              Background="{DynamicResource Brush.Surface}"
+                              RowBackground="{DynamicResource Brush.Surface}"
+                              AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}" AlternationCount="2"
+                              BorderThickness="0" HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
+                              ColumnHeaderHeight="32" RowHeight="42">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasPeriodData}" Value="False">
+                                        <Setter Property="Opacity" Value="0.68" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareDimension]}" Width="*"
+                                                    MinWidth="220">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding TitleText}" FontSize="{DynamicResource FontSize.Caption}"
+                                                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding RangeText}" Margin="0,2,0,0"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareTotal]}" Width="74"
+                                                Binding="{Binding TotalText}" ElementStyle="{StaticResource QaCellNum}" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaKpiYield]}" Width="76"
+                                                Binding="{Binding YieldText}" ElementStyle="{StaticResource QaCellNum}" />
+                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareYieldDelta]}" Width="88">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding YieldDeltaText}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource QaCellNum}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding YieldImproved}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding YieldDeclined}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareWorstCpk]}" Width="78"
+                                                Binding="{Binding CpkText}" ElementStyle="{StaticResource QaCellNum}" />
+                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareCpkDelta]}" Width="78">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding CpkDeltaText}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource QaCellNum}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding CpkImproved}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding CpkDeclined}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaKpiTakt]}" Width="90"
+                                                Binding="{Binding TaktText}" ElementStyle="{StaticResource QaCellNum}" />
+                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareTaktDelta]}" Width="90">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding TaktDeltaText}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource QaCellNum}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding TaktImproved}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TaktDeclined}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+
             <!-- 良率趋势 + NG Pareto -->
             <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
@@ -313,11 +599,12 @@
                                                  Visibility="{Binding HasData, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
 
                         <!-- 单组数据用大数字展示，避免只出现一根没有趋势意义的横条 -->
-                        <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
-                                BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="18,16"
-                                MinHeight="150">
-                            <Border.Style>
-                                <Style TargetType="Border">
+                        <Button Command="{Binding DrillDownBucketCommand}"
+                                CommandParameter="{Binding SingleBucket}"
+                                controls:ToolTipAssistant.Title="{DynamicResource QaViewRecords}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipQaDrillBucketDetail}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource QaDrillButton}">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasSingleBucket}" Value="True">
@@ -325,31 +612,35 @@
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </Border.Style>
-                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding SingleBucketYieldText}"
-                                           FontSize="{DynamicResource FontSize.PageTitle}"
-                                           FontFamily="{DynamicResource FontFamily.Numeric}" FontWeight="Bold"
-                                           HorizontalAlignment="Center">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding SingleBucketYieldBelowTarget}" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <TextBlock Text="{Binding SingleBucketMetaText}" Margin="0,4,0,0"
-                                           FontSize="{DynamicResource FontSize.Caption}"
-                                           Foreground="{DynamicResource Brush.TextSecondary}" HorizontalAlignment="Center" />
-                                <TextBlock Text="{Binding SingleBucketNgText}" Margin="0,8,0,0"
-                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                           Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
+                            </Button.Style>
+                            <Border Background="{DynamicResource Brush.SurfaceMuted}" BorderBrush="{DynamicResource Brush.Divider}"
+                                    BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="18,16"
+                                    MinHeight="150">
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding SingleBucketYieldText}"
+                                               FontSize="{DynamicResource FontSize.PageTitle}"
+                                               FontFamily="{DynamicResource FontFamily.Numeric}" FontWeight="Bold"
+                                               HorizontalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SingleBucketYieldBelowTarget}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding SingleBucketMetaText}" Margin="0,4,0,0"
+                                               FontSize="{DynamicResource FontSize.Caption}"
+                                               Foreground="{DynamicResource Brush.TextSecondary}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{Binding SingleBucketNgText}" Margin="0,8,0,0"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </Button>
 
                         <ItemsControl ItemsSource="{Binding Buckets}">
                             <ItemsControl.Style>
@@ -364,39 +655,45 @@
                             </ItemsControl.Style>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <StackPanel Margin="0,0,0,10">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="150" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="64" />
-                                            </Grid.ColumnDefinitions>
-
-                                            <TextBlock Grid.Column="0" Text="{Binding Label}" VerticalAlignment="Center"
-                                                       FontSize="{DynamicResource FontSize.Caption}"
-                                                       FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                       Foreground="{DynamicResource Brush.TextSecondary}"
-                                                       TextTrimming="CharacterEllipsis" />
-
-                                            <Grid Grid.Column="1" Height="16" VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <Button Style="{StaticResource QaDrillButton}" Margin="0,0,0,10"
+                                            Command="{Binding DataContext.DrillDownBucketCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            controls:ToolTipAssistant.Title="{DynamicResource QaViewRecords}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipQaDrillBucketDetail}">
+                                        <StackPanel>
+                                            <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="{Binding BarWidth}" />
-                                                    <ColumnDefinition Width="{Binding RestWidth}" />
+                                                    <ColumnDefinition Width="150" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="64" />
                                                 </Grid.ColumnDefinitions>
-                                                <Border Grid.Column="0" Style="{StaticResource QaBar}" />
-                                                <Border Grid.Column="1" CornerRadius="3"
-                                                        Background="{DynamicResource Brush.SurfaceMuted}" />
-                                            </Grid>
 
-                                            <TextBlock Grid.Column="2" Text="{Binding YieldText}" VerticalAlignment="Center"
-                                                       TextAlignment="Right" FontWeight="SemiBold"
-                                                       FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                       Foreground="{DynamicResource Brush.TextPrimary}" />
-                                        </Grid>
-                                        <TextBlock Text="{Binding CountText}" Margin="150,3,0,0"
-                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}" />
-                                    </StackPanel>
+                                                <TextBlock Grid.Column="0" Text="{Binding Label}" VerticalAlignment="Center"
+                                                           FontSize="{DynamicResource FontSize.Caption}"
+                                                           FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                           Foreground="{DynamicResource Brush.TextSecondary}"
+                                                           TextTrimming="CharacterEllipsis" />
+
+                                                <Grid Grid.Column="1" Height="16" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="{Binding BarWidth}" />
+                                                        <ColumnDefinition Width="{Binding RestWidth}" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0" Style="{StaticResource QaBar}" />
+                                                    <Border Grid.Column="1" CornerRadius="3"
+                                                            Background="{DynamicResource Brush.SurfaceMuted}" />
+                                                </Grid>
+
+                                                <TextBlock Grid.Column="2" Text="{Binding YieldText}" VerticalAlignment="Center"
+                                                           TextAlignment="Right" FontWeight="SemiBold"
+                                                           FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                           Foreground="{DynamicResource Brush.TextPrimary}" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding CountText}" Margin="150,3,0,0"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                                        </StackPanel>
+                                    </Button>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -440,44 +737,50 @@
                         <ItemsControl ItemsSource="{Binding NgReasons}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="124" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="48" />
-                                            <ColumnDefinition Width="56" />
-                                            <ColumnDefinition Width="66" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <TextBlock Grid.Column="0" Text="{Binding Label}" VerticalAlignment="Center"
-                                                   FontSize="{DynamicResource FontSize.Caption}"
-                                                   Foreground="{DynamicResource Brush.TextSecondary}"
-                                                   TextTrimming="CharacterEllipsis" />
-
-                                        <Grid Grid.Column="1" Height="14" VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <Button Style="{StaticResource QaDrillButton}" Margin="0,0,0,8"
+                                            Command="{Binding DataContext.DrillDownNgReasonCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            controls:ToolTipAssistant.Title="{DynamicResource QaViewRecords}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipQaDrillNgReasonDetail}">
+                                        <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="{Binding BarWidth}" />
-                                                <ColumnDefinition Width="{Binding RestWidth}" />
+                                                <ColumnDefinition Width="124" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="48" />
+                                                <ColumnDefinition Width="56" />
+                                                <ColumnDefinition Width="66" />
                                             </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" CornerRadius="3"
-                                                    Background="{DynamicResource Brush.Danger}" />
-                                            <Border Grid.Column="1" CornerRadius="3"
-                                                    Background="{DynamicResource Brush.SurfaceMuted}" />
-                                        </Grid>
 
-                                        <TextBlock Grid.Column="2" Text="{Binding CountText}" VerticalAlignment="Center"
-                                                   TextAlignment="Right" FontWeight="SemiBold"
-                                                   FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                   Foreground="{DynamicResource Brush.TextPrimary}" />
-                                        <TextBlock Grid.Column="3" Text="{Binding PercentText}" VerticalAlignment="Center"
-                                                   TextAlignment="Right"
-                                                   FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                   Foreground="{DynamicResource Brush.TextSecondary}" />
-                                        <TextBlock Grid.Column="4" Text="{Binding CumulativeText}" VerticalAlignment="Center"
-                                                   TextAlignment="Right"
-                                                   FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}" />
-                                    </Grid>
+                                            <TextBlock Grid.Column="0" Text="{Binding Label}" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.Caption}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" />
+
+                                            <Grid Grid.Column="1" Height="14" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="{Binding BarWidth}" />
+                                                    <ColumnDefinition Width="{Binding RestWidth}" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" CornerRadius="3"
+                                                        Background="{DynamicResource Brush.Danger}" />
+                                                <Border Grid.Column="1" CornerRadius="3"
+                                                        Background="{DynamicResource Brush.SurfaceMuted}" />
+                                            </Grid>
+
+                                            <TextBlock Grid.Column="2" Text="{Binding CountText}" VerticalAlignment="Center"
+                                                       TextAlignment="Right" FontWeight="SemiBold"
+                                                       FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                       Foreground="{DynamicResource Brush.TextPrimary}" />
+                                            <TextBlock Grid.Column="3" Text="{Binding PercentText}" VerticalAlignment="Center"
+                                                       TextAlignment="Right"
+                                                       FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}" />
+                                            <TextBlock Grid.Column="4" Text="{Binding CumulativeText}" VerticalAlignment="Center"
+                                                       TextAlignment="Right"
+                                                       FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                                        </Grid>
+                                    </Button>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -779,6 +1082,13 @@
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipQaJumpInsightsDetail}"
                                             Command="{Binding OpenAlertInsightsCommand}"
                                             IsEnabled="{Binding HasSelectedAlert, FallbackValue=False}" />
+                                    <Button Height="28" Padding="10,0" Margin="6,0,0,0"
+                                            Style="{StaticResource DialogButton}"
+                                            Content="{DynamicResource QaViewRecords}"
+                                            controls:ToolTipAssistant.Title="{DynamicResource QaViewRecords}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipQaDrillAlertDetail}"
+                                            Command="{Binding DrillDownAlertHistoryCommand}"
+                                            IsEnabled="{Binding HasSelectedAlert, FallbackValue=False}" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -919,6 +1229,20 @@
                                                        Foreground="{DynamicResource Brush.WarningText}"
                                                        TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaViewRecords]}" Width="96">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Height="26" Padding="8,0"
+                                                HorizontalAlignment="Center"
+                                                Style="{StaticResource DialogButton}"
+                                                Content="{DynamicResource QaViewRecords}"
+                                                Command="{Binding DataContext.DrillDownCapabilityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource QaViewRecords}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipQaDrillCapabilityDetail}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>

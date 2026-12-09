@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Wpf;
 using OnlineTestSystem.Wpf.ViewModels;
 using OnlineTestSystem.Wpf.Views.Pages;
 
@@ -52,6 +53,37 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
             Assert.Equal("1.50", capability.CpkText);
             Assert.Contains("L/s", capability.MeanText);
             Assert.Contains("L/s", capability.LimitsText);
+
+            Assert.True(viewModel.HasDataHealth);
+            Assert.False(viewModel.DataHealthHealthy);
+            Assert.True(viewModel.DataHealthWatch);
+            Assert.Equal("97.5%", viewModel.DataHealthScoreText);
+            Assert.Equal(5, viewModel.DataHealthMetrics.Count);
+            Assert.Contains(viewModel.DataHealthMetrics, x =>
+                x.NeedsAttention && x.Label == Loc.T("QaDataHealthCapabilitySamples", "Capability samples"));
+
+            Assert.True(viewModel.HasComparisons);
+            Assert.Equal(3, viewModel.Comparisons.Count);
+            var previous = viewModel.Comparisons[0];
+            Assert.Equal("75.0%", previous.YieldText);
+            Assert.Equal("+5.0 pt", previous.YieldDeltaText);
+            Assert.True(previous.YieldImproved);
+            Assert.Equal("-4.0 s", previous.TaktDeltaText);
+            Assert.True(previous.TaktImproved);
+
+            var benchmark = viewModel.Comparisons[2];
+            Assert.Equal("95.0%", benchmark.YieldText);
+            Assert.Equal("1.33", benchmark.CpkText);
+            Assert.True(benchmark.YieldDeclined);
+            Assert.True(benchmark.CpkImproved);
+
+            viewModel.TargetYield = 80;
+            viewModel.TargetCpk = 1.5;
+            benchmark = viewModel.Comparisons[2];
+            Assert.Equal("80.0%", benchmark.YieldText);
+            Assert.Equal("0.0 pt", benchmark.YieldDeltaText);
+            Assert.Equal("1.50", benchmark.CpkText);
+            Assert.Equal("0.00", benchmark.CpkDeltaText);
 
             return Task.CompletedTask;
         });
@@ -241,6 +273,67 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
             return Task.CompletedTask;
         });
 
+    [Fact]
+    public Task DrilldownCommands_PreserveStatisticsContext()
+        => ui.RunAsync(async () =>
+        {
+            var factory = new InMemoryDbFactory();
+            var repo = new OnlineTestRepository(factory);
+            var service = new QualityStatisticsService(factory);
+            using var viewModel = new QualityStatsViewModel(repo, service);
+
+            QualityDrilldownRequest? request = null;
+            viewModel.DrilldownRequested = value =>
+            {
+                request = value;
+                return Task.CompletedTask;
+            };
+            viewModel.ApplySummary(SampleSummary());
+
+            await viewModel.DrillDownBucketCommand.ExecuteAsync(viewModel.Buckets[0]);
+            Assert.NotNull(request);
+            Assert.Equal(QualityDrilldownSource.Bucket, request.Source);
+            Assert.Equal(new DateTime(2026, 12, 4, 8, 0, 0), request.FromInclusive);
+            Assert.Equal(new DateTime(2026, 12, 5, 8, 0, 0), request.ToExclusive);
+
+            await viewModel.DrillDownNgReasonCommand.ExecuteAsync(viewModel.NgReasons[0]);
+            Assert.NotNull(request);
+            Assert.Equal(QualityDrilldownSource.NgReason, request.Source);
+            Assert.Equal("NG", request.Result);
+            Assert.Equal(QualityStatisticsKeys.ItemFlow, request.ItemKey);
+            Assert.True(request.ItemMustBeNg);
+
+            await viewModel.DrillDownCapabilityCommand.ExecuteAsync(Assert.Single(viewModel.Capability));
+            Assert.NotNull(request);
+            Assert.Equal(QualityDrilldownSource.Capability, request.Source);
+            Assert.Equal("C3003-B3", request.ModelName);
+            Assert.Equal("SPEC-1", request.SpecVersionKey);
+            Assert.False(request.LegacySpecOnly);
+
+            var alertStart = new DateTime(2026, 12, 4, 9, 0, 0);
+            var alert = new QualityAlert
+            {
+                Id = 9,
+                AlertKey = "NgSpike|M|",
+                Kind = QualityAlertKind.NgSpike,
+                Severity = QualityAlertSeverity.Critical,
+                ModelName = "M",
+                RuleKey = QualityAlertRules.NgRun,
+                WindowStart = alertStart,
+                WindowEnd = alertStart.AddMinutes(5),
+                SampleCount = 3,
+                ViolationCount = 3
+            };
+            viewModel.ApplyAlerts(new[] { alert }, new QualityAlertSummary(1, 0, 0, 1));
+            await viewModel.DrillDownAlertHistoryCommand.ExecuteAsync(null);
+
+            Assert.NotNull(request);
+            Assert.Equal(QualityDrilldownSource.Alert, request.Source);
+            Assert.Equal("NG", request.Result);
+            Assert.Equal(alertStart, request.FromInclusive);
+            Assert.True(request.ToExclusive > alert.WindowEnd);
+        });
+
     private static QualitySummary SampleSummary()
     {
         var start = new DateTime(2026, 12, 4, 8, 0, 0);
@@ -274,7 +367,9 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
                 Ppk: 1.4,
                 LimitsFromSnapshot: true,
                 EnoughSamples: true,
-                Unit: "L/s")
+                Unit: "L/s",
+                SpecFrom: start,
+                SpecVersionKey: "SPEC-1")
         };
 
         return new QualitySummary(
@@ -294,7 +389,27 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
             Buckets: buckets,
             NgReasons: reasons,
             Capability: capability,
-            Takt: new TaktStats(9, 30, 30, 45, 1, 900, 120));
+            Takt: new TaktStats(9, 30, 30, 45, 1, 900, 120))
+        {
+            DataHealth = new QualityDataHealth(
+                TotalRecords: 10,
+                TraceableRecords: 10,
+                ValidSnapshotRecords: 9,
+                MissingSnapshotRecords: 1,
+                InvalidSnapshotRecords: 0,
+                UsableEnvironmentRecords: 10,
+                NgRecords: 2,
+                LocatedNgRecords: 2,
+                CapabilitySeries: 4,
+                SufficientCapabilitySeries: 3),
+            Comparisons = new QualityComparisonSummary(
+                Current: new QualityPeriodMetrics(
+                    start, start, 10, 8, 2, 1.50, 30, 1),
+                Previous: new QualityPeriodMetrics(
+                    start.AddDays(-7), start.AddDays(-6), 8, 6, 2, 1.00, 34, 1),
+                YearAgo: new QualityPeriodMetrics(
+                    new DateTime(2025, 12, 4), new DateTime(2025, 12, 5), 10, 10, 0, 1.80, 28, 1))
+        };
     }
 
     /// <summary>页面冒烟测试不落库：工厂只用于构造服务，不打开连接。</summary>

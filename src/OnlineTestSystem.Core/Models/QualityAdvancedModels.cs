@@ -67,6 +67,55 @@ public sealed record DeviceEventParetoRow(
     double Percent,
     double CumulativePercent);
 
+/// <summary>质量专项分析时间线上的事件类型。</summary>
+public enum QualityTimelineEntryKind
+{
+    Production = 0,
+    DeviceEvent = 1,
+    SpecChange = 2,
+    Downtime = 3
+}
+
+/// <summary>
+/// 质量时间线的一项。事件与每小时生产质量共用同一时间轴；
+/// Before/After 仅用于规格变更、设备事件和停机的就近良率影响。
+/// </summary>
+public sealed record QualityTimelineEntry(
+    QualityTimelineEntryKind Kind,
+    DateTime At,
+    DateTime? Until,
+    string ModelName,
+    int? LineNum,
+    string Device,
+    string EventKind,
+    string Message,
+    int Total,
+    int Ok,
+    int Ng,
+    int BeforeTotal,
+    int BeforeOk,
+    int AfterTotal,
+    int AfterOk,
+    IReadOnlyList<string> ChangedKeys)
+{
+    public double YieldPercent => Total > 0
+        ? Math.Round(Ok * 100.0 / Total, 1)
+        : 0;
+
+    public double? BeforeYieldPercent => BeforeTotal > 0
+        ? Math.Round(BeforeOk * 100.0 / (double)BeforeTotal, 1)
+        : null;
+
+    public double? AfterYieldPercent => AfterTotal > 0
+        ? Math.Round(AfterOk * 100.0 / (double)AfterTotal, 1)
+        : null;
+
+    public double? YieldDeltaPoints =>
+        BeforeYieldPercent is { } before && AfterYieldPercent is { } after
+            ? Math.Round(after - before, 1)
+            : null;
+}
+
 /// <summary>区间停机摘要：只统计相邻两台之间超过阈值的正常间隔。</summary>
 public sealed record DowntimeSummary(
     int StopCount,
@@ -144,6 +193,12 @@ public sealed record QualityAdvancedSummary(
     public bool HasData => RecordsAnalyzed > 0;
 
     public bool HasDeviceEvents => DeviceEventPareto.Count > 0;
+
+    public IReadOnlyList<QualityTimelineEntry> Timeline { get; init; } = Array.Empty<QualityTimelineEntry>();
+
+    public bool TimelineTruncated { get; init; }
+
+    public bool HasTimeline => Timeline.Count > 0;
 
     public static QualityAdvancedSummary Empty(DateTime from, DateTime to, string? modelName, int records, DowntimeSummary downtime)
         => new(

@@ -174,6 +174,49 @@ public class QualityStatisticsTests : IDisposable
     }
 
     [Fact]
+    public async Task Comparisons_UseEqualPreviousPeriodAndSameDatesLastYear()
+    {
+        var from = new DateTime(2026, 12, 4);
+        var to = new DateTime(2026, 12, 5);
+
+        await SeedAsync(
+            // Current: 50% yield over 2 days.
+            Record("C1", new DateTime(2026, 12, 4, 9, 0, 0), ok: true, q: 49),
+            Record("C2", new DateTime(2026, 12, 4, 9, 1, 0), ok: false, q: 70),
+            Record("C3", new DateTime(2026, 12, 5, 9, 0, 0), ok: true, q: 51),
+            Record("C4", new DateTime(2026, 12, 5, 9, 1, 0), ok: false, q: 70),
+            // Previous equal-length window: 2026-12-02..03, 100% yield.
+            Record("P1", new DateTime(2026, 12, 2, 9, 0, 0), ok: true, q: 50),
+            Record("P2", new DateTime(2026, 12, 2, 9, 1, 0), ok: true, q: 51),
+            // Same dates last year: 0% yield.
+            Record("Y1", new DateTime(2025, 12, 4, 9, 0, 0), ok: false, q: 70),
+            Record("Y2", new DateTime(2025, 12, 4, 9, 1, 0), ok: false, q: 71),
+            // Other models must not leak into selected-model comparisons.
+            Record(
+                "PX", new DateTime(2026, 12, 3, 9, 0, 0), ok: true,
+                q: 50, model: "OTHER-MODEL"));
+
+        var summary = await _service.BuildAsync(Query(
+            from,
+            to,
+            model: ModelName));
+
+        var comparison = summary.Comparisons;
+        Assert.Equal(4, comparison.Current.Total);
+        Assert.Equal(50.0, comparison.Current.YieldPercent);
+        Assert.Equal(new DateTime(2026, 12, 2), comparison.Previous.From);
+        Assert.Equal(new DateTime(2026, 12, 3), comparison.Previous.To);
+        Assert.Equal(2, comparison.Previous.Total);
+        Assert.Equal(100.0, comparison.Previous.YieldPercent);
+        Assert.NotNull(comparison.Previous.AverageTaktSeconds);
+
+        Assert.Equal(new DateTime(2025, 12, 4), comparison.YearAgo.From);
+        Assert.Equal(new DateTime(2025, 12, 5), comparison.YearAgo.To);
+        Assert.Equal(2, comparison.YearAgo.Total);
+        Assert.Equal(0.0, comparison.YearAgo.YieldPercent);
+    }
+
+    [Fact]
     public async Task Shift_BucketsRollOverAtShiftStartHour()
     {
         await SeedAsync(
@@ -261,6 +304,67 @@ public class QualityStatisticsTests : IDisposable
         Assert.Equal(2, summary.NgOccurrences);
         Assert.Equal(2, summary.NgReasons.Count);
         Assert.All(summary.NgReasons, x => Assert.Equal(50.0, x.Percent));
+    }
+
+    [Fact]
+    public async Task DataHealth_ReportsCompletenessAndAnalysisReadiness()
+    {
+        var time = new DateTime(2026, 12, 4, 10, 0, 0);
+        var snapshot = SpecSnapshot.TryParse(SnapshotJson())!;
+        snapshot.EnvironmentSource = "Sensor";
+        snapshot.EnvironmentQuality = nameof(EnvironmentDataQuality.Measured);
+        string validSnapshot = snapshot.ToJson();
+
+        var good = Record("GOOD", time, ok: true, snapshot: validSnapshot);
+        good.EnvTempC = 21;
+        good.EnvHumiRh = 50;
+        good.EnvPressureKpa = 101;
+
+        var untraceable = Record(
+            "TRACELESS", time.AddMinutes(1), ok: false, q: 150, snapshot: validSnapshot);
+        untraceable.Sn = untraceable.RecId;
+        untraceable.EnvTempC = 21;
+        untraceable.EnvHumiRh = 50;
+        untraceable.EnvPressureKpa = 101;
+
+        var missing = Record(
+            "MISSING", time.AddMinutes(2), ok: false, model: "GONE-MODEL",
+            snapshot: string.Empty);
+        missing.EnvTempC = 0;
+        missing.EnvHumiRh = 0;
+        missing.EnvPressureKpa = 0;
+
+        var invalid = Record(
+            "INVALID", time.AddMinutes(3), ok: false, model: "GONE-MODEL",
+            snapshot: "{not-json");
+        invalid.EnvTempC = 20;
+        invalid.EnvHumiRh = 60;
+        invalid.EnvPressureKpa = 101.3;
+
+        await SeedAsync(good, untraceable, missing, invalid);
+
+        var summary = await _service.BuildAsync(Query(time.Date, time.Date));
+        var health = summary.DataHealth;
+
+        Assert.True(health.HasData);
+        Assert.Equal(4, health.TotalRecords);
+        Assert.Equal(3, health.TraceableRecords);
+        Assert.Equal(1, health.UntraceableRecords);
+        Assert.Equal(2, health.ValidSnapshotRecords);
+        Assert.Equal(1, health.MissingSnapshotRecords);
+        Assert.Equal(1, health.InvalidSnapshotRecords);
+        Assert.Equal(2, health.UsableEnvironmentRecords);
+        Assert.Equal(3, health.NgRecords);
+        Assert.Equal(1, health.LocatedNgRecords);
+        Assert.Equal(2, health.UnlocatedNgRecords);
+        Assert.Equal(4, health.CapabilitySeries);
+        Assert.Equal(0, health.SufficientCapabilitySeries);
+        Assert.Equal(75.0, health.TraceabilityPercent);
+        Assert.Equal(50.0, health.SnapshotPercent);
+        Assert.Equal(50.0, health.EnvironmentPercent);
+        Assert.Equal(33.3, health.NgLocationPercent);
+        Assert.Equal(52.1, health.ScorePercent);
+        Assert.Equal(QualityDataHealthStatus.Critical, health.Status);
     }
 
     // ── 过程能力 ───────────────────────────────────────────────────────────

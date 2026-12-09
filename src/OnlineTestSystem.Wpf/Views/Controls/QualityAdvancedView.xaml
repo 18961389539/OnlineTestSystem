@@ -87,7 +87,138 @@
             </Border>
 
             <StackPanel Visibility="{Binding HasData, Converter={StaticResource BoolToVisibilityConverter}}">
-                <!-- 1. 变更前后对比 -->
+                <!-- 1. 设备事件 / 规格变更 / 质量时间线 -->
+                <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                            <Border Style="{StaticResource QdBar}" Background="{DynamicResource Brush.Info}" />
+                            <TextBlock Text="{DynamicResource QaAdvTimelineTitle}" Style="{StaticResource QdSectionTitle}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding TimelineHint}" Style="{StaticResource QdHint}" Margin="0,0,0,8" />
+
+                        <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding Timeline}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="24" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Margin="0,5,8,0">
+                                                <TextBlock Text="{Binding TimeText}"
+                                                           FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                           Foreground="{DynamicResource Brush.TextSecondary}"
+                                                           TextAlignment="Right" />
+                                                <TextBlock Text="{Binding TypeText}"
+                                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                                           TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+
+                                            <Grid Grid.Column="1" Margin="0,1,8,0">
+                                                <Border Width="2" HorizontalAlignment="Center"
+                                                        Background="{DynamicResource Brush.Divider}" />
+                                                <Border Width="14" Height="14" CornerRadius="7"
+                                                        HorizontalAlignment="Center" VerticalAlignment="Top">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="{DynamicResource Brush.Info}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsDeviceEvent}" Value="True">
+                                                                    <Setter Property="Background" Value="{DynamicResource Brush.Warning}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsSpecChange}" Value="True">
+                                                                    <Setter Property="Background" Value="{DynamicResource Brush.AdminAccent}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsDowntime}" Value="True">
+                                                                    <Setter Property="Background" Value="{DynamicResource Brush.Fail}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                </Border>
+                                            </Grid>
+
+                                            <Border Grid.Column="2" Background="{DynamicResource Brush.SurfaceMuted}"
+                                                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                                    CornerRadius="{StaticResource Radius.Sm}" Padding="10,7">
+                                                <StackPanel>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding TitleText}"
+                                                                   FontSize="{DynamicResource FontSize.Caption}"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource Brush.TextPrimary}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding ScopeText}" Margin="10,0,0,0"
+                                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding DetailText}" Margin="0,3,0,0"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                               Foreground="{DynamicResource Brush.TextSecondary}"
+                                                               TextWrapping="Wrap">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding DetailText}" Value="">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding ImpactText}" Margin="0,3,0,0"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                               FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                               Foreground="{DynamicResource Brush.TextSecondary}">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding ImpactText}" Value="">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsImproved}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsDeclined}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <TextBlock Text="{DynamicResource QaAdvTimelineTruncated}" Style="{StaticResource QdHint}"
+                                   Margin="0,8,0,0"
+                                   Visibility="{Binding TimelineTruncated, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <TextBlock Text="{DynamicResource QaAdvTimelineEmpty}" Style="{StaticResource QdHint}"
+                                   Margin="0,8,0,0"
+                                   Visibility="{Binding HasTimeline, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 2. 变更前后对比 -->
                 <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">

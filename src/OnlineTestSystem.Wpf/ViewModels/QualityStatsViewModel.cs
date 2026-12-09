@@ -15,9 +15,43 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 /// <summary>下拉选项：值与本地化显示名分离，语言切换后只刷新显示名。</summary>
 public sealed record QualityOption<T>(T Value, string Display);
 
+/// <summary>数据质量健康卡中的单项指标。</summary>
+public sealed class QualityDataHealthMetricItem
+{
+    public string Label { get; init; } = string.Empty;
+    public string ValueText { get; init; } = string.Empty;
+    public string DetailText { get; init; } = string.Empty;
+    public bool NeedsAttention { get; init; }
+}
+
+/// <summary>同比、环比或目标基准的一行。</summary>
+public sealed class QualityComparisonItemView
+{
+    public string TitleText { get; init; } = string.Empty;
+    public string RangeText { get; init; } = string.Empty;
+    public string TotalText { get; init; } = string.Empty;
+    public string YieldText { get; init; } = string.Empty;
+    public string YieldDeltaText { get; init; } = string.Empty;
+    public string CpkText { get; init; } = string.Empty;
+    public string CpkDeltaText { get; init; } = string.Empty;
+    public string TaktText { get; init; } = string.Empty;
+    public string TaktDeltaText { get; init; } = string.Empty;
+    public bool HasPeriodData { get; init; }
+    public bool IsBenchmark { get; init; }
+    public bool YieldImproved { get; init; }
+    public bool YieldDeclined { get; init; }
+    public bool CpkImproved { get; init; }
+    public bool CpkDeclined { get; init; }
+    public bool TaktImproved { get; init; }
+    public bool TaktDeclined { get; init; }
+}
+
 /// <summary>分组桶的展示行：柱长用星号宽度，窗口缩放时自动跟随。</summary>
 public sealed class QualityBucketItem
 {
+    public DateTime Start { get; set; }
+    public DateTime End { get; set; }
+    public string? ModelName { get; set; }
     public string Label { get; set; } = string.Empty;
     public string CountText { get; set; } = string.Empty;
     public string YieldText { get; set; } = string.Empty;
@@ -59,6 +93,8 @@ public sealed class CapabilityItemView
     public bool IsInsufficient { get; set; }
     public bool SampleWarning { get; set; }
     public string SampleWarningText { get; set; } = string.Empty;
+    public string? SpecVersionKey { get; set; }
+    public bool LegacySpecOnly { get; set; }
 }
 
 /// <summary>主动质量预警列表的一行。</summary>
@@ -74,6 +110,8 @@ public sealed class AlertItemView
     public string RuleText { get; set; } = string.Empty;
     public string DetectedText { get; set; } = string.Empty;
     public string WindowText { get; set; } = string.Empty;
+    public DateTime WindowStart { get; set; }
+    public DateTime WindowEndExclusive { get; set; }
     public string DetailText { get; set; } = string.Empty;
     public string DispositionText { get; set; } = string.Empty;
     public bool IsCritical { get; set; }
@@ -101,10 +139,15 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     private QualityAlertSummary _alertSummary = new(0, 0, 0, 0);
     private bool _ready;
 
+    /// <summary>由主窗口接入历史页；VM 只负责产出筛选条件，不直接依赖页面。</summary>
+    public Func<QualityDrilldownRequest, Task>? DrilldownRequested { get; set; }
+
     public ObservableCollection<QualityBucketItem> Buckets { get; } = new();
     public ObservableCollection<NgReasonItemView> NgReasons { get; } = new();
     public ObservableCollection<CapabilityItemView> Capability { get; } = new();
     public ObservableCollection<AlertItemView> Alerts { get; } = new();
+    public ObservableCollection<QualityDataHealthMetricItem> DataHealthMetrics { get; } = new();
+    public ObservableCollection<QualityComparisonItemView> Comparisons { get; } = new();
     public ObservableCollection<QualityOption<QualityGroupBy>> GroupOptions { get; } = new();
     public ObservableCollection<QualityOption<string>> ModelOptions { get; } = new();
 
@@ -113,6 +156,7 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private QualityOption<QualityGroupBy>? _selectedGroup;
     [ObservableProperty] private QualityOption<string>? _selectedModel;
     [ObservableProperty] private double _targetYield = 95;
+    [ObservableProperty] private double _targetCpk = 1.33;
 
     /// <summary>
     /// 页内标签：0 总览 / 1 质量预警 / 2 过程能力 / 3 深入分析 / 4 专项分析。
@@ -142,6 +186,7 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _ngDetailText = string.Empty;
     [ObservableProperty] private string _ngSummaryText = string.Empty;
     [ObservableProperty] private bool _hasSingleBucket;
+    [ObservableProperty] private QualityBucketItem? _singleBucket;
     [ObservableProperty] private string _singleBucketYieldText = string.Empty;
     [ObservableProperty] private bool _singleBucketYieldBelowTarget;
     [ObservableProperty] private string _singleBucketMetaText = string.Empty;
@@ -157,6 +202,17 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _ngReasonCountText = string.Empty;
     [ObservableProperty] private string _capabilityCountText = string.Empty;
     [ObservableProperty] private bool _hasCapability;
+
+    // ── 数据质量健康 ─────────────────────────────────────────────────────
+    [ObservableProperty] private bool _hasDataHealth;
+    [ObservableProperty] private string _dataHealthScoreText = "—";
+    [ObservableProperty] private string _dataHealthStatusText = string.Empty;
+    [ObservableProperty] private string _dataHealthSummaryText = string.Empty;
+    [ObservableProperty] private bool _dataHealthHealthy;
+    [ObservableProperty] private bool _dataHealthWatch;
+    [ObservableProperty] private bool _dataHealthCritical;
+    [ObservableProperty] private string _comparisonNote = string.Empty;
+    [ObservableProperty] private bool _hasComparisons;
 
     // ── 主动质量预警 ───────────────────────────────────────────────────────
     [ObservableProperty]
@@ -364,6 +420,8 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         ApplyBuckets(summary);
         ApplyNgReasons(summary);
         ApplyCapability(summary);
+        ApplyDataHealth(summary.DataHealth);
+        ApplyComparisons(summary.Comparisons);
     }
 
     private void ApplyTakt(TaktStats takt)
@@ -399,6 +457,10 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
             double ratio = Math.Clamp(bucket.YieldPercent / 100.0, 0, 1);
             Buckets.Add(new QualityBucketItem
             {
+                Start = bucket.Start,
+                End = bucket.End,
+                ModelName = summary.ModelName
+                    ?? (summary.GroupBy == QualityGroupBy.Model ? bucket.Key : null),
                 Label = bucket.Label,
                 CountText = Loc.F("QaBucketCount", "{0} pcs · OK {1} · NG {2}", bucket.Total, bucket.Ok, bucket.Ng),
                 YieldText = bucket.YieldPercent.ToString("0.0", CultureInfo.InvariantCulture) + "%",
@@ -413,6 +475,7 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
 
         BucketCountText = Loc.F("QaBucketCount2", "{0} group(s)", summary.Buckets.Count);
         HasSingleBucket = summary.Buckets.Count == 1;
+        SingleBucket = HasSingleBucket ? Buckets[0] : null;
         // 目标良率改变时会只重算 Buckets，因此两个「低于目标」标志都在这里更新
         YieldBelowTarget = summary.HasData && summary.YieldPercent < TargetYield;
         if (HasSingleBucket)
@@ -427,6 +490,7 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         }
         else
         {
+            SingleBucket = null;
             SingleBucketYieldText = string.Empty;
             SingleBucketYieldBelowTarget = false;
             SingleBucketMetaText = string.Empty;
@@ -484,7 +548,9 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
                 SampleWarningText = row.EnoughSamples
                     ? string.Empty
                     : Loc.F("QaSampleWarn", "Only {0} samples; {1}+ recommended",
-                        row.Count, QualityStatisticsService.RecommendedCapabilitySamples)
+                        row.Count, QualityStatisticsService.RecommendedCapabilitySamples),
+                SpecVersionKey = row.SpecVersionKey,
+                LegacySpecOnly = row.LegacySpecOnly
             };
 
             if (index == null)
@@ -513,6 +579,255 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         CapabilityCountText = Loc.F("QaCapabilityCount", "{0} item(s)", summary.Capability.Count);
         HasCapability = Capability.Count > 0;
     }
+
+    private void ApplyDataHealth(QualityDataHealth health)
+    {
+        DataHealthMetrics.Clear();
+        HasDataHealth = health.HasData;
+        DataHealthHealthy = health.Status == QualityDataHealthStatus.Healthy;
+        DataHealthWatch = health.Status == QualityDataHealthStatus.Watch;
+        DataHealthCritical = health.Status == QualityDataHealthStatus.Critical;
+
+        if (!health.HasData)
+        {
+            DataHealthScoreText = "—";
+            DataHealthStatusText = Loc.T("QaDataHealthNoData", "No records");
+            DataHealthSummaryText = string.Empty;
+            return;
+        }
+
+        DataHealthScoreText = PercentText(health.ScorePercent);
+        DataHealthStatusText = health.Status switch
+        {
+            QualityDataHealthStatus.Healthy => Loc.T("QaDataHealthHealthy", "Healthy"),
+            QualityDataHealthStatus.Critical => Loc.T("QaDataHealthCritical", "Critical"),
+            _ => Loc.T("QaDataHealthWatch", "Needs attention")
+        };
+        DataHealthSummaryText = Loc.F(
+            "QaDataHealthSummary",
+            "{0} record(s) checked · highlighted items are below the {1:0}% readiness threshold.",
+            health.TotalRecords,
+            QualityDataHealth.HealthyThresholdPercent);
+
+        DataHealthMetrics.Add(new QualityDataHealthMetricItem
+        {
+            Label = Loc.T("QaDataHealthTraceability", "SN traceability"),
+            ValueText = PercentText(health.TraceabilityPercent),
+            DetailText = Loc.F(
+                "QaDataHealthTraceabilityDetail",
+                "{0} of {1} traceable · {2} untraceable",
+                health.TraceableRecords,
+                health.TotalRecords,
+                health.UntraceableRecords),
+            NeedsAttention = health.TraceabilityPercent < QualityDataHealth.HealthyThresholdPercent
+        });
+
+        DataHealthMetrics.Add(new QualityDataHealthMetricItem
+        {
+            Label = Loc.T("QaDataHealthSnapshot", "Specification snapshot"),
+            ValueText = PercentText(health.SnapshotPercent),
+            DetailText = Loc.F(
+                "QaDataHealthSnapshotDetail",
+                "{0} valid · {1} missing · {2} invalid",
+                health.ValidSnapshotRecords,
+                health.MissingSnapshotRecords,
+                health.InvalidSnapshotRecords),
+            NeedsAttention = health.SnapshotPercent < QualityDataHealth.HealthyThresholdPercent
+        });
+
+        DataHealthMetrics.Add(new QualityDataHealthMetricItem
+        {
+            Label = Loc.T("QaDataHealthEnvironment", "Environment data"),
+            ValueText = PercentText(health.EnvironmentPercent),
+            DetailText = Loc.F(
+                "QaDataHealthEnvironmentDetail",
+                "{0} usable · {1} excluded",
+                health.UsableEnvironmentRecords,
+                health.ExcludedEnvironmentRecords),
+            NeedsAttention = health.EnvironmentPercent < QualityDataHealth.HealthyThresholdPercent
+        });
+
+        DataHealthMetrics.Add(new QualityDataHealthMetricItem
+        {
+            Label = Loc.T("QaDataHealthNgLocation", "NG cause location"),
+            ValueText = PercentText(health.NgLocationPercent),
+            DetailText = health.NgRecords == 0
+                ? Loc.T("QaDataHealthNoNgRecords", "No NG records in this range")
+                : Loc.F(
+                    "QaDataHealthNgLocationDetail",
+                    "{0} located · {1} unidentified",
+                    health.LocatedNgRecords,
+                    health.UnlocatedNgRecords),
+            NeedsAttention = health.NgLocationPercent < QualityDataHealth.HealthyThresholdPercent
+        });
+
+        DataHealthMetrics.Add(new QualityDataHealthMetricItem
+        {
+            Label = Loc.T("QaDataHealthCapabilitySamples", "Capability samples"),
+            ValueText = PercentText(health.CapabilitySamplePercent),
+            DetailText = health.CapabilitySeries == 0
+                ? Loc.T("QaDataHealthNoCapabilitySeries", "No analyzable capability series")
+                : Loc.F(
+                    "QaDataHealthCapabilityDetail",
+                    "{0} of {1} series have 30+ samples",
+                    health.SufficientCapabilitySeries,
+                    health.CapabilitySeries),
+            NeedsAttention = health.CapabilitySeries == 0 || health.InsufficientCapabilitySeries > 0
+        });
+    }
+
+    private void ApplyComparisons(QualityComparisonSummary comparisons)
+    {
+        Comparisons.Clear();
+        ComparisonNote = Loc.T(
+            "QaCompareNote",
+            "Delta = current period minus the comparison; positive yield/Cpk and shorter takt are better.");
+
+        var summary = _summary;
+        HasComparisons = summary?.HasData == true;
+        if (summary == null || !summary.HasData) return;
+
+        var current = comparisons.Current.HasData
+            ? comparisons.Current
+            : BuildCurrentPeriodMetrics(summary);
+
+        int rangeDays = (summary.To.Date - summary.From.Date).Days + 1;
+        var previousFrom = summary.From.Date.AddDays(-rangeDays);
+        var previousTo = summary.From.Date.AddDays(-1);
+        var yearAgoFrom = summary.From.Date.AddYears(-1);
+        var yearAgoTo = summary.To.Date.AddYears(-1);
+
+        Comparisons.Add(CreateComparisonItem(
+            Loc.T("QaComparePrevious", "Period over period"),
+            FormatComparisonRange(comparisons.Previous, previousFrom, previousTo),
+            current,
+            comparisons.Previous.HasData,
+            comparisons.Previous.Total,
+            comparisons.Previous.HasData ? comparisons.Previous.YieldPercent : null,
+            comparisons.Previous.WorstCpk,
+            comparisons.Previous.AverageTaktSeconds,
+            isBenchmark: false));
+
+        Comparisons.Add(CreateComparisonItem(
+            Loc.T("QaCompareYearAgo", "Year over year"),
+            FormatComparisonRange(comparisons.YearAgo, yearAgoFrom, yearAgoTo),
+            current,
+            comparisons.YearAgo.HasData,
+            comparisons.YearAgo.Total,
+            comparisons.YearAgo.HasData ? comparisons.YearAgo.YieldPercent : null,
+            comparisons.YearAgo.WorstCpk,
+            comparisons.YearAgo.AverageTaktSeconds,
+            isBenchmark: false));
+
+        Comparisons.Add(CreateComparisonItem(
+            Loc.T("QaCompareBenchmark", "Target benchmark"),
+            Loc.F(
+                "QaCompareBenchmarkRange",
+                "Target yield {0:0.0}% · Cpk {1:0.00}",
+                Math.Clamp(TargetYield, 0, 100),
+                Math.Max(0, TargetCpk)),
+            current,
+            hasPeriodData: true,
+            total: 0,
+            yield: Math.Clamp(TargetYield, 0, 100),
+            cpk: Math.Max(0, TargetCpk),
+            averageTaktSeconds: null,
+            isBenchmark: true));
+    }
+
+    private static QualityPeriodMetrics BuildCurrentPeriodMetrics(QualitySummary summary)
+    {
+        double? worstCpk = null;
+        foreach (var row in summary.Capability)
+        {
+            double? index = row.Cpk ?? row.Ppk;
+            if (!index.HasValue) continue;
+            if (!worstCpk.HasValue || index.Value < worstCpk.Value)
+                worstCpk = index.Value;
+        }
+
+        return new QualityPeriodMetrics(
+            summary.From,
+            summary.To,
+            summary.Total,
+            summary.Ok,
+            summary.Ng,
+            worstCpk,
+            summary.Takt.SampleCount > 0 ? summary.Takt.AverageSeconds : null,
+            summary.Capability.Count);
+    }
+
+    private static QualityComparisonItemView CreateComparisonItem(
+        string title,
+        string range,
+        QualityPeriodMetrics current,
+        bool hasPeriodData,
+        int total,
+        double? yield,
+        double? cpk,
+        double? averageTaktSeconds,
+        bool isBenchmark)
+    {
+        double? yieldDelta = hasPeriodData && yield.HasValue
+            ? Math.Round(current.YieldPercent - yield.Value, 1)
+            : null;
+        double? cpkDelta = cpk.HasValue && current.WorstCpk.HasValue
+            ? Math.Round(current.WorstCpk.Value - cpk.Value, 3)
+            : null;
+        double? taktDelta = averageTaktSeconds.HasValue && current.AverageTaktSeconds.HasValue
+            ? Math.Round(current.AverageTaktSeconds.Value - averageTaktSeconds.Value, 1)
+            : null;
+
+        return new QualityComparisonItemView
+        {
+            TitleText = title,
+            RangeText = range,
+            TotalText = isBenchmark || !hasPeriodData
+                ? "—"
+                : total.ToString(CultureInfo.InvariantCulture),
+            YieldText = yield.HasValue
+                ? PercentText(yield.Value)
+                : "—",
+            YieldDeltaText = FormatSignedDelta(yieldDelta, "+0.0;-0.0;0.0", " pt"),
+            CpkText = cpk.HasValue
+                ? cpk.Value.ToString("0.00", CultureInfo.InvariantCulture)
+                : "—",
+            CpkDeltaText = FormatSignedDelta(cpkDelta, "+0.00;-0.00;0.00", string.Empty),
+            TaktText = averageTaktSeconds.HasValue
+                ? FormatSeconds(averageTaktSeconds.Value)
+                : "—",
+            TaktDeltaText = FormatSignedDelta(taktDelta, "+0.0;-0.0;0.0", " s"),
+            HasPeriodData = hasPeriodData,
+            IsBenchmark = isBenchmark,
+            YieldImproved = yieldDelta > 0.05,
+            YieldDeclined = yieldDelta < -0.05,
+            CpkImproved = cpkDelta > 0.005,
+            CpkDeclined = cpkDelta < -0.005,
+            TaktImproved = taktDelta < -0.05,
+            TaktDeclined = taktDelta > 0.05
+        };
+    }
+
+    private static string FormatComparisonRange(
+        QualityPeriodMetrics period,
+        DateTime fallbackFrom,
+        DateTime fallbackTo)
+    {
+        var from = period.From == DateTime.MinValue ? fallbackFrom : period.From;
+        var to = period.To == DateTime.MinValue ? fallbackTo : period.To;
+        return $"{from:yyyy-MM-dd} ~ {to:yyyy-MM-dd}";
+    }
+
+    private static string PercentText(double value)
+        => value.ToString("0.0", CultureInfo.InvariantCulture) + "%";
+
+    private static string FormatSignedDelta(
+        double? value,
+        string format,
+        string suffix)
+        => value.HasValue
+            ? value.Value.ToString(format, CultureInfo.InvariantCulture) + suffix
+            : "—";
 
     // ── 主动质量预警 ───────────────────────────────────────────────────────
 
@@ -611,6 +926,10 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         DetectedText = alert.DetectedAt.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture),
         WindowText = Loc.F("QaAlertWindow", "{0:MM-dd HH:mm} ~ {1:MM-dd HH:mm} · {2} sample(s)",
             alert.WindowStart, alert.WindowEnd, alert.SampleCount),
+        WindowStart = alert.WindowStart,
+        WindowEndExclusive = alert.WindowEnd < DateTime.MaxValue
+            ? alert.WindowEnd.AddTicks(1)
+            : alert.WindowEnd,
         DetailText = BuildAlertDetail(alert),
         DispositionText = string.IsNullOrWhiteSpace(alert.Disposition) ? string.Empty : alert.Disposition,
         IsCritical = alert.Severity == QualityAlertSeverity.Critical,
@@ -657,6 +976,74 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         QualityAlertStatus.Resolved => Loc.T("QaStatusResolved", "Resolved"),
         _ => Loc.T("QaStatusOpen", "Open")
     };
+
+    [RelayCommand]
+    private Task DrillDownBucketAsync(QualityBucketItem? item)
+    {
+        if (item == null || _summary == null) return Task.CompletedTask;
+
+        bool modelBucket = _summary.GroupBy == QualityGroupBy.Model;
+        return RequestDrilldownAsync(new QualityDrilldownRequest(
+            Source: QualityDrilldownSource.Bucket,
+            FromInclusive: modelBucket ? _summary.From.Date : item.Start,
+            ToExclusive: modelBucket ? _summary.To.Date.AddDays(1) : item.End,
+            ModelName: item.ModelName,
+            LineNum: _summary.LineNum));
+    }
+
+    [RelayCommand]
+    private Task DrillDownNgReasonAsync(NgReasonItemView? item)
+    {
+        if (item == null || _summary == null) return Task.CompletedTask;
+
+        return RequestDrilldownAsync(new QualityDrilldownRequest(
+            Source: QualityDrilldownSource.NgReason,
+            FromInclusive: _summary.From.Date,
+            ToExclusive: _summary.To.Date.AddDays(1),
+            ModelName: _summary.ModelName,
+            LineNum: _summary.LineNum,
+            Result: "NG",
+            ItemKey: item.Key,
+            ItemMustBeNg: true));
+    }
+
+    [RelayCommand]
+    private Task DrillDownCapabilityAsync(CapabilityItemView? item)
+    {
+        if (item == null || _summary == null) return Task.CompletedTask;
+
+        return RequestDrilldownAsync(new QualityDrilldownRequest(
+            Source: QualityDrilldownSource.Capability,
+            FromInclusive: _summary.From.Date,
+            ToExclusive: _summary.To.Date.AddDays(1),
+            ModelName: item.ModelName,
+            LineNum: _summary.LineNum,
+            ItemKey: item.ItemKey,
+            SpecVersionKey: item.SpecVersionKey,
+            LegacySpecOnly: item.LegacySpecOnly));
+    }
+
+    [RelayCommand]
+    private Task DrillDownAlertHistoryAsync()
+    {
+        var item = SelectedAlert;
+        if (item == null) return Task.CompletedTask;
+
+        return RequestDrilldownAsync(new QualityDrilldownRequest(
+            Source: QualityDrilldownSource.Alert,
+            FromInclusive: item.WindowStart,
+            ToExclusive: item.WindowEndExclusive,
+            ModelName: item.ModelName,
+            LineNum: _summary?.LineNum,
+            Result: string.IsNullOrEmpty(item.ItemKey) ? "NG" : null,
+            ItemKey: string.IsNullOrEmpty(item.ItemKey) ? null : item.ItemKey));
+    }
+
+    private Task RequestDrilldownAsync(QualityDrilldownRequest request)
+    {
+        if (request.ToExclusive <= request.FromInclusive) return Task.CompletedTask;
+        return DrilldownRequested?.Invoke(request) ?? Task.CompletedTask;
+    }
 
     [RelayCommand]
     private void ShowOverviewTab() => SelectedTabIndex = 0;
@@ -884,6 +1271,50 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         sb.AppendLine($"{Escape(totalLabel)},{summary.Total},{Escape(okLabel)},{summary.Ok},{Escape(ngLabel)},{summary.Ng},{Escape(yieldLabel)},{summary.YieldPercent:0.0}%");
         sb.AppendLine();
 
+        if (summary.DataHealth.HasData)
+        {
+            var health = summary.DataHealth;
+            sb.AppendLine(Escape(Loc.T("QaDataHealthTitle", "Data quality health")));
+            sb.AppendLine($"{Escape(Loc.T("QaDataHealthScore", "Completeness score"))},{health.ScorePercent.ToString("0.0", CultureInfo.InvariantCulture)}%");
+            sb.AppendLine($"{Escape(Loc.T("QaColStatus", "Status"))},{Escape(DataHealthStatusLabel(health.Status))}");
+            sb.AppendLine($"{Escape(Loc.T("QaDataHealthTraceability", "SN traceability"))},{health.TraceabilityPercent.ToString("0.0", CultureInfo.InvariantCulture)}%,{health.TraceableRecords}/{health.TotalRecords}");
+            sb.AppendLine($"{Escape(Loc.T("QaDataHealthSnapshot", "Specification snapshot"))},{health.SnapshotPercent.ToString("0.0", CultureInfo.InvariantCulture)}%,{health.ValidSnapshotRecords}/{health.TotalRecords}");
+            sb.AppendLine($"{Escape(Loc.T("QaDataHealthEnvironment", "Environment data"))},{health.EnvironmentPercent.ToString("0.0", CultureInfo.InvariantCulture)}%,{health.UsableEnvironmentRecords}/{health.TotalRecords}");
+            sb.AppendLine($"{Escape(Loc.T("QaDataHealthNgLocation", "NG cause location"))},{health.NgLocationPercent.ToString("0.0", CultureInfo.InvariantCulture)}%,{health.LocatedNgRecords}/{health.NgRecords}");
+            sb.AppendLine($"{Escape(Loc.T("QaDataHealthCapabilitySamples", "Capability samples"))},{health.CapabilitySamplePercent.ToString("0.0", CultureInfo.InvariantCulture)}%,{health.SufficientCapabilitySeries}/{health.CapabilitySeries}");
+            sb.AppendLine();
+        }
+
+        if (Comparisons.Count > 0)
+        {
+            sb.AppendLine(Escape(Loc.T("QaCompareTitle", "Period and benchmark comparison")));
+            sb.AppendLine(string.Join(',', new[]
+            {
+                Loc.T("QaCompareDimension", "Comparison"),
+                Loc.T("CsvRange", "Range"),
+                Loc.T("QaCompareTotal", "Units"),
+                Loc.T("QaKpiYield", "Yield"),
+                Loc.T("QaCompareYieldDelta", "Delta yield"),
+                Loc.T("QaCompareWorstCpk", "Worst Cpk"),
+                Loc.T("QaCompareCpkDelta", "Delta Cpk"),
+                Loc.T("QaKpiTakt", "Average takt"),
+                Loc.T("QaCompareTaktDelta", "Delta takt")
+            }.Select(Escape)));
+            foreach (var row in Comparisons)
+            {
+                sb.Append(Escape(row.TitleText)).Append(',')
+                  .Append(Escape(row.RangeText)).Append(',')
+                  .Append(Escape(row.TotalText)).Append(',')
+                  .Append(Escape(row.YieldText)).Append(',')
+                  .Append(Escape(row.YieldDeltaText)).Append(',')
+                  .Append(Escape(row.CpkText)).Append(',')
+                  .Append(Escape(row.CpkDeltaText)).Append(',')
+                  .Append(Escape(row.TaktText)).Append(',')
+                  .Append(Escape(row.TaktDeltaText)).AppendLine();
+            }
+            sb.AppendLine();
+        }
+
         sb.AppendLine($"{Escape(Loc.T("CsvGroup", "Group"))},{Escape(totalLabel)},{Escape(okLabel)},{Escape(ngLabel)},{Escape(yieldLabel)}%");
         foreach (var bucket in summary.Buckets)
         {
@@ -999,6 +1430,14 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         return sb.ToString();
     }
 
+    private static string DataHealthStatusLabel(QualityDataHealthStatus status) => status switch
+    {
+        QualityDataHealthStatus.Healthy => Loc.T("QaDataHealthHealthy", "Healthy"),
+        QualityDataHealthStatus.Critical => Loc.T("QaDataHealthCritical", "Critical"),
+        QualityDataHealthStatus.NoData => Loc.T("QaDataHealthNoData", "No records"),
+        _ => Loc.T("QaDataHealthWatch", "Needs attention")
+    };
+
     private static string Escape(string? value)
     {
         string text = value ?? string.Empty;
@@ -1052,8 +1491,15 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
 
     partial void OnTargetYieldChanged(double value)
     {
-        // 目标良率只影响柱条着色，不需要重新查库
-        if (_summary != null) ApplyBuckets(_summary);
+        // 目标基准只影响展示，不需要重新查库
+        if (_summary == null) return;
+        ApplyBuckets(_summary);
+        ApplyComparisons(_summary.Comparisons);
+    }
+
+    partial void OnTargetCpkChanged(double value)
+    {
+        if (_summary != null) ApplyComparisons(_summary.Comparisons);
     }
 
     private void TriggerRefresh()

@@ -170,6 +170,115 @@ public class SqliteRepositoryAndExportTests : IDisposable
     }
 
     [Fact]
+    public async Task QueryRecords_QualityDrilldownPreservesExactFilters()
+    {
+        var repo = new OnlineTestRepository(_factory);
+        var start = new DateTime(2026, 12, 6, 9, 0, 0);
+        string snapshot;
+        string alternateSnapshot;
+
+        await using (var db = _factory.CreateDbContext())
+        {
+            var model = new VacuumModelSetting
+            {
+                ModelName = "DRILL-MODEL",
+                LineNum = 1,
+                EnableOpenTest = true,
+                EnableVacTest = false,
+                QLo = 40,
+                QHi = 60,
+                OpenPowerLo = 0,
+                OpenPowerHi = 800,
+                OpenCurLo = 0,
+                OpenCurHi = 10
+            };
+            db.VacuumSettings.Add(model);
+            await db.SaveChangesAsync();
+
+            snapshot = SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = "Amend3a" }).ToJson();
+            model.QHi = 80;
+            alternateSnapshot = SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = "Amend3a" }).ToJson();
+
+            db.TestRecords.AddRange(
+                Record("Q1", 1, start, "NG", 70, 400, snapshot),
+                Record("Q2-LINE2", 2, start.AddMinutes(1), "NG", 70, 400, snapshot),
+                Record("OK1", 1, start.AddMinutes(2), "OK", 50, 400, snapshot),
+                Record("POWER-NG", 1, start.AddMinutes(3), "NG", 50, 900, snapshot),
+                Record("AT-END", 1, start.AddHours(1), "NG", 70, 400, snapshot),
+                Record("UNKNOWN-NG", 1, start.AddMinutes(4), "NG", 50, 400, snapshot),
+                Record("OTHER-SPEC", 1, start.AddMinutes(5), "OK", 75, 400, alternateSnapshot));
+            await db.SaveChangesAsync();
+        }
+
+        var page = await repo.QueryRecordsPageAsync(new HistoryRecordQuery(
+            FromInclusive: start,
+            ToExclusive: start.AddHours(1),
+            ModelName: "DRILL-MODEL",
+            LineNum: 1,
+            Result: "NG",
+            ItemKey: QualityStatisticsKeys.ItemFlow,
+            ItemMustBeNg: true),
+            maxRows: 20);
+
+        var row = Assert.Single(page.Records);
+        Assert.Equal("Q1", row.RecId);
+        Assert.Equal(1, page.TotalCount);
+        Assert.Equal(1, page.NgCount);
+        Assert.Equal(0, page.OkCount);
+
+        var unknown = await repo.QueryRecordsAsync(new HistoryRecordQuery(
+            FromInclusive: start,
+            ToExclusive: start.AddHours(1),
+            ModelName: "DRILL-MODEL",
+            LineNum: 1,
+            Result: "NG",
+            ItemKey: QualityStatisticsKeys.UnknownReason,
+            ItemMustBeNg: true));
+        Assert.Equal(new[] { "UNKNOWN-NG" }, unknown.Select(x => x.RecId));
+
+        var quality = await new QualityStatisticsService(_factory).BuildAsync(
+            new QualityQuery(start.Date, start.Date, "DRILL-MODEL"));
+        string versionKey = Assert.Single(
+            quality.Capability.Where(x =>
+                x.ItemKey == QualityStatisticsKeys.ItemFlow
+                && x.SpecFrom == start)).SpecVersionKey!;
+        var capability = await repo.QueryRecordsAsync(new HistoryRecordQuery(
+            FromInclusive: start,
+            ToExclusive: start.AddHours(2),
+            ModelName: "DRILL-MODEL",
+            LineNum: 1,
+            ItemKey: QualityStatisticsKeys.ItemFlow,
+            SpecVersionKey: versionKey));
+
+        Assert.Contains(capability, x => x.RecId == "AT-END");
+        Assert.DoesNotContain(capability, x => x.RecId == "OTHER-SPEC");
+        Assert.Equal(5, capability.Count);
+
+        TestRecord Record(
+            string id,
+            int line,
+            DateTime time,
+            string result,
+            double q,
+            double power,
+            string spec) => new()
+        {
+            RecId = id,
+            Sn = $"SN-{id}",
+            ModelName = "DRILL-MODEL",
+            LineNum = line,
+            AddTime = time,
+            TestValue = result,
+            TestQ = q,
+            TestOpenPower = power,
+            TestOpenCurrent = 2,
+            TestVacuum = 10,
+            Unit = "L/s",
+            SpecSnapshotJson = spec
+        };
+    }
+
+    [Fact]
     public async Task LegacyImporter_And_ExcelExporter_WorkWithRealLegacyFiles()
     {
         var legacyDir = @"D:\projects\私活\空气特性在线测试\在线测试20260629英文";

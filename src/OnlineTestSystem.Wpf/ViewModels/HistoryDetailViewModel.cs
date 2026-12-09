@@ -227,7 +227,7 @@ public partial class HistoryDetailViewModel : ObservableObject
         int version,
         CancellationToken ct)
     {
-        bool traceable = IsTraceableSn(record);
+        bool traceable = QualityRecordData.HasTraceableSerialNumber(record);
         if (!traceable)
         {
             HasSameSnHint = true;
@@ -285,14 +285,6 @@ public partial class HistoryDetailViewModel : ObservableObject
             HasSameSnHint = true;
             SameSnHint = Loc.T("HdSingleTest", "This SN has only one test record.");
         }
-    }
-
-    private static bool IsTraceableSn(TestRecord record)
-    {
-        string sn = (record.Sn ?? string.Empty).Trim();
-        if (sn.Length == 0) return false;
-        if (string.Equals(sn, "NA", StringComparison.OrdinalIgnoreCase)) return false;
-        return !string.Equals(sn, record.RecId, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string EnvironmentSourceLabel(string source) => source.ToLowerInvariant() switch

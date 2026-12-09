@@ -54,6 +54,9 @@ public partial class HistoryQueryViewModel : ObservableObject
     [ObservableProperty] private int _visibleOkCount;
     [ObservableProperty] private int _visibleNgCount;
     [ObservableProperty] private bool _filterNgOnly;
+    [ObservableProperty] private bool _hasQualityDrilldown;
+    [ObservableProperty] private string _qualityDrilldownText = string.Empty;
+    [ObservableProperty] private bool _isNgOnlyLocked;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanLoadMore))]
     private bool _isLoadingMore;
@@ -106,7 +109,9 @@ public partial class HistoryQueryViewModel : ObservableObject
 
     private bool _isUpdatingRecords;
     private bool _isResetting;
-    private bool _lastNgOnly;
+    private bool _isApplyingQualityDrilldown;
+    private QualityDrilldownRequest? _qualityDrilldown;
+    private HistoryRecordQuery? _lastHistoryQuery;
 
     partial void OnRecordFilterChanged(string value)
     {
@@ -125,12 +130,26 @@ public partial class HistoryQueryViewModel : ObservableObject
 
     partial void OnFilterNgOnlyChanged(bool value)
     {
-        if (_isResetting) return;
+        if (_isResetting || _isApplyingQualityDrilldown) return;
         ExportAllMatching = false;
         RecordView.Refresh();
         UpdateVisibleRecordCount();
         // NG 现在是数据库层条件：已有查询结果时立即重查，避免和分页口径不一致。
-        if (HasQueried && !QueryCommand.IsRunning) _ = QueryAsync();
+        if (!HasQueried || QueryCommand.IsRunning) return;
+        if (HasQualityDrilldown && _lastHistoryQuery != null)
+        {
+            _lastHistoryQuery = _lastHistoryQuery with { Result = value ? "NG" : null };
+            if (_qualityDrilldown != null)
+            {
+                _qualityDrilldown = _qualityDrilldown with { Result = value ? "NG" : null };
+                QualityDrilldownText = BuildQualityDrilldownText(_qualityDrilldown);
+            }
+            _ = RefreshAsync();
+        }
+        else
+        {
+            _ = QueryAsync();
+        }
     }
 
     partial void OnSelectedRecordChanged(TestRecord? value)
@@ -218,11 +237,6 @@ public partial class HistoryQueryViewModel : ObservableObject
     [ObservableProperty] private bool _showSubMeasurements = true;
     [ObservableProperty] private bool _showExtraColumns = true;
 
-    private HistoryQueryType _lastQueryType = HistoryQueryType.All;
-    private string? _lastKeyword;
-    private DateTime? _lastFromDate;
-    private DateTime? _lastToDate;
-
     public HistoryQueryViewModel(
         OnlineTestRepository repo,
         ExcelReportExporter exporter,
@@ -291,7 +305,8 @@ public partial class HistoryQueryViewModel : ObservableObject
             TotalRecordCount = 0;
             QueryOkCount = 0;
             QueryNgCount = 0;
-            _lastNgOnly = false;
+            _lastHistoryQuery = null;
+            ClearQualityDrilldown();
             UpdateVisibleRecordCount();
             SetStatus(string.Empty);
             OnPropertyChanged(nameof(CanLoadMore));
@@ -314,8 +329,6 @@ public partial class HistoryQueryViewModel : ObservableObject
             _ => HistoryQueryType.All
         };
         string? kw = string.IsNullOrWhiteSpace(Keyword) ? null : Keyword.Trim();
-        DateTime? from = UseTimeRange ? FromDate : null;
-        DateTime? to = UseTimeRange ? ToDate : null;
 
         // 空关键词、未勾选时间范围且未勾选仅看 NG 时，明确提示而不是静默查全部。
         if (kw == null && !UseTimeRange && !FilterNgOnly)
@@ -342,34 +355,14 @@ public partial class HistoryQueryViewModel : ObservableObject
             return;
         }
 
-        var (list, total) = await _repo.QueryRecordsPagedAsync(
-            type, kw, from, to, maxRows: PageSize, skipRows: 0, ngOnly: FilterNgOnly);
-        var counts = await _repo.GetRecordCountsAsync(type, kw, from, to, ngOnly: FilterNgOnly);
-        _lastQueryType = type;
-        _lastKeyword = kw;
-        _lastFromDate = from;
-        _lastToDate = to;
-        _lastNgOnly = FilterNgOnly;
-        TotalRecordCount = counts.Total;
-        QueryOkCount = counts.Ok;
-        QueryNgCount = counts.Ng;
-        _isUpdatingRecords = true;
-        try
-        {
-            Records.Clear();
-            foreach (var item in list) Records.Add(item);
-        }
-        finally
-        {
-            _isUpdatingRecords = false;
-        }
-        RecordView.Refresh();
-        HasQueried = true;
-        UpdateVisibleRecordCount();
-        OnPropertyChanged(nameof(CanLoadMore));
-        SetStatus(counts.Total > Records.Count
-            ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Use Load more for older rows; table search only filters loaded records.", Records.Count, counts.Total)
-            : Loc.F("MsgHistoryFound", "Found {0} record(s).", Records.Count));
+        ClearQualityDrilldown();
+        var query = new HistoryRecordQuery(
+            QueryType: type,
+            Keyword: kw,
+            FromInclusive: UseTimeRange ? FromDate.Date : null,
+            ToExclusive: UseTimeRange ? ToDate.Date.AddDays(1) : null,
+            Result: FilterNgOnly ? "NG" : null);
+        await ExecuteQueryAsync(query);
     }
 
     /// <summary>
@@ -379,31 +372,9 @@ public partial class HistoryQueryViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRefresh))]
     private async Task RefreshAsync()
     {
-        if (!HasQueried) return;
+        if (!HasQueried || _lastHistoryQuery == null) return;
         ExportAllMatching = false;
-        var (list, total) = await _repo.QueryRecordsPagedAsync(
-            _lastQueryType, _lastKeyword, _lastFromDate, _lastToDate,
-            maxRows: PageSize, skipRows: 0, ngOnly: _lastNgOnly);
-        var counts = await _repo.GetRecordCountsAsync(
-            _lastQueryType, _lastKeyword, _lastFromDate, _lastToDate, ngOnly: _lastNgOnly);
-        TotalRecordCount = counts.Total;
-        QueryOkCount = counts.Ok;
-        QueryNgCount = counts.Ng;
-        _isUpdatingRecords = true;
-        try
-        {
-            Records.Clear();
-            foreach (var item in list) Records.Add(item);
-        }
-        finally
-        {
-            _isUpdatingRecords = false;
-        }
-        RecordView.Refresh();
-        UpdateVisibleRecordCount();
-        SetStatus(counts.Total > Records.Count
-            ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Use Load more for older rows; table search only filters loaded records.", Records.Count, counts.Total)
-            : Loc.F("MsgHistoryFound", "Found {0} record(s).", Records.Count));
+        await ExecuteQueryAsync(_lastHistoryQuery);
     }
 
     public bool CanRefresh => HasQueried && !QueryCommand.IsRunning && RefreshCommand?.IsRunning != true;
@@ -416,27 +387,27 @@ public partial class HistoryQueryViewModel : ObservableObject
         IsLoadingMore = true;
         try
         {
-            var (list, _) = await _repo.QueryRecordsPagedAsync(
-                _lastQueryType, _lastKeyword, _lastFromDate, _lastToDate,
-                maxRows: PageSize, skipRows: Records.Count, ngOnly: _lastNgOnly);
-            var counts = await _repo.GetRecordCountsAsync(
-                _lastQueryType, _lastKeyword, _lastFromDate, _lastToDate, ngOnly: _lastNgOnly);
+            if (_lastHistoryQuery == null) return;
+            var page = await _repo.QueryRecordsPageAsync(
+                _lastHistoryQuery,
+                maxRows: PageSize,
+                skipRows: Records.Count);
             _isUpdatingRecords = true;
             try
             {
-                foreach (var item in list) Records.Add(item);
+                foreach (var item in page.Records) Records.Add(item);
             }
             finally
             {
                 _isUpdatingRecords = false;
             }
             RecordView.Refresh();
-            TotalRecordCount = counts.Total;
-            QueryOkCount = counts.Ok;
-            QueryNgCount = counts.Ng;
+            TotalRecordCount = page.TotalCount;
+            QueryOkCount = page.OkCount;
+            QueryNgCount = page.NgCount;
             UpdateVisibleRecordCount();
-            SetStatus(counts.Total > Records.Count
-                ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Use Load more for older rows; table search only filters loaded records.", Records.Count, counts.Total)
+            SetStatus(page.TotalCount > Records.Count
+                ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Use Load more for older rows; table search only filters loaded records.", Records.Count, page.TotalCount)
                 : Loc.F("MsgHistoryFound", "Found {0} record(s).", Records.Count));
         }
         catch (Exception ex)
@@ -449,6 +420,147 @@ public partial class HistoryQueryViewModel : ObservableObject
             OnPropertyChanged(nameof(CanLoadMore));
         }
     }
+
+    /// <summary>接收质量统计页的结构化下钻条件，并保留原始精确时间和规格版本。</summary>
+    public async Task ApplyQualityDrilldownAsync(
+        QualityDrilldownRequest request,
+        CancellationToken ct = default)
+    {
+        if (request.ToExclusive <= request.FromInclusive)
+            throw new ArgumentException("Quality drilldown end must be later than start.", nameof(request));
+
+        _isApplyingQualityDrilldown = true;
+        try
+        {
+            _qualityDrilldown = request;
+            HasQualityDrilldown = true;
+            IsNgOnlyLocked = request.ItemMustBeNg || !string.IsNullOrWhiteSpace(request.Result);
+            QueryFieldIndex = string.IsNullOrWhiteSpace(request.ModelName) ? 0 : 3;
+            Keyword = request.ModelName?.Trim() ?? string.Empty;
+            UseTimeRange = true;
+            FromDate = request.FromInclusive.Date;
+            ToDate = request.ToExclusive.AddTicks(-1).Date;
+            FilterNgOnly = string.Equals(request.Result, "NG", StringComparison.OrdinalIgnoreCase);
+            RecordFilter = string.Empty;
+            QualityDrilldownText = BuildQualityDrilldownText(request);
+
+            var query = new HistoryRecordQuery(
+                FromInclusive: request.FromInclusive,
+                ToExclusive: request.ToExclusive,
+                ModelName: request.ModelName,
+                LineNum: request.LineNum,
+                Result: request.Result,
+                ItemKey: request.ItemKey,
+                ItemMustBeNg: request.ItemMustBeNg,
+                SpecVersionKey: request.SpecVersionKey,
+                LegacySpecOnly: request.LegacySpecOnly);
+            await ExecuteQueryAsync(query, ct);
+        }
+        finally
+        {
+            _isApplyingQualityDrilldown = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ClearQualityDrilldownAsync()
+    {
+        ClearQualityDrilldown();
+        await QueryAsync();
+    }
+
+    /// <summary>语言切换后重建下钻说明，不重新查询数据库。</summary>
+    public void RefreshLocalizedText()
+    {
+        if (_qualityDrilldown != null)
+            QualityDrilldownText = BuildQualityDrilldownText(_qualityDrilldown);
+    }
+
+    private async Task ExecuteQueryAsync(
+        HistoryRecordQuery query,
+        CancellationToken ct = default)
+    {
+        ExportAllMatching = false;
+        var page = await _repo.QueryRecordsPageAsync(query, PageSize, 0, ct);
+        _lastHistoryQuery = query;
+        SelectedRecord = null;
+        IsDetailOpen = false;
+        TotalRecordCount = page.TotalCount;
+        QueryOkCount = page.OkCount;
+        QueryNgCount = page.NgCount;
+
+        _isUpdatingRecords = true;
+        try
+        {
+            Records.Clear();
+            foreach (var record in page.Records) Records.Add(record);
+        }
+        finally
+        {
+            _isUpdatingRecords = false;
+        }
+
+        RecordView.Refresh();
+        HasQueried = true;
+        UpdateVisibleRecordCount();
+        OnPropertyChanged(nameof(CanLoadMore));
+        SetStatus(page.TotalCount > Records.Count
+            ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Use Load more for older rows; table search only filters loaded records.", Records.Count, page.TotalCount)
+            : Loc.F("MsgHistoryFound", "Found {0} record(s).", Records.Count));
+    }
+
+    private void ClearQualityDrilldown()
+    {
+        _qualityDrilldown = null;
+        HasQualityDrilldown = false;
+        QualityDrilldownText = string.Empty;
+        IsNgOnlyLocked = false;
+    }
+
+    private static string BuildQualityDrilldownText(QualityDrilldownRequest request)
+    {
+        var parts = new List<string>
+        {
+            request.Source switch
+            {
+                QualityDrilldownSource.NgReason => Loc.T("QaDrillSourceReason", "NG reason"),
+                QualityDrilldownSource.Capability => Loc.T("QaDrillSourceCapability", "Process capability"),
+                QualityDrilldownSource.Alert => Loc.T("QaDrillSourceAlert", "Quality alert"),
+                _ => Loc.T("QaDrillSourceBucket", "Yield group")
+            },
+            $"{request.FromInclusive:yyyy-MM-dd HH:mm:ss} ~ {request.ToExclusive.AddTicks(-1):yyyy-MM-dd HH:mm:ss}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(request.ModelName))
+            parts.Add(Loc.F("QaDrillModel", "Model {0}", request.ModelName));
+        if (request.LineNum.HasValue)
+            parts.Add(Loc.F("QaDrillLine", "Line {0}", request.LineNum.Value));
+        if (!string.IsNullOrWhiteSpace(request.Result))
+            parts.Add(Loc.F("QaDrillResult", "Result {0}", request.Result));
+        if (!string.IsNullOrWhiteSpace(request.ItemKey))
+        {
+            string item = ItemLabel(request.ItemKey);
+            parts.Add(request.ItemMustBeNg
+                ? Loc.F("QaDrillFailedItem", "Failed item {0}", item)
+                : Loc.F("QaDrillMeasuredItem", "Measured item {0}", item));
+        }
+        if (!string.IsNullOrWhiteSpace(request.SpecVersionKey) || request.LegacySpecOnly)
+            parts.Add(Loc.T("QaDrillSpecVersion", "Matching specification version"));
+
+        return Loc.F("QaDrillPrefix", "From quality statistics: {0}", string.Join(" · ", parts));
+    }
+
+    private static string ItemLabel(string key) => key switch
+    {
+        QualityStatisticsKeys.ItemFlow => Loc.T("QaItemFlow", "Air flow"),
+        QualityStatisticsKeys.ItemPower => Loc.T("QaItemPower", "Input power"),
+        QualityStatisticsKeys.ItemCurrent => Loc.T("QaItemCurrent", "Open current"),
+        QualityStatisticsKeys.ItemP2 => Loc.T("QaItemP2", "Suction power"),
+        QualityStatisticsKeys.ItemEfficiency => Loc.T("QaItemEfficiency", "Efficiency"),
+        QualityStatisticsKeys.ItemVacuum => Loc.T("QaItemVacuum", "Max vacuum"),
+        QualityStatisticsKeys.UnknownReason => Loc.T("QaItemUnknown", "Unidentified"),
+        _ => key
+    };
 
     private void SetStatus(string message, bool isError = false)
     {
@@ -574,8 +686,9 @@ public partial class HistoryQueryViewModel : ObservableObject
                 {
                     UpdateExportProgress(15, Loc.T("MsgExportQuerying", "Querying all matching records..."));
                     linked.Token.ThrowIfCancellationRequested();
-                    list = await _repo.QueryRecordsAsync(
-                        _lastQueryType, _lastKeyword, _lastFromDate, _lastToDate, _lastNgOnly, linked.Token);
+                    if (_lastHistoryQuery == null)
+                        return new List<TestRecord>();
+                    list = await _repo.QueryRecordsAsync(_lastHistoryQuery, linked.Token);
                 }
                 else
                 {

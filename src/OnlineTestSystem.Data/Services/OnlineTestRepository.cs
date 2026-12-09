@@ -13,6 +13,30 @@ public enum HistoryQueryType
     ByTimeRange
 }
 
+/// <summary>
+/// 历史记录查询条件。ToExclusive 使用半开区间；普通历史页仍由日期控件转换成整天边界，
+/// 质量统计下钻可保留小时、班次和预警窗口的精确时间。
+/// </summary>
+public sealed record HistoryRecordQuery(
+    HistoryQueryType QueryType = HistoryQueryType.All,
+    string? Keyword = null,
+    DateTime? FromInclusive = null,
+    DateTime? ToExclusive = null,
+    string? ModelName = null,
+    int? LineNum = null,
+    string? Result = null,
+    string? ItemKey = null,
+    bool ItemMustBeNg = false,
+    string? SpecVersionKey = null,
+    bool LegacySpecOnly = false);
+
+/// <summary>一次历史分页查询的记录与全量计数。</summary>
+public sealed record HistoryRecordPage(
+    List<TestRecord> Records,
+    int TotalCount,
+    int OkCount,
+    int NgCount);
+
 public sealed class OnlineTestRepository
 {
     private readonly IDbContextFactory<AppDbContext> _factory;
@@ -485,14 +509,67 @@ public sealed class OnlineTestRepository
         bool ngOnly = false,
         CancellationToken ct = default)
     {
+        var page = await QueryRecordsPageAsync(
+            LegacyQuery(queryType, keyword, fromDate, toDate, ngOnly),
+            maxRows,
+            skipRows,
+            ct);
+        return (page.Records, page.TotalCount);
+    }
+
+    public async Task<(List<TestRecord> Records, int TotalCount)> QueryRecordsPagedAsync(
+        HistoryRecordQuery query,
+        int maxRows = 1000,
+        int skipRows = 0,
+        CancellationToken ct = default)
+    {
+        var page = await QueryRecordsPageAsync(query, maxRows, skipRows, ct);
+        return (page.Records, page.TotalCount);
+    }
+
+    /// <summary>
+    /// 分页查询并一次返回全量 OK/NG 计数。测量项或规格版本过滤需要复用同一套
+    /// TestReportDataBuilder 口径，因此这类查询会在内存中解析一次候选记录。
+    /// </summary>
+    public async Task<HistoryRecordPage> QueryRecordsPageAsync(
+        HistoryRecordQuery query,
+        int maxRows = 1000,
+        int skipRows = 0,
+        CancellationToken ct = default)
+    {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        var q = BuildRecordQuery(db, queryType, keyword, fromDate, toDate, ngOnly);
+        var q = BuildRecordQuery(db, query);
+        int pageSize = Math.Clamp(maxRows, 1, 5000);
+        int offset = Math.Max(0, skipRows);
+
+        if (RequiresRecordAnalysis(query))
+        {
+            var matching = await FilterAnalyzedRecordsAsync(db, q, query, ct);
+            matching = matching
+                .OrderByDescending(x => x.AddTime)
+                .ThenByDescending(x => x.RecId)
+                .ToList();
+
+            return new HistoryRecordPage(
+                matching.Skip(offset).Take(pageSize).ToList(),
+                matching.Count,
+                CountResult(matching, "OK"),
+                CountResult(matching, "NG"));
+        }
+
         int total = await q.CountAsync(ct);
-        var rows = await q.OrderByDescending(x => x.AddTime)
-            .Skip(Math.Max(0, skipRows))
-            .Take(Math.Clamp(maxRows, 1, 5000))
+        int ok = await q.CountAsync(
+            x => EF.Functions.Collate(x.TestValue, "NOCASE") == "OK", ct);
+        int ng = await q.CountAsync(
+            x => EF.Functions.Collate(x.TestValue, "NOCASE") == "NG", ct);
+        var rows = await q
+            .OrderByDescending(x => x.AddTime)
+            .ThenByDescending(x => x.RecId)
+            .Skip(offset)
+            .Take(pageSize)
             .ToListAsync(ct);
-        return (rows, total);
+
+        return new HistoryRecordPage(rows, total, ok, ng);
     }
 
     public async Task<List<TestRecord>> QueryRecordsAsync(
@@ -503,9 +580,29 @@ public sealed class OnlineTestRepository
         bool ngOnly = false,
         CancellationToken ct = default)
     {
+        return await QueryRecordsAsync(
+            LegacyQuery(queryType, keyword, fromDate, toDate, ngOnly),
+            ct);
+    }
+
+    public async Task<List<TestRecord>> QueryRecordsAsync(
+        HistoryRecordQuery query,
+        CancellationToken ct = default)
+    {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        return await BuildRecordQuery(db, queryType, keyword, fromDate, toDate, ngOnly)
+        var q = BuildRecordQuery(db, query);
+        if (RequiresRecordAnalysis(query))
+        {
+            var matching = await FilterAnalyzedRecordsAsync(db, q, query, ct);
+            return matching
+                .OrderByDescending(x => x.AddTime)
+                .ThenByDescending(x => x.RecId)
+                .ToList();
+        }
+
+        return await q
             .OrderByDescending(x => x.AddTime)
+            .ThenByDescending(x => x.RecId)
             .ToListAsync(ct);
     }
 
@@ -518,8 +615,26 @@ public sealed class OnlineTestRepository
         bool ngOnly = false,
         CancellationToken ct = default)
     {
+        return await GetRecordCountsAsync(
+            LegacyQuery(queryType, keyword, fromDate, toDate, ngOnly),
+            ct);
+    }
+
+    public async Task<(int Total, int Ok, int Ng)> GetRecordCountsAsync(
+        HistoryRecordQuery query,
+        CancellationToken ct = default)
+    {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        var q = BuildRecordQuery(db, queryType, keyword, fromDate, toDate, ngOnly);
+        var q = BuildRecordQuery(db, query);
+        if (RequiresRecordAnalysis(query))
+        {
+            var matching = await FilterAnalyzedRecordsAsync(db, q, query, ct);
+            return (
+                matching.Count,
+                CountResult(matching, "OK"),
+                CountResult(matching, "NG"));
+        }
+
         int total = await q.CountAsync(ct);
         int ok = await q.CountAsync(x => EF.Functions.Collate(x.TestValue, "NOCASE") == "OK", ct);
         int ng = await q.CountAsync(x => EF.Functions.Collate(x.TestValue, "NOCASE") == "NG", ct);
@@ -546,17 +661,13 @@ public sealed class OnlineTestRepository
 
     private static IQueryable<TestRecord> BuildRecordQuery(
         AppDbContext db,
-        HistoryQueryType queryType,
-        string? keyword,
-        DateTime? fromDate,
-        DateTime? toDate,
-        bool ngOnly = false)
+        HistoryRecordQuery query)
     {
         IQueryable<TestRecord> q = db.TestRecords.AsNoTracking();
 
         // 字段条件与时间条件相互独立、可叠加（原 ByTimeRange 互斥分支导致"填了关键字却查全部"）。
-        var term = keyword?.Trim() ?? string.Empty;
-        switch (queryType)
+        var term = query.Keyword?.Trim() ?? string.Empty;
+        switch (query.QueryType)
         {
             case HistoryQueryType.ByRecId when !string.IsNullOrEmpty(term):
                 q = q.Where(x => x.RecId == term);
@@ -569,18 +680,114 @@ public sealed class OnlineTestRepository
                 break;
         }
 
-        if (fromDate.HasValue)
+        if (!string.IsNullOrWhiteSpace(query.ModelName))
         {
-            var from = fromDate.Value.Date;
-            q = q.Where(x => x.AddTime >= from);
+            string modelName = query.ModelName.Trim();
+            q = q.Where(x => EF.Functions.Collate(x.ModelName, "NOCASE") == modelName);
         }
-        if (toDate.HasValue)
+        if (query.LineNum.HasValue)
+            q = q.Where(x => x.LineNum == query.LineNum.Value);
+        if (query.FromInclusive.HasValue)
+            q = q.Where(x => x.AddTime >= query.FromInclusive.Value);
+        if (query.ToExclusive.HasValue)
+            q = q.Where(x => x.AddTime < query.ToExclusive.Value);
+        if (!string.IsNullOrWhiteSpace(query.Result))
         {
-            var to = toDate.Value.Date.AddDays(1);
-            q = q.Where(x => x.AddTime < to);
+            string result = query.Result.Trim();
+            q = q.Where(x => EF.Functions.Collate(x.TestValue, "NOCASE") == result);
         }
-        if (ngOnly)
-            q = q.Where(x => EF.Functions.Collate(x.TestValue, "NOCASE") == "NG");
         return q;
+    }
+
+    private static HistoryRecordQuery LegacyQuery(
+        HistoryQueryType queryType,
+        string? keyword,
+        DateTime? fromDate,
+        DateTime? toDate,
+        bool ngOnly)
+        => new(
+            QueryType: queryType,
+            Keyword: keyword,
+            FromInclusive: fromDate?.Date,
+            ToExclusive: toDate.HasValue ? toDate.Value.Date.AddDays(1) : null,
+            Result: ngOnly ? "NG" : null);
+
+    private static bool RequiresRecordAnalysis(HistoryRecordQuery query)
+        => !string.IsNullOrWhiteSpace(query.ItemKey)
+           || !string.IsNullOrWhiteSpace(query.SpecVersionKey)
+           || query.LegacySpecOnly;
+
+    private static async Task<List<TestRecord>> FilterAnalyzedRecordsAsync(
+        AppDbContext db,
+        IQueryable<TestRecord> candidates,
+        HistoryRecordQuery query,
+        CancellationToken ct)
+    {
+        var records = await candidates.ToListAsync(ct);
+        if (records.Count == 0) return records;
+
+        var models = await db.VacuumSettings.AsNoTracking().ToListAsync(ct);
+        var modelByName = models
+            .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var builder = new TestReportDataBuilder();
+
+        var filtered = new List<TestRecord>(records.Count);
+        foreach (var record in records)
+        {
+            var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
+            if (query.LegacySpecOnly && snapshot != null) continue;
+            if (!string.IsNullOrWhiteSpace(query.SpecVersionKey))
+            {
+                if (snapshot == null
+                    || !string.Equals(
+                        QualityStatisticsService.SnapshotKey(snapshot),
+                        query.SpecVersionKey,
+                        StringComparison.Ordinal))
+                    continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(query.ItemKey))
+            {
+                modelByName.TryGetValue(record.ModelName ?? string.Empty, out var model);
+                var items = builder.BuildMeasuredItems(record, model);
+                if (string.Equals(
+                        query.ItemKey,
+                        QualityStatisticsKeys.UnknownReason,
+                        StringComparison.Ordinal))
+                {
+                    if (!string.Equals(record.TestValue, "NG", StringComparison.OrdinalIgnoreCase)
+                        || items.Any(x => x.Status == JudgementStatus.Ng))
+                        continue;
+                }
+                else if (query.ItemMustBeNg)
+                {
+                    if (!items.Any(x =>
+                            string.Equals(x.Key, query.ItemKey, StringComparison.Ordinal)
+                            && x.Status == JudgementStatus.Ng))
+                        continue;
+                }
+                else if (!items.Any(x =>
+                             string.Equals(x.Key, query.ItemKey, StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+            }
+
+            filtered.Add(record);
+        }
+
+        return filtered;
+    }
+
+    private static int CountResult(IEnumerable<TestRecord> records, string result)
+    {
+        int count = 0;
+        foreach (var record in records)
+        {
+            if (string.Equals(record.TestValue, result, StringComparison.OrdinalIgnoreCase))
+                count++;
+        }
+        return count;
     }
 }

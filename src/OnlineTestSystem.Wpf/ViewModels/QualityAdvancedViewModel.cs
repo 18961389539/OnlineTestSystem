@@ -53,6 +53,23 @@ public sealed class AdvancedEventItem
     public string CumulativeText { get; init; } = string.Empty;
 }
 
+/// <summary>设备事件/规格变更/质量桶合并后的时间线展示行。</summary>
+public sealed class AdvancedTimelineItem
+{
+    public string TimeText { get; init; } = string.Empty;
+    public string TypeText { get; init; } = string.Empty;
+    public string TitleText { get; init; } = string.Empty;
+    public string ScopeText { get; init; } = string.Empty;
+    public string DetailText { get; init; } = string.Empty;
+    public string ImpactText { get; init; } = string.Empty;
+    public bool IsProduction { get; init; }
+    public bool IsDeviceEvent { get; init; }
+    public bool IsSpecChange { get; init; }
+    public bool IsDowntime { get; init; }
+    public bool IsImproved { get; init; }
+    public bool IsDeclined { get; init; }
+}
+
 /// <summary>趋势预测的一行。</summary>
 public sealed class AdvancedTrendItem
 {
@@ -113,6 +130,7 @@ public partial class QualityAdvancedViewModel : ObservableObject
     public ObservableCollection<AdvancedPatternItem> DefectPatterns { get; } = new();
     public ObservableCollection<AdvancedPairItem> DefectPairs { get; } = new();
     public ObservableCollection<AdvancedEventItem> DeviceEventPareto { get; } = new();
+    public ObservableCollection<AdvancedTimelineItem> Timeline { get; } = new();
     public ObservableCollection<AdvancedTrendItem> TrendForecasts { get; } = new();
     public ObservableCollection<AdvancedDistributionItem> Distributions { get; } = new();
     public ObservableCollection<AdvancedBinItem> DistributionBins { get; } = new();
@@ -129,6 +147,8 @@ public partial class QualityAdvancedViewModel : ObservableObject
     [ObservableProperty] private bool _hasPatterns;
     [ObservableProperty] private bool _hasPairs;
     [ObservableProperty] private bool _hasEvents;
+    [ObservableProperty] private bool _hasTimeline;
+    [ObservableProperty] private bool _timelineTruncated;
     [ObservableProperty] private bool _hasTrends;
     [ObservableProperty] private bool _hasDistributions;
     [ObservableProperty] private bool _hasBins;
@@ -137,6 +157,7 @@ public partial class QualityAdvancedViewModel : ObservableObject
     [ObservableProperty] private string _changesHint = string.Empty;
     [ObservableProperty] private string _patternsHint = string.Empty;
     [ObservableProperty] private string _eventsHint = string.Empty;
+    [ObservableProperty] private string _timelineHint = string.Empty;
     [ObservableProperty] private string _trendHint = string.Empty;
     [ObservableProperty] private string _distributionHint = string.Empty;
     [ObservableProperty] private string _histogramTitle = string.Empty;
@@ -153,6 +174,9 @@ public partial class QualityAdvancedViewModel : ObservableObject
         ChangesHint = Loc.T("QaAdvChangesHint", "Compare 7 days before and after each spec snapshot change.");
         PatternsHint = Loc.T("QaAdvPatternsHint", "Measurement items failing together on the same unit.");
         EventsHint = Loc.T("QaAdvEventsHint", "Device events grouped by device and kind; line stops use the 10-minute rule.");
+        TimelineHint = Loc.T(
+            "QaAdvTimelineHint",
+            "Latest first. Hourly quality, device events, line stops and spec changes share one timeline.");
         TrendHint = Loc.T("QaAdvTrendHint", "Linear extrapolation over daily buckets (7 days ahead); direction only.");
         DistributionHint = Loc.T("QaAdvDistHint", "Select a row to view its histogram; limits come from the latest spec snapshot.");
         HistogramTitle = Loc.T("QaAdvHistogram", "Distribution histogram");
@@ -222,6 +246,9 @@ public partial class QualityAdvancedViewModel : ObservableObject
         ChangesHint = Loc.T("QaAdvChangesHint", "Compare 7 days before and after each spec snapshot change.");
         PatternsHint = Loc.T("QaAdvPatternsHint", "Measurement items failing together on the same unit.");
         EventsHint = Loc.T("QaAdvEventsHint", "Device events grouped by device and kind; line stops use the 10-minute rule.");
+        TimelineHint = Loc.T(
+            "QaAdvTimelineHint",
+            "Latest first. Hourly quality, device events, line stops and spec changes share one timeline.");
         TrendHint = Loc.T("QaAdvTrendHint", "Linear extrapolation over daily buckets (7 days ahead); direction only.");
         DistributionHint = Loc.T("QaAdvDistHint", "Select a row to view its histogram; limits come from the latest spec snapshot.");
         HistogramTitle = Loc.T("QaAdvHistogram", "Distribution histogram");
@@ -256,6 +283,7 @@ public partial class QualityAdvancedViewModel : ObservableObject
         ApplyChanges(summary.ChangeComparisons);
         ApplyPatterns(summary.DefectPatterns, summary.DefectPairs);
         ApplyEvents(summary.DeviceEventPareto, summary.Downtime);
+        ApplyTimeline(summary.Timeline, summary.TimelineTruncated);
         ApplyTrends(summary.TrendForecasts);
         ApplyDistributions(summary.Distributions);
     }
@@ -370,6 +398,137 @@ public partial class QualityAdvancedViewModel : ObservableObject
                 downtime.TotalMinutes,
                 downtime.AverageMinutes,
                 downtime.LongestMinutes);
+    }
+
+    private void ApplyTimeline(
+        IReadOnlyList<QualityTimelineEntry> entries,
+        bool truncated)
+    {
+        Timeline.Clear();
+        TimelineTruncated = truncated;
+
+        foreach (var entry in entries)
+        {
+            string typeText;
+            string titleText;
+            string detailText;
+            string impactText = BuildTimelineImpact(entry);
+
+            switch (entry.Kind)
+            {
+                case QualityTimelineEntryKind.Production:
+                    typeText = Loc.T("QaAdvTimelineProduction", "Hourly quality");
+                    titleText = Loc.F(
+                        "QaAdvTimelineProductionTitle",
+                        "{0}% yield · {1} tested · OK {2} · NG {3}",
+                        entry.YieldPercent,
+                        entry.Total,
+                        entry.Ok,
+                        entry.Ng);
+                    detailText = entry.Until.HasValue
+                        ? Loc.F(
+                            "QaAdvTimelineProductionWindow",
+                            "{0:HH:mm} ~ {1:HH:mm}",
+                            entry.At,
+                            entry.Until.Value)
+                        : string.Empty;
+                    break;
+
+                case QualityTimelineEntryKind.DeviceEvent:
+                    typeText = Loc.T("QaAdvTimelineDevice", "Device event");
+                    titleText = $"{DeviceLabel(entry.Device)} · {EventKindLabel(entry.EventKind)}";
+                    detailText = string.IsNullOrWhiteSpace(entry.Message)
+                        ? Loc.T("QaAdvTimelineNoMessage", "No event detail recorded.")
+                        : entry.Message;
+                    break;
+
+                case QualityTimelineEntryKind.SpecChange:
+                    typeText = Loc.T("QaAdvTimelineSpec", "Specification change");
+                    titleText = Loc.T("QaAdvTimelineSpecTitle", "Specification version changed");
+                    detailText = entry.ChangedKeys.Count == 0
+                        ? Loc.T("QaAdvTimelineSpecUnknown", "Changed fields were not identified.")
+                        : string.Join(
+                            Loc.T("QaAdvJoin", " · "),
+                            entry.ChangedKeys.Select(ChangeKeyLabel));
+                    break;
+
+                default:
+                    typeText = Loc.T("QaAdvTimelineDowntime", "Line stop");
+                    double minutes = entry.Until.HasValue
+                        ? Math.Round((entry.Until.Value - entry.At).TotalMinutes, 1)
+                        : 0;
+                    titleText = Loc.F(
+                        "QaAdvTimelineDowntimeTitle",
+                        "Line stopped for {0} min",
+                        minutes);
+                    detailText = entry.Until.HasValue
+                        ? Loc.F(
+                            "QaAdvTimelineDowntimeWindow",
+                            "{0:MM-dd HH:mm:ss} ~ {1:MM-dd HH:mm:ss}",
+                            entry.At,
+                            entry.Until.Value)
+                        : string.Empty;
+                    break;
+            }
+
+            Timeline.Add(new AdvancedTimelineItem
+            {
+                TimeText = entry.At.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture),
+                TypeText = typeText,
+                TitleText = titleText,
+                ScopeText = BuildTimelineScope(entry),
+                DetailText = detailText,
+                ImpactText = impactText,
+                IsProduction = entry.Kind == QualityTimelineEntryKind.Production,
+                IsDeviceEvent = entry.Kind == QualityTimelineEntryKind.DeviceEvent,
+                IsSpecChange = entry.Kind == QualityTimelineEntryKind.SpecChange,
+                IsDowntime = entry.Kind == QualityTimelineEntryKind.Downtime,
+                IsImproved = entry.YieldDeltaPoints > 0.05,
+                IsDeclined = entry.YieldDeltaPoints < -0.05
+            });
+        }
+
+        HasTimeline = Timeline.Count > 0;
+    }
+
+    private static string BuildTimelineScope(QualityTimelineEntry entry)
+    {
+        var scope = new List<string>();
+        if (!string.IsNullOrWhiteSpace(entry.ModelName))
+            scope.Add(entry.ModelName);
+        if (entry.LineNum.HasValue)
+            scope.Add(Loc.F("QaAdvTimelineLine", "Line {0}", entry.LineNum.Value));
+        if (entry.Kind == QualityTimelineEntryKind.DeviceEvent)
+            scope.Add(Loc.T("QaAdvTimelineAllModels", "All records in current filter"));
+        return string.Join(Loc.T("QaAdvJoin", " · "), scope);
+    }
+
+    private static string BuildTimelineImpact(QualityTimelineEntry entry)
+    {
+        if (entry.Kind == QualityTimelineEntryKind.Production)
+            return entry.Ng == 0
+                ? Loc.T("QaAdvTimelineNoNg", "No NG in this hour")
+                : Loc.F("QaAdvTimelineNgCount", "NG {0} of {1}", entry.Ng, entry.Total);
+
+        if (!entry.BeforeYieldPercent.HasValue && !entry.AfterYieldPercent.HasValue)
+            return string.Empty;
+
+        string before = entry.BeforeYieldPercent.HasValue
+            ? PercentText(entry.BeforeYieldPercent.Value)
+            : "—";
+        string after = entry.AfterYieldPercent.HasValue
+            ? PercentText(entry.AfterYieldPercent.Value)
+            : "—";
+        string delta = entry.YieldDeltaPoints.HasValue
+            ? FormatSigned(entry.YieldDeltaPoints, "+0.0;-0.0;0", " pt")
+            : "—";
+
+        return Loc.F(
+            "QaAdvTimelineImpact",
+            "Yield: before {0} · after {1} · Δ {2}",
+            before,
+            after,
+            delta);
     }
 
     private void ApplyTrends(IReadOnlyList<TrendForecastRow> rows)

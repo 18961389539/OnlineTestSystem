@@ -127,6 +127,7 @@ public partial class MainWindow : Window
             _vm.RefreshLocalizedText(language);
             _modelSettingsVm?.RefreshLocalizedText();
             _systemSettingsVm?.RefreshLocalizedText();
+            _historyVm?.RefreshLocalizedText();
         }
         catch (Exception ex)
         {
@@ -564,6 +565,7 @@ public partial class MainWindow : Window
             case WorkbenchPage.Quality:
                 // 质量统计只读库，不占硬件，也不需要暂停监控
                 _qualityVm ??= _services.GetRequiredService<QualityStatsViewModel>();
+                _qualityVm.DrilldownRequested = OpenQualityDrilldownAsync;
                 QualityPage.Bind(_qualityVm);
                 await _qualityVm.ActivateAsync();
                 break;
@@ -604,6 +606,21 @@ public partial class MainWindow : Window
 
         if (target == WorkbenchPage.TestBench)
             FocusBarcodeInput();
+    }
+
+    private async Task OpenQualityDrilldownAsync(QualityDrilldownRequest request)
+    {
+        try
+        {
+            await SwitchPageAsync(WorkbenchPage.History);
+            if (_historyVm != null)
+                await _historyVm.ApplyQualityDrilldownAsync(request);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Open quality drilldown failed");
+            UiNotifier.Error(Loc.F("MsgQualityDrilldownFailed", "Failed to open history records: {0}", ex.Message));
+        }
     }
 
     private void FocusBarcodeInput()
