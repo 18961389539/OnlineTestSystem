@@ -280,9 +280,25 @@
                                     Background="{DynamicResource Brush.DangerSurface}"
                                     BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
                                     Visibility="{Binding HasError, Converter={StaticResource BoolToVisibilityConverter}}">
-                                <TextBlock Text="{Binding LastError}" TextWrapping="Wrap"
-                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                           Foreground="{DynamicResource Brush.DangerText}" />
+                                <DockPanel>
+                                    <Button x:Name="BtnTroubleshootDevice" DockPanel.Dock="Right"
+                                            Content="{DynamicResource BtnTroubleshoot}"
+                                            Height="24" Padding="10,0" Margin="10,0,0,0"
+                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                            Style="{StaticResource DialogButton}"
+                                            controls:ToolTipAssistant.Title="{DynamicResource BtnTroubleshoot}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipTroubleshootDetail}"
+                                            Click="OnTroubleshootClick" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding LastError}" TextWrapping="Wrap"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.DangerText}" />
+                                        <TextBlock Text="{DynamicResource OpsErrorNextStep}" TextWrapping="Wrap"
+                                                   Margin="0,3,0,0"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextSecondary}" />
+                                    </StackPanel>
+                                </DockPanel>
                             </Border>
                         </StackPanel>
 

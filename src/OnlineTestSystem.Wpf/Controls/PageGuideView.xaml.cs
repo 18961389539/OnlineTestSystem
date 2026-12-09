@@ -8,7 +8,6 @@ namespace OnlineTestSystem.Wpf.Controls;
 
 public partial class PageGuideView : UserControl
 {
-    private static HelpWindow? _helpWindow;
     private static readonly Regex NumberedLine = new(@"^\d+[）)]", RegexOptions.Compiled);
 
     public static readonly DependencyProperty BodyProperty = DependencyProperty.Register(
@@ -194,15 +193,6 @@ public partial class PageGuideView : UserControl
 
     private void OnOpenManualClick(object sender, RoutedEventArgs e)
     {
-        if (_helpWindow is { IsLoaded: true })
-        {
-            _helpWindow.SelectPage(ManualPageIndex);
-            _helpWindow.Activate();
-            return;
-        }
-
-        _helpWindow = new HelpWindow(ManualPageIndex) { Owner = Window.GetWindow(this) };
-        _helpWindow.Closed += (_, _) => _helpWindow = null;
-        _helpWindow.Show();
+        HelpWindow.ShowOrActivate(Window.GetWindow(this), ManualPageIndex);
     }
 }

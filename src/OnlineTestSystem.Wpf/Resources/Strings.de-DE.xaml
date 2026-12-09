@@ -121,13 +121,13 @@
 
     <!-- SplashWindow -->
     <sys:String x:Key="SplashLicensed">Lizenz für Produktionslinie</sys:String>
-    <sys:String x:Key="SplashLoading">System lädt……</sys:String>
+    <sys:String x:Key="SplashLoading">System wird geladen...</sys:String>
     <sys:String x:Key="SplashInitDatabase">Datenbank wird initialisiert...</sys:String>
     <sys:String x:Key="SplashLoadConfig">Konfiguration wird geladen...</sys:String>
     <sys:String x:Key="SplashRetryPending">Nicht gespeicherte Testergebnisse werden erneut gespeichert...</sys:String>
     <sys:String x:Key="SplashConnectHardware">Hardware wird verbunden...</sys:String>
     <sys:String x:Key="SplashReady">Bereit</sys:String>
-    <sys:String x:Key="SplashVersion">Version: 2026.08 (SQLite + EF Core)</sys:String>
+    <sys:String x:Key="SplashVersion">Version: v{0}</sys:String>
     <sys:String x:Key="SplashWarning">Warnung: Software für industrielle Anlagen</sys:String>
     <sys:String x:Key="SplashSubtitle">Online-Leistungsprüfsystem</sys:String>
 
@@ -520,6 +520,7 @@
     <sys:String x:Key="ColRecipeBarcode">Barcode</sys:String>
     <sys:String x:Key="ColRecipeCalibration">Kalibrierung</sys:String>
     <sys:String x:Key="ModelActiveBadge">Aktiv</sys:String>
+    <sys:String x:Key="ModelReadOnlyBadge">Schreibgeschützt</sys:String>
     <sys:String x:Key="RecipeStepOpenShort">Offen</sys:String>
     <sys:String x:Key="RecipeStepEta1Short">Eta 1</sys:String>
     <sys:String x:Key="RecipeStepEta2Short">Eta 2</sys:String>
@@ -1811,4 +1812,32 @@
     <sys:String x:Key="RstWarnAnchorUpdate">Datenbank ersetzt, aber die externe Anker-Datei konnte nicht aktualisiert werden. Bitte Integritätsprüfung ausführen.</sys:String>
     <sys:String x:Key="BkpWarnAnchorUnreadable">Die Anker-Datei ist nicht lesbar ({0}); diese Sicherung hat keine Anker-Datei, ihre Integritätsprüfung kann sich nur auf die Prüfkette in der Datenbank stützen.</sys:String>
     <sys:String x:Key="BkpWarnAnchorSidecarFailed">Die Anker-Datei konnte nicht geschrieben werden ({0}); diese Sicherung hat keinen Anker, ihre Integritätsprüfung kann sich nur auf die Prüfkette in der Datenbank stützen.</sys:String>
+    <sys:String x:Key="BtnHelp">Hilfe</sys:String>
+    <sys:String x:Key="TipHeaderHelpDetail">Handbuch (F1), Aufgabenkarte, Tastenkürzel oder Kurzeinführung öffnen.</sys:String>
+    <sys:String x:Key="HelpMenuTitle">Hilfe &amp; Anleitung</sys:String>
+    <sys:String x:Key="HelpOpenCurrentPage">Handbuch dieser Seite (F1)</sys:String>
+    <sys:String x:Key="HelpOpenRoleCard">Meine Aufgabenkarte</sys:String>
+    <sys:String x:Key="HelpOpenShortcuts">Tastenkürzel &amp; Tipps (Ctrl+/)</sys:String>
+    <sys:String x:Key="HelpShowOnboarding">Kurzeinführung anzeigen</sys:String>
+    <sys:String x:Key="HelpExportRoleCard">Rollen-Kurzanleitung (PDF)</sys:String>
+    <sys:String x:Key="HelpRoleCardTitle">Rollen-Kurzanleitung · {0}</sys:String>
+    <sys:String x:Key="HelpRoleCardExportDone">Rollen-Kurzanleitung exportiert. Kann direkt am Arbeitsplatz ausgehängt werden.</sys:String>
+    <sys:String x:Key="OnboardingTitle">Kurzeinführung · In 3 Schritten prüfen</sys:String>
+    <sys:String x:Key="OnboardingSteps">1) Aktives Modell links prüfen → 2) Barcode scannen/eingeben → 3) Gerät einschalten (oder Mock-Modus in den Systemeinstellungen aktivieren)</sys:String>
+    <sys:String x:Key="BtnViewRoleCard">Aufgabenkarte</sys:String>
+    <sys:String x:Key="BtnDismissOnboarding">Verstanden</sys:String>
+    <sys:String x:Key="BtnTroubleshoot">Fehlersuche</sys:String>
+    <sys:String x:Key="TipTroubleshootDetail">Schritte zur Fehlerbehebung für Schnittstellen, Strom und Wiederherstellung öffnen.</sys:String>
+    <sys:String x:Key="OpsErrorNextStep">Empfehlung: Stromversorgung und serielles Kabel prüfen, dann Neu verbinden oder Selbsttest ausführen.</sys:String>
+    <sys:String x:Key="BtnSwitchModel">Wechseln</sys:String>
+    <sys:String x:Key="TipQuickSwitchModelDetail">Aktives Produktionsmodell schnell aus gespeicherten Rezepten wechseln (während Prüfung gesperrt).</sys:String>
+    <sys:String x:Key="QuickSwitchModelTitle">Modell schnell wechseln</sys:String>
+    <sys:String x:Key="QuickSwitchModelHint">Zeigt gespeicherte Rezepte. Zum Aktivieren klicken; während Prüfung gesperrt.</sys:String>
+    <sys:String x:Key="ModelLimitsGuideHint">Unter-/Obergrenze angeben. Werte im Bereich (inkl.) bestehen; Speichern gilt nur für neue Prüfungen.</sys:String>
+    <sys:String x:Key="ModelDirtySelectHint">Ungespeicherte Änderungen: Erst speichern oder verwerfen, dann als aktives Modell setzen.</sys:String>
+    <sys:String x:Key="CalStepsBanner">3-Schritte-Kalibrierung: 1) Profil wählen (&gt;150V = 3a, ≤150V = 3b) → 2) Mit Messwerten rechts vergleichen → 3) Faktoren anpassen und Bestätigen (1.0 = ohne Korrektur)</sys:String>
+    <sys:String x:Key="QaCapabilityLegend">Referenz: Cpk ≥ 1,33 Fähig · 1,00–1,33 Grenzwertig · &lt; 1,00 Unzureichend</sys:String>
+    <sys:String x:Key="TestBenchLockedHint">Prüfung läuft: Seitenwechsel und Zurücksetzen sind gesperrt.</sys:String>
+    <sys:String x:Key="ShortcutsDialogTitle">Tastenkürzel &amp; Tipps</sys:String>
+    <sys:String x:Key="ShortcutsDialogBody">· F1: Handbuch zur aktuellen Seite öffnen&#10;· Ctrl + /: Diese Tastenkürzel-Übersicht öffnen&#10;· Alt + 1–8: Linke Navigationsseiten wechseln (je nach Rolle)&#10;· Direkter Barcode-Scan am Prüfstand: Scanner-Zeichen landen automatisch im Barcode-Feld&#10;· Historie: Enter für Abfrage, Esc schließt Details&#10;· Qualität: Ctrl + 1–5 wechselt Analyse-Tabs&#10;· Handbuchfenster: Ctrl + F Suche, Ctrl + +/- Schriftgröße, Ctrl + 0 Zurücksetzen</sys:String>
 </ResourceDictionary>

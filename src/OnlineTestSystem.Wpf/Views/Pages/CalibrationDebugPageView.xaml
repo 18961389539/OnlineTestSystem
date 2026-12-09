@@ -94,6 +94,14 @@
 
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
+                            <Border Background="{DynamicResource Brush.InfoSurface}"
+                                    BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Sm}" Padding="10,8" Margin="0,0,0,12">
+                                <TextBlock Text="{DynamicResource CalStepsBanner}" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           Foreground="{DynamicResource Brush.InfoDeep}" />
+                            </Border>
+
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                                 <RadioButton Content="{DynamicResource ChkAmend3a}" IsChecked="{Binding IsAmend3a}"
                                              controls:ToolTipAssistant.Title="{DynamicResource ChkAmend3a}"

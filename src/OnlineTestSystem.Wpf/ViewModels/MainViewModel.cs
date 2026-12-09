@@ -355,6 +355,34 @@ public partial class MainViewModel : ObservableObject
     public bool IsQualityPage => CurrentPage == WorkbenchPage.Quality;
     public bool IsUsersAuditPage => CurrentPage == WorkbenchPage.UsersAudit;
 
+    public bool CanAccessTestBenchPage => true;
+    public bool CanAccessHistoryPage => HasRolePermission(AppPermission.ViewHistory);
+    public bool CanAccessModelSettingsPage => HasRolePermission(AppPermission.RunTest) || HasRolePermission(AppPermission.EditModels);
+    public bool CanAccessCalibrationDebugPage => HasRolePermission(AppPermission.EditCalibration);
+    public bool CanAccessSystemSettingsPage => HasRolePermission(AppPermission.EditSystemSettings);
+    public bool CanAccessDeviceOpsPage => HasRolePermission(AppPermission.Maintenance);
+    public bool CanAccessQualityPage => HasRolePermission(AppPermission.ViewQuality);
+    public bool CanAccessUsersAuditPage => _session == null
+        || RolePermissions.HasAny(_session.Role, AppPermission.ManageUsers | AppPermission.ViewAudit);
+
+    public bool ShowResetStatsButton => HasRolePermission(AppPermission.ResetStatistics);
+
+    public bool CanAccessPage(WorkbenchPage page) => page switch
+    {
+        WorkbenchPage.TestBench => CanAccessTestBenchPage,
+        WorkbenchPage.History => CanAccessHistoryPage,
+        WorkbenchPage.ModelSettings => CanAccessModelSettingsPage,
+        WorkbenchPage.CalibrationDebug => CanAccessCalibrationDebugPage,
+        WorkbenchPage.SystemSettings => CanAccessSystemSettingsPage,
+        WorkbenchPage.DeviceOps => CanAccessDeviceOpsPage,
+        WorkbenchPage.Quality => CanAccessQualityPage,
+        WorkbenchPage.UsersAudit => CanAccessUsersAuditPage,
+        _ => false
+    };
+
+    private bool HasRolePermission(AppPermission permission)
+        => _session == null || RolePermissions.Has(_session.Role, permission);
+
     [ObservableProperty] private bool _isDarkTheme = App.IsDarkTheme;
 
     /// <summary>当前登录用户与角色，供顶栏用户胶囊显示。</summary>
@@ -365,7 +393,11 @@ public partial class MainViewModel : ObservableObject
     /// <summary>管理员权限是否已生效（由会话推导，兼容既有绑定）。</summary>
     [ObservableProperty] private bool _isAdminUnlocked;
     [ObservableProperty] private string _currentLanguageLabel = "EN";
+    [ObservableProperty] private bool _isOnboardingVisible;
 
+    public UserRole CurrentRole => _session?.Role ?? UserRole.Administrator;
+
+    public ObservableCollection<VacuumModelSetting> QuickSwitchModels { get; } = new();
     public ObservableCollection<WorkflowStepItem> WorkflowSteps { get; } = new();
     public ObservableCollection<WaveformSample> WaveformSamples { get; } = new();
     private const int MaxWaveformPoints = 50;
@@ -663,10 +695,10 @@ public partial class MainViewModel : ObservableObject
 
         var ports = new (string Name, bool Connected, bool Enabled)[]
         {
-            ("4I4D", _hw.IO.IsConnected, true),
-            ("218A", _hw.Pressure.IsConnected, true),
-            ("871XC", _hw.Electric.IsConnected, true),
-            ("BDSWL", _hw.TempHumi.IsConnected, RuntimeSettings.EnableTempHumiSensor)
+            (Loc.T("DevIo", "IO board (4I4D)"), _hw.IO.IsConnected, true),
+            (Loc.T("DevPressure", "Vacuum gauge (218A)"), _hw.Pressure.IsConnected, true),
+            (Loc.T("DevElectric", "Power meter (871XC)"), _hw.Electric.IsConnected, true),
+            (Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"), _hw.TempHumi.IsConnected, RuntimeSettings.EnableTempHumiSensor)
         };
 
         AreHardwarePortsConnected = ports
@@ -897,6 +929,20 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(SessionUserText));
         OnPropertyChanged(nameof(SessionRoleText));
         OnPropertyChanged(nameof(IsSessionLocked));
+        NotifyRoleVisibilityChanged();
+    }
+
+    private void NotifyRoleVisibilityChanged()
+    {
+        OnPropertyChanged(nameof(CanAccessTestBenchPage));
+        OnPropertyChanged(nameof(CanAccessHistoryPage));
+        OnPropertyChanged(nameof(CanAccessModelSettingsPage));
+        OnPropertyChanged(nameof(CanAccessCalibrationDebugPage));
+        OnPropertyChanged(nameof(CanAccessSystemSettingsPage));
+        OnPropertyChanged(nameof(CanAccessDeviceOpsPage));
+        OnPropertyChanged(nameof(CanAccessQualityPage));
+        OnPropertyChanged(nameof(CanAccessUsersAuditPage));
+        OnPropertyChanged(nameof(ShowResetStatsButton));
     }
 
     private static string RoleLabel(UserRole role) => role switch
@@ -1211,6 +1257,33 @@ public partial class MainViewModel : ObservableObject
 
     public Task SaveSerialNumberAsync()
         => _repo.SaveShiftSerialNumberAsync(SerialNumber);
+
+    public async Task LoadQuickSwitchModelsAsync()
+    {
+        var list = await _repo.GetAllModelsAsync();
+        QuickSwitchModels.Clear();
+        foreach (var item in list)
+            QuickSwitchModels.Add(item);
+    }
+
+    public async Task<bool> QuickActivateModelAsync(VacuumModelSetting model)
+    {
+        if (IsTesting || model == null) return false;
+        if (string.Equals(ActiveModel.ModelName, model.ModelName, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var before = await _repo.GetRuntimeSettingsAsync();
+        var after = await _repo.GetRuntimeSettingsAsync();
+        after.ActiveModelName = model.ModelName;
+        var audit = _audit?.Create(AuditActions.ActivateModel, model.ModelName, before, after);
+
+        await _repo.ActivateModelWithAuditAsync(model.ModelName, audit);
+        if (_audit != null && audit != null)
+            await _audit.AnchorAsync(audit);
+
+        await TryReloadConfigurationAsync();
+        return true;
+    }
 
     [RelayCommand]
     private void ToggleMockPower()

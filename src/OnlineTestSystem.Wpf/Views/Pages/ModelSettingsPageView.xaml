@@ -92,10 +92,18 @@
                     </Border>
                     <Border Background="{DynamicResource Brush.WarningSurface}"
                             BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
-                            CornerRadius="{StaticResource Radius.Sm}" Padding="8,3"
+                            CornerRadius="{StaticResource Radius.Sm}" Padding="8,3" Margin="0,0,6,0"
                             Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibilityConverter}}">
                         <TextBlock Text="{DynamicResource SettingsUnsaved}"
                                    Foreground="{DynamicResource Brush.WarningText}"
+                                   FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
+                    </Border>
+                    <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                            CornerRadius="{StaticResource Radius.Sm}" Padding="8,3"
+                            Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
+                        <TextBlock Text="{DynamicResource ModelReadOnlyBadge}"
+                                   Foreground="{DynamicResource Brush.TextSecondary}"
                                    FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                     </Border>
                 </StackPanel>
@@ -109,6 +117,7 @@
                     <TextBlock Text="│" Foreground="{DynamicResource Brush.DividerStrong}"
                                VerticalAlignment="Center" Margin="0,0,8,0" />
                     <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                            Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
                             controls:ToolTipAssistant.Title="{DynamicResource BtnCopyRecipe}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelCopyDetail}"
                             Click="OnCopyClick">
@@ -118,12 +127,14 @@
                         </StackPanel>
                     </Button>
                     <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                            Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
                             controls:ToolTipAssistant.Title="{DynamicResource BtnDiscardRecipe}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelDiscardDetail}"
                             IsEnabled="{Binding IsDirty}" Click="OnDiscardClick">
                         <TextBlock Text="{DynamicResource BtnDiscardRecipe}" VerticalAlignment="Center" />
                     </Button>
                     <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogPrimaryButton}"
+                            Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
                             controls:ToolTipAssistant.Title="{DynamicResource BtnSaveRecipe}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelSaveDetail}"
                             IsEnabled="{Binding IsDirty}" Click="OnAddClick">
@@ -133,8 +144,10 @@
                         </StackPanel>
                     </Button>
                     <TextBlock Text="│" Foreground="{DynamicResource Brush.DividerStrong}"
+                               Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
                                VerticalAlignment="Center" Margin="0,0,8,0" />
                     <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                            Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
                             controls:ToolTipAssistant.Title="{DynamicResource BtnDelete}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelDeleteDetail}"
                             Click="OnDeleteClick">
@@ -150,8 +163,10 @@
                         <TextBlock Text="{DynamicResource BtnSelect}" VerticalAlignment="Center" />
                     </Button>
                     <TextBlock Text="│" Foreground="{DynamicResource Brush.DividerStrong}"
+                               Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
                                VerticalAlignment="Center" Margin="0,0,8,0" />
                     <Button Height="36" Padding="12,0" Style="{StaticResource DialogButton}"
+                            Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
                             controls:ToolTipAssistant.Title="{DynamicResource BtnImportLegacy}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelImportLegacyDetail}"
                             Click="OnImportLegacyClick">
@@ -310,6 +325,7 @@
                     </Grid>
 
                     <Button Grid.Row="3" Height="34" Margin="0,8,0,0" Style="{StaticResource DialogButton}"
+                            Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
                             Content="{DynamicResource BtnNewRecipe}" Click="OnCopyClick"
                             controls:ToolTipAssistant.Title="{DynamicResource BtnNewRecipe}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelCopyDetail}" />
@@ -318,7 +334,7 @@
 
             <!-- 右：卡片式编辑区 -->
             <ScrollViewer x:Name="EditorScroll" Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Margin="0,0,4,4">
+                <StackPanel Margin="0,0,4,4" IsEnabled="{Binding CanEditModels}">
 
                     <!-- 卡片 1 · 基本信息 -->
                     <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,10">
@@ -590,6 +606,10 @@
                     <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource GrpSetParameters}" Style="{StaticResource CardTitle}"
+                                       Margin="0,0,0,3" />
+                            <TextBlock Text="{DynamicResource ModelLimitsGuideHint}"
+                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap"
                                        Margin="0,0,0,10" />
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -813,12 +833,19 @@
         <Border Grid.Row="2" Margin="0,8,0,0" Padding="10,6"
                 Background="{DynamicResource Brush.InfoSurface}"
                 CornerRadius="{StaticResource Radius.Sm}">
-            <StackPanel Orientation="Horizontal">
-                <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center"
-                         Fill="{Binding StatusNoticeBrush}" />
-                <TextBlock Text="{Binding StatusNotice}" Foreground="{Binding StatusNoticeBrush}"
-                           FontSize="{DynamicResource FontSize.Caption}" VerticalAlignment="Center" />
-            </StackPanel>
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center"
+                             Fill="{Binding StatusNoticeBrush}" />
+                    <TextBlock Text="{Binding StatusNotice}" Foreground="{Binding StatusNoticeBrush}"
+                               FontSize="{DynamicResource FontSize.Caption}" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center"
+                           Text="{DynamicResource ModelDirtySelectHint}"
+                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                           Foreground="{DynamicResource Brush.WarningText}"
+                           Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibilityConverter}}" />
+            </Grid>
         </Border>
     </Grid>
 </UserControl>

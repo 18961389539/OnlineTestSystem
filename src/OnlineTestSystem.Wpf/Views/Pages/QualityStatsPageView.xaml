@@ -1121,6 +1121,12 @@
                             <TextBlock Text="{Binding CapabilityCountText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                        Foreground="{DynamicResource Brush.InfoDeep}" />
                         </Border>
+                        <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                CornerRadius="{StaticResource Radius.Sm}" Padding="8,2" Margin="8,0,0,0">
+                            <TextBlock Text="{DynamicResource QaCapabilityLegend}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextSecondary}" />
+                        </Border>
                     </StackPanel>
 
                     <TextBlock Grid.Row="1" Text="{DynamicResource QaNoteCapability}" Style="{StaticResource QaKpiSub}"

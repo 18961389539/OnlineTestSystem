@@ -23,12 +23,33 @@ public sealed class LoginPreferencesService
 
     public string? LoadUserName()
     {
+        var pref = Load();
+        return string.IsNullOrWhiteSpace(pref?.UserName) ? null : pref.UserName;
+    }
+
+    public void SaveUserName(string? userName)
+    {
+        var current = Load() ?? new LoginPreference();
+        current.UserName = string.IsNullOrWhiteSpace(userName) ? null : userName.Trim();
+        Save(current);
+    }
+
+    public bool LoadHasSeenOnboarding() => Load()?.HasSeenOnboarding == true;
+
+    public void SaveHasSeenOnboarding(bool seen)
+    {
+        var current = Load() ?? new LoginPreference();
+        current.HasSeenOnboarding = seen;
+        Save(current);
+    }
+
+    private LoginPreference? Load()
+    {
         try
         {
             if (!File.Exists(_path)) return null;
             var json = File.ReadAllText(_path);
-            var value = JsonSerializer.Deserialize<LoginPreference>(json);
-            return string.IsNullOrWhiteSpace(value?.UserName) ? null : value.UserName;
+            return JsonSerializer.Deserialize<LoginPreference>(json);
         }
         catch
         {
@@ -37,18 +58,18 @@ public sealed class LoginPreferencesService
         }
     }
 
-    public void SaveUserName(string? userName)
+    private void Save(LoginPreference preference)
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(userName))
+            if (string.IsNullOrWhiteSpace(preference.UserName) && !preference.HasSeenOnboarding)
             {
                 if (File.Exists(_path)) File.Delete(_path);
                 return;
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            var json = JsonSerializer.Serialize(new LoginPreference { UserName = userName.Trim() });
+            var json = JsonSerializer.Serialize(preference);
             File.WriteAllText(_path, json);
         }
         catch
@@ -60,5 +81,6 @@ public sealed class LoginPreferencesService
     private sealed class LoginPreference
     {
         public string? UserName { get; set; }
+        public bool HasSeenOnboarding { get; set; }
     }
 }

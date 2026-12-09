@@ -121,13 +121,13 @@
 
     <!-- SplashWindow -->
     <sys:String x:Key="SplashLicensed">Licensed for Production Line</sys:String>
-    <sys:String x:Key="SplashLoading">System Loading……</sys:String>
+    <sys:String x:Key="SplashLoading">System loading...</sys:String>
     <sys:String x:Key="SplashInitDatabase">Initializing database...</sys:String>
     <sys:String x:Key="SplashLoadConfig">Loading configuration...</sys:String>
     <sys:String x:Key="SplashRetryPending">Retrying unsaved test results...</sys:String>
     <sys:String x:Key="SplashConnectHardware">Connecting hardware...</sys:String>
     <sys:String x:Key="SplashReady">Ready</sys:String>
-    <sys:String x:Key="SplashVersion">Version: 2026.08 (SQLite + EF Core)</sys:String>
+    <sys:String x:Key="SplashVersion">Version: v{0}</sys:String>
     <sys:String x:Key="SplashWarning">Warning: Industrial Equipment Software</sys:String>
     <sys:String x:Key="SplashSubtitle">Online Performance Test System</sys:String>
 
@@ -527,6 +527,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="ColRecipeBarcode">Barcode</sys:String>
     <sys:String x:Key="ColRecipeCalibration">Calibration</sys:String>
     <sys:String x:Key="ModelActiveBadge">Active</sys:String>
+    <sys:String x:Key="ModelReadOnlyBadge">Read-only</sys:String>
     <sys:String x:Key="RecipeStepOpenShort">Open</sys:String>
     <sys:String x:Key="RecipeStepEta1Short">Eta 1</sys:String>
     <sys:String x:Key="RecipeStepEta2Short">Eta 2</sys:String>
@@ -1818,4 +1819,32 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="RstWarnAnchorUpdate">The database was replaced, but the external audit anchor could not be updated. Run an integrity check.</sys:String>
     <sys:String x:Key="BkpWarnAnchorUnreadable">The audit anchor is unreadable ({0}); this backup has no anchor sidecar, so its integrity check can only rely on the audit chain inside the database.</sys:String>
     <sys:String x:Key="BkpWarnAnchorSidecarFailed">The audit anchor sidecar could not be written ({0}); this backup has no anchor, so its integrity check can only rely on the audit chain inside the database.</sys:String>
+    <sys:String x:Key="BtnHelp">Help</sys:String>
+    <sys:String x:Key="TipHeaderHelpDetail">Open the user manual (F1), role task card, shortcuts or quick-start guide.</sys:String>
+    <sys:String x:Key="HelpMenuTitle">Help &amp; Guidance</sys:String>
+    <sys:String x:Key="HelpOpenCurrentPage">Current page manual (F1)</sys:String>
+    <sys:String x:Key="HelpOpenRoleCard">My role task card</sys:String>
+    <sys:String x:Key="HelpOpenShortcuts">Shortcuts &amp; tips (Ctrl+/)</sys:String>
+    <sys:String x:Key="HelpShowOnboarding">Show quick-start guide</sys:String>
+    <sys:String x:Key="HelpExportRoleCard">Export role quick card (PDF)</sys:String>
+    <sys:String x:Key="HelpRoleCardTitle">Role Quick Card · {0}</sys:String>
+    <sys:String x:Key="HelpRoleCardExportDone">Role quick card exported. Print and post it next to the station.</sys:String>
+    <sys:String x:Key="OnboardingTitle">Quick guide · 3 steps to run a test</sys:String>
+    <sys:String x:Key="OnboardingSteps">1) Confirm the active model on the left → 2) Scan or type barcode → 3) Power on the unit to start automatically (or enable Mock mode in System Settings)</sys:String>
+    <sys:String x:Key="BtnViewRoleCard">Role card</sys:String>
+    <sys:String x:Key="BtnDismissOnboarding">Got it</sys:String>
+    <sys:String x:Key="BtnTroubleshoot">Troubleshoot</sys:String>
+    <sys:String x:Key="TipTroubleshootDetail">Open troubleshooting steps for ports, power and recovery.</sys:String>
+    <sys:String x:Key="OpsErrorNextStep">Suggested action: check device power and serial cable, then click Reconnect or Self-Test.</sys:String>
+    <sys:String x:Key="BtnSwitchModel">Switch</sys:String>
+    <sys:String x:Key="TipQuickSwitchModelDetail">Quickly switch the active production recipe from saved models (locked while testing).</sys:String>
+    <sys:String x:Key="QuickSwitchModelTitle">Quick-switch model</sys:String>
+    <sys:String x:Key="QuickSwitchModelHint">Shows saved recipes only. Click to activate; locked during testing.</sys:String>
+    <sys:String x:Key="ModelLimitsGuideHint">Set Lower ~ Upper limits. Measurements within the range (inclusive) pass; saving applies to new tests only.</sys:String>
+    <sys:String x:Key="ModelDirtySelectHint">Unsaved edits: save or discard changes before activating this recipe.</sys:String>
+    <sys:String x:Key="CalStepsBanner">3-step calibration: 1) Pick profile (&gt;150V = 3a, ≤150V = 3b) → 2) Compare against right-hand readings → 3) Adjust factors and click Confirm (1.0 = no correction)</sys:String>
+    <sys:String x:Key="QaCapabilityLegend">Reference: Cpk ≥ 1.33 Capable · 1.00–1.33 Marginal · &lt; 1.00 Insufficient</sys:String>
+    <sys:String x:Key="TestBenchLockedHint">Testing in progress: page navigation and stats reset are locked.</sys:String>
+    <sys:String x:Key="ShortcutsDialogTitle">Shortcuts &amp; Tips</sys:String>
+    <sys:String x:Key="ShortcutsDialogBody">· F1: Open the manual for the current page&#10;· Ctrl + /: Show this shortcuts reference&#10;· Alt + 1–8: Switch left navigation pages (available to current role)&#10;· Hands-free barcode scan on Test Bench: scanner input goes straight to the barcode field&#10;· History page: Enter to query, Esc to close detail drawer&#10;· Quality page: Ctrl + 1–5 to switch analysis tabs&#10;· Manual window: Ctrl + F search, Ctrl + +/- zoom font, Ctrl + 0 reset</sys:String>
 </ResourceDictionary>

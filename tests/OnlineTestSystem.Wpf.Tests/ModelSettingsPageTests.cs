@@ -428,6 +428,7 @@ public class ModelSettingsPageTests : IDisposable
             var repo = new OnlineTestRepository(_factory);
             var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
             await vm.LoadAsync();
+            vm.CanEditModels = true;
 
             var page = new ModelSettingsPageView { DataContext = vm };
             page.Measure(new Size(1400, 900));
@@ -460,12 +461,56 @@ public class ModelSettingsPageTests : IDisposable
         });
 
     [Fact]
+    public Task Page_ReadOnlyMode_HidesEditActionsAndDisablesForm()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+            vm.CanEditModels = false;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var rotateBox = Descendants(page).OfType<TextBox>().Single(box =>
+                BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == "RotateVol");
+            Assert.False(rotateBox.IsEnabled);
+
+            var filterBox = Descendants(page).OfType<TextBox>().Single(box => box.Name == "ModelFilterBox");
+            var recipeList = Descendants(page).OfType<ListBox>().Single(box => box.Name == "RecipeList");
+            Assert.True(filterBox.IsEnabled);
+            Assert.True(recipeList.IsEnabled);
+
+            string[] visibleKeys = ["BtnQuery", "BtnSelect"];
+            string[] hiddenKeys = ["BtnCopyRecipe", "BtnDiscardRecipe", "BtnSaveRecipe", "BtnDelete", "BtnImportLegacy", "BtnNewRecipe"];
+
+            foreach (var key in visibleKeys)
+            {
+                var label = (string)Application.Current.FindResource(key);
+                var btn = Assert.Single(VisualDescendants(page).OfType<Button>().Where(b =>
+                    Equals(b.Content, label) || VisualDescendants(b).OfType<TextBlock>().Any(t => t.Text == label)));
+                Assert.Equal(Visibility.Visible, btn.Visibility);
+            }
+
+            foreach (var key in hiddenKeys)
+            {
+                var label = (string)Application.Current.FindResource(key);
+                var btn = Assert.Single(VisualDescendants(page).OfType<Button>().Where(b =>
+                    Equals(b.Content, label) || VisualDescendants(b).OfType<TextBlock>().Any(t => t.Text == label)));
+                Assert.Equal(Visibility.Collapsed, btn.Visibility);
+            }
+        });
+
+    [Fact]
     public Task Page_IgnoresDisabledStepPlaceholdersButValidatesThemWhenEnabled()
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
             var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
             await vm.LoadAsync();
+            vm.CanEditModels = true;
             vm.EnableEta2Test = false;
             vm.EtaTime2 = 0;
             vm.PHosize2 = 0;

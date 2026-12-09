@@ -72,10 +72,14 @@ public partial class App : Application
 
         RegisterGlobalExceptionHandlers();
 
-        // 主题、字号缩放与提示音只依赖本地偏好，必须在创建任何窗口和 MainViewModel 之前应用：
-        // 否则 MainViewModel 会先缓存默认浅色，顶栏主题按钮随后只能切到深色、无法切回。
+        // 主题、字号缩放、语言与提示音只依赖本地偏好，必须在创建任何窗口和 MainViewModel 之前应用：
+        // 否则 MainViewModel 会先缓存默认浅色，顶栏主题按钮随后只能切到深色、无法切回；
+        // 且闪屏首帧也能立即呈现用户的界面语言，避免英文/德文环境先闪一轮中文。
         ApplyTheme(LoadDarkThemePreference(), persist: false);
         ApplyUiScale(LoadUiScalePreference(), persist: false);
+        var savedLanguage = LoadLanguagePreference();
+        if (!string.IsNullOrWhiteSpace(savedLanguage))
+            ApplyLanguage(savedLanguage, persist: false);
         IsResultSoundEnabled = LoadResultSoundPreference();
 
         string dbPath = ResolveWritablePath(config["Database:SqlitePath"], Path.Combine("Data", "OnlineTest.db"), baseWritable);
@@ -355,6 +359,12 @@ public partial class App : Application
     public static bool LoadDarkThemePreference()
         => string.Equals(LoadUiPreferences().GetValueOrDefault("theme"), "dark", StringComparison.OrdinalIgnoreCase);
 
+    public static string? LoadLanguagePreference()
+    {
+        string? value = LoadUiPreferences().GetValueOrDefault("language");
+        return value is "zh-CN" or "en-US" or "de-DE" ? value : null;
+    }
+
     public static double LoadUiScalePreference()
     {
         string? text = LoadUiPreferences().GetValueOrDefault("scale");
@@ -463,13 +473,20 @@ public partial class App : Application
 
     public void CancelRestartRequest() => _restartRequested = false;
 
-    public static void ApplyLanguage(string language)
+    public static void ApplyLanguage(string language, bool persist = true)
     {
-        var dictUri = language switch
+        string normalized = language switch
         {
-            "zh-CN" => new Uri("Resources/Strings.zh-CN.xaml", UriKind.Relative),
-            "de-DE" => new Uri("Resources/Strings.de-DE.xaml", UriKind.Relative),
-            _ => new Uri("Resources/Strings.en-US.xaml", UriKind.Relative)
+            "zh-CN" => "zh-CN",
+            "de-DE" => "de-DE",
+            _ => "en-US"
+        };
+
+        var dictUri = normalized switch
+        {
+            "zh-CN" => new Uri("/OnlineTestSystem.Wpf;component/Resources/Strings.zh-CN.xaml", UriKind.Relative),
+            "de-DE" => new Uri("/OnlineTestSystem.Wpf;component/Resources/Strings.de-DE.xaml", UriKind.Relative),
+            _ => new Uri("/OnlineTestSystem.Wpf;component/Resources/Strings.en-US.xaml", UriKind.Relative)
         };
 
         var dicts = Current?.Resources.MergedDictionaries;
@@ -491,10 +508,12 @@ public partial class App : Application
         if (langIndex >= 0) dicts[langIndex] = newDict;
         else dicts.Add(newDict);
 
+        if (persist) SaveUiPreferenceCore("language", normalized);
+
         // DataGridColumn 的表头绑定此代理，字典替换后主动通知一次
         LocalizedStrings.Instance.Refresh();
 
-        LanguageChanged?.Invoke(language);
+        LanguageChanged?.Invoke(normalized);
     }
 
     private void RegisterGlobalExceptionHandlers()

@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     private readonly MainViewModel _vm;
     private readonly IServiceProvider _services;
     private readonly SessionService _session;
+    private readonly LoginPreferencesService? _preferences;
     private readonly AuditLogger? _audit;
     private readonly ApplicationLifetimeService? _lifetime;
 
@@ -58,6 +59,8 @@ public partial class MainWindow : Window
         _audit = services.GetService<AuditLogger>();
         _lifetime = services.GetService<ApplicationLifetimeService>();
         _authEnabled = services.GetService<SessionService>() != null;
+        _preferences = services.GetService<LoginPreferencesService>()
+                       ?? (_authEnabled ? new LoginPreferencesService() : null);
         InitializeComponent();
         DataContext = vm;
 
@@ -110,6 +113,8 @@ public partial class MainWindow : Window
         {
             _hasLoaded = true;
             UpdateMaximizeVisual();
+            if (_preferences != null && !_preferences.LoadHasSeenOnboarding())
+                _vm.IsOnboardingVisible = true;
             FocusBarcodeInput();
         };
         Activated += (_, _) => FocusBarcodeInput();
@@ -117,7 +122,40 @@ public partial class MainWindow : Window
 
         // 切换语言后，把各 VM 里用 C# 拼接的文案也刷一遍，避免中英混排。
         App.LanguageChanged += OnLanguageChanged;
+        if (_authEnabled) _session.Changed += OnSessionChanged;
+        Closed += (_, _) =>
+        {
+            App.LanguageChanged -= OnLanguageChanged;
+            if (_authEnabled) _session.Changed -= OnSessionChanged;
+        };
 
+    }
+
+    private void OnSessionChanged()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            _ = Dispatcher.BeginInvoke(OnSessionChanged);
+            return;
+        }
+
+        if (_modelSettingsVm != null)
+        {
+            bool roleCanEditModels = !_authEnabled || RolePermissions.Has(_session.Role, AppPermission.EditModels);
+            _modelSettingsVm.CanEditModels = roleCanEditModels;
+            if (!roleCanEditModels && _modelSettingsVm.IsDirty)
+                _ = _modelSettingsVm.DiscardChangesAsync();
+        }
+
+        if (!_vm.CanAccessPage(_vm.CurrentPage) && !_vm.IsTesting)
+        {
+            if (_vm.CurrentPage == WorkbenchPage.SystemSettings && _systemSettingsVm is { IsDirty: true })
+            {
+                _ = _systemSettingsVm.DiscardChangesAsync();
+                App.ApplyLanguage(_systemSettingsVm.SelectedLanguage);
+            }
+            Navigate(WorkbenchPage.TestBench);
+        }
     }
 
     private void OnLanguageChanged(string language)
@@ -284,6 +322,106 @@ public partial class MainWindow : Window
         AppearancePopup.IsOpen = false;
     }
 
+    private void OnHelpButtonClick(object sender, RoutedEventArgs e)
+    {
+        HelpPopup.IsOpen = true;
+    }
+
+    private void OnOpenCurrentPageManualClick(object sender, RoutedEventArgs e)
+    {
+        HelpPopup.IsOpen = false;
+        HelpWindow.ShowOrActivate(this, (int)_vm.CurrentPage, _vm.CurrentRole);
+    }
+
+    private void OnOpenRoleCardClick(object sender, RoutedEventArgs e)
+    {
+        HelpPopup.IsOpen = false;
+        HelpWindow.ShowOrActivate(this, HelpWindow.GetRoleDocPageIndex(_vm.CurrentRole), _vm.CurrentRole);
+    }
+
+    private void OnOpenShortcutsClick(object sender, RoutedEventArgs e)
+    {
+        HelpPopup.IsOpen = false;
+        ShowShortcutsDialog();
+    }
+
+    private void OnShowOnboardingClick(object sender, RoutedEventArgs e)
+    {
+        HelpPopup.IsOpen = false;
+        _vm.IsOnboardingVisible = true;
+        if (_vm.CurrentPage != WorkbenchPage.TestBench && _vm.CanSwitchPage)
+            Navigate(WorkbenchPage.TestBench);
+    }
+
+    private void OnDismissOnboardingClick(object sender, RoutedEventArgs e)
+    {
+        _vm.IsOnboardingVisible = false;
+        _preferences?.SaveHasSeenOnboarding(true);
+    }
+
+    private void OnExportRoleCardPdfClick(object sender, RoutedEventArgs e)
+    {
+        HelpPopup.IsOpen = false;
+        HelpWindow.ExportRoleQuickCardPdf(this, _vm.CurrentRole);
+    }
+
+    private void OnTroubleshootHardwareClick(object sender, RoutedEventArgs e)
+    {
+        HelpWindow.ShowOrActivate(this, HelpWindow.TroubleshootingPageIndex, _vm.CurrentRole);
+    }
+
+    private void OnQuickSwitchModelClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(async () =>
+        {
+            if (!_vm.CanSwitchPage) return;
+            await _vm.LoadQuickSwitchModelsAsync();
+            QuickModelPopup.IsOpen = true;
+        }, Loc.T("QuickSwitchModelTitle", "Quick-switch model"));
+
+    private void OnQuickModelItemClick(object sender, RoutedEventArgs e)
+    {
+        QuickModelPopup.IsOpen = false;
+        if (sender is not Button { Tag: VacuumModelSetting model }) return;
+        AsyncHandler.Run(() => QuickActivateModelAsync(model), Loc.T("ActActivateRecipe", "Activating recipe"));
+    }
+
+    private async Task QuickActivateModelAsync(VacuumModelSetting model)
+    {
+        if (!_vm.CanSwitchPage) return;
+        if (string.Equals(_vm.ActiveModel.ModelName, model.ModelName, StringComparison.OrdinalIgnoreCase))
+            return;
+        if (!EnsurePermission(AppPermission.RunTest)) return;
+
+        var confirm = UiNotifier.ShowDialog(
+            this,
+            Loc.F(
+                "MsgConfirmActivateModel",
+                "Activate recipe '{0}' for production? New tests will use this recipe.",
+                model.ModelName),
+            Loc.T("TitleConfirm", "Confirm"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.No);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        if (await _vm.QuickActivateModelAsync(model))
+        {
+            if (_modelSettingsVm is { IsDirty: false })
+                await _modelSettingsVm.LoadAsync();
+            UiNotifier.Success(Loc.F("MsgModelSelected", "Selected active model: {0}", model.ModelName));
+        }
+    }
+
+    private void ShowShortcutsDialog()
+    {
+        UiNotifier.ShowDialog(
+            this,
+            Loc.T("ShortcutsDialogBody", string.Empty),
+            Loc.T("ShortcutsDialogTitle", "Shortcuts & Tips"),
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+    }
+
     /// <summary>
     /// 主测试台全局扫码捕获：焦点不在文本输入控件时，把扫码枪字符重定向到条码框，
     /// 避免扫码内容落入按钮或丢失；空格留给键盘导航，不拦截。
@@ -316,6 +454,20 @@ public partial class MainWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F1 && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            HelpWindow.ShowOrActivate(this, (int)_vm.CurrentPage, _vm.CurrentRole);
+            e.Handled = true;
+            return;
+        }
+
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.OemQuestion)
+        {
+            ShowShortcutsDialog();
+            e.Handled = true;
+            return;
+        }
+
         if (Keyboard.Modifiers == ModifierKeys.Control
             && _vm.CurrentPage == WorkbenchPage.Quality
             && _qualityVm != null)
@@ -415,6 +567,7 @@ public partial class MainWindow : Window
     {
         if (_vm.CurrentPage == target) return;
         if (!_vm.CanSwitchPage && target != WorkbenchPage.TestBench) return;
+        if (!_vm.CanAccessPage(target)) return;
 
         _switchingPage = true;
         try
@@ -664,7 +817,7 @@ public partial class MainWindow : Window
             await _modelSettingsVm.LoadAsync();
         }
 
-        _modelSettingsVm.CanEditModels = !_authEnabled || _session.Has(AppPermission.EditModels);
+        _modelSettingsVm.CanEditModels = !_authEnabled || RolePermissions.Has(_session.Role, AppPermission.EditModels);
     }
 
     private async Task EnsureSystemSettingsLoadedAsync()

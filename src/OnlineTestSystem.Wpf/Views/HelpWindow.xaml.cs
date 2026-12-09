@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
+using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Services;
 
@@ -123,9 +124,37 @@ public partial class HelpWindow : Window
     private int _currentPage;
     private double _fontScale = 1.0;
     private bool _rebuilding;
+    private UserRole _currentRole;
+    private static HelpWindow? _instance;
 
-    public HelpWindow(int pageIndex = 0)
+    public const int QuickStartPageIndex = 8;
+    public const int TroubleshootingPageIndex = 10;
+
+    public static int GetRoleDocPageIndex(UserRole role) => role switch
     {
+        UserRole.Administrator => 13,
+        UserRole.Inspector => 12,
+        _ => 11
+    };
+
+    public static void ShowOrActivate(Window? owner, int pageIndex = 0, UserRole role = UserRole.Operator)
+    {
+        if (_instance is { IsLoaded: true })
+        {
+            _instance._currentRole = role;
+            _instance.SelectPage(pageIndex);
+            _instance.Activate();
+            return;
+        }
+
+        _instance = new HelpWindow(pageIndex, role) { Owner = owner };
+        _instance.Closed += (_, _) => _instance = null;
+        _instance.Show();
+    }
+
+    public HelpWindow(int pageIndex = 0, UserRole role = UserRole.Operator)
+    {
+        _currentRole = role;
         InitializeComponent();
         BuildContent();
         ApplyFontScale(1.0);
@@ -145,15 +174,27 @@ public partial class HelpWindow : Window
 
     public void SelectPage(int pageIndex)
     {
-        if (_pageNodes.Count == 0) return;
+        if (ManualPanels.Children.Count == 0) return;
 
-        pageIndex = Math.Clamp(pageIndex, 0, PageBodyKeys.Length - 1);
+        pageIndex = Math.Clamp(pageIndex, 0, ManualPanels.Children.Count - 1);
         ShowPage(pageIndex);
 
-        var node = _pageNodes[pageIndex];
-        node.IsExpanded = true;
-        node.IsSelected = true;
-        node.BringIntoView();
+        if (pageIndex < _pageNodes.Count)
+        {
+            var node = _pageNodes[pageIndex];
+            node.IsExpanded = true;
+            node.IsSelected = true;
+            node.BringIntoView();
+        }
+        else
+        {
+            var extra = _extraNodes.FirstOrDefault(x => x.PageIndex == pageIndex);
+            if (extra.Node != null)
+            {
+                extra.Node.IsSelected = true;
+                extra.Node.BringIntoView();
+            }
+        }
         ManualScroll.ScrollToTop();
     }
 
@@ -479,6 +520,63 @@ public partial class HelpWindow : Window
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 4, 0, 2)
         };
+    }
+
+    private void OnExportRoleCardPdfClick(object sender, RoutedEventArgs e)
+        => ExportRoleQuickCardPdf(this, _currentRole);
+
+    public static void ExportRoleQuickCardPdf(Window? owner, UserRole role)
+    {
+        var (roleLabelKey, roleTitleKey, roleBodyKey) = role switch
+        {
+            UserRole.Administrator => ("RoleAdministrator", "HelpRoleAdminTitle", "HelpRoleAdminBody"),
+            UserRole.Inspector => ("RoleInspector", "HelpRoleInspectorTitle", "HelpRoleInspectorBody"),
+            _ => ("RoleOperator", "HelpRoleOperatorTitle", "HelpRoleOperatorBody")
+        };
+
+        string roleLabel = Loc.T(roleLabelKey, role.ToString());
+        var dialog = new SaveFileDialog
+        {
+            Filter = "PDF (*.pdf)|*.pdf",
+            FileName = $"OnlineTestSystem-RoleCard-{role}-{DateTime.Now:yyyyMMdd}.pdf",
+            InitialDirectory = Path.Combine(AppContext.BaseDirectory, "Exports")
+        };
+
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            var sections = new List<ManualPdfSection>
+            {
+                new(Loc.T(roleTitleKey, roleTitleKey), Loc.T(roleBodyKey, string.Empty)),
+                new(Loc.T("HelpQuickStartTitle", "Quick start"), Loc.T("HelpQuickStartBody", string.Empty)),
+                new(Loc.T("HelpTroubleTitle", "Troubleshooting"), Loc.T("HelpTroubleBody", string.Empty))
+            };
+
+            string title = Loc.F("HelpRoleCardTitle", "Role Quick Card · {0}", roleLabel);
+            new ManualPdfGenerator().Generate(
+                new ManualPdfData(
+                    title,
+                    $"{Loc.T("HelpFooterHint", string.Empty)}  {DateTime.Now:yyyy-MM-dd}",
+                    sections),
+                dialog.FileName);
+
+            UiNotifier.ShowDialog(
+                owner,
+                Loc.T("HelpRoleCardExportDone", "Role quick card exported. Print and post it next to the station."),
+                title,
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            UiNotifier.ShowDialog(
+                owner,
+                Loc.F("HelpExportFailed", "Export failed: {0}", ex.Message),
+                Loc.T("TitleError", "Error"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private void OnExportPdfClick(object sender, RoutedEventArgs e)

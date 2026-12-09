@@ -121,13 +121,13 @@
 
     <!-- SplashWindow -->
     <sys:String x:Key="SplashLicensed">产线在线测试授权版</sys:String>
-    <sys:String x:Key="SplashLoading">系统加载中……</sys:String>
+    <sys:String x:Key="SplashLoading">系统加载中…</sys:String>
     <sys:String x:Key="SplashInitDatabase">正在初始化数据库…</sys:String>
     <sys:String x:Key="SplashLoadConfig">正在加载配置…</sys:String>
     <sys:String x:Key="SplashRetryPending">正在补存未保存的测试结果…</sys:String>
     <sys:String x:Key="SplashConnectHardware">正在连接硬件…</sys:String>
     <sys:String x:Key="SplashReady">准备就绪</sys:String>
-    <sys:String x:Key="SplashVersion">版本：2026.08 (SQLite + EF Core)</sys:String>
+    <sys:String x:Key="SplashVersion">版本：v{0}</sys:String>
     <sys:String x:Key="SplashWarning">警告：工业测试设备专用软件</sys:String>
     <sys:String x:Key="SplashSubtitle">吸尘器空气特性在线测试系统</sys:String>
 
@@ -527,6 +527,7 @@
     <sys:String x:Key="ColRecipeBarcode">条码</sys:String>
     <sys:String x:Key="ColRecipeCalibration">标定档</sys:String>
     <sys:String x:Key="ModelActiveBadge">当前</sys:String>
+    <sys:String x:Key="ModelReadOnlyBadge">只读</sys:String>
     <sys:String x:Key="RecipeStepOpenShort">全开</sys:String>
     <sys:String x:Key="RecipeStepEta1Short">效1</sys:String>
     <sys:String x:Key="RecipeStepEta2Short">效2</sys:String>
@@ -1818,4 +1819,32 @@
     <sys:String x:Key="RstWarnAnchorUpdate">数据库已替换，但外部审计锚定未能更新，请运行一次完整性校验。</sys:String>
     <sys:String x:Key="BkpWarnAnchorUnreadable">审计锚定无法读取（{0}），本次备份未带锚定侧车，完整性校验只能依赖库内链尾。</sys:String>
     <sys:String x:Key="BkpWarnAnchorSidecarFailed">审计锚定侧车写入失败（{0}），本次备份未带锚定，完整性校验只能依赖库内链尾。</sys:String>
+    <sys:String x:Key="BtnHelp">帮助</sys:String>
+    <sys:String x:Key="TipHeaderHelpDetail">打开用户手册（F1）、岗位任务卡、快捷键速查或新手引导。</sys:String>
+    <sys:String x:Key="HelpMenuTitle">帮助与引导</sys:String>
+    <sys:String x:Key="HelpOpenCurrentPage">当前页使用手册 (F1)</sys:String>
+    <sys:String x:Key="HelpOpenRoleCard">当前岗位任务卡</sys:String>
+    <sys:String x:Key="HelpOpenShortcuts">快捷键速查 (Ctrl+/)</sys:String>
+    <sys:String x:Key="HelpShowOnboarding">显示新手引导</sys:String>
+    <sys:String x:Key="HelpExportRoleCard">导出岗位速查卡 (PDF)</sys:String>
+    <sys:String x:Key="HelpRoleCardTitle">岗位速查卡 · {0}</sys:String>
+    <sys:String x:Key="HelpRoleCardExportDone">当前岗位速查卡已导出，可直接打印贴在工位旁。</sys:String>
+    <sys:String x:Key="OnboardingTitle">新手引导 · 3 步完成一次测试</sys:String>
+    <sys:String x:Key="OnboardingSteps">① 核对左侧「当前机种」→ ② 扫码或输入条码 → ③ 给产品上电自动开测（无台架可在系统设置开启 Mock 仿真）</sys:String>
+    <sys:String x:Key="BtnViewRoleCard">岗位任务卡</sys:String>
+    <sys:String x:Key="BtnDismissOnboarding">我知道了</sys:String>
+    <sys:String x:Key="BtnTroubleshoot">排查指南</sys:String>
+    <sys:String x:Key="TipTroubleshootDetail">打开常见故障排查步骤，查看端口、供电与恢复检查项。</sys:String>
+    <sys:String x:Key="OpsErrorNextStep">建议处理：先检查设备供电与串口线缆，再点右侧「重连」或顶部「自检」。</sys:String>
+    <sys:String x:Key="BtnSwitchModel">切换</sys:String>
+    <sys:String x:Key="TipQuickSwitchModelDetail">直接从已保存配方中切换当前生产机种（测试中锁定）。</sys:String>
+    <sys:String x:Key="QuickSwitchModelTitle">快捷切换机种</sys:String>
+    <sys:String x:Key="QuickSwitchModelHint">仅显示已保存机种，点击即可切换；测试进行中不可切换。</sys:String>
+    <sys:String x:Key="ModelLimitsGuideHint">填写下限 ~ 上限，实测值落入区间（含边界）判 OK；保存只对新测试生效，不改历史记录。</sys:String>
+    <sys:String x:Key="ModelDirtySelectHint">存在未保存修改：请先保存或放弃修改后再设为当前机种。</sys:String>
+    <sys:String x:Key="CalStepsBanner">标定三步：① 按额定电压选挡（&gt;150V 选 3a，≤150V 选 3b）→ ② 接标准源比对右栏实测值 → ③ 微调系数后点右上角「确定」（1.0 表示不修正）</sys:String>
+    <sys:String x:Key="QaCapabilityLegend">判定参考：Cpk ≥ 1.33 能力充足 · 1.00~1.33 需关注 · &lt; 1.00 能力不足</sys:String>
+    <sys:String x:Key="TestBenchLockedHint">测试进行中，页面切换与统计清零已锁定。</sys:String>
+    <sys:String x:Key="ShortcutsDialogTitle">快捷键与效率技巧</sys:String>
+    <sys:String x:Key="ShortcutsDialogBody">· F1：打开当前页面的使用手册&#10;· Ctrl + /：打开本快捷键速查&#10;· Alt + 1~8：快速切换左侧功能页（仅限当前角色可用页）&#10;· 主测试台免点击直接扫码：焦点不在文本框时，扫码枪字符自动进入条码框&#10;· 历史记录页：Enter 立即查询，Esc 关闭右侧详情&#10;· 质量统计页：Ctrl + 1~5 切换五大分析标签&#10;· 手册窗口：Ctrl + F 搜索，Ctrl + 加减号缩放字号，Ctrl + 0 重置</sys:String>
 </ResourceDictionary>

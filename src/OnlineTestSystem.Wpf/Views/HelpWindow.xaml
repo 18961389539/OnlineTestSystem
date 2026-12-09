@@ -76,7 +76,11 @@
             </Grid>
 
             <Grid Grid.Row="2" Margin="0,14,0,0">
-                <StackPanel VerticalAlignment="Center" Margin="0,0,140,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="{DynamicResource HelpFooterHint}"
                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" />
@@ -87,12 +91,17 @@
                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" />
                 </StackPanel>
-                <Button Content="{DynamicResource HelpExportPdf}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                        Height="38" MinWidth="120" Padding="16,0" Margin="0,0,10,0"
-                        Style="{StaticResource DialogButton}" Click="OnExportPdfClick" />
-                <Button Content="{DynamicResource BtnClose}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                        Height="38" MinWidth="96" Padding="16,0" Style="{StaticResource DialogButton}"
-                        Click="OnCloseClick" IsCancel="True" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Content="{DynamicResource HelpExportRoleCard}"
+                            Height="38" MinWidth="130" Padding="14,0" Margin="0,0,10,0"
+                            Style="{StaticResource DialogButton}" Click="OnExportRoleCardPdfClick" />
+                    <Button Content="{DynamicResource HelpExportPdf}"
+                            Height="38" MinWidth="110" Padding="14,0" Margin="0,0,10,0"
+                            Style="{StaticResource DialogButton}" Click="OnExportPdfClick" />
+                    <Button Content="{DynamicResource BtnClose}"
+                            Height="38" MinWidth="92" Padding="14,0" Style="{StaticResource DialogButton}"
+                            Click="OnCloseClick" IsCancel="True" />
+                </StackPanel>
             </Grid>
         </Grid>
     </Border>
