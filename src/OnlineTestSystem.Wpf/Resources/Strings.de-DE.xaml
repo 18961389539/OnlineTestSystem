@@ -196,7 +196,7 @@
     <sys:String x:Key="GrpTestCombination">Testkombination</sys:String>
     <sys:String x:Key="ChkFullOpenTest">Test voll geöffnet</sys:String>
     <sys:String x:Key="ChkEffTest1">Wirkungsgradtest 1</sys:String>
-    <sys:String x:Key="ChkFullClosedVac">Vakuum voll geschlossen</sys:String>
+    <sys:String x:Key="ChkFullClosedVac">Voll geschlossener Test</sys:String>
     <sys:String x:Key="GrpStepLimits">Testschritte und Grenzwerte</sys:String>
     <sys:String x:Key="ModelStepLimitsHint">Eine Zeile pro Schritt. Jedes Grenzwertpaar ist direkt editierbar; das Kästchen links legt fest, ob die Größe in die OK/NG-Bewertung eingeht. Nicht angehakte Größen werden weiterhin gemessen und gespeichert, aber nicht bewertet.</sys:String>
     <sys:String x:Key="GrpJudgeItems">Bewertete Messgrößen</sys:String>

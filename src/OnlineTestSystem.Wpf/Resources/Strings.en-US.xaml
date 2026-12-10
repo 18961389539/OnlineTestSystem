@@ -196,7 +196,7 @@
     <sys:String x:Key="GrpTestCombination">Test Combination</sys:String>
     <sys:String x:Key="ChkFullOpenTest">Full Open Test</sys:String>
     <sys:String x:Key="ChkEffTest1">Efficiency Test 1</sys:String>
-    <sys:String x:Key="ChkFullClosedVac">Full Closed Vacuum</sys:String>
+    <sys:String x:Key="ChkFullClosedVac">Full Closed Test</sys:String>
     <sys:String x:Key="GrpStepLimits">Test steps and limits</sys:String>
     <sys:String x:Key="ModelStepLimitsHint">One row per step. Every limit pair is editable; the checkbox on the left decides whether that item participates in the OK/NG verdict. Unticked items are still measured and recorded, they just do not affect the verdict.</sys:String>
     <sys:String x:Key="GrpJudgeItems">Judged items</sys:String>

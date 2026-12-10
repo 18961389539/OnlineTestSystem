@@ -1057,7 +1057,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
             // 引擎会按「全堵 → 全开」跑，主页面也必须这么显示，否则进度会指错步骤
             Assert.Equal(2, vm.WorkflowSteps.Count);
-            Assert.Equal(Loc.T("ChkFullClosedVac", "Full Closed Vacuum"), vm.WorkflowSteps[0].Title);
+            Assert.Equal(Loc.T("ChkFullClosedVac", "Full Closed Test"), vm.WorkflowSteps[0].Title);
             Assert.Equal(Loc.T("ChkFullOpenTest", "Full Open Test"), vm.WorkflowSteps[1].Title);
             Assert.Equal(
                 $"{vm.WorkflowSteps[0].Title}  →  {vm.WorkflowSteps[1].Title}",

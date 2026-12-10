@@ -196,7 +196,7 @@
     <sys:String x:Key="GrpTestCombination">测试项目组合</sys:String>
     <sys:String x:Key="ChkFullOpenTest">全开测试</sys:String>
     <sys:String x:Key="ChkEffTest1">效率1测试</sys:String>
-    <sys:String x:Key="ChkFullClosedVac">全闭真空度测试</sys:String>
+    <sys:String x:Key="ChkFullClosedVac">全闭测试</sys:String>
     <sys:String x:Key="GrpStepLimits">测试步骤与限值</sys:String>
     <sys:String x:Key="ModelStepLimitsHint">一行一步。每一格的上下限都能直接填写；左侧勾选框决定该项是否参与 OK/NG 判定——不勾选时仍会测量并写入记录，只是不判定。</sys:String>
     <sys:String x:Key="GrpJudgeItems">判定项开关</sys:String>

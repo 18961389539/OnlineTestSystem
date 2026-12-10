@@ -687,7 +687,7 @@ public partial class ModelSettingsViewModel : ObservableObject
                 TestSteps.Eta1 => Loc.T("ChkEffTest1", "Efficiency Test 1"),
                 TestSteps.Eta2 => Loc.T("ChkEffTest2", "Efficiency Test 2"),
                 TestSteps.Eta3 => Loc.T("ChkEffTest3", "Efficiency Test 3"),
-                _ => Loc.T("ChkFullClosedVac", "Full Closed Vacuum")
+                _ => Loc.T("ChkFullClosedVac", "Full Closed Test")
             };
             string judge = Loc.F("ModelStepJudgeCount", "Judges {0}", row.JudgeCount);
             row.SubLabel = row.HasHole && row.Hole > 0
