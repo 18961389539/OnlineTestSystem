@@ -5,13 +5,17 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
 
 namespace OnlineTestSystem.Wpf.Views.Pages;
 
-public partial class SystemSettingsPageView : UserControl
+public partial class SystemSettingsPageView : UserControl, ISectionFocusHost
 {
+    /// <summary>左侧类别索引：0 设备 / 1 外观 / 2 打印 / 3 安全 / 4 配置维护。</summary>
+    private const int MaintenanceCategoryIndex = 4;
+
     public Func<bool>? EnsureAdminUnlocked { get; set; }
     public Func<Task>? ToggleThemeRequested { get; set; }
     public Action? ChangePasswordRequested { get; set; }
@@ -20,6 +24,17 @@ public partial class SystemSettingsPageView : UserControl
     public SystemSettingsPageView()
     {
         InitializeComponent();
+    }
+
+    /// <summary>
+    /// 配置包一族的问题只能从"配置维护"类别修，而该类别默认可能没选中——
+    /// 不先切过去，分区就是 Collapsed，高亮会静默失败。
+    /// </summary>
+    public bool PrepareSection(string sectionKey)
+    {
+        if (!string.Equals(sectionKey, SectionKeys.SystemPackage, StringComparison.Ordinal)) return false;
+        if (DataContext is SystemSettingsViewModel vm) vm.SelectedCategoryIndex = MaintenanceCategoryIndex;
+        return true;
     }
 
     // 处理器写成「同步入口 + AsyncHandler」：async void 里抛出的异常只会落到全局兜底，

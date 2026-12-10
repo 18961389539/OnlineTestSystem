@@ -19,11 +19,11 @@ public static class TestConfigurationValidator
 
         if (string.IsNullOrWhiteSpace(model.ModelName))
             throw new TestConfigurationException(
-                "CfgErrNoModel", "The active test model has no name.");
+                ConfigErrorCodes.NoModel, "The active test model has no name.");
         if (!model.EnableOpenTest && !model.EnableEta1Test && !model.EnableEta2Test
             && !model.EnableEta3Test && !model.EnableVacTest)
             throw new TestConfigurationException(
-                "CfgErrNoSteps", $"Model '{model.ModelName}' has no enabled test steps.", model.ModelName);
+                ConfigErrorCodes.NoSteps, $"Model '{model.ModelName}' has no enabled test steps.", model.ModelName);
 
         ValidatePositive(model.QTime, nameof(model.QTime), model.ModelName);
         ValidatePositive(model.EtaTime, nameof(model.EtaTime), model.ModelName);
@@ -48,7 +48,7 @@ public static class TestConfigurationValidator
 
         if (!double.IsFinite(model.DcSeriesMultiplier) || model.DcSeriesMultiplier < 1)
             throw new TestConfigurationException(
-                "CfgErrDcMultiplier",
+                ConfigErrorCodes.DcMultiplier,
                 $"Model '{model.ModelName}' has an invalid DC series multiplier.", model.ModelName);
 
         ValidateRange(model.OpenPowerLo, model.OpenPowerHi, nameof(model.OpenPowerHi), model.ModelName);
@@ -68,7 +68,7 @@ public static class TestConfigurationValidator
             && !string.Equals(model.CalibrationProfileKey, amend3b.ProfileKey, StringComparison.OrdinalIgnoreCase))
         {
             throw new TestConfigurationException(
-                "CfgErrModelCalibrationKey",
+                ConfigErrorCodes.ModelCalibrationKey,
                 $"Model '{model.ModelName}' refers to missing calibration profile '{model.CalibrationProfileKey}'.",
                 model.ModelName, model.CalibrationProfileKey);
         }
@@ -89,7 +89,7 @@ public static class TestConfigurationValidator
             || settings.DefaultPressureKpa <= 0
             || settings.DefaultPressureKpa > 200)
             throw new TestConfigurationException(
-                "CfgErrDefaultEnv", "The configured default environment is outside the physically valid range.");
+                ConfigErrorCodes.DefaultEnv, "The configured default environment is outside the physically valid range.");
     }
 
     /// <summary>
@@ -105,14 +105,14 @@ public static class TestConfigurationValidator
         {
             if (!TestSteps.All.Contains(limit.Step, StringComparer.OrdinalIgnoreCase))
                 throw new TestConfigurationException(
-                    "CfgErrInvalidField",
+                    ConfigErrorCodes.InvalidField,
                     $"Model '{model.ModelName}' has a step limit for unknown step '{limit.Step}'.",
                     model.ModelName, nameof(limit.Step));
 
             // 同一步骤出现两行时限值取值取决于 EF 返回顺序，判定结果不可复现。
             if (!seen.Add(limit.Step))
                 throw new TestConfigurationException(
-                    "CfgErrInvalidField",
+                    ConfigErrorCodes.InvalidField,
                     $"Model '{model.ModelName}' has duplicate step limits for step '{limit.Step}'.",
                     model.ModelName, limit.Step);
 
@@ -130,13 +130,13 @@ public static class TestConfigurationValidator
             {
                 if (!double.IsFinite(lo) || !double.IsFinite(hi))
                     throw new TestConfigurationException(
-                        "CfgErrInvalidField",
+                        ConfigErrorCodes.InvalidField,
                         $"Model '{model.ModelName}' step '{limit.Step}' has a non-finite {field} limit.",
                         model.ModelName, $"{limit.Step}.{field}");
 
                 if (enabled && lo > hi)
                     throw new TestConfigurationException(
-                        "CfgErrInvalidField",
+                        ConfigErrorCodes.InvalidField,
                         $"Model '{model.ModelName}' step '{limit.Step}' has {field} lower bound greater than upper bound.",
                         model.ModelName, $"{limit.Step}.{field}");
             }
@@ -159,7 +159,7 @@ public static class TestConfigurationValidator
         {
             if (!double.IsFinite(value) || value <= 0)
                 throw new TestConfigurationException(
-                    "CfgErrCalibrationCoefficient",
+                    ConfigErrorCodes.CalibrationCoefficient,
                     $"Calibration profile '{profile.ProfileKey}' has an invalid {name}.",
                     profile.ProfileKey, name);
         }
@@ -169,14 +169,14 @@ public static class TestConfigurationValidator
     {
         if (!double.IsFinite(lower) || !double.IsFinite(upper) || lower > upper)
             throw new TestConfigurationException(
-                "CfgErrInvalidField", $"Model '{model}' has an invalid range for {field}.", model, field);
+                ConfigErrorCodes.InvalidField, $"Model '{model}' has an invalid range for {field}.", model, field);
     }
 
     private static void ValidatePositive(double value, string field, string model)
     {
         if (!double.IsFinite(value) || value <= 0)
             throw new TestConfigurationException(
-                "CfgErrInvalidField", $"Model '{model}' has an invalid {field}.", model, field);
+                ConfigErrorCodes.InvalidField, $"Model '{model}' has an invalid {field}.", model, field);
     }
 }
 

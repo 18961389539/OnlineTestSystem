@@ -109,6 +109,17 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>最近一次被拒绝的配置错误，供诊断与"重试"操作复用。</summary>
     public TestConfigurationException? ConfigurationError => _configurationError;
+
+    /// <summary>
+    /// 把当前配置错误翻译成"应该去哪个页面的哪个分区修"。
+    /// 为 null 表示这条错误没有可定位的落点（旧抛出点没有 Code），界面上不显示"前往修复"，
+    /// 而不是显示一个点了没反应的按钮。
+    /// </summary>
+    public ConfigErrorTarget? ConfigFixTarget => ConfigErrorTarget.Resolve(_configurationError);
+
+    /// <summary>告警条上"前往修复"按钮是否可用。</summary>
+    public bool HasConfigFixTarget => ConfigFixTarget is not null;
+
     /// <summary>最近一条测试记录：语言切换后据此重算待机摘要文案。</summary>
     private TestRecord? _lastTestRecord;
     /// <summary>最近一次硬件连接错误：启动早期先按默认语言生成告警，语言生效后据此重算。</summary>
@@ -542,6 +553,7 @@ public partial class MainViewModel : ObservableObject
         _configurationBlocked = false;
         _configurationError = null;
         OnPropertyChanged(nameof(IsConfigurationBlocked));
+        NotifyConfigFixTargetChanged();
         NotifyOperatorStateChanged();
 
         // 之前就是因为配置不合规被暂停的，现在配置修好了：把监控接回去。
@@ -599,7 +611,15 @@ public partial class MainViewModel : ObservableObject
             "Production is paused: the active recipe does not pass configuration checks.");
         HardwareWarningDetail = ConfigErrorText.Describe(ex);
         OnPropertyChanged(nameof(IsConfigurationBlocked));
+        NotifyConfigFixTargetChanged();
         NotifyOperatorStateChanged();
+    }
+
+    /// <summary>配置错误变了，"前往修复"的可用性与目标一起变；三者必须同一次通知，否则按钮和提示会错位。</summary>
+    private void NotifyConfigFixTargetChanged()
+    {
+        OnPropertyChanged(nameof(ConfigFixTarget));
+        OnPropertyChanged(nameof(HasConfigFixTarget));
     }
 
     /// <summary>把当前配方映射到测量区展示字段（纯赋值，不碰引擎、不查库）。</summary>

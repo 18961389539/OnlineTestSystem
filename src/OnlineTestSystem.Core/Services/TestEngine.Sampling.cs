@@ -105,7 +105,7 @@ public sealed partial class TestEngine
                 return _amend3b;
 
             throw new TestConfigurationException(
-                "CfgErrProfileNotFound",
+                ConfigErrorCodes.ProfileNotFound,
                 $"Calibration profile '{key}' is missing for model '{_model.ModelName}'.",
                 _model.ModelName, key);
         }

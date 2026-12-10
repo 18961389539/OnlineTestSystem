@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Db;
 
 namespace OnlineTestSystem.Data.Services;
@@ -139,13 +140,13 @@ public sealed class ConfigPackageService
         var issues = new List<ConfigValidationIssue>();
 
         if (!string.Equals(package.Schema, ConfigPackageConstants.SchemaName, StringComparison.Ordinal))
-            issues.Add(new ConfigValidationIssue("CfgErrSchema", package.Schema ?? string.Empty));
+            issues.Add(new ConfigValidationIssue(ConfigErrorCodes.Schema, package.Schema ?? string.Empty));
 
         if (package.SchemaVersion is < 1 or > ConfigPackageConstants.CurrentSchemaVersion)
-            issues.Add(new ConfigValidationIssue("CfgErrVersion", package.SchemaVersion.ToString()));
+            issues.Add(new ConfigValidationIssue(ConfigErrorCodes.Version, package.SchemaVersion.ToString()));
 
         if (package.Models.Count == 0 && package.Calibrations.Count == 0)
-            issues.Add(new ConfigValidationIssue("CfgErrEmpty"));
+            issues.Add(new ConfigValidationIssue(ConfigErrorCodes.Empty));
 
         var duplicateNames = package.Models
             .GroupBy(x => x.ModelName?.Trim() ?? string.Empty, StringComparer.OrdinalIgnoreCase)
@@ -153,14 +154,14 @@ public sealed class ConfigPackageService
             .Select(g => g.Key)
             .ToList();
         foreach (var name in duplicateNames)
-            issues.Add(new ConfigValidationIssue("CfgErrDuplicateModel", name));
+            issues.Add(new ConfigValidationIssue(ConfigErrorCodes.DuplicateModel, name));
 
         foreach (var model in package.Models)
         {
             string name = model.ModelName?.Trim() ?? string.Empty;
             if (name.Length == 0)
             {
-                issues.Add(new ConfigValidationIssue("CfgErrModelName"));
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelName));
                 continue;
             }
 
@@ -175,7 +176,7 @@ public sealed class ConfigPackageService
                 && (!TestSteps.JudgesEfficiency(s.Step) || s.EfficLo <= s.EfficHi));
             if (!limitsOk)
             {
-                issues.Add(new ConfigValidationIssue("CfgErrModelLimits", name));
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelLimits, name));
             }
 
             if (model.QTime < 1 || model.EtaTime < 1
@@ -183,39 +184,39 @@ public sealed class ConfigPackageService
                 || (model.EnableEta3Test && model.EtaTime3 < 1)
                 || model.VacTime < 1 || model.NgTime < 0)
             {
-                issues.Add(new ConfigValidationIssue("CfgErrModelTimes", name));
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelTimes, name));
             }
 
             if (model.PHosize <= 0
                 || (model.EnableEta2Test && model.PHosize2 <= 0)
                 || (model.EnableEta3Test && model.PHosize3 <= 0)
                 || model.OpenHosize <= 0)
-                issues.Add(new ConfigValidationIssue("CfgErrModelHoles", name));
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelHoles, name));
 
             if (model.RotateVol <= 0)
-                issues.Add(new ConfigValidationIssue("CfgErrModelVoltage", name));
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelVoltage, name));
 
             // 标签尺寸与 DC 口径自 v2 起按机型存放，校验也必须逐机型做，不能再只看全局。
             if (model.LabelWidthMm is < 20 or > 150 || model.LabelHeightMm is < 15 or > 150)
-                issues.Add(new ConfigValidationIssue("CfgErrLabelSize", name));
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.LabelSize, name));
 
             if (model.DcVoltageThreshold <= 0 || model.DcSeriesMultiplier < 1)
-                issues.Add(new ConfigValidationIssue("CfgErrDcSettings", name));
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.DcSettings, name));
 
             if (model.CalibrationProfileKey is not ("" or "Amend3a" or "Amend3b"))
-                issues.Add(new ConfigValidationIssue("CfgErrCalibrationKey", model.CalibrationProfileKey ?? string.Empty));
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.CalibrationKey, model.CalibrationProfileKey ?? string.Empty));
         }
 
         foreach (var calibration in package.Calibrations)
         {
             if (calibration.ProfileKey is not ("Amend3a" or "Amend3b"))
-                issues.Add(new ConfigValidationIssue("CfgErrCalibrationKey", calibration.ProfileKey ?? string.Empty));
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.CalibrationKey, calibration.ProfileKey ?? string.Empty));
 
             if (calibration.KP2 <= 0 || calibration.KEta <= 0 || calibration.KOpenQ <= 0
                 || calibration.KOpenCur <= 0 || calibration.KOpenPow <= 0
                 || calibration.KShutH <= 0 || calibration.KRpm <= 0)
             {
-                issues.Add(new ConfigValidationIssue("CfgErrCalibrationFactor", calibration.ProfileKey ?? string.Empty));
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.CalibrationFactor, calibration.ProfileKey ?? string.Empty));
             }
         }
 
@@ -223,7 +224,7 @@ public sealed class ConfigPackageService
         if (s.DefaultTempC is < -20 or > 60 || s.DefaultHumidityRh is < 0 or > 100
             || s.DefaultPressureKpa is < 80 or > 110)
         {
-            issues.Add(new ConfigValidationIssue("CfgErrEnvDefaults"));
+            issues.Add(new ConfigValidationIssue(ConfigErrorCodes.EnvDefaults));
         }
 
         return issues;

@@ -93,7 +93,7 @@ public sealed partial class TestEngine : IAsyncDisposable
         // 保存配方/切换机型在测试期间本来就应该被界面挡住，这里再把契约落实。
         if (IsTesting)
             throw new TestConfigurationException(
-                "CfgErrEngineBusy",
+                ConfigErrorCodes.EngineBusy,
                 "The test engine is running; configuration cannot be replaced mid-test.");
 
         _model = model;

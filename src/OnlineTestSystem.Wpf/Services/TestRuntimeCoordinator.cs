@@ -42,7 +42,7 @@ public sealed class TestRuntimeCoordinator : IAsyncDisposable
         var model = await _repo.GetActiveModelAsync(ct);
         if (model.Id <= 0)
             throw new TestConfigurationException(
-                "CfgErrNoActiveModel",
+                ConfigErrorCodes.NoActiveModel,
                 "No active model is configured. Add and select a model before starting production.");
         var (amend3a, amend3b) = await _repo.GetCalibrationProfilesAsync(ct);
         TestConfigurationValidator.Validate(model, settings, amend3a, amend3b);

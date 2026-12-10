@@ -6,6 +6,7 @@
         xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls"
         xmlns:converters="clr-namespace:OnlineTestSystem.Wpf.Converters"
         xmlns:pages="clr-namespace:OnlineTestSystem.Wpf.Views.Pages"
+        xmlns:services="clr-namespace:OnlineTestSystem.Wpf.Services"
         Title="{DynamicResource AppTitle}"
         Width="1360" Height="820"
         MinWidth="1024" MinHeight="560"
@@ -523,6 +524,15 @@
                                 Visibility="{Binding HasHardwareWarning, Converter={StaticResource BoolToVisibilityConverter}}">
                             <DockPanel>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                    <!-- 配置错误才出现：一键跳到出错页面并高亮对应分区，省掉"记住页面路径再自己找" -->
+                                    <Button x:Name="BtnGoFix" Content="{DynamicResource BtnGoFix}"
+                                            Height="28" Padding="12,0" Margin="0,0,6,0"
+                                            Style="{StaticResource DialogPrimaryButton}"
+                                            controls:ToolTipAssistant.Title="{DynamicResource BtnGoFix}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipGoFixDetail}"
+                                            IsEnabled="{Binding CanSwitchPage}"
+                                            Visibility="{Binding HasConfigFixTarget, Converter={StaticResource BoolToVisibilityConverter}}"
+                                            Click="OnGoFixClick" />
                                     <Button x:Name="BtnTroubleshootHardware" Content="{DynamicResource BtnTroubleshoot}"
                                             Height="28" Padding="12,0" Margin="0,0,6,0"
                                             Style="{StaticResource DialogButton}"
@@ -717,6 +727,7 @@
                                 <!-- 当前动作：原顶部大卡压缩进左轨，仍用 OperatorActionTone 驱动语义色 -->
                                 <Border Grid.Row="1" Padding="11,10" BorderThickness="1" Margin="0,0,0,10"
                                         CornerRadius="{StaticResource Radius.Md}"
+                                        controls:SectionHighlighter.Key="{x:Static services:SectionKeys.BenchAction}"
                                         AutomationProperties.Name="{Binding OperatorActionTitle}"
                                         AutomationProperties.LiveSetting="Polite">
                                     <Border.Style>

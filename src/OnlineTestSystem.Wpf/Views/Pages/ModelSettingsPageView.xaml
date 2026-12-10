@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:OnlineTestSystem.Wpf"
              xmlns:converters="clr-namespace:OnlineTestSystem.Wpf.Converters"
-             xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls">
+             xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls"
+             xmlns:services="clr-namespace:OnlineTestSystem.Wpf.Services">
     <UserControl.Resources>
         <converters:StringEqualsConverter x:Key="StringEqualsConverter" />
         <converters:RecipeTableSummaryConverter x:Key="RecipeTableSummaryConverter" />
@@ -374,7 +375,8 @@
                 <StackPanel Margin="0,0,4,4" IsEnabled="{Binding CanEditModels}">
 
                     <!-- 卡片 1 · 基本信息 -->
-                    <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,10">
+                    <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,10"
+                            controls:SectionHighlighter.Key="{x:Static services:SectionKeys.ModelBasic}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource GrpBasicInfo}" Style="{StaticResource CardTitle}"
                                        Margin="0,0,0,10" />
@@ -445,7 +447,8 @@
                     </Border>
 
                     <!-- 卡片 2 · 测试步骤与限值（v3.1：判定开关与限值合并到同一格） -->
-                    <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,10">
+                    <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,10"
+                            controls:SectionHighlighter.Key="{x:Static services:SectionKeys.ModelSteps}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,3">
                                 <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.InfoSurface}"
@@ -946,7 +949,8 @@
                     </Border>
 
                     <!-- 卡片 3 · 口径与输出 -->
-                    <Border Style="{StaticResource Card}" Padding="16,14">
+                    <Border Style="{StaticResource Card}" Padding="16,14"
+                            controls:SectionHighlighter.Key="{x:Static services:SectionKeys.ModelOutput}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource GrpTestCaliber}" Style="{StaticResource CardTitle}"
                                        Margin="0,0,0,3" />

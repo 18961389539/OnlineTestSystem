@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
 using Serilog;
@@ -675,6 +676,53 @@ public partial class MainWindow : Window
         if (_switchingPage) return;
         AsyncHandler.Run(() => SwitchPageAsync(target), Loc.T("ActNavigate", "Switching page"));
     }
+
+    /// <summary>
+    /// 顶部告警条上的「前往修复」：切到出错的页面，把目标分区滚到可见并双闪 2 秒。
+    /// </summary>
+    private void OnGoFixClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.ConfigFixTarget is not { } target) return;
+
+        // 没权限就不要"跳过去但什么也改不了"：那比不跳更让人以为修好了。
+        if (!_vm.CanAccessPage(target.Page))
+        {
+            UiNotifier.Info(Loc.T(
+                "MsgGoFixNoPermission",
+                "You do not have permission to change this setting. Ask an administrator to fix it."));
+            return;
+        }
+
+        if (_switchingPage) return;
+        AsyncHandler.Run(() => GoToSectionAsync(target), Loc.T("ActGoToField", "Go to the setting"));
+    }
+
+    private async Task GoToSectionAsync(ConfigErrorTarget target)
+    {
+        await SwitchPageAsync(target.Page);
+
+        // 用户放弃"未保存改动"确认时页面没切走，此时高亮另一页的分区没有意义。
+        if (_vm.CurrentPage != target.Page) return;
+
+        // 系统设置要先切到对应类别，否则分区还是 Collapsed（不可见 → 不闪）。
+        CurrentSectionHost()?.PrepareSection(target.SectionKey);
+
+        // 切类别只是改了 Visibility，布局要到下一次 Loaded 优先级才完成。
+        await Dispatcher.Yield(DispatcherPriority.Loaded);
+
+        if (!SectionHighlighter.Focus(target.SectionKey))
+            Log.Debug("Section {SectionKey} is not visible after navigation; skipped highlight", target.SectionKey);
+    }
+
+    /// <summary>当前页是否需要在定位前做前置动作（切类别）——目前只有系统设置需要。</summary>
+    private ISectionFocusHost? CurrentSectionHost() => _vm.CurrentPage switch
+    {
+        WorkbenchPage.ModelSettings => ModelSettingsPage as ISectionFocusHost,
+        WorkbenchPage.CalibrationDebug => CalibrationDebugPage as ISectionFocusHost,
+        WorkbenchPage.SystemSettings => SystemSettingsPage as ISectionFocusHost,
+        WorkbenchPage.TestBench => null,
+        _ => null
+    };
 
     private async Task SwitchPageCoreAsync(WorkbenchPage target)
     {
