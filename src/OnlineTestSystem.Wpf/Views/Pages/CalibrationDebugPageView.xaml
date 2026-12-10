@@ -258,6 +258,80 @@
                             <TextBlock Text="{DynamicResource LblCoeffHint}" TextWrapping="Wrap"
                                        FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"
                                        Margin="0,12,0,0" />
+                            <!-- 试算预览：保存前先看到"同一组读数会被改成什么"。
+                                 填反或差一个数量级是改系数最常见的两种错，预览把它变成看得见的数。 -->
+                            <Border Margin="0,12,0,0" Padding="12,10" BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Sm}"
+                                    Background="{DynamicResource Brush.SurfaceMuted}"
+                                    BorderBrush="{DynamicResource Brush.Divider}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <Button DockPanel.Dock="Right" Height="26" Padding="10,0"
+                                                Style="{StaticResource DialogButton}"
+                                                Content="{DynamicResource BtnRestoreLastCalibration}"
+                                                Command="{Binding RestoreLastCalibrationCommand}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnRestoreLastCalibration}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipCalRestoreLastDetail}" />
+                                        <TextBlock Text="{DynamicResource CalPreviewTitle}"
+                                                   FontWeight="SemiBold" VerticalAlignment="Center"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                                    </DockPanel>
+
+                                    <TextBlock Text="{DynamicResource CalPreviewNoSample}" TextWrapping="Wrap"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+
+                                    <ItemsControl ItemsSource="{Binding PreviewLines}"
+                                                  Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,0,0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="88" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding Label}"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                               Foreground="{DynamicResource Brush.TextSecondary}"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                               Foreground="{DynamicResource Brush.TextPrimary}"
+                                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                                        <Run Text="{Binding BeforeText}" />
+                                                        <Run Text=" → " Foreground="{DynamicResource Brush.TextMuted}" />
+                                                        <Run Text="{Binding AfterText}" FontWeight="SemiBold" />
+                                                    </TextBlock>
+                                                    <TextBlock Grid.Column="2" Text="{Binding DeltaText}" Margin="8,0,0,0"
+                                                               FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                               VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsLargeChange}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <TextBlock Text="{Binding PreviewNote}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" />
+                                </StackPanel>
+                            </Border>
+
                             <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource Brush.Success}"
                                        FontSize="{DynamicResource FontSize.Caption}" Margin="0,8,0,0" TextWrapping="Wrap" />
                         </StackPanel>

@@ -1,5 +1,6 @@
 using System.Windows;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Core.Services;
 using Serilog;
 
 namespace OnlineTestSystem.Wpf.ViewModels;
@@ -14,6 +15,12 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 /// </summary>
 public sealed partial class MainViewModel
 {
+    /// <summary>
+    /// 最近一次全开步骤"系数生效前"的读数，供标定页试算预览。
+    /// 只读转发引擎的字段，本身不参与任何判定。
+    /// </summary>
+    public CalibrationRawSample? LastRawSample => _engine.LastRawSample;
+
     /// <summary>开班 / 换型就绪灯。界面绑定它，逻辑全在 <see cref="ReadinessViewModel"/> 内。</summary>
     public ReadinessViewModel Readiness { get; } = new();
 

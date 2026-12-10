@@ -5,6 +5,12 @@ namespace OnlineTestSystem.Core.Services;
 
 public sealed partial class TestEngine : IAsyncDisposable
 {
+    /// <summary>
+    /// 最近一次全开步骤"系数生效前"的读数。只供标定页做 What-If 试算，不参与判定。
+    /// 刻意只留最近一次：留历史会把内存和"这条记录用的是哪个档"的责任搅在一起。
+    /// </summary>
+    public CalibrationRawSample? LastRawSample { get; private set; }
+
     private readonly IIOController _io;
     private readonly IPressureMeter _pressure;
     private readonly IElectricMeter _electric;

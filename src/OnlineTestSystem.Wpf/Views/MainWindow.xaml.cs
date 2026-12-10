@@ -830,6 +830,8 @@ public partial class MainWindow : Window
                 CalibrationDebugPage.BindViewModels(_calibVm, _debugVm);
                 double.TryParse(_vm.RtVoltage, out double liveV);
                 await _calibVm.LoadAsync(liveV, _vm.ActiveModel.RotateVol);
+                // 试算预览用"最近一次全开步骤的原始读数"；没测过就传 null，界面会说明原因
+                _calibVm.SetRawSample(_vm.LastRawSample);
                 await _debugVm.InitializeAsync();
                 break;
 

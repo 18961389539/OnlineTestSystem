@@ -305,15 +305,28 @@ public sealed partial class TestEngine
             _model.RotateVol, ctx.Environment.Temperature, ctx.Environment.Humidity,
             ctx.Environment.AtmosphericPressure));
 
-        double rawQ = _model.UnitIsLiterPerSec ? res.TestQ_Ls : res.TestQ_M3Min;
-        double qVal = ctx.Calibration.KOpenQ * Math.Round(rawQ, 3);
-        double pVal = ctx.Calibration.KOpenPow * Math.Round(avgElec.Power, 3);
-        double curVal = ctx.Calibration.KOpenCur * Math.Round(avgElec.Current, 2);
-        double vacVal = Math.Round(res.CorrectH, 2);
+        double rawEta = AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power);
+
+        // 系数作用点统一走 CalibrationMath：标定页的试算预览用的是同一份实现，
+        // 界面另写一遍必然与实际判定漂移。
+        double qVal = CalibrationMath.ApplyFlow(ctx.Calibration, res.TestQ_Ls, res.TestQ_M3Min, _model.UnitIsLiterPerSec);
+        double pVal = CalibrationMath.ApplyPower(ctx.Calibration, avgElec.Power);
+        double curVal = CalibrationMath.ApplyCurrent(ctx.Calibration, avgElec.Current);
+        double vacVal = CalibrationMath.ApplyVacuum(res.CorrectH);
         // 全开阶段同样能算出吸入功率与效率（同一组压力/功率/孔径），以前只是没记录。
-        double openP2 = Math.Round(ctx.Calibration.KP2 * res.TestP2, 3);
-        double openEta = Math.Round(
-            ctx.Calibration.KEta * AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power), 3);
+        double openP2 = CalibrationMath.ApplyInletPower(ctx.Calibration, res.TestP2);
+        double openEta = CalibrationMath.ApplyEfficiency(ctx.Calibration, rawEta);
+
+        // 留存"系数生效前"的一组读数：标定页据此做 What-If，不改任何判定路径。
+        LastRawSample = new CalibrationRawSample(
+            Flow_Ls: res.TestQ_Ls,
+            Flow_M3Min: res.TestQ_M3Min,
+            Power: avgElec.Power,
+            Current: avgElec.Current,
+            RawP2: res.TestP2,
+            RawEta: rawEta,
+            CorrectH: res.CorrectH,
+            UnitIsLiterPerSec: _model.UnitIsLiterPerSec);
 
         var limits = _model.GetStepLimit(TestSteps.Open);
         var qStatus = JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Flow, qVal, limits.QLo, limits.QHi);
@@ -382,10 +395,10 @@ public sealed partial class TestEngine
             _model.RotateVol, ctx.Environment.Temperature, ctx.Environment.Humidity,
             ctx.Environment.AtmosphericPressure));
 
-        double p2 = Math.Round(ctx.Calibration.KP2 * res.TestP2, 3);
+        double p2 = CalibrationMath.ApplyInletPower(ctx.Calibration, res.TestP2);
         // 效率分子必须用未乘 KP2 的原始 TestP2（对应 VB6 ComputeEta 读 g_AirPara.TestP2）
-        double eta = Math.Round(
-            ctx.Calibration.KEta * AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power), 3);
+        double eta = CalibrationMath.ApplyEfficiency(
+            ctx.Calibration, AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power));
         double power = Math.Round(avgElec.Power, 2);
         double current = Math.Round(avgElec.Current, 2);
         double flow = Math.Round(res.TestQ_Ls, 2);
@@ -459,9 +472,9 @@ public sealed partial class TestEngine
 
         double hVal = Math.Round(res.CorrectH, 2);
         double vacQ = Math.Round(res.TestQ_Ls, 2);
-        double vacP2 = Math.Round(ctx.Calibration.KP2 * res.TestP2, 3);
-        double vacEta = Math.Round(
-            ctx.Calibration.KEta * AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power), 3);
+        double vacP2 = CalibrationMath.ApplyInletPower(ctx.Calibration, res.TestP2);
+        double vacEta = CalibrationMath.ApplyEfficiency(
+            ctx.Calibration, AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power));
         double vacPower = Math.Round(avgElec.Power, 2);
         double vacCurrent = Math.Round(avgElec.Current, 2);
 

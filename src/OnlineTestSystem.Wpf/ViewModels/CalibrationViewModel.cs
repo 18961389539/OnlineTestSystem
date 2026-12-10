@@ -11,6 +11,8 @@ public partial class CalibrationViewModel : ObservableObject
 {
     private readonly OnlineTestRepository _repo;
     private readonly AuditLogger? _audit;
+    /// <summary>恢复上次标定要读审计历史；为 null 时该功能直接说明"不可用"，不静默失败。</summary>
+    private readonly AuditService? _auditService;
     private CalibrationProfile _amend3a = new() { ProfileKey = "Amend3a", StandardVoltage = 223 };
     private CalibrationProfile _amend3b = new() { ProfileKey = "Amend3b", StandardVoltage = 120 };
 
@@ -28,12 +30,17 @@ public partial class CalibrationViewModel : ObservableObject
     [ObservableProperty] private double _kRpm = 1.0;
     [ObservableProperty] private string _statusMessage = string.Empty;
 
-    public CalibrationViewModel(OnlineTestRepository repo, AuditLogger? audit = null)
+    public CalibrationViewModel(
+        OnlineTestRepository repo,
+        AuditLogger? audit = null,
+        AuditService? auditService = null)
     {
         _repo = repo;
         _audit = audit;
+        _auditService = auditService;
     }
 
+    /// <summary>载入档位后刷新试算：换了档，"当前系数"这一侧就变了。</summary>
     public async Task LoadAsync(double currentVoltage, double ratedVoltageFallback = 220)
     {
         _isLoading = true;
@@ -52,6 +59,8 @@ public partial class CalibrationViewModel : ObservableObject
         {
             _isLoading = false;
         }
+
+        RefreshPreview();
     }
 
     partial void OnIsAmend3aChanged(bool value)
@@ -62,6 +71,7 @@ public partial class CalibrationViewModel : ObservableObject
             IsAmend3b = false;
             StandardVoltage = _amend3a.StandardVoltage;
             ApplyProfile(_amend3a);
+            RefreshPreview();
         }
     }
 
@@ -73,6 +83,7 @@ public partial class CalibrationViewModel : ObservableObject
             IsAmend3a = false;
             StandardVoltage = _amend3b.StandardVoltage;
             ApplyProfile(_amend3b);
+            RefreshPreview();
         }
     }
 
