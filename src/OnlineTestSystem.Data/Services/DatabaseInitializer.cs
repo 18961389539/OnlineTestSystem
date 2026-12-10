@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
@@ -302,11 +303,39 @@ public static class DatabaseInitializer
             {
                 await db.Database.ExecuteSqlRawAsync(
                     "INSERT INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ({0}, {1});",
-                    new object[] { migration, "8.0.11" },
+                    new object[] { migration, EfProductVersion },
                     ct);
             }
         }
     }
+
+    /// <summary>
+    /// 写进 __EFMigrationsHistory 的 EF Core 版本号。
+    ///
+    /// 以前硬编码 "8.0.11"：升级 EF Core 之后新库记录的还是旧版本，
+    /// 而 EF 自己迁移时是按这个值判断「库是哪个版本建的」。现在从运行时程序集读，
+    /// 版本跟着依赖走，不会出现「代码 9.x、库记录 8.0.11」的错配。
+    /// </summary>
+    private static readonly string EfProductVersion = ResolveEfProductVersion();
+
+    private static string ResolveEfProductVersion()
+    {
+        var assembly = typeof(Microsoft.EntityFrameworkCore.DbContext).Assembly;
+
+        // InformationalVersion 形如 "8.0.11+9b0c1f2a..."，去掉源码版本后缀
+        string? informational = assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+            .InformationalVersion;        if (!string.IsNullOrWhiteSpace(informational))
+            return informational.Split('+')[0];
+
+        return assembly.GetName().Version?.ToString(3) ?? "8.0.0";
+    }
+
+    /// <summary>
+    /// 已登记的迁移指纹后缀。顺序必须与迁移顺序一致，看到第一个缺探针的迁移就停。
+    /// 公开出来是为了让测试核对「每个迁移都有对应探针」——漏补探针会让旧库升级时静默中断。
+    /// </summary>
+    public static IEnumerable<string> ProbeSuffixes => MigrationProbes.Select(p => p.Suffix);
 
     /// <summary>
     /// 迁移指纹：判断「这个迁移引入的表/列」在库里是否已经存在。

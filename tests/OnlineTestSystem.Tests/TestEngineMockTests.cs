@@ -7,6 +7,9 @@ namespace OnlineTestSystem.Tests;
 
 public class TestEngineMockTests
 {
+    /// <summary>监控循环的心跳间隔是 300ms；等 3 个心跳用于「确认某事没有发生」的断言。</summary>
+    private static readonly TimeSpan MonitorHeartbeatWindow = TimeSpan.FromMilliseconds(900);
+
     [Fact]
     public async Task MonitorLoopAsync_WhenElectricReadingSucceeds_PublishesReadTimestamp()
     {
@@ -948,7 +951,10 @@ public class TestEngineMockTests
         try
         {
             await failed.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            await Task.Delay(750);
+            // 这里要证明的是「失败之后不会再起新一轮」，属于「确认某事没有发生」，
+            // 没有可等待的条件事件，只能用时间窗口。取 3 个监控心跳（300ms × 3），
+            // 以前写死 750ms 只有 2.5 个心跳，CI 一抖动就可能漏判。
+            await Task.Delay(MonitorHeartbeatWindow);
             Assert.Equal(1, starts);
         }
         finally
@@ -1210,7 +1216,8 @@ public class TestEngineMockTests
             await unsafeReached.Task.WaitAsync(TimeSpan.FromSeconds(5));
             // Simulate powering off the unit; Unsafe must remain latched and not return to WaitingStart
             hw.MockState.CleanerPoweredOn = false;
-            await Task.Delay(700);
+            // 同上：验证「不会回到 WaitingStart」需要跨过若干次心跳
+            await Task.Delay(MonitorHeartbeatWindow);
             Assert.Equal(TestPhase.Unsafe, engine.CurrentSnapshot.Phase);
             Assert.False(engine.CurrentSnapshot.OutputsSafe);
         }

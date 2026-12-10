@@ -148,6 +148,97 @@ public class VacuumModelSetting
     }
 
     /// <summary>
+    /// 把另一份配方的业务字段整体复制到本实例（不含 Id / AddTime）。
+    /// 分步限值按步骤 upsert：缺失的档用旧共享值补齐，对方没带的档保留不动。
+    ///
+    /// 为什么要有这个方法：保存配方（<c>OnlineTestRepository.ApplyModelAsync</c>）与
+    /// 导入配置包（<c>ConfigPackageService.CopyModel</c>）原本各抄了一遍 46 个标量字段 +
+    /// 13 个分步限值字段。新增一个字段只要漏掉其中一处，就会出现
+    /// 「界面保存生效、配置包导入丢失」的静默漂移——两边都编译通过、都有测试，很难发现。
+    /// </summary>
+    /// <param name="includeModelName">
+    /// 导入配置包时要改机型名；保存现有配方时不要改（ModelName 是查找键，改了等于新建一台）。
+    /// </param>
+    public void CopyValuesFrom(VacuumModelSetting source, bool includeModelName = false)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        if (includeModelName) ModelName = source.ModelName.Trim();
+
+        LineNum = source.LineNum;
+        OpenPowerHi = source.OpenPowerHi;
+        OpenPowerLo = source.OpenPowerLo;
+        QHi = source.QHi;
+        QLo = source.QLo;
+        EfficHi = source.EfficHi;
+        EfficLo = source.EfficLo;
+        P2Hi = source.P2Hi;
+        P2Lo = source.P2Lo;
+        VacuumHi = source.VacuumHi;
+        VacuumLo = source.VacuumLo;
+        P3Hi = source.P3Hi;
+        P3Lo = source.P3Lo;
+        OpenCurHi = source.OpenCurHi;
+        OpenCurLo = source.OpenCurLo;
+        PHosize = source.PHosize;
+        PHosize2 = source.PHosize2;
+        PHosize3 = source.PHosize3;
+        OpenHosize = source.OpenHosize;
+        QTime = source.QTime;
+        EtaTime = source.EtaTime;
+        EtaTime2 = source.EtaTime2;
+        EtaTime3 = source.EtaTime3;
+        VacTime = source.VacTime;
+        RotateVol = source.RotateVol;
+        UnitIsLiterPerSec = source.UnitIsLiterPerSec;
+        NgTime = source.NgTime;
+
+        // v2 起随配方走的测试口径与标签规格
+        EnableOpenTest = source.EnableOpenTest;
+        EnableEta1Test = source.EnableEta1Test;
+        EnableEta2Test = source.EnableEta2Test;
+        EnableEta3Test = source.EnableEta3Test;
+        EnableVacTest = source.EnableVacTest;
+        LegacyDivideMaxHBy3 = source.LegacyDivideMaxHBy3;
+        DcVoltageThreshold = source.DcVoltageThreshold;
+        DcSeriesMultiplier = source.DcSeriesMultiplier;
+        UseBarcode = source.UseBarcode;
+        LabelWidthMm = source.LabelWidthMm;
+        LabelHeightMm = source.LabelHeightMm;
+        AutoPrintLabel = source.AutoPrintLabel;
+        CalibrationProfileKey = source.CalibrationProfileKey?.Trim() ?? string.Empty;
+        StepOrder = source.StepOrder?.Trim() ?? string.Empty;
+
+        // 分步限值按步骤 upsert。先补齐缺失步骤（用旧共享值），再覆盖对方带来的步骤；
+        // 直接 Clear 会删掉对方没写的档，现场就会丢配置。
+        EnsureStepLimits();
+        foreach (var incoming in source.StepLimits)
+        {
+            var target = StepLimits.FirstOrDefault(
+                x => string.Equals(x.Step, incoming.Step, StringComparison.OrdinalIgnoreCase));
+            if (target == null)
+            {
+                target = new ModelStepLimit { Step = incoming.Step };
+                StepLimits.Add(target);
+            }
+
+            target.PowerLo = incoming.PowerLo;
+            target.PowerHi = incoming.PowerHi;
+            target.CurLo = incoming.CurLo;
+            target.CurHi = incoming.CurHi;
+            target.QLo = incoming.QLo;
+            target.QHi = incoming.QHi;
+            target.VacLo = incoming.VacLo;
+            target.VacHi = incoming.VacHi;
+            target.P2Lo = incoming.P2Lo;
+            target.P2Hi = incoming.P2Hi;
+            target.EfficLo = incoming.EfficLo;
+            target.EfficHi = incoming.EfficHi;
+            target.JudgedItems = incoming.JudgedItems ?? string.Empty;
+        }
+    }
+
+    /// <summary>
     /// v2 → v3 兼容：用旧的全局共享值生成某步骤的初始限值。
     /// 老库、老配置包导入后所有步骤都拿到同一套值，行为与升级前一致，
     /// 现场再按实际孔板逐个调整。

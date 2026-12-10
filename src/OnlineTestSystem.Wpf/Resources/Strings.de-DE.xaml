@@ -1468,6 +1468,7 @@
     <sys:String x:Key="UaDeleteConfirm">Konto „{0}“ löschen? Dies kann nicht rückgängig gemacht werden.</sys:String>
     <sys:String x:Key="UaClearConfirm">Auditprotokoll leeren? Dies kann nicht rückgängig gemacht werden und entfernt die Nachvollziehbarkeit.</sys:String>
     <sys:String x:Key="UaCleared">{0} Eintrag/Einträge gelöscht.</sys:String>
+    <sys:String x:Key="UaClearBlocked">Der Audit-Anker ist beschädigt oder passt nicht mehr zum Kettenende, deshalb wurde das Leeren abgelehnt. Bitte zuerst die Integritätsprüfung ausführen und den Anker reparieren.</sys:String>
     <sys:String x:Key="UaOperationFailed">Die Aktion ist fehlgeschlagen.</sys:String>
     <sys:String x:Key="UaBtnVerifyIntegrity">Integrität prüfen</sys:String>
     <sys:String x:Key="UaLblRetention">Aufbewahrungstage</sys:String>

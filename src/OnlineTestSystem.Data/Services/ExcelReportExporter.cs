@@ -23,7 +23,11 @@ public sealed class ExcelReportExporter
         using var workbook = new XLWorkbook(outputPath);
         var sheet1 = workbook.Worksheet(1);
         if (sheet1.IsProtected) sheet1.Unprotect();
-        sheet1.Name = Path.GetFileNameWithoutExtension(outputPath);
+
+        // Sheet 名不能直接用文件名：Excel 限制 31 字符、且不允许 [ ] : * ? / \
+        // （文件名允许的字符集比 Sheet 名宽）。超限时 ClosedXML 会抛异常，
+        // 而这时模板已经复制成输出文件，用户会得到一个打不开的残留 xlsx + 一个报错。
+        sheet1.Name = SanitizeSheetName(Path.GetFileNameWithoutExtension(outputPath));
 
         for (int i = 0; i < records.Count; i++)
         {
@@ -47,7 +51,7 @@ public sealed class ExcelReportExporter
         {
             var sheet2 = workbook.Worksheet(2);
             if (sheet2.IsProtected) sheet2.Unprotect();
-            sheet2.Name = rawSheetName;
+            sheet2.Name = DistinctSheetName(SanitizeSheetName(rawSheetName), sheet1.Name);
 
             // v3.3：全开/全闭阶段的派生量追加在原始记录页尾部。
             // 模板里没有这几列，表头在写数据前补一次（幂等：Q2 已有值就跳过）。
@@ -106,5 +110,40 @@ public sealed class ExcelReportExporter
     {
         if (value == 0) return;
         sheet.Cell(row, column).Value = value;
+    }
+
+    /// <summary>Excel Sheet 名上限。</summary>
+    private const int MaxSheetNameLength = 31;
+
+    /// <summary>
+    /// 把任意字符串变成合法的 Sheet 名：替换 Excel 禁止的 7 个字符、
+    /// 去掉首尾单引号、截断到 31 字符，空串回落成 "Report"。
+    /// </summary>
+    public static string SanitizeSheetName(string? raw)
+    {
+        const string Illegal = "[]:*?/\\";
+        var sb = new System.Text.StringBuilder(MaxSheetNameLength);
+
+        foreach (char c in raw ?? string.Empty)
+        {
+            if (sb.Length >= MaxSheetNameLength) break;
+            sb.Append(Illegal.IndexOf(c) >= 0 ? '_' : c);
+        }
+
+        // Excel 不允许 Sheet 名以单引号开头或结尾（会与引用语法冲突）
+        string name = sb.ToString().Trim().Trim('\'').Trim();
+        return name.Length == 0 ? "Report" : name;
+    }
+
+    /// <summary>第二个 Sheet 不能与第一个同名（Excel 会拒绝整份工作簿）。</summary>
+    private static string DistinctSheetName(string name, string existing)
+    {
+        if (!string.Equals(name, existing, StringComparison.OrdinalIgnoreCase)) return name;
+
+        const string Suffix = " (2)";
+        string trimmed = name.Length + Suffix.Length > MaxSheetNameLength
+            ? name[..(MaxSheetNameLength - Suffix.Length)]
+            : name;
+        return trimmed + Suffix;
     }
 }

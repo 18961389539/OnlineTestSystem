@@ -31,20 +31,12 @@ public sealed class DeviceEventArchiveService
         foreach (var item in list)
         {
             builder.Append(item.Timestamp.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)).Append(',')
-                .Append(Escape(item.Device)).Append(',')
-                .Append(Escape(item.Kind)).Append(',')
-                .Append(Escape(item.Message)).AppendLine();
+                .Append(Csv.Escape(item.Device)).Append(',')
+                .Append(Csv.Escape(item.Kind)).Append(',')
+                .Append(Csv.Escape(item.Message)).AppendLine();
         }
 
         await File.WriteAllTextAsync(path, builder.ToString(), new UTF8Encoding(true), ct);
         return new DeviceEventArchiveResult(path, list.Count);
-    }
-
-    private static string Escape(string? value)
-    {
-        string text = value ?? string.Empty;
-        if (!text.Contains(',') && !text.Contains('"') && !text.Contains('\n') && !text.Contains('\r'))
-            return text;
-        return '"' + text.Replace("\"", "\"\"") + '"';
     }
 }

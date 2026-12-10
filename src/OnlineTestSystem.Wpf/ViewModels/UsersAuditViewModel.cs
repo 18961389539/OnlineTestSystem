@@ -772,7 +772,24 @@ public partial class UsersAuditViewModel : ObservableObject, IDisposable
             MessageBoxResult.No);
         if (confirm != MessageBoxResult.Yes) return;
 
-        int deleted = await _audit.ClearAsync();
+        int deleted;
+        try
+        {
+            deleted = await _audit.ClearAsync();
+        }
+        catch (InvalidOperationException)
+        {
+            // 锚定损坏或与链头失配：拒绝清空。这里必须明说原因，
+            // 否则操作员只会以为「点了没反应」，然后换个时间再点一次。
+            UiNotifier.ShowDialog(
+                null,
+                Loc.T("UaClearBlocked", "The audit anchor is damaged or no longer matches the chain head, so clearing was refused. Run the integrity check and repair the anchor first; clearing now would hide tampering evidence."),
+                Loc.T("TitleNotice", "Notice"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
         await _logger.LogAsync(AuditActions.ClearAudit, "audit_entry", detail: $"{deleted} record(s) removed");
         await RefreshAuditAsync();
         UiNotifier.Success(Loc.F("UaCleared", "Cleared {0} record(s).", deleted));

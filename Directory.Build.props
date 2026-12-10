@@ -1,0 +1,21 @@
+<Project>
+
+  <!--
+    所有项目共享的编译设置。TargetFramework 因 WPF 需要 net8.0-windows 后缀，仍留在各 csproj。
+
+    SatelliteResourceLanguages 统一到 en：NuGet 包（ClosedXML、QuestPDF 等）会带十几个语言的卫星程序集，
+    产线机器只用中文/英文/德文界面，其余语言的 DLL 纯属占体积且拖慢单文件打包。
+  -->
+  <PropertyGroup>
+    <LangVersion>12.0</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Deterministic>true</Deterministic>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+
+    <!-- 输出带编译时间戳的版本号，便于现场核对「装的到底是哪一版」 -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+</Project>

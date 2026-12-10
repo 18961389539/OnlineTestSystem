@@ -1309,9 +1309,9 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             vm.CurrentPage = WorkbenchPage.SystemSettings;
             session.SignIn(new AppUser { Id = 1, UserName = "op", DisplayName = "Operator", Role = UserRole.Operator });
             await FlushUiAsync();
-            await Task.Delay(50);
-            await FlushUiAsync();
-            Assert.Equal(WorkbenchPage.TestBench, vm.CurrentPage);
+            await WaitUntilAsync(
+                () => vm.CurrentPage == WorkbenchPage.TestBench,
+                "降级为操作员后应自动退回在线测试页");
 
             window.Close();
         });
@@ -1437,6 +1437,23 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
     private static Task FlushUiAsync() => Application.Current.Dispatcher
         .InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle).Task;
+
+    /// <summary>
+    /// 轮询到界面状态收敛为止。固定 Task.Delay(50) 在高负载 CI 上要么不够（偶发失败），
+    /// 要么白等；只要条件可判定，就应该按条件等待。
+    /// </summary>
+    private static async Task WaitUntilAsync(Func<bool> condition, string because, TimeSpan? timeout = null)
+    {
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(3));
+        while (DateTime.UtcNow < deadline)
+        {
+            await FlushUiAsync();
+            if (condition()) return;
+            await Task.Delay(10);
+        }
+
+        Assert.True(condition(), $"Timed out waiting for: {because}");
+    }
 
     private static void AssertSaveErrorBanner(MainViewModel vm, string error)
     {

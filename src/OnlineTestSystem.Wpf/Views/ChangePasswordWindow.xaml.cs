@@ -35,9 +35,12 @@ public partial class ChangePasswordWindow : Window
 
     private async Task ConfirmAsync()
     {
-        string newPassword = NewPwdBox.Password.Trim();
+        // 不再静默 Trim：首尾空格是口令的一部分。以前裁掉再存，用户以为设了口令 A、
+        // 系统实际记的是 B，下次输入 A 反而要靠哈希层的兼容分支才进得去。
+        // 现在两台输入框必须完全一致（含空白）才提交，用户能立刻察觉自己多打了空格。
+        string newPassword = NewPwdBox.Password;
 
-        if (newPassword != ConfirmPwdBox.Password.Trim() || string.IsNullOrWhiteSpace(newPassword))
+        if (newPassword != ConfirmPwdBox.Password || string.IsNullOrWhiteSpace(newPassword))
         {
             ShowError(Loc.T("MsgPwdMismatch", "The two new passwords do not match."));
             return;

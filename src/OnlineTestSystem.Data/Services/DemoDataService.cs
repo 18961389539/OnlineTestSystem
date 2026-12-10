@@ -40,7 +40,12 @@ public sealed class DemoDataService
 
         await using var db = await _factory.CreateDbContextAsync(ct);
 
-        var models = await db.VacuumSettings.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct);
+        // 演示数据也要带 StepLimits：SpecSnapshot.From 会把分步限值烘干进快照，
+        // 空集合会让历史详情页的规格列全变成「—」，看起来像数据缺失。
+        var models = await db.VacuumSettings.AsNoTracking()
+            .Include(x => x.StepLimits)
+            .OrderBy(x => x.Id)
+            .ToListAsync(ct);
         if (models.Count == 0)
             throw new InvalidOperationException("No model settings available for demo data.");
 

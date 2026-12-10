@@ -12,7 +12,13 @@ namespace OnlineTestSystem.Hardware.Drivers;
 public sealed class BdswlTempHumiSensor : ITempHumiSensor
 {
     private static readonly byte[] ReadCommand = Crc16Helper.HexToBytes("010300010005D409");
-    private readonly SerialPortChannel _channel = new();
+    private readonly ISerialChannel _channel;
+
+    /// <summary>
+    /// channel 可注入：默认新建实体串口（产线路径不变），
+    /// 测试传入模拟通道即可验证协议层，不必插硬件。
+    /// </summary>
+    public BdswlTempHumiSensor(ISerialChannel? channel = null) => _channel = channel ?? new SerialPortChannel();
 
     public bool IsConnected => _channel.IsOpen;
     public event Action<string>? FrameLogged
@@ -26,11 +32,25 @@ public sealed class BdswlTempHumiSensor : ITempHumiSensor
 
     public Task DisconnectAsync() => _channel.CloseAsync();
 
-    public async Task<EnvironmentReading?> ReadAsync(CancellationToken ct = default)
-    {
-        var resp = await _channel.SendAndReceiveBytesAsync(ReadCommand, 15, 40, 500, ct);
-        return ParseResponse(resp);
-    }
+    /// <summary>
+    /// 读一次温湿度气压。只读命令，单帧干扰由 <see cref="SerialRetry"/> 兜住。
+    ///
+    /// 用两段式读取（先等 3 字节读头再按 resp[2] 等余下）而不是写死 15 字节：
+    /// 该模块「读 5 个寄存器」的历史文档自相矛盾（15 字节 vs 17 字节），
+    /// 按 15 字节硬等会把 17 字节的响应截成「15 + 残留 2」，前者 CRC 必失败、
+    /// 后者污染下一次读，重试也只是重复同样的截断。
+    /// </summary>
+    public Task<EnvironmentReading?> ReadAsync(CancellationToken ct = default)
+        => SerialRetry.RetryAsync(
+            async () => ParseResponse(await _channel.SendAndReceiveBytesAsync(
+                ReadCommand, 15, 40, 500, ct, PeekFrameLength)),
+            ct);
+
+    /// <summary>按响应头推算整帧长度：地址 0x01、功能码 0x03、数据字节 ≥10。</summary>
+    private static int PeekFrameLength(byte[] header, int count)
+        => Crc16Helper.TryPeekReadResponseLength(header.AsSpan(0, count), 10, out int length, expectedSlaveAddress: 0x01)
+            ? length
+            : 0;
 
     public static EnvironmentReading? ParseResponse(byte[]? resp)
     {
@@ -40,7 +60,7 @@ public sealed class BdswlTempHumiSensor : ITempHumiSensor
         // VB6 注释自相矛盾：读指令 010300010005 只读 5 个寄存器（15 字节），
         // 注释里却写返回 17 字节。写死 15 会让 17 字节的响应 CRC 必然失败、永久读不到值。
         // 解析需要 resp[3..6] 与 resp[11..12] → 至少 10 个数据字节。
-        if (!Crc16Helper.TryGetReadResponseFrameLength(resp, 10, out int frameLen))
+        if (!Crc16Helper.TryGetReadResponseFrameLength(resp, 10, out int frameLen, expectedSlaveAddress: 0x01))
             return null;
 
         if (!Crc16Helper.VerifyModbusCrc(resp.AsSpan(0, frameLen)))

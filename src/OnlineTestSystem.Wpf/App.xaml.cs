@@ -127,7 +127,7 @@ public partial class App : Application
             {
                 // Core 不引用 WPF 资源；按 key 动态查当前语言字典，切换语言后立即生效。
                 Localize = key => Current?.TryFindResource(key) as string,
-                BeginTestScope = hw.BeginTestScope
+                BeginTestScope = async ct => (IDisposable?)await hw.BeginTestScopeAsync(ct)
             };
         });
 
@@ -180,13 +180,25 @@ public partial class App : Application
             splash.Close();
 
             var accounts = Services.GetRequiredService<UserAccountService>();
-            bool autoLogin = !bool.TryParse(config["Security:AutoLoginAsAdmin"], out bool configuredAutoLogin)
-                             || configuredAutoLogin;
+
+            // fail-closed：键缺失、JSON 拼错、值写成 "yes"，一律按 false 处理并强制登录。
+            // 以前是 `!TryParse(...) || configured`，等于「配置读不出来就免登录直进管理员」，
+            // 配置损坏或现场手改出错都会静默丢失权限隔离。
+            bool autoLogin = false;
+            if (bool.TryParse(config["Security:AutoLoginAsAdmin"], out bool configuredAutoLogin))
+            {
+                autoLogin = configuredAutoLogin;
+            }
+            else
+            {
+                Log.Warning("Security:AutoLoginAsAdmin missing or unparsable; account sign-in is enforced");
+            }
 
             if (autoLogin)
             {
-                // 默认以完整权限（管理员）直接进入，便于产线调试/演示；
-                // 需要恢复账号登录时，把 appsettings.json 的 Security:AutoLoginAsAdmin 设为 false。
+                // 仅本地开发/演示用：以完整权限直接进入。产线配置必须保持 false，
+                // 否则审计记录的操作者归属会统一变成同一个"管理员"。
+                Log.Warning("AutoLoginAsAdmin is enabled: account sign-in is bypassed");
                 await SignInWithFullAccessAsync(accounts, session);
             }
             else
@@ -205,7 +217,7 @@ public partial class App : Application
                 }
             }
 
-            var mainWindow = new MainWindow(mainVm, Services);
+            var mainWindow = new MainWindow(mainVm, new ServiceProviderViewFactory(Services));
             MainWindow = mainWindow;
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             mainWindow.Show();

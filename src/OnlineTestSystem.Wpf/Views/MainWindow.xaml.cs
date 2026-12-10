@@ -22,7 +22,7 @@ namespace OnlineTestSystem.Wpf.Views;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _vm;
-    private readonly IServiceProvider _services;
+    private readonly IViewFactory _views;
     private readonly SessionService _session;
     private readonly LoginPreferencesService? _preferences;
     private readonly AuditLogger? _audit;
@@ -51,16 +51,27 @@ public partial class MainWindow : Window
     private QualityStatsViewModel? _qualityVm;
     private UsersAuditViewModel? _usersVm;
 
+    /// <summary>
+    /// 兼容重载：老调用方（以及现有测试）传容器即可，内部包装成 <see cref="IViewFactory"/>。
+    /// 新代码应当直接传工厂，这样 MainWindow 不再依赖 <see cref="IServiceProvider"/>。
+    /// </summary>
     public MainWindow(MainViewModel vm, IServiceProvider services)
+        : this(vm, new ServiceProviderViewFactory(services))
+    {
+    }
+
+    public MainWindow(MainViewModel vm, IViewFactory views)
     {
         _vm = vm;
-        _services = services;
-        _session = services.GetService<SessionService>() ?? new SessionService();
-        _audit = services.GetService<AuditLogger>();
-        _lifetime = services.GetService<ApplicationLifetimeService>();
-        _authEnabled = services.GetService<SessionService>() != null;
-        _preferences = services.GetService<LoginPreferencesService>()
-                       ?? (_authEnabled ? new LoginPreferencesService() : null);
+        _views = views;
+
+        // 只解析一次：AuthEnabled 也要看它是否注册，两次取值不能得出不同结论
+        var session = views.Session;
+        _session = session ?? new SessionService();
+        _authEnabled = session != null;
+        _audit = views.Audit;
+        _lifetime = views.Lifetime;
+        _preferences = views.Preferences;
         InitializeComponent();
         DataContext = vm;
 
@@ -266,7 +277,7 @@ public partial class MainWindow : Window
             return true;
         }
 
-        var accounts = _services.GetService<UserAccountService>();
+        var accounts = _views.Accounts;
         if (accounts == null) return false;
         var login = new LoginWindow(accounts, _session) { Owner = this };
         login.ShowDialog();
@@ -285,7 +296,7 @@ public partial class MainWindow : Window
         if (!_authEnabled) return;
 
         // 用户胶囊：切换账号 / 解锁会话
-        var accounts = _services.GetService<UserAccountService>();
+        var accounts = _views.Accounts;
         if (accounts == null) return;
         var login = new LoginWindow(accounts, _session) { Owner = this };
         if (login.ShowDialog() == true && login.IsAuthenticated)
@@ -481,7 +492,7 @@ public partial class MainWindow : Window
         if (!_vm.CanPrintLastLabel || _vm.LastTestRecord is not { } record) return;
         if (!EnsurePermission(AppPermission.PrintReport)) return;
 
-        var printer = _services.GetService<LabelPrintService>() ?? new LabelPrintService();
+        var printer = _views.LabelPrinter;
         var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
         double width = snapshot?.LabelWidthMm is > 0 ? snapshot.LabelWidthMm.Value : _vm.ActiveModel.LabelWidthMm;
         double height = snapshot?.LabelHeightMm is > 0 ? snapshot.LabelHeightMm.Value : _vm.ActiveModel.LabelHeightMm;
@@ -500,8 +511,8 @@ public partial class MainWindow : Window
         if (!_vm.CanViewLastDetail || _vm.LastTestRecord is not { } record) return;
         if (!EnsurePermission(AppPermission.ViewHistory)) return;
 
-        var repo = _services.GetRequiredService<OnlineTestRepository>();
-        var builder = _services.GetService<TestReportDataBuilder>();
+        var repo = _views.Repository;
+        var builder = _views.ReportBuilder;
         var detailVm = new HistoryDetailViewModel(repo, builder);
         new RecordDetailWindow(detailVm, record) { Owner = this }.ShowDialog();
     }
@@ -722,7 +733,7 @@ public partial class MainWindow : Window
         switch (target)
         {
             case WorkbenchPage.History:
-                _historyVm ??= _services.GetRequiredService<HistoryQueryViewModel>();
+                _historyVm ??= _views.History;
                 HistoryPage.DataContext = _historyVm;
                 break;
 
@@ -748,7 +759,7 @@ public partial class MainWindow : Window
                         EnsurePermission(AppPermission.RunTest);
                         return;
                     }
-                    var accounts = _services.GetService<UserAccountService>();
+                    var accounts = _views.Accounts;
                     if (accounts == null || _session.CurrentUser == null) return;
                     new ChangePasswordWindow(accounts, _session.CurrentUser.Id) { Owner = this }.ShowDialog();
                 };
@@ -765,8 +776,8 @@ public partial class MainWindow : Window
                 break;
 
             case WorkbenchPage.CalibrationDebug:
-                _calibVm ??= _services.GetRequiredService<CalibrationViewModel>();
-                _debugVm ??= _services.GetRequiredService<DeviceDebugViewModel>();
+                _calibVm ??= _views.Calibration;
+                _debugVm ??= _views.DeviceDebug;
                 CalibrationDebugPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.EditCalibration);
                 CalibrationDebugPage.BindViewModels(_calibVm, _debugVm);
                 double.TryParse(_vm.RtVoltage, out double liveV);
@@ -776,7 +787,7 @@ public partial class MainWindow : Window
 
             case WorkbenchPage.DeviceOps:
                 // 运维页不暂停监控：它本身就在看设备健康
-                _opsVm ??= _services.GetRequiredService<DeviceOpsViewModel>();
+                _opsVm ??= _views.DeviceOps;
                 DeviceOpsPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.Maintenance);
                 DeviceOpsPage.Bind(_opsVm);
                 await _opsVm.ActivateAsync();
@@ -784,14 +795,14 @@ public partial class MainWindow : Window
 
             case WorkbenchPage.Quality:
                 // 质量统计只读库，不占硬件，也不需要暂停监控
-                _qualityVm ??= _services.GetRequiredService<QualityStatsViewModel>();
+                _qualityVm ??= _views.QualityStats;
                 _qualityVm.DrilldownRequested = OpenQualityDrilldownAsync;
                 QualityPage.Bind(_qualityVm);
                 await _qualityVm.ActivateAsync();
                 break;
 
             case WorkbenchPage.UsersAudit:
-                _usersVm ??= _services.GetRequiredService<UsersAuditViewModel>();
+                _usersVm ??= _views.UsersAudit;
                 UsersAuditPage.Bind(_usersVm);
                 await _usersVm.ActivateAsync();
                 break;
@@ -880,7 +891,7 @@ public partial class MainWindow : Window
     {
         if (_modelSettingsVm == null)
         {
-            _modelSettingsVm = _services.GetRequiredService<ModelSettingsViewModel>();
+            _modelSettingsVm = _views.ModelSettings;
             await _modelSettingsVm.LoadAsync();
         }
 
@@ -891,7 +902,7 @@ public partial class MainWindow : Window
     {
         if (_systemSettingsVm == null)
         {
-            _systemSettingsVm = _services.GetRequiredService<SystemSettingsViewModel>();
+            _systemSettingsVm = _views.SystemSettings;
             await _systemSettingsVm.LoadAsync();
         }
     }

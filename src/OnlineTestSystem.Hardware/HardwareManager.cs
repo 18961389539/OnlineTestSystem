@@ -154,9 +154,11 @@ public sealed class HardwareManager : IAsyncDisposable
     };
 
     /// <summary>测试期间持有该作用域，阻止重连打断采样；释放后重新允许重连。</summary>
-    public IDisposable BeginTestScope()
+    public async Task<IDisposable> BeginTestScopeAsync(CancellationToken ct = default)
     {
-        _testGate.Wait();
+        // 必须异步且可取消：以前是同步 Wait()，UI 线程调用时整窗卡到拿到门闩为止，
+        // 而门闩又可能被一个正在结束的测试持有，表现为「点开始测试没反应」。
+        await _testGate.WaitAsync(ct);
         return new TestScope(this);
     }
 
@@ -222,12 +224,13 @@ public sealed class HardwareManager : IAsyncDisposable
 
     private sealed class TestScope(HardwareManager owner) : IDisposable
     {
-        private bool _disposed;
+        private int _disposed;
 
         public void Dispose()
         {
-            if (_disposed) return;
-            _disposed = true;
+            // using + 显式 Dispose 同时出现时，bool 标志在两个线程上都有竞态窗口，
+            // 一次误判 Release 就会把信号量抬到 2，之后「测试期间禁止重连」直接失效。
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             owner._testGate.Release();
         }
     }

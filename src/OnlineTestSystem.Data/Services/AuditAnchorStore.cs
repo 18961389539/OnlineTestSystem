@@ -38,7 +38,7 @@ public sealed record AuditAnchorReadResult(AuditAnchorReadStatus Status, AuditAn
     public bool IsUnreadable => Status == AuditAnchorReadStatus.Unreadable;
 }
 
-public sealed class AuditAnchorStore
+public sealed class AuditAnchorStore : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private readonly SemaphoreSlim _writeGate = new(1, 1);
@@ -46,6 +46,8 @@ public sealed class AuditAnchorStore
     public AuditAnchorStore(string path) => Path = path;
 
     public string Path { get; }
+
+    public void Dispose() => _writeGate.Dispose();
 
     public Task<AuditAnchor?> ReadAsync(CancellationToken ct = default)
         => ReadPathAsync(Path, ct);
@@ -104,7 +106,16 @@ public sealed class AuditAnchorStore
             return;
 
         var target = new AuditAnchorStore(targetPath);
-        await target.WriteAsync(read.Anchor!, ct);
+        try
+        {
+            await target.WriteAsync(read.Anchor!, ct);
+        }
+        finally
+        {
+            // 临时实例也要释放：_writeGate 一旦被 WaitAsync 用过就会持有内核 WaitHandle，
+            // 备份/恢复每次调一次 CopyToPath 都漏一个句柄，长期运行会堆到进程句柄上限。
+            target.Dispose();
+        }
     }
 
     public async Task DeleteAsync(CancellationToken ct = default)

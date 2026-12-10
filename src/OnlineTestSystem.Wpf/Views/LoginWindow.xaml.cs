@@ -129,7 +129,17 @@ public partial class LoginWindow : Window
         {
             // 播种账号用的是默认口令：强制改密，不允许取消
             var change = new ChangePasswordWindow(_accounts, result.User.Id, force: true) { Owner = this };
-            change.ShowDialog();
+
+            if (change.ShowDialog() != true)
+            {
+                // 改密未确认就退出（异常关闭、进程被结束等）：撤销已建立的会话，
+                // 否则默认口令账号仍被视为已登录，绕过的是整个权限隔离。
+                _session.SignOut();
+                User = null;
+                IsAuthenticated = false;
+                ShowError(Loc.T("AuthForceChange", "You must change the default password before continuing."));
+                return;
+            }
 
             var refreshed = await _accounts.GetByIdAsync(result.User.Id);
             if (refreshed != null) _session.RefreshUser(refreshed);

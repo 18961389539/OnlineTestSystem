@@ -153,7 +153,10 @@ public sealed class DatabaseRestoreService
                     false, string.Empty, "Production database does not exist.",
                     ErrorKey: "RstErrProductionMissing");
 
-            using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
+            // 维护锁而不是审计锁：恢复要删 -wal/-shm 再整体替换文件，
+            // 统计/告警/仓储写入在旧实现里都不拿审计锁，替换窗口里照样能开连接把 sidecar 建回来。
+            // 这里必须独占所有业务写入，并等它们全部写完再动文件。
+            using var auditWrite = await DatabaseWriteGate.EnterMaintenanceAsync(ct);
             Directory.CreateDirectory(preRestoreDirectory);
             preRestorePath = Path.Combine(
                 preRestoreDirectory, $"PreRestore_{DateTime.Now:yyyyMMdd_HHmmss_fff}.db");

@@ -113,13 +113,14 @@ public class QualityInsightTests : IDisposable
         double humidity = 0,
         double pressure = 0,
         string model = ModelName,
-        string unit = "L/s")
+        string unit = "L/s",
+        int lineNum = 1)
         => new()
         {
             RecId = recId,
             Sn = sn,
             ModelName = model,
-            LineNum = 1,
+            LineNum = lineNum,
             AddTime = time,
             Unit = unit,
             TestQ = q,
@@ -144,6 +145,25 @@ public class QualityInsightTests : IDisposable
 
     private static QualityQuery Query(DateTime from, DateTime to, string? model = null)
         => new(from, to, model, null, QualityGroupBy.Day);
+
+    /// <summary>
+    /// 回归：洞察页的查询构造曾经只有 ModelName、没有 LineNum，
+    /// 按产线筛选时会把其它产线的记录一起算进去，而且不报错——只是数字对不上。
+    /// </summary>
+    [Fact]
+    public async Task Build_FiltersByLineNumber()
+    {
+        await SeedAsync(
+            Record("r1", "sn1", new DateTime(2026, 3, 1, 8, 0, 0), ok: true, lineNum: 1),
+            Record("r2", "sn2", new DateTime(2026, 3, 1, 9, 0, 0), ok: false, lineNum: 2));
+
+        var all = await _service.BuildAsync(Query(new DateTime(2026, 3, 1), new DateTime(2026, 3, 1)));
+        var line1 = await _service.BuildAsync(
+            new QualityQuery(new DateTime(2026, 3, 1), new DateTime(2026, 3, 1), LineNum: 1));
+
+        Assert.Equal(2, all.RecordsAnalyzed);
+        Assert.Equal(1, line1.RecordsAnalyzed);
+    }
 
     // ── 一次通过率 / 复测 ─────────────────────────────────────────────────
 

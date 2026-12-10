@@ -165,7 +165,8 @@ public sealed class AuditService
         if (retentionDays <= 0) return 0;
 
         DateTime cutoff = DateTime.Now.AddDays(-retentionDays);
-        int deleted = await ClearAsync(cutoff, ct);
+        // 自动清理不能抛：锚定异常时跳过本轮，只记告警，否则维护任务每轮启动都失败。
+        int deleted = await ClearAsync(cutoff, ct, requireIntactAnchor: false);
         if (deleted > 0)
         {
             await LogAsync("system", "system", AuditActions.AuditRetention, "audit_entry",
@@ -221,7 +222,11 @@ public sealed class AuditService
     /// 清理审计流水；before 为空表示全部清空。调用方必须先做管理员鉴权。
     /// 删除前把最后一条被删记录写成锚定基线，避免清理之后整条链无法校验。
     /// </summary>
-    public async Task<int> ClearAsync(DateTime? before = null, CancellationToken ct = default)
+    /// <param name="requireIntactAnchor">
+    /// true（默认，界面手动清空）：锚定读不出来或与库内链头对不上时抛异常，拒绝清空。
+    /// false（自动保留期清理）：同样拒绝，但只记告警并返回 0，不能因为审计异常把应用卡死。
+    /// </param>
+    public async Task<int> ClearAsync(DateTime? before = null, CancellationToken ct = default, bool requireIntactAnchor = true)
     {
         using var write = await DatabaseWriteGate.EnterAuditAsync(ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
@@ -239,6 +244,39 @@ public sealed class AuditService
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return 0;
+        }
+
+        // 真正要删数据了，先确认锚定没被动过。
+        // 锚定读不出来却照常清空，等于拿「当前链头」给一段可能已被篡改的历史背书：
+        // 事后既证明不了被改过，也找不回原链头。篡改者最希望的就是让系统自己把证据删掉。
+        if (_anchorStore != null)
+        {
+            string? problem = null;
+            var anchorRead = await _anchorStore.ReadDetailedAsync(ct);
+
+            if (anchorRead.IsUnreadable)
+            {
+                problem = $"Audit anchor '{_anchorStore.Path}' is unreadable ({anchorRead.Problem}).";
+            }
+            else if (anchorRead.Anchor is { LastId: > 0 } anchor)
+            {
+                var anchoredHead = entries.FirstOrDefault(x => x.Id == anchor.LastId);
+                if (anchoredHead == null
+                    || !string.Equals(anchoredHead.Hash, anchor.LastHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    problem = $"Audit chain head does not match the anchor at id {anchor.LastId}.";
+                }
+            }
+
+            if (problem != null)
+            {
+                if (requireIntactAnchor)
+                    throw new InvalidOperationException($"{problem} Clearing would erase the tamper evidence.");
+
+                AnchorWriteFailed?.Invoke(new InvalidOperationException($"{problem} Retention prune was skipped."));
+                await tx.RollbackAsync(ct);
+                return 0;
+            }
         }
 
         var lastDeleted = targets[^1];
@@ -306,7 +344,7 @@ public sealed class AuditService
         {
             labels.Timestamp, labels.User, labels.Role, labels.Action, labels.Target,
             labels.Success, labels.ChangedFields, labels.Detail
-        }.Select(Escape)));
+        }.Select(Csv.Escape)));
 
         foreach (var entry in entries)
         {
@@ -322,21 +360,14 @@ public sealed class AuditService
                 }));
 
             sb.Append(entry.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")).Append(',')
-              .Append(Escape(entry.UserName)).Append(',')
-              .Append(Escape(entry.Role)).Append(',')
-              .Append(Escape(actionLabel?.Invoke(entry.Action) ?? entry.Action)).Append(',')
-              .Append(Escape(entry.Target)).Append(',')
+              .Append(Csv.Escape(entry.UserName)).Append(',')
+              .Append(Csv.Escape(entry.Role)).Append(',')
+              .Append(Csv.Escape(actionLabel?.Invoke(entry.Action) ?? entry.Action)).Append(',')
+              .Append(Csv.Escape(entry.Target)).Append(',')
               .Append(entry.Success ? labels.Yes : labels.No).Append(',')
-              .Append(Escape(changed)).Append(',')
-              .Append(Escape(detailLabel?.Invoke(entry.Detail) ?? entry.Detail)).AppendLine();
+              .Append(Csv.Escape(changed)).Append(',')
+              .Append(Csv.Escape(detailLabel?.Invoke(entry.Detail) ?? entry.Detail)).AppendLine();
         }
         return sb.ToString();
-    }
-
-    private static string Escape(string? value)
-    {
-        string text = value ?? string.Empty;
-        if (!text.Contains(',') && !text.Contains('"') && !text.Contains('\n')) return text;
-        return '"' + text.Replace("\"", "\"\"") + '"';
     }
 }

@@ -1475,6 +1475,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="UaDeleteConfirm">Delete account '{0}'? This cannot be undone.</sys:String>
     <sys:String x:Key="UaClearConfirm">Clear the audit log? This cannot be undone and removes traceability.</sys:String>
     <sys:String x:Key="UaCleared">Cleared {0} record(s).</sys:String>
+    <sys:String x:Key="UaClearBlocked">The audit anchor is damaged or no longer matches the chain head, so clearing was refused. Run the integrity check and repair the anchor first; clearing now would hide tampering evidence.</sys:String>
     <sys:String x:Key="UaOperationFailed">The operation failed.</sys:String>
     <sys:String x:Key="UaBtnVerifyIntegrity">Verify integrity</sys:String>
     <sys:String x:Key="UaLblRetention">Retention days</sys:String>

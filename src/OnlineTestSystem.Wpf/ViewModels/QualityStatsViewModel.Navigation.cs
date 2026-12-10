@@ -1,0 +1,233 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Wpf.Services;
+using Serilog;
+
+
+namespace OnlineTestSystem.Wpf.ViewModels;
+
+/// <summary>
+/// QualityStatsViewModel 的下钻与页签部分（partial 拆分，主文件为 QualityStatsViewModel.cs）。
+/// </summary>
+public sealed partial class QualityStatsViewModel
+{
+    [RelayCommand]
+    private Task DrillDownBucketAsync(QualityBucketItem? item)
+    {
+        if (item == null || _summary == null) return Task.CompletedTask;
+
+        bool modelBucket = _summary.GroupBy == QualityGroupBy.Model;
+        return RequestDrilldownAsync(new QualityDrilldownRequest(
+            Source: QualityDrilldownSource.Bucket,
+            FromInclusive: modelBucket ? _summary.From.Date : item.Start,
+            ToExclusive: modelBucket ? _summary.To.Date.AddDays(1) : item.End,
+            ModelName: item.ModelName,
+            LineNum: _summary.LineNum));
+    }
+
+    [RelayCommand]
+    private Task DrillDownNgReasonAsync(NgReasonItemView? item)
+    {
+        if (item == null || _summary == null) return Task.CompletedTask;
+
+        return RequestDrilldownAsync(new QualityDrilldownRequest(
+            Source: QualityDrilldownSource.NgReason,
+            FromInclusive: _summary.From.Date,
+            ToExclusive: _summary.To.Date.AddDays(1),
+            ModelName: _summary.ModelName,
+            LineNum: _summary.LineNum,
+            Result: "NG",
+            ItemKey: item.Key,
+            ItemMustBeNg: true));
+    }
+
+    [RelayCommand]
+    private Task DrillDownCapabilityAsync(CapabilityItemView? item)
+    {
+        if (item == null || _summary == null) return Task.CompletedTask;
+
+        return RequestDrilldownAsync(new QualityDrilldownRequest(
+            Source: QualityDrilldownSource.Capability,
+            FromInclusive: _summary.From.Date,
+            ToExclusive: _summary.To.Date.AddDays(1),
+            ModelName: item.ModelName,
+            LineNum: _summary.LineNum,
+            ItemKey: item.ItemKey,
+            SpecVersionKey: item.SpecVersionKey,
+            LegacySpecOnly: item.LegacySpecOnly));
+    }
+
+    [RelayCommand]
+    private Task DrillDownAlertHistoryAsync()
+    {
+        var item = SelectedAlert;
+        if (item == null) return Task.CompletedTask;
+
+        return RequestDrilldownAsync(new QualityDrilldownRequest(
+            Source: QualityDrilldownSource.Alert,
+            FromInclusive: item.WindowStart,
+            ToExclusive: item.WindowEndExclusive,
+            ModelName: item.ModelName,
+            LineNum: _summary?.LineNum,
+            Result: string.IsNullOrEmpty(item.ItemKey) ? "NG" : null,
+            ItemKey: string.IsNullOrEmpty(item.ItemKey) ? null : item.ItemKey));
+    }
+
+    private Task RequestDrilldownAsync(QualityDrilldownRequest request)
+    {
+        if (request.ToExclusive <= request.FromInclusive) return Task.CompletedTask;
+        return DrilldownRequested?.Invoke(request) ?? Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private void ShowOverviewTab() => SelectedTabIndex = 0;
+
+    [RelayCommand]
+    private void ShowAlertsTab() => SelectedTabIndex = 1;
+
+    [RelayCommand]
+    private void ShowCapabilityTab() => SelectedTabIndex = 2;
+
+    [RelayCommand]
+    private void ShowInsightsTab() => SelectedTabIndex = 3;
+
+    [RelayCommand]
+    private void ShowAdvancedTab() => SelectedTabIndex = 4;
+
+    [RelayCommand]
+    private void OpenAlertCapability() => NavigateToAlertContext(2);
+
+    [RelayCommand]
+    private void OpenAlertInsights() => NavigateToAlertContext(3);
+
+    /// <summary>带当前告警的机型跳到过程能力/深入分析，日期等筛选条件保持不变。</summary>
+    private void NavigateToAlertContext(int tabIndex)
+    {
+        string modelName = SelectedAlert?.ModelName ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(modelName))
+        {
+            var option = ModelOptions.FirstOrDefault(x =>
+                string.Equals(x.Value, modelName, StringComparison.OrdinalIgnoreCase));
+            if (option != null) SelectedModel = option;
+        }
+
+        SelectedTabIndex = tabIndex;
+    }
+
+    [RelayCommand]
+    private Task AcknowledgeAlertAsync() => ActOnAlertAsync(resolve: false);
+
+    [RelayCommand]
+    private Task ResolveAlertAsync() => ActOnAlertAsync(resolve: true);
+
+    private async Task ActOnAlertAsync(bool resolve)
+    {
+        if (_alertService == null) return;
+
+        var item = SelectedAlert;
+        if (item == null)
+        {
+            UiNotifier.Warning(Loc.T("QaAlertPick", "Select an alert first."));
+            return;
+        }
+
+        if (resolve)
+        {
+            var confirm = UiNotifier.ShowDialog(
+                null,
+                Loc.F("QaAlertResolveConfirm", "Mark this alert as resolved?\n{0} · {1} · {2}",
+                    item.ModelName, item.ItemLabel, item.KindText),
+                Loc.T("QaAlertResolveTitle", "Resolve alert"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.No);
+            if (confirm != MessageBoxResult.Yes) return;
+        }
+
+        string user = _session is { IsAuthenticated: true } ? _session.UserName : "operator";
+        string? note = string.IsNullOrWhiteSpace(DispositionText) ? null : DispositionText.Trim();
+
+        bool ok;
+        try
+        {
+            ok = resolve
+                ? await _alertService.ResolveAsync(item.Id, user, note)
+                : await _alertService.AcknowledgeAsync(item.Id, user, note);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Quality alert action failed for {Id}", item.Id);
+            UiNotifier.Error(Loc.F("QaAlertActFailed", "Action failed: {0}", ex.Message));
+            return;
+        }
+
+        if (!ok)
+        {
+            UiNotifier.Warning(Loc.T("QaAlertGone", "The alert no longer exists. Refreshing..."));
+            await ScanAlertsAsync();
+            return;
+        }
+
+        if (_audit != null)
+        {
+            string detail = $"{item.ModelName} · {item.ItemLabel} · {item.KindText}";
+            if (note != null) detail += $" · {note}";
+            await _audit.LogAsync(
+                resolve ? AuditActions.ResolveQualityAlert : AuditActions.AcknowledgeQualityAlert,
+                $"quality_alert:{item.Id}",
+                detail: detail);
+        }
+
+        DispositionText = string.Empty;
+        UiNotifier.Success(resolve
+            ? Loc.T("QaAlertResolved", "Alert resolved.")
+            : Loc.T("QaAlertAcked", "Alert acknowledged."));
+
+        await EvaluateAlertsAsync(BuildQuery(), notify: false);
+    }
+
+    partial void OnSelectedAlertChanged(AlertItemView? value) => _ = LoadAlertChartAsync(value);
+
+    private async Task LoadAlertChartAsync(AlertItemView? item)
+    {
+        if (_alertService == null)
+        {
+            AlertChart = null;
+            return;
+        }
+
+        if (item == null || string.IsNullOrEmpty(item.ItemKey))
+        {
+            AlertChart = null;
+            AlertChartTitle = Loc.T("QaAlertChartTitleEmpty", "SPC control chart (X-MR)");
+            AlertChartEmpty = Loc.T("QaAlertChartNoItem",
+                "This alert is not an SPC deviation on a measurement item, so there is no control chart.");
+            return;
+        }
+
+        try
+        {
+            var chart = await _alertService.BuildChartAsync(item.ModelName, item.ItemKey, FromDate.Date, ToDate.Date);
+            AlertChartTitle = Loc.F("QaAlertChartTitle", "{0} · {1} control chart (X-MR)",
+                item.ModelName, ItemLabel(item.ItemKey));
+            AlertChart = chart;
+            AlertChartEmpty = chart is { HasPoints: true }
+                ? string.Empty
+                : Loc.T("QaAlertChartEmpty", "Not enough data in the selected range to plot a control chart.");
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Build SPC control chart failed");
+            AlertChart = null;
+            AlertChartTitle = Loc.T("QaAlertChartTitleEmpty", "SPC control chart (X-MR)");
+            AlertChartEmpty = Loc.F("QaAlertChartFailed", "Failed to build chart: {0}", ex.Message);
+        }
+    }
+}

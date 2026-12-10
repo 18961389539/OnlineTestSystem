@@ -11,7 +11,13 @@ namespace OnlineTestSystem.Hardware.Drivers;
 /// </summary>
 public sealed class Const218APressureMeter : IPressureMeter
 {
-    private readonly SerialPortChannel _channel = new();
+    private readonly ISerialChannel _channel;
+
+    /// <summary>
+    /// channel 可注入：默认新建实体串口（产线路径不变），
+    /// 测试传入模拟通道即可验证协议层，不必插硬件。
+    /// </summary>
+    public Const218APressureMeter(ISerialChannel? channel = null) => _channel = channel ?? new SerialPortChannel();
     public bool IsConnected => _channel.IsOpen;
     public event Action<string>? FrameLogged
     {
@@ -24,7 +30,11 @@ public sealed class Const218APressureMeter : IPressureMeter
 
     public Task DisconnectAsync() => _channel.CloseAsync();
 
-    public async Task<double?> ReadPressureAsync(CancellationToken ct = default)
+    /// <summary>读一次真空度。只读命令，单帧干扰由 <see cref="SerialRetry"/> 兜住。</summary>
+    public Task<double?> ReadPressureAsync(CancellationToken ct = default)
+        => SerialRetry.RetryAsync(() => ReadPressureOnceAsync(ct), ct);
+
+    private async Task<double?> ReadPressureOnceAsync(CancellationToken ct)
     {
         if (!IsConnected) return null;
         var raw = await _channel.SendAndReadLineAsync("PRESsure? 1", 400, ct);

@@ -6,7 +6,6 @@ namespace OnlineTestSystem.Hardware.Mock;
 public sealed class MockHardwareState
 {
     private readonly object _sync = new();
-    private readonly Random _rng = new();
     private bool _lastPowerState;
     private int _powerCycle;
     private double _pressureWalk;
@@ -53,7 +52,7 @@ public sealed class MockHardwareState
         lock (_sync)
         {
             RefreshPowerCycle();
-            _pressureWalk = Math.Clamp(_pressureWalk * 0.9 + (_rng.NextDouble() - 0.5) * 0.006, -0.012, 0.012);
+            _pressureWalk = Math.Clamp(_pressureWalk * 0.9 + (Random.Shared.NextDouble() - 0.5) * 0.006, -0.012, 0.012);
             double cycleBias = ((_powerCycle * 37 % 9) - 4) * 0.003;
             double wave = Math.Sin(DateTime.UtcNow.TimeOfDay.TotalSeconds / 45.0 + _powerCycle) * 0.004;
             return 1.0 + cycleBias + wave + _pressureWalk;
@@ -66,7 +65,7 @@ public sealed class MockHardwareState
         lock (_sync)
         {
             RefreshPowerCycle();
-            _electricWalk = Math.Clamp(_electricWalk * 0.92 + (_rng.NextDouble() - 0.5) * 0.008, -0.015, 0.015);
+            _electricWalk = Math.Clamp(_electricWalk * 0.92 + (Random.Shared.NextDouble() - 0.5) * 0.008, -0.015, 0.015);
             double cycleBias = ((_powerCycle * 53 % 11) - 5) * 0.0022;
             double wave = Math.Sin(DateTime.UtcNow.TimeOfDay.TotalSeconds / 30.0 + _powerCycle * 1.7) * 0.005;
             return 1.0 + cycleBias + wave + _electricWalk;
@@ -80,9 +79,9 @@ public sealed class MockHardwareState
         {
             RefreshPowerCycle();
             double seconds = DateTime.UtcNow.TimeOfDay.TotalSeconds;
-            _tempWalk = Math.Clamp(_tempWalk * 0.96 + (_rng.NextDouble() - 0.5) * 0.03, -0.25, 0.25);
-            _humidityWalk = Math.Clamp(_humidityWalk * 0.96 + (_rng.NextDouble() - 0.5) * 0.12, -1.0, 1.0);
-            _atmosphereWalk = Math.Clamp(_atmosphereWalk * 0.97 + (_rng.NextDouble() - 0.5) * 0.02, -0.08, 0.08);
+            _tempWalk = Math.Clamp(_tempWalk * 0.96 + (Random.Shared.NextDouble() - 0.5) * 0.03, -0.25, 0.25);
+            _humidityWalk = Math.Clamp(_humidityWalk * 0.96 + (Random.Shared.NextDouble() - 0.5) * 0.12, -1.0, 1.0);
+            _atmosphereWalk = Math.Clamp(_atmosphereWalk * 0.97 + (Random.Shared.NextDouble() - 0.5) * 0.02, -0.08, 0.08);
 
             double temperature = 21.5 + Math.Sin(seconds / 600.0) * 0.7 + _tempWalk;
             double humidity = 58.0 + Math.Sin(seconds / 840.0 + 1.2) * 2.6 + _humidityWalk;
@@ -143,7 +142,6 @@ public sealed class MockIOController : IIOController
 public sealed class MockPressureMeter : IPressureMeter
 {
     private readonly MockHardwareState _state;
-    private readonly Random _rng = new();
     public bool IsConnected { get; private set; }
 
     public MockPressureMeter(MockHardwareState state) => _state = state;
@@ -172,7 +170,7 @@ public sealed class MockPressureMeter : IPressureMeter
             (true, true) => 16.80,  // 全闭真空度
             _ => 2.10
         };
-        double noise = (_rng.NextDouble() - 0.5) * 0.04;
+        double noise = (Random.Shared.NextDouble() - 0.5) * 0.04;
         double value = baseKpa * _state.NextPressureFactor() + noise;
         return Task.FromResult<double?>(Math.Round(value, 3));
     }
@@ -189,7 +187,6 @@ public sealed class MockPressureMeter : IPressureMeter
 public sealed class MockElectricMeter : IElectricMeter
 {
     private readonly MockHardwareState _state;
-    private readonly Random _rng = new();
     public bool IsConnected { get; private set; }
 
     public MockElectricMeter(MockHardwareState state) => _state = state;
@@ -209,7 +206,7 @@ public sealed class MockElectricMeter : IElectricMeter
     public Task<ElectricReading?> ReadAsync(CancellationToken ct = default)
     {
         _state.SyncPowerState();
-        double vol = _state.RatedVoltage + (_rng.NextDouble() - 0.5) * 0.8;
+        double vol = _state.RatedVoltage + (Random.Shared.NextDouble() - 0.5) * 0.8;
         if (!_state.CleanerPoweredOn)
         {
             return Task.FromResult<ElectricReading?>(new ElectricReading(Math.Round(vol, 2), 0.00, 0.00, 50));
@@ -224,10 +221,10 @@ public sealed class MockElectricMeter : IElectricMeter
         };
 
         double factor = _state.NextElectricFactor();
-        double current = cur * factor + (_rng.NextDouble() - 0.5) * 0.03;
-        double power = pow * factor + (_rng.NextDouble() - 0.5) * 3.0;
+        double current = cur * factor + (Random.Shared.NextDouble() - 0.5) * 0.03;
+        double power = pow * factor + (Random.Shared.NextDouble() - 0.5) * 3.0;
         double frequency = 50 + Math.Sin(DateTime.UtcNow.TimeOfDay.TotalSeconds / 20.0) * 0.02
-                           + (_rng.NextDouble() - 0.5) * 0.02;
+                           + (Random.Shared.NextDouble() - 0.5) * 0.02;
         return Task.FromResult<ElectricReading?>(new ElectricReading(
             Math.Round(vol, 2),
             Math.Round(current, 2),

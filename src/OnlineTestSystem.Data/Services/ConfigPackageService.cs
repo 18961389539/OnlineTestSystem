@@ -91,7 +91,20 @@ public sealed class ConfigPackageService
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
         string json = JsonSerializer.Serialize(package, JsonOptions);
-        await File.WriteAllTextAsync(path, json, new UTF8Encoding(false), ct);
+
+        // 原子替换：直接覆写时若断电或进程被结束，磁盘上会留半截 JSON，
+        // 下次读进来直接判「配置包无效」，而用户原来那份配置已经被覆盖没了。
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllTextAsync(temp, json, new UTF8Encoding(false), ct);
+            File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            throw;
+        }
     }
 
     public static async Task<ConfigPackage> ReadAsync(string path, CancellationToken ct = default)
@@ -286,6 +299,10 @@ public sealed class ConfigPackageService
         var current = await BuildAsync(currentAppVersion, "auto backup before import", ct);
         await WriteAsync(current, backupPath, ct);
 
+        // 导入是「读现有配方 → 合并 → 写回」的多语句事务，必须与保存配方/切换机型串行化，
+        // 否则两个入口同时改同一个机型会出现「后写的覆盖先写的」而且谁都不知道。
+        using var write = await DatabaseWriteGate.EnterAuditAsync(ct);
+
         int added = 0, updated = 0, calibrations = 0;
 
         await using var db = await _factory.CreateDbContextAsync(ct);
@@ -396,77 +413,9 @@ public sealed class ConfigPackageService
 
     private static void CopyModel(VacuumModelSetting source, VacuumModelSetting target)
     {
-        target.ModelName = source.ModelName.Trim();
-        target.LineNum = source.LineNum;
-        target.OpenPowerHi = source.OpenPowerHi;
-        target.OpenPowerLo = source.OpenPowerLo;
-        target.QHi = source.QHi;
-        target.QLo = source.QLo;
-        target.EfficHi = source.EfficHi;
-        target.EfficLo = source.EfficLo;
-        target.P2Hi = source.P2Hi;
-        target.P2Lo = source.P2Lo;
-        target.VacuumHi = source.VacuumHi;
-        target.VacuumLo = source.VacuumLo;
-        target.P3Hi = source.P3Hi;
-        target.P3Lo = source.P3Lo;
-        target.OpenCurHi = source.OpenCurHi;
-        target.OpenCurLo = source.OpenCurLo;
-        target.PHosize = source.PHosize;
-        target.PHosize2 = source.PHosize2;
-        target.PHosize3 = source.PHosize3;
-        target.OpenHosize = source.OpenHosize;
-        target.QTime = source.QTime;
-        target.EtaTime = source.EtaTime;
-        target.EtaTime2 = source.EtaTime2;
-        target.EtaTime3 = source.EtaTime3;
-        target.VacTime = source.VacTime;
-        target.RotateVol = source.RotateVol;
-        target.UnitIsLiterPerSec = source.UnitIsLiterPerSec;
-        target.NgTime = source.NgTime;
-        // v2 新增：随配方走的测试口径与标签规格
-        target.EnableOpenTest = source.EnableOpenTest;
-        target.EnableEta1Test = source.EnableEta1Test;
-        target.EnableEta2Test = source.EnableEta2Test;
-        target.EnableEta3Test = source.EnableEta3Test;
-        target.EnableVacTest = source.EnableVacTest;
-        target.LegacyDivideMaxHBy3 = source.LegacyDivideMaxHBy3;
-        target.DcVoltageThreshold = source.DcVoltageThreshold;
-        target.DcSeriesMultiplier = source.DcSeriesMultiplier;
-        target.UseBarcode = source.UseBarcode;
-        target.LabelWidthMm = source.LabelWidthMm;
-        target.LabelHeightMm = source.LabelHeightMm;
-        target.AutoPrintLabel = source.AutoPrintLabel;
-        target.CalibrationProfileKey = source.CalibrationProfileKey?.Trim() ?? string.Empty;
-        target.StepOrder = source.StepOrder?.Trim() ?? string.Empty;
-
-        // v3：分步限值按步骤 upsert。先补齐缺失步骤（用旧共享值），
-        // 再覆盖包内带来的步骤 —— 直接 Clear 会删掉包内没写的档，现场就会丢配置。
-        target.EnsureStepLimits();
-        foreach (var step in source.StepLimits)
-        {
-            var t = target.StepLimits.FirstOrDefault(
-                x => string.Equals(x.Step, step.Step, StringComparison.OrdinalIgnoreCase));
-            if (t == null)
-            {
-                t = new ModelStepLimit { Step = step.Step };
-                target.StepLimits.Add(t);
-            }
-
-            t.PowerLo = step.PowerLo;
-            t.PowerHi = step.PowerHi;
-            t.CurLo = step.CurLo;
-            t.CurHi = step.CurHi;
-            t.QLo = step.QLo;
-            t.QHi = step.QHi;
-            t.VacLo = step.VacLo;
-            t.VacHi = step.VacHi;
-            t.P2Lo = step.P2Lo;
-            t.P2Hi = step.P2Hi;
-            t.EfficLo = step.EfficLo;
-            t.EfficHi = step.EfficHi;
-            t.JudgedItems = step.JudgedItems ?? string.Empty;
-        }
+        // 复制逻辑单点维护在 VacuumModelSetting.CopyValuesFrom，与保存配方共用一份；
+        // 导入配置包需要改机型名，保存现有配方不需要。
+        target.CopyValuesFrom(source, includeModelName: true);
     }
 
     private static void CopyCalibration(CalibrationProfile source, CalibrationProfile target)

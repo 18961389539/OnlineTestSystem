@@ -10,7 +10,13 @@ namespace OnlineTestSystem.Hardware.Drivers;
 /// </summary>
 public sealed class HhcR4I4DController : IIOController
 {
-    private readonly SerialPortChannel _channel = new();
+    private readonly ISerialChannel _channel;
+
+    /// <summary>
+    /// channel 可注入：默认新建实体串口（产线路径不变），
+    /// 测试传入模拟通道即可验证协议层，不必插硬件。
+    /// </summary>
+    public HhcR4I4DController(ISerialChannel? channel = null) => _channel = channel ?? new SerialPortChannel();
     public bool IsConnected => _channel.IsOpen;
     public event Action<string>? FrameLogged
     {

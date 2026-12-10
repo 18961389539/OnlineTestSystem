@@ -2,6 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Db;
 
+using RecordWithItems = OnlineTestSystem.Data.Services.QualityRecordWithItems;
+using static OnlineTestSystem.Data.Services.QualityAnalysisShared;
+
 namespace OnlineTestSystem.Data.Services;
 
 /// <summary>
@@ -26,18 +29,16 @@ public class QualityInsightService
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
 
-        var models = await db.VacuumSettings.AsNoTracking().ToListAsync(ct);
+        // 洞察页要按步骤限值判断越界与规格对比，漏 Include 会退化成全局限值。
+        var models = await db.VacuumSettings.AsNoTracking()
+            .Include(x => x.StepLimits)
+            .ToListAsync(ct);
         var modelByName = models
             .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-        IQueryable<TestRecord> q = db.TestRecords.AsNoTracking()
-            .Where(x => x.AddTime >= query.RangeStart && x.AddTime < query.RangeEndExclusive);
-
-        if (!string.IsNullOrWhiteSpace(query.ModelName))
-            q = q.Where(x => x.ModelName == query.ModelName);
-
-        var records = await q
+        // 以前这里只有 ModelName，没有 LineNum：按产线筛选时洞察页会把全厂数据算进去。
+        var records = await FilterRecordsInRange(db.TestRecords.AsNoTracking(), query)
             .OrderBy(x => x.AddTime)
             .ThenBy(x => x.RecId)
             .ToListAsync(ct);
@@ -307,30 +308,8 @@ public class QualityInsightService
 
     // ── 公共辅助 ─────────────────────────────────────────────────────────
 
-    private IReadOnlyDictionary<string, MeasuredItem> BuildItemMap(
-        TestRecord record,
-        IReadOnlyDictionary<string, VacuumModelSetting> models)
-    {
-        models.TryGetValue(record.ModelName ?? string.Empty, out var model);
-        return _builder.BuildMeasuredItems(record, model)
-            .ToDictionary(item => item.Key, StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static bool IsOk(string? value)
-        => string.Equals(value, "OK", StringComparison.OrdinalIgnoreCase);
-
     private static double Percent(int part, int total)
         => total > 0 ? Math.Round(part * 100.0 / total, 1) : 0;
-
-    private static int ItemOrder(string key)
-    {
-        int index = Array.IndexOf(QualityStatisticsKeys.ItemOrder, key);
-        return index < 0 ? int.MaxValue : index;
-    }
-
-    private sealed record RecordWithItems(
-        TestRecord Record,
-        IReadOnlyDictionary<string, MeasuredItem> Items);
 
     private readonly record struct EnvironmentSample(
         double Temp,

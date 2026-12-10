@@ -274,75 +274,9 @@ public sealed class OnlineTestRepository
             return;
         }
 
-        existing.LineNum = model.LineNum;
-        existing.OpenPowerHi = model.OpenPowerHi;
-        existing.OpenPowerLo = model.OpenPowerLo;
-        existing.QHi = model.QHi;
-        existing.QLo = model.QLo;
-        existing.EfficHi = model.EfficHi;
-        existing.EfficLo = model.EfficLo;
-        existing.P2Hi = model.P2Hi;
-        existing.P2Lo = model.P2Lo;
-        existing.VacuumHi = model.VacuumHi;
-        existing.VacuumLo = model.VacuumLo;
-        existing.P3Hi = model.P3Hi;
-        existing.P3Lo = model.P3Lo;
-        existing.OpenCurHi = model.OpenCurHi;
-        existing.OpenCurLo = model.OpenCurLo;
-        existing.PHosize = model.PHosize;
-        existing.PHosize2 = model.PHosize2;
-        existing.PHosize3 = model.PHosize3;
-        existing.OpenHosize = model.OpenHosize;
-        existing.QTime = model.QTime;
-        existing.EtaTime = model.EtaTime;
-        existing.EtaTime2 = model.EtaTime2;
-        existing.EtaTime3 = model.EtaTime3;
-        existing.VacTime = model.VacTime;
-        existing.RotateVol = model.RotateVol;
-        existing.UnitIsLiterPerSec = model.UnitIsLiterPerSec;
-        existing.NgTime = model.NgTime;
-        existing.EnableOpenTest = model.EnableOpenTest;
-        existing.EnableEta1Test = model.EnableEta1Test;
-        existing.EnableEta2Test = model.EnableEta2Test;
-        existing.EnableEta3Test = model.EnableEta3Test;
-        existing.EnableVacTest = model.EnableVacTest;
-        existing.LegacyDivideMaxHBy3 = model.LegacyDivideMaxHBy3;
-        existing.DcVoltageThreshold = model.DcVoltageThreshold;
-        existing.DcSeriesMultiplier = model.DcSeriesMultiplier;
-        existing.UseBarcode = model.UseBarcode;
-        existing.LabelWidthMm = model.LabelWidthMm;
-        existing.LabelHeightMm = model.LabelHeightMm;
-        existing.AutoPrintLabel = model.AutoPrintLabel;
-        existing.CalibrationProfileKey = model.CalibrationProfileKey?.Trim() ?? string.Empty;
-        existing.StepOrder = model.StepOrder?.Trim() ?? string.Empty;
-
-        // 分步限值：按步骤 upsert。老配方缺步骤时先补齐（用旧共享值），
-        // 再覆盖本次提交的步骤，保证「只改了一档」不会把其它档清空。
-        existing.EnsureStepLimits();
-        foreach (var incoming in model.StepLimits)
-        {
-            var target = existing.StepLimits.FirstOrDefault(
-                x => string.Equals(x.Step, incoming.Step, StringComparison.OrdinalIgnoreCase));
-            if (target == null)
-            {
-                target = new ModelStepLimit { Step = incoming.Step };
-                existing.StepLimits.Add(target);
-            }
-
-            target.PowerLo = incoming.PowerLo;
-            target.PowerHi = incoming.PowerHi;
-            target.CurLo = incoming.CurLo;
-            target.CurHi = incoming.CurHi;
-            target.QLo = incoming.QLo;
-            target.QHi = incoming.QHi;
-            target.VacLo = incoming.VacLo;
-            target.VacHi = incoming.VacHi;
-            target.P2Lo = incoming.P2Lo;
-            target.P2Hi = incoming.P2Hi;
-            target.EfficLo = incoming.EfficLo;
-            target.EfficHi = incoming.EfficHi;
-            target.JudgedItems = incoming.JudgedItems ?? string.Empty;
-        }
+        // 逐字段复制与分步限值 upsert 统一在实体里维护，
+        // 避免这段逻辑与配置包导入各抄一份后再也同步不上。
+        existing.CopyValuesFrom(model);
     }
 
     private static async Task<bool> ApplyDeleteModelAsync(AppDbContext db, int id, CancellationToken ct)

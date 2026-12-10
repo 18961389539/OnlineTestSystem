@@ -90,8 +90,16 @@ public sealed class DiagnosticsExporter
 
                 var entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
                 using var destination = entry.Open();
-                source.CopyTo(destination);
+                // 同步 CopyTo 会忽略取消令牌：日志 20MB 时用户点「取消」要等它拷完，
+                // 而且期间界面线程拿不到反馈。
+                await source.CopyToAsync(destination, 81920, ct);
             }
+        }
+        catch
+        {
+            // 半成品 zip 比没有更糟：现场会以为包已生成，发给支持却打不开。
+            try { if (File.Exists(zipPath)) File.Delete(zipPath); } catch { }
+            throw;
         }
         finally
         {
@@ -125,23 +133,16 @@ public sealed class DiagnosticsExporter
         var sb = new StringBuilder();
         sb.Append(string.Join(',', new[]
         {
-            Escape(labels.Timestamp), Escape(labels.Device), Escape(labels.Kind), Escape(labels.Message)
+            Csv.Escape(labels.Timestamp), Csv.Escape(labels.Device), Csv.Escape(labels.Kind), Csv.Escape(labels.Message)
         })).AppendLine();
         foreach (var e in events)
         {
             sb.Append(e.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")).Append(',')
-              .Append(Escape(e.Device)).Append(',')
-              .Append(Escape(e.Kind)).Append(',')
-              .Append(Escape(e.Message)).AppendLine();
+              .Append(Csv.Escape(e.Device)).Append(',')
+              .Append(Csv.Escape(e.Kind)).Append(',')
+              .Append(Csv.Escape(e.Message)).AppendLine();
         }
         return sb.ToString();
-    }
-
-    private static string Escape(string? value)
-    {
-        string text = value ?? string.Empty;
-        if (!text.Contains(',') && !text.Contains('"') && !text.Contains('\n')) return text;
-        return '"' + text.Replace("\"", "\"\"") + '"';
     }
 
     private static string BuildSystemInfo(DatabaseFileInfo database, AppRuntimeSettings settings, string appVersion)

@@ -12,7 +12,13 @@ namespace OnlineTestSystem.Hardware.Drivers;
 public sealed class Zwd415ElectricMeter : IElectricMeter
 {
     private static readonly byte[] ReadCommand = Crc16Helper.HexToBytes("01031000000AC10D");
-    private readonly SerialPortChannel _channel = new();
+    private readonly ISerialChannel _channel;
+
+    /// <summary>
+    /// channel 可注入：默认新建实体串口（产线路径不变），
+    /// 测试传入模拟通道即可验证协议层，不必插硬件。
+    /// </summary>
+    public Zwd415ElectricMeter(ISerialChannel? channel = null) => _channel = channel ?? new SerialPortChannel();
 
     public bool IsConnected => _channel.IsOpen;
     public event Action<string>? FrameLogged
@@ -26,11 +32,21 @@ public sealed class Zwd415ElectricMeter : IElectricMeter
 
     public Task DisconnectAsync() => _channel.CloseAsync();
 
-    public async Task<ElectricReading?> ReadAsync(CancellationToken ct = default)
-    {
-        var resp = await _channel.SendAndReceiveBytesAsync(ReadCommand, 25, 80, 600, ct);
-        return ParseResponse(resp);
-    }
+    /// <summary>
+    /// 读一次电参数。只读命令，允许有界重试：单帧 CRC 被打断不该判成产品 NG。
+    /// 帧长同样按响应头推导（请求 10 个寄存器 = 20 数据字节，但设备实际返回量不保证）。
+    /// </summary>
+    public Task<ElectricReading?> ReadAsync(CancellationToken ct = default)
+        => SerialRetry.RetryAsync(
+            async () => ParseResponse(await _channel.SendAndReceiveBytesAsync(
+                ReadCommand, 25, 80, 600, ct, PeekFrameLength)),
+            ct);
+
+    /// <summary>按响应头推算整帧长度：地址 0x01、功能码 0x03、数据字节 ≥20。</summary>
+    private static int PeekFrameLength(byte[] header, int count)
+        => Crc16Helper.TryPeekReadResponseLength(header.AsSpan(0, count), 20, out int length, expectedSlaveAddress: 0x01)
+            ? length
+            : 0;
 
     public static ElectricReading? ParseResponse(byte[]? resp)
     {
@@ -38,7 +54,7 @@ public sealed class Zwd415ElectricMeter : IElectricMeter
 
         // 帧长按响应自描述的字节数推导，不再写死 25。
         // 解析需要偏移 3/7/11/19 的四个 4 字节浮点 → 至少 20 个数据字节。
-        if (!Crc16Helper.TryGetReadResponseFrameLength(resp, 20, out int frameLen))
+        if (!Crc16Helper.TryGetReadResponseFrameLength(resp, 20, out int frameLen, expectedSlaveAddress: 0x01))
             return null;
 
         if (!Crc16Helper.VerifyModbusCrc(resp.AsSpan(0, frameLen)))

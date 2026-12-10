@@ -3,6 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Db;
 
+using RecordWithItems = OnlineTestSystem.Data.Services.QualityRecordWithItems;
+using static OnlineTestSystem.Data.Services.QualityAnalysisShared;
+
 namespace OnlineTestSystem.Data.Services;
 
 /// <summary>
@@ -46,20 +49,16 @@ public class QualityAdvancedAnalysisService
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
 
-        var models = await db.VacuumSettings.AsNoTracking().ToListAsync(ct);
+        // 分步限值必须随配方一起加载：能力分析按步骤限值算 Cp/Cpk，
+        // 漏加载会静默退回全局值，结论与现场判定不一致。
+        var models = await db.VacuumSettings.AsNoTracking()
+            .Include(x => x.StepLimits)
+            .ToListAsync(ct);
         var modelByName = models
             .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-        IQueryable<TestRecord> q = db.TestRecords.AsNoTracking()
-            .Where(x => x.AddTime >= query.RangeStart && x.AddTime < query.RangeEndExclusive);
-
-        if (!string.IsNullOrWhiteSpace(query.ModelName))
-            q = q.Where(x => x.ModelName == query.ModelName);
-        if (query.LineNum.HasValue)
-            q = q.Where(x => x.LineNum == query.LineNum.Value);
-
-        var records = await q
+        var records = await FilterRecordsInRange(db.TestRecords.AsNoTracking(), query)
             .OrderBy(x => x.AddTime)
             .ThenBy(x => x.RecId)
             .ToListAsync(ct);
@@ -839,8 +838,8 @@ public class QualityAdvancedAnalysisService
                 StdDev: Math.Round(std, 3),
                 Min: Math.Round(min, 3),
                 Max: Math.Round(max, 3),
-                P5: Math.Round(Percentile(values, 0.05), 3),
-                P95: Math.Round(Percentile(values, 0.95), 3),
+                P5: Math.Round(PercentileNearestRank(values, 0.05), 3),
+                P95: Math.Round(PercentileNearestRank(values, 0.95), 3),
                 Lsl: lsl.HasValue ? Math.Round(lsl.Value, 3) : null,
                 Usl: usl.HasValue ? Math.Round(usl.Value, 3) : null,
                 NgCount: ng,
@@ -885,38 +884,9 @@ public class QualityAdvancedAnalysisService
         return bins;
     }
 
-    private static double Percentile(IReadOnlyList<double> sortedValues, double percentile)
-    {
-        if (sortedValues.Count == 0) return 0;
-        int index = (int)Math.Floor(percentile * (sortedValues.Count - 1));
-        if (index < 0) index = 0;
-        if (index >= sortedValues.Count) index = sortedValues.Count - 1;
-        return sortedValues[index];
-    }
 
     // ── 公共辅助 ─────────────────────────────────────────────────────────
 
-    private IReadOnlyDictionary<string, MeasuredItem> BuildItemMap(
-        TestRecord record,
-        IReadOnlyDictionary<string, VacuumModelSetting> models)
-    {
-        models.TryGetValue(record.ModelName ?? string.Empty, out var model);
-        return _builder.BuildMeasuredItems(record, model)
-            .ToDictionary(item => item.Key, StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static bool IsOk(string? value)
-        => string.Equals(value, "OK", StringComparison.OrdinalIgnoreCase);
-
-    private static int ItemOrder(string key)
-    {
-        int index = Array.IndexOf(QualityStatisticsKeys.ItemOrder, key);
-        return index < 0 ? int.MaxValue : index;
-    }
-
-    private sealed record RecordWithItems(
-        TestRecord Record,
-        IReadOnlyDictionary<string, MeasuredItem> Items);
 
     private readonly record struct TrendSample(
         DateTime Time,

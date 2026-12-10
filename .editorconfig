@@ -1,0 +1,36 @@
+root = true
+
+# 说明：这里只放“项目本来就在遵守”的约定，并把严重级别设为 suggestion/silent。
+# 不把风格规则升到 warning/error——那会让一次普通的空格差异在产线构建里变成失败。
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+tab_width = 4
+
+[*.{csproj,props,targets,xml,xaml,json,yml,yaml}]
+indent_size = 2
+
+[*.{md,txt}]
+trim_trailing_whitespace = false
+
+[*.cs]
+# 现有代码普遍使用 file-scoped namespace
+csharp_style_namespace_declarations = file_scoped:suggestion
+# using 放在 namespace 之外（现有风格）
+csharp_using_directive_placement = outside_namespace:suggestion
+# 私有字段 _camelCase（现有风格）
+dotnet_naming_rule.private_fields_underscore.severity = suggestion
+dotnet_naming_rule.private_fields_underscore.symbols = private_fields
+dotnet_naming_rule.private_fields_underscore.style = underscore_camel
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_style.underscore_camel.capitalization = camel_case
+dotnet_naming_style.underscore_camel.required_prefix = _
+# 未使用的 using 不告警（本项目的 using 由模板统一生成，噪音大于价值）
+dotnet_diagnostic.IDE0005.severity = none
+# 文件头版权信息：本项目不需要
+file_header_template = unset

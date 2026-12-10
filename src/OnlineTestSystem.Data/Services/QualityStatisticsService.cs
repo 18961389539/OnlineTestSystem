@@ -3,6 +3,9 @@ using System.Globalization;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Db;
 
+using RecordWithItems = OnlineTestSystem.Data.Services.QualityRecordWithItems;
+using static OnlineTestSystem.Data.Services.QualityAnalysisShared;
+
 namespace OnlineTestSystem.Data.Services;
 
 /// <summary>
@@ -49,7 +52,11 @@ public sealed class QualityStatisticsService
             .OrderBy(x => x.AddTime)
             .ToListAsync(ct);
 
-        var models = await db.VacuumSettings.AsNoTracking().ToListAsync(ct);
+        // 必须 Include 分步限值：v3 起判定用的是 GetStepLimit(step)，
+        // 漏加载时它会静默回退到型号全局限值，统计出来的合格率与现场判定对不上。
+        var models = await db.VacuumSettings.AsNoTracking()
+            .Include(x => x.StepLimits)
+            .ToListAsync(ct);
         var modelByName = models
             .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
@@ -106,8 +113,6 @@ public sealed class QualityStatisticsService
             .ToListAsync(ct);
     }
 
-    private static bool IsOk(TestRecord record)
-        => string.Equals(record.TestValue, "OK", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>用显式循环而不是 LINQ Count：IReadOnlyList 自带 Count 属性，扩展方法容易产生歧义。</summary>
     private static int CountOk(IEnumerable<TestRecord> records)
@@ -670,25 +675,13 @@ public sealed class QualityStatisticsService
         return new TaktStats(
             SampleCount: active.Count,
             AverageSeconds: Math.Round(average, 1),
-            MedianSeconds: Math.Round(Percentile(active, 0.5), 1),
-            P95Seconds: Math.Round(Percentile(active, 0.95), 1),
+            MedianSeconds: Math.Round(PercentileInterpolated(active, 0.5), 1),
+            P95Seconds: Math.Round(PercentileInterpolated(active, 0.95), 1),
             IdleCount: idleCount,
             IdleSeconds: Math.Round(idleSeconds, 1),
             UnitsPerHour: average > 0 ? Math.Round(3600.0 / average, 1) : 0);
     }
 
-    private static double Percentile(IReadOnlyList<double> values, double percentile)
-    {
-        var sorted = values.OrderBy(x => x).ToList();
-        if (sorted.Count == 1) return sorted[0];
-
-        double position = (sorted.Count - 1) * percentile;
-        int lower = (int)Math.Floor(position);
-        int upper = (int)Math.Ceiling(position);
-        if (lower == upper) return sorted[lower];
-
-        return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower);
-    }
 
     // ── 趋势：后半段良率 − 前半段良率（百分点）────────────────────────────
 
@@ -724,23 +717,10 @@ public sealed class QualityStatisticsService
         return Math.Round(secondYield - firstYield, 1);
     }
 
-    private static VacuumModelSetting? FindModel(
-        IReadOnlyDictionary<string, VacuumModelSetting> modelByName,
-        string? modelName)
-    {
-        if (string.IsNullOrWhiteSpace(modelName)) return null;
-        return modelByName.TryGetValue(modelName, out var model) ? model : null;
-    }
 
     private static IQueryable<TestRecord> BuildFilteredRecordQuery(
         AppDbContext db,
         QualityQuery query)
-    {
-        IQueryable<TestRecord> records = db.TestRecords.AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(query.ModelName))
-            records = records.Where(x => x.ModelName == query.ModelName);
-        if (query.LineNum.HasValue)
-            records = records.Where(x => x.LineNum == query.LineNum.Value);
-        return records;
-    }
+        // 时间范围由调用方追加：同一份查询既要出明细也要出计数，重复构造会多扫一遍表
+        => FilterRecords(db.TestRecords.AsNoTracking(), query);
 }

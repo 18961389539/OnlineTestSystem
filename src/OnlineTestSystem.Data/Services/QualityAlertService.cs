@@ -3,6 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Db;
 
+using RecordWithItems = OnlineTestSystem.Data.Services.QualityRecordWithItems;
+using static OnlineTestSystem.Data.Services.QualityAnalysisShared;
+
 namespace OnlineTestSystem.Data.Services;
 
 /// <summary>
@@ -78,7 +81,11 @@ public sealed class QualityAlertService
         // 并发扫描最多重复算一遍，落库仍按 AlertKey 幂等。
         var records = await LoadRecordsAsync(db, query, ct);
 
-        var models = await db.VacuumSettings.AsNoTracking().ToListAsync(ct);
+        // 告警判定按步骤限值算控制线，必须带出 StepLimits；
+        // 否则按型号全局限值算出错误的越界点，预警会凭空出现或漏报。
+        var models = await db.VacuumSettings.AsNoTracking()
+            .Include(x => x.StepLimits)
+            .ToListAsync(ct);
         var modelByName = models
             .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
@@ -107,7 +114,9 @@ public sealed class QualityAlertService
         var records = await LoadRecordsAsync(db, new QualityQuery(from, to, modelName, null, QualityGroupBy.Day), ct);
         if (records.Count == 0) return null;
 
-        var model = await db.VacuumSettings.AsNoTracking().FirstOrDefaultAsync(x => x.ModelName == modelName, ct);
+        var model = await db.VacuumSettings.AsNoTracking()
+            .Include(x => x.StepLimits)
+            .FirstOrDefaultAsync(x => x.ModelName == modelName, ct);
 
         var ordered = records.OrderBy(x => x.AddTime).ToList();
         string latestVersion = VersionKey(ordered[^1]);
@@ -658,13 +667,9 @@ public sealed class QualityAlertService
         QualityQuery query,
         CancellationToken ct)
     {
-        IQueryable<TestRecord> q = db.TestRecords.AsNoTracking()
-            .Where(x => x.AddTime >= query.RangeStart && x.AddTime < query.RangeEndExclusive);
-
-        if (!string.IsNullOrWhiteSpace(query.ModelName)) q = q.Where(x => x.ModelName == query.ModelName);
-        if (query.LineNum.HasValue) q = q.Where(x => x.LineNum == query.LineNum.Value);
-
-        return await q.OrderBy(x => x.AddTime).ToListAsync(ct);
+        return await FilterRecordsInRange(db.TestRecords.AsNoTracking(), query)
+            .OrderBy(x => x.AddTime)
+            .ToListAsync(ct);
     }
 
     private List<(DateTime Time, double Value)> BuildSeries(
@@ -691,16 +696,7 @@ public sealed class QualityAlertService
         return snapshot == null ? LegacyVersionKey : QualityStatisticsService.SnapshotKey(snapshot);
     }
 
-    private static bool IsOk(TestRecord record)
-        => string.Equals(record.TestValue, "OK", StringComparison.OrdinalIgnoreCase);
 
-    private static VacuumModelSetting? FindModel(
-        IReadOnlyDictionary<string, VacuumModelSetting> modelByName,
-        string? modelName)
-    {
-        if (string.IsNullOrWhiteSpace(modelName)) return null;
-        return modelByName.TryGetValue(modelName, out var model) ? model : null;
-    }
 
     private static string UnitFor(string itemKey, VacuumModelSetting? model) => itemKey switch
     {

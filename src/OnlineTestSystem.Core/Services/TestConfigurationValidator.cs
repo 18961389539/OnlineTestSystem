@@ -12,6 +12,10 @@ public static class TestConfigurationValidator
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(settings);
+        // 标定档缺失时，下面第 58 行的 ProfileKey 比较会直接 NRE，
+        // 现场看到的是「未将对象引用设置到对象的实例」，与真实原因（标定档没加载）完全对不上。
+        ArgumentNullException.ThrowIfNull(amend3a);
+        ArgumentNullException.ThrowIfNull(amend3b);
 
         if (string.IsNullOrWhiteSpace(model.ModelName))
             throw new TestConfigurationException(
@@ -54,6 +58,11 @@ public static class TestConfigurationValidator
         ValidateRange(model.EfficLo, model.EfficHi, nameof(model.EfficHi), model.ModelName);
         ValidateRange(model.VacuumLo, model.VacuumHi, nameof(model.VacuumHi), model.ModelName);
 
+        // v3 起实际判定读 model.GetStepLimit(step)，上面这些全局字段只是旧版兼容 / 种子值来源。
+        // 不校验 StepLimits 等于「真正参与判定的那套限值完全不设防」：NaN、无限大、Lo>Hi 都能静默通过，
+        // 结果是所有产品判 NG 或全判 OK，而界面一句提示都没有。
+        ValidateStepLimits(model);
+
         if (!string.IsNullOrWhiteSpace(model.CalibrationProfileKey)
             && !string.Equals(model.CalibrationProfileKey, amend3a.ProfileKey, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(model.CalibrationProfileKey, amend3b.ProfileKey, StringComparison.OrdinalIgnoreCase))
@@ -67,11 +76,71 @@ public static class TestConfigurationValidator
         ValidateCalibration(amend3a);
         ValidateCalibration(amend3b);
 
+        // 环境参数不只是「有限」就够：AirParaCalculator.ComputeIec 里
+        // 273 + RoomTempC 是分母、dM 要开负 0.67 次方，温压越界会把 NaN/Infinity
+        // 一路带进判定与数据库，事后无法解释为什么整批数据是 NaN。
         if (!double.IsFinite(settings.DefaultTempC)
+            || settings.DefaultTempC <= -273.0
+            || settings.DefaultTempC > 200.0
             || !double.IsFinite(settings.DefaultHumidityRh)
-            || !double.IsFinite(settings.DefaultPressureKpa))
+            || settings.DefaultHumidityRh < 0
+            || settings.DefaultHumidityRh > 100
+            || !double.IsFinite(settings.DefaultPressureKpa)
+            || settings.DefaultPressureKpa <= 0
+            || settings.DefaultPressureKpa > 200)
             throw new TestConfigurationException(
-                "CfgErrDefaultEnv", "The configured default environment contains invalid numbers.");
+                "CfgErrDefaultEnv", "The configured default environment is outside the physically valid range.");
+    }
+
+    /// <summary>
+    /// 校验分步限值。已启用步骤做完整校验（有限 + Lo&lt;=Hi + 标识可识别），
+    /// 未启用步骤只校验有限性：旧配方保留的 0 值占位是合法的，不该拦住产线启动，
+    /// 但 NaN/Infinity 必须拒绝——它会跟着 SpecSnapshot 一起写进 JSON 与数据库。
+    /// </summary>
+    private static void ValidateStepLimits(VacuumModelSetting model)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var limit in model.StepLimits)
+        {
+            if (!TestSteps.All.Contains(limit.Step, StringComparer.OrdinalIgnoreCase))
+                throw new TestConfigurationException(
+                    "CfgErrInvalidField",
+                    $"Model '{model.ModelName}' has a step limit for unknown step '{limit.Step}'.",
+                    model.ModelName, nameof(limit.Step));
+
+            // 同一步骤出现两行时限值取值取决于 EF 返回顺序，判定结果不可复现。
+            if (!seen.Add(limit.Step))
+                throw new TestConfigurationException(
+                    "CfgErrInvalidField",
+                    $"Model '{model.ModelName}' has duplicate step limits for step '{limit.Step}'.",
+                    model.ModelName, limit.Step);
+
+            bool enabled = model.IsStepEnabled(limit.Step);
+
+            foreach (var (field, lo, hi) in new[]
+                     {
+                         ("Power", limit.PowerLo, limit.PowerHi),
+                         ("Current", limit.CurLo, limit.CurHi),
+                         ("Flow", limit.QLo, limit.QHi),
+                         ("Vacuum", limit.VacLo, limit.VacHi),
+                         ("InletPower", limit.P2Lo, limit.P2Hi),
+                         ("Efficiency", limit.EfficLo, limit.EfficHi)
+                     })
+            {
+                if (!double.IsFinite(lo) || !double.IsFinite(hi))
+                    throw new TestConfigurationException(
+                        "CfgErrInvalidField",
+                        $"Model '{model.ModelName}' step '{limit.Step}' has a non-finite {field} limit.",
+                        model.ModelName, $"{limit.Step}.{field}");
+
+                if (enabled && lo > hi)
+                    throw new TestConfigurationException(
+                        "CfgErrInvalidField",
+                        $"Model '{model.ModelName}' step '{limit.Step}' has {field} lower bound greater than upper bound.",
+                        model.ModelName, $"{limit.Step}.{field}");
+            }
+        }
     }
 
     private static void ValidateCalibration(CalibrationProfile profile)

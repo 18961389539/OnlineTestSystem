@@ -1475,6 +1475,7 @@
     <sys:String x:Key="UaDeleteConfirm">确认删除账号「{0}」？该操作不可撤销。</sys:String>
     <sys:String x:Key="UaClearConfirm">确认清空审计日志？该操作不可撤销，会丢失追溯依据。</sys:String>
     <sys:String x:Key="UaCleared">已清除 {0} 条记录。</sys:String>
+    <sys:String x:Key="UaClearBlocked">审计锚定文件损坏或与库内链头不一致，已拒绝清空。请先做完整性校验并排查锚定文件，否则清空会掩盖篡改证据。</sys:String>
     <sys:String x:Key="UaOperationFailed">操作失败。</sys:String>
     <sys:String x:Key="UaBtnVerifyIntegrity">校验完整性</sys:String>
     <sys:String x:Key="UaLblRetention">保留天数</sys:String>

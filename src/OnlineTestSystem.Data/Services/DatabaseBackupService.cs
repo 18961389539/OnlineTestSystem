@@ -85,6 +85,11 @@ public sealed class DatabaseBackupService
 
     public async Task<string> BackupAsync(string backupDirectory, CancellationToken ct = default)
     {
+        // 与恢复互斥，同时把并发备份（手动点一次 + 定时到点）串行化：
+        // 否则同一个实例的 LastBackupWarning* 会被两次调用互相覆盖，
+        // 现场看到的告警可能属于上一次备份。
+        using var operationLock = await DatabaseWriteGate.EnterBackupAsync(ct);
+
         LastBackupWarning = null;
         LastBackupWarningKey = null;
         LastBackupWarningDetail = null;
@@ -126,7 +131,8 @@ public sealed class DatabaseBackupService
         {
             try
             {
-                await new AuditAnchorStore(GetAuditAnchorSidecarPath(target)).WriteAsync(anchorSnapshot, ct);
+                using var sidecar = new AuditAnchorStore(GetAuditAnchorSidecarPath(target));
+                await sidecar.WriteAsync(anchorSnapshot, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

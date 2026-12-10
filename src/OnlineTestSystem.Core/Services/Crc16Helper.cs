@@ -45,23 +45,53 @@ public static class Crc16Helper
     /// （VB6 注释里毕达斯就自相矛盾：读 5 个寄存器应返回 15 字节，注释却写 17 字节），
     /// 写死帧长会导致 CRC 必然校验失败、永久读不到值。
     /// </summary>
+    /// <summary>
+    /// 只按响应头（地址 + 功能码 + 字节数）推算整帧长度，**不要求帧已经收全**。
+    ///
+    /// 供串口的两段式读取使用：先等 3 字节读头、推算出真实帧长，再等余下字节。
+    /// 写死「等够 N 字节就取走」在设备实际返回更多字节时会把一帧截成两截，
+    /// 而且截断后的 CRC 必然失败，表现为「这台设备偶尔读不到值」。
+    /// </summary>
+    /// <param name="header">至少 3 字节的响应头（多传无妨，只读前 3 字节）</param>
+    /// <param name="minDataBytes">解析所需的最少数据字节数</param>
+    /// <param name="frameLength">推导出的整帧长度（地址+功能码+字节数+数据+CRC）</param>
+    /// <param name="expectedSlaveAddress">期望的从站地址；null 表示不校验</param>
+    public static bool TryPeekReadResponseLength(
+        ReadOnlySpan<byte> header,
+        int minDataBytes,
+        out int frameLength,
+        byte? expectedSlaveAddress = null)
+    {
+        frameLength = 0;
+        if (header.Length < 3) return false;         // 连响应头都不完整
+        if (header[1] != 0x03) return false;         // 只处理读保持寄存器响应
+        if (expectedSlaveAddress.HasValue && header[0] != expectedSlaveAddress.Value) return false;
+
+        int dataBytes = header[2];
+        if (dataBytes < minDataBytes) return false;
+
+        frameLength = 3 + dataBytes + 2;
+        return true;
+    }
+
     /// <param name="resp">收到的原始字节（可能含尾部多余字节）</param>
     /// <param name="minDataBytes">解析所需的最少数据字节数</param>
     /// <param name="frameLength">推导出的整帧长度</param>
-    public static bool TryGetReadResponseFrameLength(ReadOnlySpan<byte> resp, int minDataBytes, out int frameLength)
+    /// <param name="expectedSlaveAddress">
+    /// 期望的从站地址；传 null 跳过校验。
+    /// 同一工艺段里如果以后把多个从站并到一条 485 总线上，只有功能码校验会把别的从站帧当自己的解析。
+    /// </param>
+    public static bool TryGetReadResponseFrameLength(
+        ReadOnlySpan<byte> resp,
+        int minDataBytes,
+        out int frameLength,
+        byte? expectedSlaveAddress = null)
     {
-        frameLength = 0;
-        if (resp.Length < 5) return false;      // 至少 地址+功能码+字节数+数据+CRC
-        if (resp[1] != 0x03) return false;      // 只处理读保持寄存器响应
+        // 帧长推导与「只有一个响应头」的场合共用同一份判断，避免两处对同一协议写出不同理解
+        if (!TryPeekReadResponseLength(resp, minDataBytes, out frameLength, expectedSlaveAddress))
+            return false;
 
-        int dataBytes = resp[2];
-        if (dataBytes < minDataBytes) return false;
-
-        int len = 3 + dataBytes + 2;
-        if (resp.Length < len) return false;     // 帧被截断
-
-        frameLength = len;
-        return true;
+        return resp.Length >= frameLength;           // 帧被截断
     }
 
     public static byte[] HexToBytes(string hex)
