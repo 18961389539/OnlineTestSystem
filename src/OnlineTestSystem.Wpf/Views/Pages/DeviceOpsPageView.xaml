@@ -511,11 +511,15 @@
                                         <Button Height="30" Padding="12,0" Margin="0,0,8,0"
                                                 Style="{StaticResource DialogButton}"
                                                 Content="{DynamicResource BtnVerifySelectedBackup}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnVerifySelectedBackup}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipOpsVerifySelectedDetail}"
                                                 Command="{Binding VerifySelectedBackupCommand}"
                                                 IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}" />
                                         <Button Height="30" Padding="12,0"
                                                 Style="{StaticResource DialogButton}"
                                                 Content="{DynamicResource BtnRestoreSelectedBackup}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnRestoreSelectedBackup}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipOpsRestoreSelectedDetail}"
                                                 Command="{Binding RestoreSelectedBackupCommand}"
                                                 IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}" />
                                     </StackPanel>

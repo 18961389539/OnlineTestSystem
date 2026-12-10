@@ -151,6 +151,11 @@
     <sys:String x:Key="TabModelParameters">机种参数</sys:String>
     <sys:String x:Key="TabTestSetup">测试项目</sys:String>
     <sys:String x:Key="TabDeviceSystem">设备与系统</sys:String>
+    <sys:String x:Key="TipQhBusyDetail">查询进行中，请等待本次查询结束后再操作。</sys:String>
+    <sys:String x:Key="TipOpsVerifySelectedDetail">校验选中备份能否正常读取与恢复；备份或恢复进行中、或未选中备份时不可用。</sys:String>
+    <sys:String x:Key="TipOpsRestoreSelectedDetail">用选中的备份覆盖当前数据库；需要管理员解锁，且测试、备份或恢复进行中不可用。</sys:String>
+    <sys:String x:Key="TipModelCopyLimitsDetail">把另一个步骤的六组限值复制到当前步骤；当前步骤未启用或没有可复制的步骤时不可用。</sys:String>
+    <sys:String x:Key="TipSysDiscardDetail">放弃本次未保存的修改；没有未保存改动时不可用。</sys:String>
     <sys:String x:Key="BtnQuery">查询</sys:String>
     <sys:String x:Key="BtnCopyRecipe">复制新建</sys:String>
     <sys:String x:Key="BtnDiscardRecipe">放弃修改</sys:String>

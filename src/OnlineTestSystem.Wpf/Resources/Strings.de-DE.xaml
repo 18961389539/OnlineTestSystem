@@ -151,6 +151,11 @@
     <sys:String x:Key="TabModelParameters">Modellparameter</sys:String>
     <sys:String x:Key="TabTestSetup">Testeinstellungen</sys:String>
     <sys:String x:Key="TabDeviceSystem">Geräte &amp; System</sys:String>
+    <sys:String x:Key="TipQhBusyDetail">Eine Abfrage läuft. Erst nach Abschluss weiterarbeiten.</sys:String>
+    <sys:String x:Key="TipOpsVerifySelectedDetail">Prüft, ob das gewählte Backup lesbar und wiederherstellbar ist. Nicht verfügbar während Backup/Wiederherstellung oder ohne Auswahl.</sys:String>
+    <sys:String x:Key="TipOpsRestoreSelectedDetail">Überschreibt die aktuelle Datenbank mit dem gewählten Backup. Administrator-Freigabe nötig; während Test, Backup oder Wiederherstellung nicht verfügbar.</sys:String>
+    <sys:String x:Key="TipModelCopyLimitsDetail">Kopiert die sechs Grenzwertgruppen eines anderen Schritts in den aktuellen Schritt. Nicht verfügbar, wenn der Schritt inaktiv ist oder kein anderer Schritt existiert.</sys:String>
+    <sys:String x:Key="TipSysDiscardDetail">Verwirft ungespeicherte Änderungen. Nicht verfügbar, wenn nichts zu verwerfen ist.</sys:String>
     <sys:String x:Key="BtnQuery">Abfragen</sys:String>
     <sys:String x:Key="BtnCopyRecipe">Kopieren</sys:String>
     <sys:String x:Key="BtnDiscardRecipe">Verwerfen</sys:String>

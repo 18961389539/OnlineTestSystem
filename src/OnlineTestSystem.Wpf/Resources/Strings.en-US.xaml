@@ -151,6 +151,11 @@
     <sys:String x:Key="TabModelParameters">Model Parameters</sys:String>
     <sys:String x:Key="TabTestSetup">Test Setup</sys:String>
     <sys:String x:Key="TabDeviceSystem">Devices &amp; System</sys:String>
+    <sys:String x:Key="TipQhBusyDetail">A query is running. Wait for it to finish before using this button.</sys:String>
+    <sys:String x:Key="TipOpsVerifySelectedDetail">Check that the selected backup can be read and restored. Unavailable while a backup or restore is running, or when no backup is selected.</sys:String>
+    <sys:String x:Key="TipOpsRestoreSelectedDetail">Overwrite the current database with the selected backup. Requires administrator unlock and is unavailable while a test, backup or restore is running.</sys:String>
+    <sys:String x:Key="TipModelCopyLimitsDetail">Copy the six limit groups from another step into the current step. Unavailable when the current step is disabled or there is no other step to copy from.</sys:String>
+    <sys:String x:Key="TipSysDiscardDetail">Discard unsaved changes. Unavailable when there is nothing to discard.</sys:String>
     <sys:String x:Key="BtnQuery">Query</sys:String>
     <sys:String x:Key="BtnCopyRecipe">Copy New</sys:String>
     <sys:String x:Key="BtnDiscardRecipe">Discard</sys:String>

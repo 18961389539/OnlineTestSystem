@@ -155,14 +155,12 @@ public class ConfigErrorTargetTests
     public void SourceHas_NoRawCodeLiterals_OutsideTheCodeTable()
     {
         // 抛出点必须引用常量，否则"码表 → 映射"这条契约可以被人绕过去。
-        var root = FindRepositoryRoot();
-        if (root is null) return; // 从 NuGet 缓存等脱离仓库的环境跑测试时不判定
+        var files = TestRepoPaths.SourceFiles();
+        if (files.Count == 0) return; // 脱离仓库的环境（NuGet 缓存等）不判定
 
         var offenders = new List<string>();
-        foreach (string file in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories))
+        foreach (string file in files)
         {
-            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)) continue;
-            if (file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)) continue;
             if (Path.GetFileName(file) is "ConfigErrorCodes.cs" or "ConfigPackageText.cs") continue;
 
             foreach (string line in File.ReadLines(file))
@@ -181,14 +179,10 @@ public class ConfigErrorTargetTests
     {
         // 映射表写对了、XAML 里却漏挂（或拼错常量名）时，点「前往修复」会静默失败。
         // 这里静态检查每个分区键都在某个 XAML 上挂过；运行时是否可见由 SectionHighlighterTests 覆盖。
-        var root = FindRepositoryRoot();
-        if (root is null) return;
+        var xamlFiles = TestRepoPaths.XamlFiles();
+        if (xamlFiles.Count == 0) return;
 
-        string allXaml = string.Join("\n", Directory
-            .EnumerateFiles(Path.Combine(root, "src"), "*.xaml", SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .Select(File.ReadAllText));
+        string allXaml = string.Join("\n", xamlFiles.Select(File.ReadAllText));
 
         var fields = typeof(SectionKeys)
             .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
@@ -218,15 +212,4 @@ public class ConfigErrorTargetTests
 
     private static TestConfigurationException FieldError(string field)
         => new(ConfigErrorCodes.InvalidField, "probe", "C3003-B3", field);
-
-    /// <summary>测试输出在 tests/…/bin/Debug/net8.0-windows，向上找解决方案文件定位仓库根。</summary>
-    private static string? FindRepositoryRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        for (int i = 0; i < 8 && dir is not null; i++, dir = dir.Parent)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "OnlineTestSystem.slnx"))) return dir.FullName;
-        }
-        return null;
-    }
 }

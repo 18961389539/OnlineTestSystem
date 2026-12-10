@@ -91,9 +91,13 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="{DynamicResource BtnQuery}" Width="110" Height="40" Margin="0,0,10,0"
                             Style="{StaticResource DialogPrimaryButton}" Command="{Binding QueryCommand}"
+                            controls:ToolTipAssistant.Title="{DynamicResource BtnQuery}"
+                            controls:ToolTipAssistant.Detail="{DynamicResource TipQhBusyDetail}"
                             IsEnabled="{Binding QueryCommand.IsRunning, Converter={StaticResource InverseBoolConverter}}" />
                     <Button Content="{DynamicResource BtnExport}" Width="120" Height="40" Margin="0,0,10,0"
                             Style="{StaticResource DialogButton}" Click="OnExportClick"
+                            controls:ToolTipAssistant.Title="{DynamicResource BtnExport}"
+                            controls:ToolTipAssistant.Detail="{DynamicResource TipQhBusyDetail}"
                             IsEnabled="{Binding QueryCommand.IsRunning, Converter={StaticResource InverseBoolConverter}}" />
                     <Button Content="{DynamicResource BtnOpenExportFolder}" Width="150" Height="40"
                             Style="{StaticResource DialogButton}" Click="OnOpenExportFolderClick" />

@@ -1016,6 +1016,8 @@
                         <Button Style="{StaticResource DialogButton}" Height="34" Margin="0,8,0,0"
                                 HorizontalAlignment="Stretch"
                                 Content="{DynamicResource SysBtnDiscard}"
+                                controls:ToolTipAssistant.Title="{DynamicResource SysBtnDiscard}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipSysDiscardDetail}"
                                 IsEnabled="{Binding IsDirty}"
                                 Click="OnDiscardChangesClick" />
                     </StackPanel>
