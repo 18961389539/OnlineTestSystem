@@ -150,6 +150,33 @@ public partial class ModelStepRow : ObservableObject
         return this;
     }
 
+    /// <summary>
+    /// 把另一行的六组限值与判定开关整体拷过来。
+    /// 启用状态、时长、孔径属于步骤自身，不拷——效率 1/2/3 往往只有孔径不同，限值是同一套。
+    /// </summary>
+    public void CopyLimitsFrom(ModelStepRow source)
+    {
+        PowerLo = source.PowerLo;
+        PowerHi = source.PowerHi;
+        CurLo = source.CurLo;
+        CurHi = source.CurHi;
+        QLo = source.QLo;
+        QHi = source.QHi;
+        VacLo = source.VacLo;
+        VacHi = source.VacHi;
+        P2Lo = source.P2Lo;
+        P2Hi = source.P2Hi;
+        EfficLo = source.EfficLo;
+        EfficHi = source.EfficHi;
+
+        JudgesPower = source.JudgesPower;
+        JudgesCurrent = source.JudgesCurrent;
+        JudgesFlow = source.JudgesFlow;
+        JudgesVacuum = source.JudgesVacuum;
+        JudgesInletPower = source.JudgesInletPower;
+        JudgesEfficiency = source.JudgesEfficiency;
+    }
+
     public ModelStepLimit ToLimit(int modelId = 0) => new()
     {
         ModelId = modelId,

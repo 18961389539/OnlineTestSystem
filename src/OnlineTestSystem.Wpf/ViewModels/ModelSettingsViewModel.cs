@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Data;
-using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
@@ -33,6 +32,8 @@ public partial class ModelSettingsViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(CanActivateSelectedModel));
         OnPropertyChanged(nameof(IsSelectedModelActive));
+        OnPropertyChanged(nameof(ActivateBlockedReason));
+        OnPropertyChanged(nameof(ActivateToolTipDetail));
     }
 
     [ObservableProperty] private string _activeModelName = string.Empty;
@@ -40,6 +41,8 @@ public partial class ModelSettingsViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(CanActivateSelectedModel));
         OnPropertyChanged(nameof(IsSelectedModelActive));
+        OnPropertyChanged(nameof(ActivateBlockedReason));
+        OnPropertyChanged(nameof(ActivateToolTipDetail));
     }
 
     [ObservableProperty] private string _editingModelName = string.Empty;
@@ -56,6 +59,32 @@ public partial class ModelSettingsViewModel : ObservableObject
         SelectedModelRow != null
         && !IsDirty
         && !IsSelectedModelActive;
+
+    /// <summary>
+    /// 「选用」当前为什么不可用；可用时为空串。
+    /// 按钮被禁用时 tooltip 必须说清原因，否则现场只会看到按钮灰着、不知道该先做什么。
+    /// </summary>
+    public string ActivateBlockedReason
+    {
+        get
+        {
+            if (SelectedModelRow == null)
+                return Loc.T("TipActivateNoSelection", "Select a recipe in the list first.");
+            if (IsDirty)
+                return Loc.T(
+                    "MsgSaveRecipeBeforeActivate",
+                    "Save or discard the recipe edits before activating it.");
+            if (IsSelectedModelActive)
+                return Loc.T("TipActivateAlreadyActive", "This recipe is already the active production recipe.");
+            return string.Empty;
+        }
+    }
+
+    /// <summary>「选用」按钮的提示：可用时给常规说明，不可用时直接说原因。</summary>
+    public string ActivateToolTipDetail =>
+        string.IsNullOrEmpty(ActivateBlockedReason)
+            ? Loc.T("TipModelSelectDetail", "Activate the selected recipe for production.")
+            : ActivateBlockedReason;
 
     public bool WillOverwriteAnotherRecipe
     {
@@ -118,7 +147,9 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     public string EstimatedTestDurationText =>
         Loc.F("ModelEstimatedDuration", "Est. cycle time: {0}s", EstimatedTestDurationSeconds);
-    [ObservableProperty] private bool _unitIsLiterPerSec = true;    public bool UnitIsM3PerMin
+    [ObservableProperty] private bool _unitIsLiterPerSec = true;
+
+    public bool UnitIsM3PerMin
     {
         get => !UnitIsLiterPerSec;
         set
@@ -128,15 +159,26 @@ public partial class ModelSettingsViewModel : ObservableObject
                 UnitIsLiterPerSec = !value;
                 OnPropertyChanged(nameof(UnitIsM3PerMin));
                 OnPropertyChanged(nameof(FlowUnitLabel));
+                OnPropertyChanged(nameof(FlowColumnHeader));
             }
         }
     }
+
     public string FlowUnitLabel => UnitIsLiterPerSec ? "L/s" : "m³/min";
+
+    /// <summary>
+    /// 限值表「风量」列头：名称 + 配方当前单位。
+    /// 单位随配方在 L/s 与 m³/min 之间切换，列头必须跟着变——
+    /// 引擎按 <see cref="UnitIsLiterPerSec"/> 取 <c>TestQ_Ls</c> 或 <c>TestQ_M3Min</c> 去比 QLo/QHi，
+    /// 列头若固定写 L/s，现场按错误量级填限值会直接误判。
+    /// </summary>
+    public string FlowColumnHeader => $"{Loc.T("LblFlowCol", "Air flow")} ({FlowUnitLabel})";
 
     partial void OnUnitIsLiterPerSecChanged(bool value)
     {
         OnPropertyChanged(nameof(UnitIsM3PerMin));
         OnPropertyChanged(nameof(FlowUnitLabel));
+        OnPropertyChanged(nameof(FlowColumnHeader));
     }
 
     // ── 测试口径（随配方）──────────────────────────────────────────────
@@ -255,7 +297,6 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private bool _autoPrintLabel;
 
     [ObservableProperty] private string _statusNotice = string.Empty;
-    [ObservableProperty] private Brush _statusNoticeBrush = Brushes.Gray;
 
     private bool _isLoading;
     private bool _syncingFlatFromRows;
@@ -299,10 +340,11 @@ public partial class ModelSettingsViewModel : ObservableObject
             }
 
             if (!_isLoading && e.PropertyName is not (
-                nameof(ModelFilter) or nameof(SelectedModelRow) or nameof(CanEditModels) or nameof(StatusNotice) or nameof(StatusNoticeBrush) or
+                nameof(ModelFilter) or nameof(SelectedModelRow) or nameof(CanEditModels) or nameof(StatusNotice) or
                 nameof(ActiveModelName) or nameof(EditingModelName) or
                 nameof(CanActivateSelectedModel) or nameof(IsSelectedModelActive) or
-                nameof(FlowUnitLabel) or nameof(UnitIsM3PerMin) or
+                nameof(ActivateBlockedReason) or nameof(ActivateToolTipDetail) or
+                nameof(FlowUnitLabel) or nameof(FlowColumnHeader) or nameof(UnitIsM3PerMin) or
                 nameof(EstimatedTestDurationSeconds) or nameof(EstimatedTestDurationText) or
                 nameof(IsDirty)))
             {
@@ -774,32 +816,32 @@ public partial class ModelSettingsViewModel : ObservableObject
             error = Loc.T("ValRatedVoltage", "Rated Voltage must be greater than 0.");
             return false;
         }
-        if (!double.IsFinite(OpenHosize) || OpenHosize <= 0
-            || !double.IsFinite(PHosize) || PHosize <= 0)
+        // 时长与孔径按步骤启用状态校验：停用步骤不参与测试，
+        // 旧数据 / 导入数据里留下的 0 不该拦住保存——界面上这些行是灰的，用户也改不了。
+        var badTimeRow = StepRows.FirstOrDefault(r => r.IsEnabled && r.Time < 1);
+        if (badTimeRow != null)
         {
-            error = Loc.T("ValAperture", "Open Aperture and Efficiency1 Hole must be greater than 0.");
+            error = Loc.F("ValStepTime", "Step '{0}': test time must be at least 1s.", badTimeRow.Label);
             return false;
         }
-        if (EnableEta2Test
-            && (EtaTime2 < 1 || !double.IsFinite(PHosize2) || PHosize2 <= 0))
+
+        var badHoleRow = StepRows.FirstOrDefault(r => r.IsEnabled && r.HasHole
+                                                      && (!double.IsFinite(r.Hole) || r.Hole <= 0));
+        if (badHoleRow != null)
         {
-            error = Loc.T("ValEta2Settings", "Efficiency 2 test time must be at least 1s and its hole must be greater than 0.");
+            error = Loc.F("ValStepHole", "Step '{0}': hole diameter must be greater than 0.", badHoleRow.Label);
             return false;
         }
-        if (EnableEta3Test
-            && (EtaTime3 < 1 || !double.IsFinite(PHosize3) || PHosize3 <= 0))
+
+        if (NgTime < 0)
         {
-            error = Loc.T("ValEta3Settings", "Efficiency 3 test time must be at least 1s and its hole must be greater than 0.");
-            return false;
-        }
-        if (QTime < 1 || EtaTime < 1 || VacTime < 1 || NgTime < 0)
-        {
-            error = Loc.T("ValTestTimes", "Test times must be >= 1s and Alarm Duration >= 0s.");
+            error = Loc.T("ValAlarmDuration", "Alarm Duration must be >= 0s.");
             return false;
         }
         // v3：限值逐步骤校验。只校验该步骤实际参与判定的指标，
-        // 未判定的项（例如全闭的风量）不设约束，避免旧数据里的 0/0 被拦下。
-        var invalidRow = StepRows.FirstOrDefault(r => r.HasInvalidRange());
+        // 未判定的项（例如全闭的风量）不设约束，避免旧数据里的 0/0 被拦下；
+        // 停用步骤整行是灰的、用户改不了，它的限值同样不该拦住保存。
+        var invalidRow = StepRows.FirstOrDefault(r => r.IsEnabled && r.HasInvalidRange());
         if (invalidRow != null)
         {
             error = Loc.F("ValStepLimits",
@@ -853,6 +895,9 @@ public partial class ModelSettingsViewModel : ObservableObject
     public void RefreshLocalizedText()
     {
         OnPropertyChanged(nameof(FlowUnitLabel));
+        OnPropertyChanged(nameof(FlowColumnHeader));
+        OnPropertyChanged(nameof(ActivateBlockedReason));
+        OnPropertyChanged(nameof(ActivateToolTipDetail));
         OnPropertyChanged(nameof(EstimatedTestDurationText));
         RefreshCalibrationOptionLabels();
         RefreshStepRowLabels();
@@ -873,14 +918,13 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     public async Task<bool> SaveModelAsync(bool allowOverwrite = false)
     {
-        if (!ValidateModelFields(out var error)) { SetStatusNotice(error, isError: true); return false; }
+        if (!ValidateModelFields(out var error)) { SetStatusNotice(error); return false; }
         if (!allowOverwrite && await WouldOverwriteSavedRecipeAsync())
         {
             SetStatusNotice(
                 Loc.F("MsgOverwriteModelConfirmationRequired",
                     "Recipe '{0}' already exists. Confirm overwrite before saving.",
-                    ModelName.Trim()),
-                isError: true);
+                    ModelName.Trim()));
             return false;
         }
         if (!await PersistRecipeAsync()) return false;
@@ -905,13 +949,13 @@ public partial class ModelSettingsViewModel : ObservableObject
         catch (OnlineTestSystem.Core.Services.TestConfigurationException ex)
         {
             Log.Warning(ex, "Blocked deleting last model {Model}", deletedName);
-            SetStatusNotice(Loc.T("MsgDeleteLastModelBlocked", "At least one test model must remain configured."), isError: true);
+            SetStatusNotice(Loc.T("MsgDeleteLastModelBlocked", "At least one test model must remain configured."));
             return false;
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Delete model {Model} failed", deletedName);
-            SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message), isError: true);
+            SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message));
             return false;
         }
 
@@ -943,14 +987,14 @@ public partial class ModelSettingsViewModel : ObservableObject
     {
         if (SelectedModelRow == null)
         {
-            SetStatusNotice(Loc.T("MsgModelSelectRequired", "Select a recipe first."), isError: true);
+            SetStatusNotice(Loc.T("MsgModelSelectRequired", "Select a recipe first."));
             return false;
         }
 
         if (IsDirty)
         {
             SetStatusNotice(Loc.T("MsgSaveRecipeBeforeActivate",
-                "Save or discard the recipe edits before activating it."), isError: true);
+                "Save or discard the recipe edits before activating it."));
             return false;
         }
 
@@ -973,7 +1017,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             Log.Error(ex, "Activate model {Model} failed", modelName);
-            SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message), isError: true);
+            SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message));
             return false;
         }
 
@@ -1020,8 +1064,6 @@ public partial class ModelSettingsViewModel : ObservableObject
         SelectedModelRow = editing;
     }
 
-    public void ShowValidationNotice(string message) => SetStatusNotice(message, isError: true);
-
     public async Task DiscardChangesAsync() => await LoadAsync();
 
     public async Task<bool> DiscardEditingChangesAsync()
@@ -1066,6 +1108,76 @@ public partial class ModelSettingsViewModel : ObservableObject
         return candidate;
     }
 
+    /// <summary>
+    /// 从实体默认值起一份空白配方。
+    /// 与 <see cref="CopyForNew"/> 的区别：复制会把当前配方的全部限值与口径一起带过去，
+    /// 空白新建则回到默认值（默认只启用全开与全闭），适合从零配一个新机种。
+    /// </summary>
+    public string NewBlankRecipe()
+    {
+        bool prevLoading = _isLoading;
+        _isLoading = true;
+        try
+        {
+            ApplyModelToFields(new VacuumModelSetting());
+            EditingModelName = string.Empty;
+        }
+        finally
+        {
+            _isLoading = prevLoading;
+        }
+
+        SelectedModelRow = null;
+
+        string candidate = "NEW-RECIPE";
+        int suffix = 2;
+        while (Models.Any(x => string.Equals(x.ModelName, candidate, StringComparison.OrdinalIgnoreCase)))
+            candidate = $"NEW-RECIPE-{suffix++}";
+        ModelName = candidate;
+
+        SetDirty(true);
+        SetStatusNotice(Loc.F(
+            "MsgRecipeStartedBlank",
+            "Started a blank recipe '{0}'. Fill it in and save to create it.",
+            candidate));
+        return candidate;
+    }
+
+    // ── 限值复制 ───────────────────────────────────────────────────────
+    // 效率 1/2/3 往往只有孔径不同、六组限值是同一套，逐格重填要 18 个数字。
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCopyLimits))]
+    private ModelStepRow? _limitCopySource;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCopyLimits))]
+    private ModelStepRow? _limitCopyTarget;
+
+    public bool CanCopyLimits =>
+        LimitCopySource != null
+        && LimitCopyTarget != null
+        && !ReferenceEquals(LimitCopySource, LimitCopyTarget);
+
+    /// <summary>把源步骤的六组限值与判定开关拷到目标步骤（启用/时长/孔径不动）。</summary>
+    [RelayCommand]
+    public void CopyLimits()
+    {
+        if (!CanCopyLimits) return;
+
+        var source = LimitCopySource!;
+        var target = LimitCopyTarget!;
+        target.CopyLimitsFrom(source);
+
+        // 行属性变化不经过 VM 的 PropertyChanged，脏标记要手动置。
+        SetDirty(true);
+        SetStatusNotice(Loc.F(
+            "MsgLimitsCopied",
+            "Copied limits from '{0}' to '{1}'.",
+            source.Label,
+            target.Label));
+    }
+
     private void PopulateCalibrationOptions()
     {
         CalibrationOptions.Add(new CalibrationOption(AutoCalibrationKey, Loc.T("CalibAuto", "Auto (by measured voltage)")));
@@ -1090,14 +1202,12 @@ public partial class ModelSettingsViewModel : ObservableObject
         SetDirty(wasDirty);
     }
 
-    private static Brush OkBrush => ThemeBrush.Get("Brush.Pass", 0xFF0072B2);
-    private static Brush ErrorBrush => ThemeBrush.Get("Brush.Fail", 0xFFD55E00);
-
-    private void SetStatusNotice(string message, bool isError = false)
-    {
-        StatusNotice = message;
-        StatusNoticeBrush = isError ? ErrorBrush : OkBrush;
-    }
+    /// <summary>
+    /// 记录最近一次操作的结果文案，供页面弹 toast 用。
+    /// 状态栏已不再重复显示同一条消息（成功/失败/校验错误一律走 toast），
+    /// 所以这里不需要成败画刷。
+    /// </summary>
+    private void SetStatusNotice(string message) => StatusNotice = message;
 
     private async Task<bool> PersistRecipeAsync()
     {
@@ -1116,7 +1226,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             Log.Error(ex, "Save recipe configuration failed");
-            SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message), isError: true);
+            SetStatusNotice(Loc.F("MsgSaveModelFailed", "Save failed: {0}", ex.Message));
             return false;
         }
 
@@ -1157,6 +1267,8 @@ public partial class ModelSettingsViewModel : ObservableObject
         IsDirty = value;
         OnPropertyChanged(nameof(IsDirty));
         OnPropertyChanged(nameof(CanActivateSelectedModel));
+        OnPropertyChanged(nameof(ActivateBlockedReason));
+        OnPropertyChanged(nameof(ActivateToolTipDetail));
     }
 
     public async Task<LegacyImportResult> ImportLegacyAsync(string folderPath)

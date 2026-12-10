@@ -2,34 +2,39 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls"
-             xmlns:converters="clr-namespace:OnlineTestSystem.Wpf.Converters"
              x:Name="Root">
-    <UserControl.Resources>
-        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
-    </UserControl.Resources>
+    <!-- 上下两行：上 = 下限，下 = 上限（列头第二行标明顺序）。
+         横向「下限 ~ 上限」在 1360 窗口下要把 6 列压到每格约 33px 才排得下，
+         堆叠后每格约 58px 宽，6 列在默认窗口可一屏看全。 -->
     <Grid VerticalAlignment="Center">
-        <!-- 该步骤产生并判定此项时才给输入框；否则显示破折号，避免录入永远用不到的值 -->
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Visibility="{Binding IsApplicable, ElementName=Root, Converter={StaticResource BoolToVisibilityConverter}}">
-            <TextBox Width="48" Height="26" VerticalContentAlignment="Center" TextAlignment="Right"
+        <Grid.Style>
+            <Style TargetType="Grid">
+                <Setter Property="Opacity" Value="1" />
+                <Style.Triggers>
+                    <!-- 只测不判的项：整格弱化但仍可编辑，提醒这里填的值不参与 OK/NG -->
+                    <DataTrigger Binding="{Binding IsMuted, ElementName=Root}" Value="True">
+                        <Setter Property="Opacity" Value="0.42" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Grid.Style>
+        <StackPanel VerticalAlignment="Center">
+            <TextBox x:Name="LowerBox" Height="24" VerticalContentAlignment="Center" TextAlignment="Right"
                      FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.Caption}"
                      Padding="3,0">
                 <TextBox.Text>
-                    <Binding Path="LowerText" ElementName="Root" UpdateSourceTrigger="PropertyChanged">
+                    <Binding Path="LowerEdit" ElementName="Root" UpdateSourceTrigger="PropertyChanged">
                         <Binding.ValidationRules>
                             <controls:NumericValidationRule ValidationStep="RawProposedValue" />
                         </Binding.ValidationRules>
                     </Binding>
                 </TextBox.Text>
             </TextBox>
-            <TextBlock Text="~" VerticalAlignment="Center" Margin="3,0"
-                       Foreground="{DynamicResource Brush.TextMuted}"
-                       FontSize="{DynamicResource FontSize.CaptionSmall}" />
-            <TextBox Width="48" Height="26" VerticalContentAlignment="Center" TextAlignment="Right"
+            <TextBox x:Name="UpperBox" Height="24" Margin="0,2,0,0" VerticalContentAlignment="Center" TextAlignment="Right"
                      FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.Caption}"
                      Padding="3,0">
                 <TextBox.Text>
-                    <Binding Path="UpperText" ElementName="Root" UpdateSourceTrigger="PropertyChanged">
+                    <Binding Path="UpperEdit" ElementName="Root" UpdateSourceTrigger="PropertyChanged">
                         <Binding.ValidationRules>
                             <controls:NumericValidationRule ValidationStep="RawProposedValue" />
                         </Binding.ValidationRules>
@@ -37,9 +42,5 @@
                 </TextBox.Text>
             </TextBox>
         </StackPanel>
-        <TextBlock Text="—" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Foreground="{DynamicResource Brush.TextDisabled}"
-                   Visibility="{Binding IsApplicable, ElementName=Root,
-                                Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
     </Grid>
 </UserControl>

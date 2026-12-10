@@ -934,7 +934,6 @@ public partial class MainWindow : Window
             }
             if (!_modelSettingsVm.ValidateModelFields(out var modelError))
             {
-                _modelSettingsVm.ShowValidationNotice(modelError);
                 UiNotifier.ShowDialog(this, modelError, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }

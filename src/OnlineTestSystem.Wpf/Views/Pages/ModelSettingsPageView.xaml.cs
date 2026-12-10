@@ -40,6 +40,22 @@ public partial class ModelSettingsPageView : UserControl
         await Task.CompletedTask;
     }
 
+    private void OnNewBlankClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(NewBlankRecipeAsync, Loc.T("ActNewBlankRecipe", "Creating blank recipe"));
+
+    private async Task NewBlankRecipeAsync()
+    {
+        if (DataContext is not ModelSettingsViewModel vm) return;
+        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
+        if (!EnsureInputsValid()) return;
+
+        vm.NewBlankRecipe();
+        ModelNameBox.Focus();
+        ModelNameBox.SelectAll();
+        UiNotifier.Info(vm.StatusNotice);
+        await Task.CompletedTask;
+    }
+
     private void OnDiscardClick(object sender, RoutedEventArgs e)
         => AsyncHandler.Run(DiscardRecipeAsync, Loc.T("ActDiscardRecipe", "Discarding recipe changes"));
 
@@ -227,6 +243,10 @@ public partial class ModelSettingsPageView : UserControl
 
     public bool HasInvalidInputs() => FindFirstInvalidInput(out _, out _);
 
+    /// <summary>
+    /// 检查输入框是否合法；不合法时把焦点送到出错的那一格，并通过 <paramref name="message"/> 返回文案。
+    /// 文案由调用方决定怎么提示——目前一律走 toast，状态栏不再重复同一条消息。
+    /// </summary>
     public bool EnsureInputsValidForSave(out string message)
     {
         if (!FindFirstInvalidInput(out var invalidElement, out var fieldLabel))
@@ -239,7 +259,6 @@ public partial class ModelSettingsPageView : UserControl
         message = string.IsNullOrWhiteSpace(fieldLabel)
             ? Loc.T("MsgRecipeInputInvalid", "Fix the highlighted numeric fields before continuing.")
             : Loc.F("MsgRecipeFieldInvalid", "Check '{0}': fix the highlighted numeric field before continuing.", fieldLabel);
-        (DataContext as ModelSettingsViewModel)?.ShowValidationNotice(message);
         return false;
     }
 
@@ -253,6 +272,14 @@ public partial class ModelSettingsPageView : UserControl
                 fieldLabel = string.IsNullOrWhiteSpace(range.Label)
                     ? Loc.T("GrpSetParameters", "Limits")
                     : range.Label;
+                return true;
+            }
+            // 限值表用的是 RangeCell：下限 > 上限同样要拦下并定位到具体那一格，
+            // 否则只能等到保存时由 ViewModel 报「某步骤」，现场不知道是 6 项里的哪一项。
+            if (element is RangeCell { HasRangeError: true } cell)
+            {
+                invalidElement = cell;
+                fieldLabel = DescribeRangeCell(cell);
                 return true;
             }
             if (element is TextBox textBox
@@ -282,12 +309,27 @@ public partial class ModelSettingsPageView : UserControl
         return false;
     }
 
+    private static string? DescribeRangeCell(RangeCell cell)
+    {
+        string item = ToolTipAssistant.GetTitle(cell) ?? string.Empty;
+        string step = (cell.DataContext as ModelStepRow)?.Label ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(item)) return string.IsNullOrWhiteSpace(step) ? null : step;
+        return string.IsNullOrWhiteSpace(step) ? item : $"{step} · {item}";
+    }
+
     private static void FocusInvalidInput(DependencyObject? invalidElement)
     {
         if (invalidElement is RangeInputBox range)
         {
             range.BringIntoView();
             range.FocusFirstInvalidBox();
+            return;
+        }
+
+        if (invalidElement is RangeCell rangeCell)
+        {
+            rangeCell.BringIntoView();
+            rangeCell.FocusFirstInvalidBox();
             return;
         }
 

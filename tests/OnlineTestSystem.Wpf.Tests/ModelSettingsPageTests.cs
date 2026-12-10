@@ -843,14 +843,245 @@ public class ModelSettingsPageTests : IDisposable
             Assert.False(vacRow.IsRowEditable);
             Assert.Equal(0, vm.EstimatedTestDurationSeconds);
 
-            // 下限 > 上限：由 ViewModel 在保存前统一拦截，提示里带步骤名
-            // （先恢复一个启用步骤，否则会先命中「至少启用一个测试项目」）
+            // 下限 > 上限：限值格自己会检测（RangeCell.HasRangeError），页面必须当场拦下并
+            // 定位到具体那一格——不再等到保存时才由 ViewModel 报一个只有步骤名的笼统错误。
             vm.EnableOpenTest = true;
             openRow.PowerLo = 900;
             openRow.PowerHi = 100;
-            Assert.True(page.EnsureInputsValidForSave(out _));
+            Assert.False(page.EnsureInputsValidForSave(out string uiMessage));
+            Assert.Contains(openRow.Label, uiMessage);
             Assert.False(vm.ValidateModelFields(out string message));
             Assert.Contains(openRow.Label, message);
+        });
+
+    /// <summary>
+    /// 配方页两条容易静默失效的绑定：
+    /// 风量列头单位必须跟随配方的 L/s ↔ m³/min 开关（引擎按它选 TestQ_Ls / TestQ_M3Min 去比限值），
+    /// 报警时长必须有可编辑入口（引擎用它决定不合格红灯亮多久）。
+    /// 两者写错或漏绑时都不报错，只是列头写死 / 字段消失，只能靠断言发现。
+    /// </summary>
+    [Fact]
+    public Task Page_ExposesFlowUnitHeaderAndAlarmDuration()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            vm.UnitIsLiterPerSec = true;
+            Assert.Contains("L/s", vm.FlowColumnHeader);
+
+            vm.UnitIsM3PerMin = true;
+            Assert.Contains("m³/min", vm.FlowColumnHeader);
+            Assert.DoesNotContain("L/s", vm.FlowColumnHeader);
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var ngBox = Descendants(page).OfType<TextBox>().Single(box =>
+                BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == "NgTime");
+            ngBox.Text = "5";
+            Assert.Equal(5, vm.NgTime);
+
+            await Task.CompletedTask;
+        });
+
+    /// <summary>
+    /// 限值格的输入框只绑本地编辑态（LowerEdit/UpperEdit），不直接绑 double 的 VM 属性。
+    /// 逐字符输入时的中间态（"2." / "2.50"）必须留在输入框里，
+    /// 否则 VM 把 double 重新格式化后回写，用户就永远输不出带小数的限值。
+    /// </summary>
+    [Fact]
+    public Task RangeCell_KeepsUserIntermediateTextWhileTypingDecimals()
+        => _ui.RunAsync(async () =>
+        {
+            var row = new ModelStepRow(TestSteps.Open);
+            var cell = new RangeCell();
+            cell.SetBinding(
+                RangeCell.LowerTextProperty,
+                new Binding(nameof(ModelStepRow.PowerLo)) { Source = row, Mode = BindingMode.TwoWay });
+
+            cell.Measure(new Size(200, 60));
+            cell.Arrange(new Rect(0, 0, 200, 60));
+            cell.UpdateLayout();
+
+            var lowerBox = VisualDescendants(cell).OfType<TextBox>().First();
+
+            lowerBox.Text = "2";
+            Assert.Equal(2d, row.PowerLo);
+
+            // 关键：输入小数点后，VM 侧 double 仍是 2，回写不能把 "2." 抹成 "2"
+            lowerBox.Text = "2.";
+            Assert.Equal("2.", lowerBox.Text);
+            Assert.Equal(2d, row.PowerLo);
+
+            // 数值语义相同（2.50 == 2.5）时保留用户原文，不做规范化覆盖
+            lowerBox.Text = "2.50";
+            Assert.Equal("2.50", lowerBox.Text);
+            Assert.Equal(2.5d, row.PowerLo);
+
+            // 外部（换配方 / 载入）改了值，数值语义不同，必须覆盖输入框
+            row.PowerLo = 7;
+            Assert.Equal("7", lowerBox.Text);
+
+            await Task.CompletedTask;
+        });
+
+    /// <summary>
+    /// 时长与孔径校验必须跟随步骤启用状态：停用步骤不参与测试，
+    /// 旧数据 / 导入数据里留下的 0 不该拦住保存——界面上这些行是灰的，用户也改不了。
+    /// 启用步骤的 0 仍然要拦，且错误信息必须带步骤名。
+    /// </summary>
+    [Fact]
+    public Task ValidateModelFields_ChecksTimeAndHoleOnlyForEnabledSteps()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            vm.ModelName = "TIME-HOLE-CHECK";
+
+            var openRow = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            var vacRow = vm.StepRows.Single(r => r.Step == TestSteps.Vac);
+
+            openRow.IsEnabled = false;
+            openRow.Time = 0;
+            openRow.Hole = 0;
+            Assert.True(vm.ValidateModelFields(out _), "停用步骤的 0 时长/孔径不该拦住保存");
+
+            openRow.IsEnabled = true;
+            openRow.Time = 0;
+            Assert.False(vm.ValidateModelFields(out string timeError));
+            Assert.Contains(openRow.Label, timeError);
+
+            openRow.Time = 3;
+            openRow.Hole = 0;
+            Assert.False(vm.ValidateModelFields(out string holeError));
+            Assert.Contains(openRow.Label, holeError);
+
+            openRow.Hole = 20;
+
+            // 全闭没有孔板（Hole 恒为 0），不能因为孔径校验拦住
+            vacRow.IsEnabled = true;
+            vacRow.Time = 2;
+            vacRow.Hole = 0;
+            Assert.True(vm.ValidateModelFields(out _), "全闭没有孔板，Hole=0 不该被拦");
+
+            // 停用步骤的限值倒挂同样不参与判定，不该拦住保存
+            var eta2Row = vm.StepRows.Single(r => r.Step == TestSteps.Eta2);
+            eta2Row.IsEnabled = false;
+            eta2Row.PowerLo = 900;
+            eta2Row.PowerHi = 100;
+            Assert.True(vm.ValidateModelFields(out _), "停用步骤的限值倒挂不该拦住保存");
+
+            await Task.CompletedTask;
+        });
+
+    /// <summary>
+    /// 限值表在默认 1360 窗口的内容区宽度（1360 − 82 导航栏 − 28 页边距 = 1250）下必须一屏可见，
+    /// 不能出现横向滚动——否则吸入效率列默认被裁掉，现场要拖动才看得到。
+    /// </summary>
+    [Fact]
+    public Task LimitTable_FitsWithoutHorizontalScrollAtDefaultWindowWidth()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1250, 900));
+            page.Arrange(new Rect(0, 0, 1250, 900));
+            page.UpdateLayout();
+
+            var tableScroll = VisualDescendants(page).OfType<ScrollViewer>()
+                .First(s => s.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto
+                            && s.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled);
+
+            Assert.True(
+                tableScroll.ScrollableWidth < 1,
+                $"限值表横向溢出 {tableScroll.ScrollableWidth:F1}px，最右侧的吸入效率列会被裁掉");
+
+            await Task.CompletedTask;
+        });
+
+    /// <summary>
+    /// P2 三个新入口：空白新建、限值复制、「选用」禁用原因。
+    /// 这几样写错都不会报错——按钮在、命令在，行为不对只有跑起来才知道。
+    /// </summary>
+    [Fact]
+    public Task BlankRecipe_LimitCopy_AndActivateBlockedReason()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            // ── 「选用」的三种禁用原因 ─────────────────────────────────
+            vm.SelectedModelRow = null;
+            Assert.False(vm.CanActivateSelectedModel);
+            Assert.NotEmpty(vm.ActivateBlockedReason);
+
+            var first = vm.Models.First();
+            vm.SelectedModelRow = first;
+            vm.ActiveModelName = "SOME-OTHER-RECIPE";
+            Assert.False(vm.IsDirty);
+            Assert.True(vm.CanActivateSelectedModel);
+            Assert.Empty(vm.ActivateBlockedReason);
+            Assert.Equal(
+                Loc.T("TipModelSelectDetail", "Activate the selected recipe for production."),
+                vm.ActivateToolTipDetail);
+
+            vm.ActiveModelName = first.ModelName;
+            Assert.False(vm.CanActivateSelectedModel);
+            Assert.NotEmpty(vm.ActivateBlockedReason);
+
+            vm.ModelName = "DIRTY-NOW";
+            Assert.True(vm.IsDirty);
+            Assert.False(vm.CanActivateSelectedModel);
+            Assert.NotEmpty(vm.ActivateBlockedReason);
+
+            // ── 空白新建 ───────────────────────────────────────────────
+            string blank = vm.NewBlankRecipe();
+            Assert.StartsWith("NEW-RECIPE", blank);
+            Assert.Null(vm.SelectedModelRow);
+            Assert.Empty(vm.EditingModelName);
+            Assert.True(vm.IsDirty);
+            // 回到实体默认值，而不是沿用上一份配方
+            Assert.Equal(220, vm.RotateVol);
+            Assert.True(vm.EnableOpenTest);
+            Assert.False(vm.EnableEta2Test);
+
+            // ── 限值复制 ───────────────────────────────────────────────
+            var eta1 = vm.StepRows.Single(r => r.Step == TestSteps.Eta1);
+            var eta2 = vm.StepRows.Single(r => r.Step == TestSteps.Eta2);
+
+            eta1.PowerLo = 11;
+            eta1.PowerHi = 222;
+            eta1.JudgesVacuum = true;
+            double eta2HoleBefore = eta2.Hole;
+            double eta2TimeBefore = eta2.Time;
+
+            vm.LimitCopySource = eta1;
+            vm.LimitCopyTarget = eta2;
+            Assert.True(vm.CanCopyLimits);
+            vm.CopyLimits();
+
+            Assert.Equal(11, eta2.PowerLo);
+            Assert.Equal(222, eta2.PowerHi);
+            Assert.True(eta2.JudgesVacuum);
+            // 孔径、时长、启用状态属于步骤自身，不能被带走
+            Assert.Equal(eta2HoleBefore, eta2.Hole);
+            Assert.Equal(eta2TimeBefore, eta2.Time);
+
+            // 同一行互拷没有意义
+            vm.LimitCopyTarget = eta1;
+            Assert.False(vm.CanCopyLimits);
+
+            await Task.CompletedTask;
         });
 
     /// <summary>逻辑树递归：DataTemplate 里的控件也在其中，够用来断言控件已实例化。</summary>

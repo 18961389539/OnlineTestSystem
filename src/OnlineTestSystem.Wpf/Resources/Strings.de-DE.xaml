@@ -213,7 +213,8 @@
     <sys:String x:Key="ChkEffTest3">Wirkungsgradtest 3</sys:String>
     <sys:String x:Key="LblPowerCol">Leistung (W)</sys:String>
     <sys:String x:Key="LblCurrentCol">Strom (A)</sys:String>
-    <sys:String x:Key="LblFlowCol">Luftstrom (L/s)</sys:String>
+    <sys:String x:Key="LblFlowCol">Luftstrom</sys:String>
+    <sys:String x:Key="ColLowerUpper">Unter / Ober</sys:String>
     <sys:String x:Key="LblVacuumCol">Vakuum (kPa)</sys:String>
     <sys:String x:Key="LblInletPowerCol">Saugleistung (W)</sys:String>
     <sys:String x:Key="LblInletEfficiencyCol">Saugwirkungsgrad (%)</sys:String>
@@ -399,10 +400,9 @@
     <sys:String x:Key="MsgRecordQueuePending">{0} Testergebnis(se) warten auf Speicherung. Die Wiederholung erfolgt automatisch.</sys:String>
     <sys:String x:Key="ValModelNameRequired">Modellname ist erforderlich.</sys:String>
     <sys:String x:Key="ValRatedVoltage">Nennspannung muss größer als 0 sein.</sys:String>
-    <sys:String x:Key="ValAperture">Öffnungsquerschnitt und Wirkungsgrad-1-Bohrung müssen größer als 0 sein.</sys:String>
-    <sys:String x:Key="ValEta2Settings">Wenn Wirkungsgrad 2 aktiviert ist, muss die Prüfzeit mindestens 1 s und die Bohrung größer als 0 sein.</sys:String>
-    <sys:String x:Key="ValEta3Settings">Wenn Wirkungsgrad 3 aktiviert ist, muss die Prüfzeit mindestens 1 s und die Bohrung größer als 0 sein.</sys:String>
-    <sys:String x:Key="ValTestTimes">Prüfzeiten müssen &gt;= 1 s und die Alarmdauer &gt;= 0 s sein.</sys:String>
+    <sys:String x:Key="ValStepTime">Schritt „{0}“: Die Prüfzeit muss mindestens 1 s betragen.</sys:String>
+    <sys:String x:Key="ValStepHole">Schritt „{0}“: Der Blendendurchmesser muss größer als 0 sein.</sys:String>
+    <sys:String x:Key="ValAlarmDuration">Die Alarmdauer muss &gt;= 0 s sein.</sys:String>
     <sys:String x:Key="ValNoTestSteps">Mindestens einen Testschritt aktivieren.</sys:String>
     <sys:String x:Key="ValLimits">Untergrenze (Lo) darf die Obergrenze (Hi) nicht überschreiten.</sys:String>
     <sys:String x:Key="ValNumericRequired">Gültige Zahl eingeben.</sys:String>
@@ -462,6 +462,12 @@
     <sys:String x:Key="MsgOverwriteModelConfirmationRequired">Rezept „{0}“ ist bereits vorhanden. Überschreiben vor dem Speichern bestätigen.</sys:String>
     <sys:String x:Key="MsgRecipeChangesDiscarded">Ungespeicherte Änderungen an Rezept „{0}“ wurden verworfen.</sys:String>
     <sys:String x:Key="MsgRecipeCopiedForNew">Rezeptwerte wurden nach „{0}“ kopiert. Name ändern und speichern, um es anzulegen.</sys:String>
+    <sys:String x:Key="MsgRecipeStartedBlank">Leeres Rezept „{0}“ wurde angelegt. Werte eintragen und speichern, um es zu erstellen.</sys:String>
+    <sys:String x:Key="MsgLimitsCopied">Grenzwerte von „{0}“ nach „{1}“ kopiert.</sys:String>
+    <sys:String x:Key="LblCopyLimits">Grenzwerte kopieren</sys:String>
+    <sys:String x:Key="BtnCopyLimits">Kopieren</sys:String>
+    <sys:String x:Key="TipCopyLimits">Alle sechs Grenzwertpaare und die Schalter der bewerteten Positionen vom Quellschritt auf den Zielschritt kopieren; Aktivierungszustand, Dauer und Blende bleiben unverändert.</sys:String>
+    <sys:String x:Key="TipModelNewBlankDetail">Ein leeres Rezept mit Standardwerten anlegen (nur Voll offen und Voll geschlossen aktiv), ohne Grenzwerte oder Kaliber aus dem aktuellen Rezept zu übernehmen.</sys:String>
     <sys:String x:Key="TitleDiscardChanges">Änderungen verwerfen</sys:String>
     <sys:String x:Key="TitleOverwriteRecipe">Rezept überschreiben</sys:String>
     <sys:String x:Key="MsgRecipeSettingsSaved">Rezept Einstellungen gespeichert.</sys:String>

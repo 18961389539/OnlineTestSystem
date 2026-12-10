@@ -213,7 +213,8 @@
     <sys:String x:Key="ChkEffTest3">效率3测试</sys:String>
     <sys:String x:Key="LblPowerCol">功率 (W)</sys:String>
     <sys:String x:Key="LblCurrentCol">电流 (A)</sys:String>
-    <sys:String x:Key="LblFlowCol">风量 (L/s)</sys:String>
+    <sys:String x:Key="LblFlowCol">风量</sys:String>
+    <sys:String x:Key="ColLowerUpper">下限 / 上限</sys:String>
     <sys:String x:Key="LblVacuumCol">真空度 (kPa)</sys:String>
     <sys:String x:Key="LblInletPowerCol">吸入功率 (W)</sys:String>
     <sys:String x:Key="LblInletEfficiencyCol">吸入效率 (%)</sys:String>
@@ -400,10 +401,9 @@
     <sys:String x:Key="MsgRecordQueuePending">还有 {0} 条测试结果待补存，系统会自动重试。</sys:String>
     <sys:String x:Key="ValModelNameRequired">机种名不能为空。</sys:String>
     <sys:String x:Key="ValRatedVoltage">额定电压必须大于 0。</sys:String>
-    <sys:String x:Key="ValAperture">全开孔径和效率1孔径必须大于 0。</sys:String>
-    <sys:String x:Key="ValEta2Settings">启用效率2时，测试时间必须 ≥ 1 秒且孔径必须大于 0。</sys:String>
-    <sys:String x:Key="ValEta3Settings">启用效率3时，测试时间必须 ≥ 1 秒且孔径必须大于 0。</sys:String>
-    <sys:String x:Key="ValTestTimes">测试时间必须 ≥ 1 秒，报警持续时间必须 ≥ 0 秒。</sys:String>
+    <sys:String x:Key="ValStepTime">步骤「{0}」的测试时间必须 ≥ 1 秒。</sys:String>
+    <sys:String x:Key="ValStepHole">步骤「{0}」的孔径必须大于 0。</sys:String>
+    <sys:String x:Key="ValAlarmDuration">报警时长必须 ≥ 0 秒。</sys:String>
     <sys:String x:Key="ValNoTestSteps">请至少启用一个测试项目。</sys:String>
     <sys:String x:Key="ValLimits">下限（Lo）不能大于上限（Hi）。</sys:String>
     <sys:String x:Key="ValNumericRequired">请输入有效数字。</sys:String>
@@ -463,6 +463,12 @@
     <sys:String x:Key="MsgOverwriteModelConfirmationRequired">配方“{0}”已存在，请确认覆盖后再保存。</sys:String>
     <sys:String x:Key="MsgRecipeChangesDiscarded">已放弃配方“{0}”的未保存修改。</sys:String>
     <sys:String x:Key="MsgRecipeCopiedForNew">已将参数复制到“{0}”。请修改机种名后保存。</sys:String>
+    <sys:String x:Key="MsgRecipeStartedBlank">已新建空白配方“{0}”。请填写参数后保存。</sys:String>
+    <sys:String x:Key="MsgLimitsCopied">已把“{0}”的限值复制到“{1}”。</sys:String>
+    <sys:String x:Key="LblCopyLimits">限值复制</sys:String>
+    <sys:String x:Key="BtnCopyLimits">复制</sys:String>
+    <sys:String x:Key="TipCopyLimits">把源步骤的六组上下限与判定开关整体拷到目标步骤；启用状态、时长、孔径保持不变。</sys:String>
+    <sys:String x:Key="TipModelNewBlankDetail">用默认值新建一份空白配方（只启用全开与全闭），不复制当前配方的任何限值与口径。</sys:String>
     <sys:String x:Key="TitleDiscardChanges">放弃修改</sys:String>
     <sys:String x:Key="TitleOverwriteRecipe">覆盖配方</sys:String>
     <sys:String x:Key="MsgRecipeSettingsSaved">配方设置已保存。</sys:String>

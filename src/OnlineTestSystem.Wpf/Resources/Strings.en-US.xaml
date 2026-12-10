@@ -213,7 +213,8 @@
     <sys:String x:Key="ChkEffTest3">Efficiency Test 3</sys:String>
     <sys:String x:Key="LblPowerCol">Power (W)</sys:String>
     <sys:String x:Key="LblCurrentCol">Current (A)</sys:String>
-    <sys:String x:Key="LblFlowCol">Air flow (L/s)</sys:String>
+    <sys:String x:Key="LblFlowCol">Air flow</sys:String>
+    <sys:String x:Key="ColLowerUpper">Lower / Upper</sys:String>
     <sys:String x:Key="LblVacuumCol">Vacuum (kPa)</sys:String>
     <sys:String x:Key="LblInletPowerCol">Inlet power (W)</sys:String>
     <sys:String x:Key="LblInletEfficiencyCol">Inlet efficiency (%)</sys:String>
@@ -400,10 +401,9 @@
     <sys:String x:Key="MsgRecordQueuePending">{0} test result(s) are waiting to be saved. They will be retried automatically.</sys:String>
     <sys:String x:Key="ValModelNameRequired">Model Name is required.</sys:String>
     <sys:String x:Key="ValRatedVoltage">Rated Voltage must be greater than 0.</sys:String>
-    <sys:String x:Key="ValAperture">Open Aperture and Efficiency1 Hole must be greater than 0.</sys:String>
-    <sys:String x:Key="ValEta2Settings">When Efficiency 2 is enabled, its test time must be at least 1s and its hole must be greater than 0.</sys:String>
-    <sys:String x:Key="ValEta3Settings">When Efficiency 3 is enabled, its test time must be at least 1s and its hole must be greater than 0.</sys:String>
-    <sys:String x:Key="ValTestTimes">Test times must be &gt;= 1s and Alarm Duration &gt;= 0s.</sys:String>
+    <sys:String x:Key="ValStepTime">Step '{0}': test time must be at least 1s.</sys:String>
+    <sys:String x:Key="ValStepHole">Step '{0}': hole diameter must be greater than 0.</sys:String>
+    <sys:String x:Key="ValAlarmDuration">Alarm Duration must be &gt;= 0s.</sys:String>
     <sys:String x:Key="ValNoTestSteps">Enable at least one test step.</sys:String>
     <sys:String x:Key="ValLimits">Lower limit (Lo) cannot exceed upper limit (Hi).</sys:String>
     <sys:String x:Key="ValNumericRequired">Enter a valid number.</sys:String>
@@ -463,6 +463,12 @@
     <sys:String x:Key="MsgOverwriteModelConfirmationRequired">Recipe '{0}' already exists. Confirm overwrite before saving.</sys:String>
     <sys:String x:Key="MsgRecipeChangesDiscarded">Discarded unsaved changes to recipe '{0}'.</sys:String>
     <sys:String x:Key="MsgRecipeCopiedForNew">Copied recipe values to '{0}'. Edit the name and save to create it.</sys:String>
+    <sys:String x:Key="MsgRecipeStartedBlank">Started a blank recipe '{0}'. Fill it in and save to create it.</sys:String>
+    <sys:String x:Key="MsgLimitsCopied">Copied limits from '{0}' to '{1}'.</sys:String>
+    <sys:String x:Key="LblCopyLimits">Copy limits</sys:String>
+    <sys:String x:Key="BtnCopyLimits">Copy</sys:String>
+    <sys:String x:Key="TipCopyLimits">Copy all six limit pairs and judged-item switches from the source step to the target step; enabled state, duration and hole stay unchanged.</sys:String>
+    <sys:String x:Key="TipModelNewBlankDetail">Start a blank recipe from defaults (only Full Open and Full Closed enabled), without copying any limit or calibre from the current recipe.</sys:String>
     <sys:String x:Key="TitleDiscardChanges">Discard Changes</sys:String>
     <sys:String x:Key="TitleOverwriteRecipe">Overwrite Recipe</sys:String>
     <sys:String x:Key="MsgRecipeSettingsSaved">Recipe settings saved.</sys:String>
