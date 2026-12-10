@@ -82,7 +82,12 @@ public sealed class OnlineTestRepository
     public async Task<List<VacuumModelSetting>> GetAllModelsAsync(CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        return await db.VacuumSettings.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct);
+        var models = await db.VacuumSettings.AsNoTracking()
+            .Include(x => x.StepLimits)
+            .OrderBy(x => x.Id)
+            .ToListAsync(ct);
+        foreach (var m in models) m.EnsureStepLimits();
+        return models;
     }
 
     public async Task<VacuumModelSetting> GetActiveModelAsync(CancellationToken ct = default)
@@ -92,15 +97,21 @@ public sealed class OnlineTestRepository
         if (settings != null && !string.IsNullOrWhiteSpace(settings.ActiveModelName))
         {
             var found = await db.VacuumSettings.AsNoTracking()
+                .Include(x => x.StepLimits)
                 .FirstOrDefaultAsync(x => x.ModelName == settings.ActiveModelName, ct);
             if (found == null)
                 throw new OnlineTestSystem.Core.Services.TestConfigurationException(
                     "CfgErrActiveModelMissing",
                     $"The configured active model '{settings.ActiveModelName}' does not exist.",
                     settings.ActiveModelName);
+            found.EnsureStepLimits();
             return found;
         }
-        return await db.VacuumSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new VacuumModelSetting();
+        var fallback = await db.VacuumSettings.AsNoTracking()
+            .Include(x => x.StepLimits)
+            .FirstOrDefaultAsync(ct) ?? new VacuumModelSetting();
+        fallback.EnsureStepLimits();
+        return fallback;
     }
 
     /// <summary>按机型名取参数；用于历史记录报告在缺少快照时回退到同名机型限值。</summary>
@@ -109,11 +120,15 @@ public sealed class OnlineTestRepository
         if (string.IsNullOrWhiteSpace(modelName)) return null;
         string normalized = modelName.Trim().ToUpperInvariant();
         await using var db = await _factory.CreateDbContextAsync(ct);
-        return await db.VacuumSettings.AsNoTracking()
+        var model = await db.VacuumSettings.AsNoTracking()
+            .Include(x => x.StepLimits)
             .FirstOrDefaultAsync(x => x.ModelName.ToUpper() == normalized, ct);
+        model?.EnsureStepLimits();
+        return model;
     }
 
-    public async Task SaveOrUpdateModelAsync(VacuumModelSetting model, CancellationToken ct = default)    {
+    public async Task SaveOrUpdateModelAsync(VacuumModelSetting model, CancellationToken ct = default)
+    {
         await using var db = await _factory.CreateDbContextAsync(ct);
         await ApplyModelAsync(db, model, ct);
         await db.SaveChangesAsync(ct);
@@ -246,11 +261,15 @@ public sealed class OnlineTestRepository
     private static async Task ApplyModelAsync(AppDbContext db, VacuumModelSetting model, CancellationToken ct)
     {
         string normalized = model.ModelName.Trim().ToUpperInvariant();
+        // 必须 Include 分步限值：否则 EnsureStepLimits 看不到已有行，
+        // 会再插 5 行同 (ModelId, Step) 的记录，撞唯一索引。
         var existing = await db.VacuumSettings
+            .Include(x => x.StepLimits)
             .FirstOrDefaultAsync(x => x.ModelName.ToUpper() == normalized, ct);
         if (existing == null)
         {
             model.AddTime = DateTime.Now;
+            model.EnsureStepLimits();
             db.VacuumSettings.Add(model);
             return;
         }
@@ -295,6 +314,35 @@ public sealed class OnlineTestRepository
         existing.LabelHeightMm = model.LabelHeightMm;
         existing.AutoPrintLabel = model.AutoPrintLabel;
         existing.CalibrationProfileKey = model.CalibrationProfileKey?.Trim() ?? string.Empty;
+        existing.StepOrder = model.StepOrder?.Trim() ?? string.Empty;
+
+        // 分步限值：按步骤 upsert。老配方缺步骤时先补齐（用旧共享值），
+        // 再覆盖本次提交的步骤，保证「只改了一档」不会把其它档清空。
+        existing.EnsureStepLimits();
+        foreach (var incoming in model.StepLimits)
+        {
+            var target = existing.StepLimits.FirstOrDefault(
+                x => string.Equals(x.Step, incoming.Step, StringComparison.OrdinalIgnoreCase));
+            if (target == null)
+            {
+                target = new ModelStepLimit { Step = incoming.Step };
+                existing.StepLimits.Add(target);
+            }
+
+            target.PowerLo = incoming.PowerLo;
+            target.PowerHi = incoming.PowerHi;
+            target.CurLo = incoming.CurLo;
+            target.CurHi = incoming.CurHi;
+            target.QLo = incoming.QLo;
+            target.QHi = incoming.QHi;
+            target.VacLo = incoming.VacLo;
+            target.VacHi = incoming.VacHi;
+            target.P2Lo = incoming.P2Lo;
+            target.P2Hi = incoming.P2Hi;
+            target.EfficLo = incoming.EfficLo;
+            target.EfficHi = incoming.EfficHi;
+            target.JudgedItems = incoming.JudgedItems ?? string.Empty;
+        }
     }
 
     private static async Task<bool> ApplyDeleteModelAsync(AppDbContext db, int id, CancellationToken ct)
@@ -726,7 +774,9 @@ public sealed class OnlineTestRepository
         var records = await candidates.ToListAsync(ct);
         if (records.Count == 0) return records;
 
-        var models = await db.VacuumSettings.AsNoTracking().ToListAsync(ct);
+        var models = await db.VacuumSettings.AsNoTracking()
+            .Include(x => x.StepLimits)
+            .ToListAsync(ct);
         var modelByName = models
             .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);

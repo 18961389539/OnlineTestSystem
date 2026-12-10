@@ -41,8 +41,16 @@ public sealed class ConfigPackageService
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
 
-        var models = await db.VacuumSettings.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct);
-        foreach (var model in models) model.Id = 0;
+        // 分步限值必须一起导出，否则配置包下发到别的工位会丢掉每一档的独立限值。
+        var models = await db.VacuumSettings.AsNoTracking()
+            .Include(x => x.StepLimits)
+            .OrderBy(x => x.Id)
+            .ToListAsync(ct);
+        foreach (var model in models)
+        {
+            model.Id = 0;
+            model.EnsureStepLimits();
+        }
 
         var calibrations = await db.CalibrationProfiles.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct);
         foreach (var calibration in calibrations) calibration.Id = 0;
@@ -143,9 +151,16 @@ public sealed class ConfigPackageService
                 continue;
             }
 
-            if (model.QLo > model.QHi || model.OpenPowerLo > model.OpenPowerHi
-                || model.OpenCurLo > model.OpenCurHi || model.P2Lo > model.P2Hi
-                || model.EfficLo > model.EfficHi || model.VacuumLo > model.VacuumHi)
+            // v3：限值按步骤逐项校验。只校验该步骤实际参与判定的指标，
+            // 未判定的项（例如全闭的风量）不设约束，避免旧包里 0/0 被误判成非法。
+            bool limitsOk = model.StepLimits.All(s =>
+                (!TestSteps.JudgesPower(s.Step) || s.PowerLo <= s.PowerHi)
+                && (!TestSteps.JudgesCurrent(s.Step) || s.CurLo <= s.CurHi)
+                && (!TestSteps.JudgesFlow(s.Step) || s.QLo <= s.QHi)
+                && (!TestSteps.JudgesVacuum(s.Step) || s.VacLo <= s.VacHi)
+                && (!TestSteps.JudgesInletPower(s.Step) || s.P2Lo <= s.P2Hi)
+                && (!TestSteps.JudgesEfficiency(s.Step) || s.EfficLo <= s.EfficHi));
+            if (!limitsOk)
             {
                 issues.Add(new ConfigValidationIssue("CfgErrModelLimits", name));
             }
@@ -277,7 +292,11 @@ public sealed class ConfigPackageService
 
         if (scope.HasFlag(ConfigImportScope.Models))
         {
-            var existing = await db.VacuumSettings.ToListAsync(ct);
+            // 必须 Include 分步限值：否则 CopyModel 里的 Clear 看不到已有行，
+            // 会再插 5 行同 (ModelId, Step) 的记录，撞唯一索引。
+            var existing = await db.VacuumSettings
+                .Include(x => x.StepLimits)
+                .ToListAsync(ct);
             var byName = existing.ToDictionary(x => x.ModelName, StringComparer.OrdinalIgnoreCase);
 
             foreach (var model in package.Models)
@@ -368,6 +387,11 @@ public sealed class ConfigPackageService
             foreach (var model in package.Models)
                 package.Settings.ApplyLegacyTestSettingsTo(model);
         }
+
+        // v2 → v3：旧包只有整机一套限值。给每个步骤复制一份，行为与升级前一致；
+        // 现场再按实际孔板逐档调整。幂等：包里已经带了分步限值的不受影响。
+        foreach (var model in package.Models)
+            model.EnsureStepLimits();
     }
 
     private static void CopyModel(VacuumModelSetting source, VacuumModelSetting target)
@@ -414,6 +438,35 @@ public sealed class ConfigPackageService
         target.LabelHeightMm = source.LabelHeightMm;
         target.AutoPrintLabel = source.AutoPrintLabel;
         target.CalibrationProfileKey = source.CalibrationProfileKey?.Trim() ?? string.Empty;
+        target.StepOrder = source.StepOrder?.Trim() ?? string.Empty;
+
+        // v3：分步限值按步骤 upsert。先补齐缺失步骤（用旧共享值），
+        // 再覆盖包内带来的步骤 —— 直接 Clear 会删掉包内没写的档，现场就会丢配置。
+        target.EnsureStepLimits();
+        foreach (var step in source.StepLimits)
+        {
+            var t = target.StepLimits.FirstOrDefault(
+                x => string.Equals(x.Step, step.Step, StringComparison.OrdinalIgnoreCase));
+            if (t == null)
+            {
+                t = new ModelStepLimit { Step = step.Step };
+                target.StepLimits.Add(t);
+            }
+
+            t.PowerLo = step.PowerLo;
+            t.PowerHi = step.PowerHi;
+            t.CurLo = step.CurLo;
+            t.CurHi = step.CurHi;
+            t.QLo = step.QLo;
+            t.QHi = step.QHi;
+            t.VacLo = step.VacLo;
+            t.VacHi = step.VacHi;
+            t.P2Lo = step.P2Lo;
+            t.P2Hi = step.P2Hi;
+            t.EfficLo = step.EfficLo;
+            t.EfficHi = step.EfficHi;
+            t.JudgedItems = step.JudgedItems ?? string.Empty;
+        }
     }
 
     private static void CopyCalibration(CalibrationProfile source, CalibrationProfile target)

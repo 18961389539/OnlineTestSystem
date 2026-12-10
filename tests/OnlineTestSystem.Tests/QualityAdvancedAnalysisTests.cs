@@ -98,6 +98,16 @@ public class QualityAdvancedAnalysisTests : IDisposable
         return SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = profile }).ToJson();
     }
 
+    /// <summary>
+    /// 构造指定执行顺序的快照。传 null 模拟 v3.4 之前的记录（JSON 里根本没有 StepOrder 字段）。
+    /// </summary>
+    private static string SnapshotJsonWithOrder(string? stepOrder)
+    {
+        var snap = SpecSnapshot.TryParse(SnapshotJson())!;
+        snap.StepOrder = stepOrder;
+        return snap.ToJson();
+    }
+
     private static TestRecord Record(
         string recId,
         string sn,
@@ -187,6 +197,49 @@ public class QualityAdvancedAnalysisTests : IDisposable
         // 限值与标定档都没变，不应误报
         Assert.DoesNotContain(QualityStatisticsKeys.ItemFlow, change.ChangedKeys);
         Assert.DoesNotContain(QualityChangeKeys.Calibration, change.ChangedKeys);
+    }
+
+    [Fact]
+    public async Task Changes_ReportsStepOrderChange_WhenLimitsAndStepsAreIdentical()
+    {
+        // 启用集合、限值、标定档全部一样，只是把全开与全堵的先后换了：
+        // 现场看到的是「数值突然整列平移」（热机与气路状态不同），
+        // 变更对比必须能指到「顺序」上，而不是笼统报一句「规格快照变化」。
+        var day1 = new DateTime(2026, 12, 1, 9, 0, 0);
+        var day2 = new DateTime(2026, 12, 3, 9, 0, 0);
+
+        await SeedAsync(
+            Record("B1", "SN-B1", day1, ok: true, q: 50),
+            Record("B2", "SN-B2", day1.AddMinutes(5), ok: true, q: 50),
+            Record("A1", "SN-A1", day2, ok: true, q: 50, snapshot: SnapshotJsonWithOrder("Vac,Open")),
+            Record("A2", "SN-A2", day2.AddMinutes(5), ok: true, q: 50, snapshot: SnapshotJsonWithOrder("Vac,Open")));
+
+        var summary = await _service.BuildAsync(Query(day1.Date, day2.Date));
+
+        var change = Assert.Single(summary.ChangeComparisons);
+        Assert.Contains(QualityChangeKeys.StepOrder, change.ChangedKeys);
+        Assert.DoesNotContain(QualityChangeKeys.Steps, change.ChangedKeys);
+        Assert.DoesNotContain(QualityStatisticsKeys.ItemFlow, change.ChangedKeys);
+    }
+
+    [Fact]
+    public async Task Changes_DoesNotSplitLegacyRecords_WhenOrderMatchesDefault()
+    {
+        // 老记录没有 StepOrder 字段，升级后同样的配方会显式写入默认顺序。
+        // 如果比较时直接拿 null 当值，这两批数据会被判成「流程变了」，
+        // 历史 Cpk 在升级那一天被硬生生截断——这是必须挡住的一次性误报。
+        var day1 = new DateTime(2026, 12, 1, 9, 0, 0);
+        var day2 = new DateTime(2026, 12, 3, 9, 0, 0);
+
+        await SeedAsync(
+            Record("B1", "SN-B1", day1, ok: true, q: 50, snapshot: SnapshotJsonWithOrder(null)),
+            Record("B2", "SN-B2", day1.AddMinutes(5), ok: true, q: 50, snapshot: SnapshotJsonWithOrder(null)),
+            Record("A1", "SN-A1", day2, ok: true, q: 50, snapshot: SnapshotJsonWithOrder("Open,Vac")),
+            Record("A2", "SN-A2", day2.AddMinutes(5), ok: true, q: 50, snapshot: SnapshotJsonWithOrder("Open,Vac")));
+
+        var summary = await _service.BuildAsync(Query(day1.Date, day2.Date));
+
+        Assert.Empty(summary.ChangeComparisons);
     }
 
     // ── 缺陷指纹 ─────────────────────────────────────────────────────────

@@ -9,8 +9,11 @@ public static class ConfigPackageConstants
     /// v1：测试项开关、真空口径、DC 缩放、条码开关、标签尺寸都是「全局」的，写在 Settings 里。
     /// v2：这些参数随配方走，写在 Models[i] 上；Settings 里的同名字段降级为「新建配方的默认值」，
     ///     仅用于向下兼容读取 v1 包（导入时自动灌入该包内所有机型）。
+    /// v3：六组上下限（功率/电流/风量/真空度/吸入功率/吸入效率）随步骤独立，
+    ///     写在 Models[i].StepLimits 上；导入 v2 及更早的包时，用机型上的共享值
+    ///     给每个步骤复制一份，行为与升级前一致。
     /// </summary>
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
     public const string FileExtension = ".otspkg";
     public const string FileFilter = "Config package (*.otspkg)|*.otspkg|JSON (*.json)|*.json";
 }

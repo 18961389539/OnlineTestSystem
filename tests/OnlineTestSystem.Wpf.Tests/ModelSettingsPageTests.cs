@@ -60,14 +60,17 @@ public class ModelSettingsPageTests : IDisposable
             // 工作台式布局所有字段一屏可见，不再需要切换页签才能实例化控件
             Assert.Empty(Descendants(page).OfType<TabControl>());
 
-            var eta2TimeBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "EtaTime2Box");
-            var eta3TimeBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "EtaTime3Box");
-            var eta2HoleBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "PHosize2Box");
-            var eta3HoleBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "PHosize3Box");
-            Assert.False(eta2TimeBox.IsEnabled);
-            Assert.False(eta3TimeBox.IsEnabled);
-            Assert.False(eta2HoleBox.IsEnabled);
-            Assert.False(eta3HoleBox.IsEnabled);
+            // v3：步骤行由 ItemsControl 生成，没有 x:Name，断言走行模型
+            var eta2Row = vm.StepRows.Single(r => r.Step == TestSteps.Eta2);
+            var eta3Row = vm.StepRows.Single(r => r.Step == TestSteps.Eta3);
+            Assert.False(eta2Row.IsEnabled);
+            Assert.False(eta3Row.IsEnabled);
+            Assert.False(eta2Row.IsRowEditable);
+            Assert.False(eta3Row.IsRowEditable);
+
+            // 六组限值随步骤独立：每行都必须带一整套
+            Assert.Equal(TestSteps.All.Length, vm.StepRows.Count);
+            Assert.All(vm.StepRows, r => Assert.NotNull(r.ToLimit()));
 
             // 页面里必须真的存在「标定档」下拉，且选项覆盖 Auto / Amend3a / Amend3b
             var combos = Descendants(page).OfType<ComboBox>().ToList();
@@ -453,11 +456,177 @@ public class ModelSettingsPageTests : IDisposable
             Assert.False(page.HasInvalidInputs());
             Assert.Equal(225.5, vm.RotateVol);
 
-            var powerRange = Descendants(page).OfType<RangeInputBox>().First();
-            powerRange.LowerText = "800";
-            powerRange.UpperText = "200";
-            Assert.True(powerRange.HasRangeError);
+            // v3：限值输入框在 RangeCell 里（绑定的是 LowerText/UpperText），
+            // 非数字必须被单元格自带的校验规则拦在 ViewModel 之外。
+            var rangeCell = VisualDescendants(page).OfType<RangeCell>().First();
+            var innerBox = VisualDescendants(rangeCell).OfType<TextBox>().First();
+            innerBox.Text = "abc";
+            Assert.True(Validation.GetHasError(innerBox));
             Assert.True(page.HasInvalidInputs());
+
+            // 跨字段的大小关系（下限 > 上限）由 ViewModel 在保存前统一校验
+            var openRow = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            openRow.PowerLo = 900;
+            openRow.PowerHi = 100;
+            Assert.False(vm.ValidateModelFields(out string rangeError));
+            Assert.Contains(openRow.Label, rangeError);
+            openRow.PowerLo = 0;
+            openRow.PowerHi = 800;
+            Assert.True(vm.ValidateModelFields(out _));
+        });
+
+    /// <summary>
+    /// 判定项开关：取消勾选后必须写进配方的 JudgedItems，并且能原样读回；
+    /// 默认值（与步骤能力一致）存空串，避免升级后所有配方都被写上一串冗余配置。
+    /// </summary>
+    [Fact]
+    public Task StepJudgedItems_TogglePersistsAndRoundTrips()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var eta2 = vm.StepRows.Single(r => r.Step == TestSteps.Eta2);
+            Assert.Equal(TestSteps.JudgeCount(TestSteps.Eta2), eta2.JudgeCount);
+            // 默认集存空串
+            Assert.Equal(string.Empty,
+                vm.BuildModelFromFields().StepLimits.Single(x => x.Step == TestSteps.Eta2).JudgedItems);
+
+            eta2.JudgesVacuum = false;
+            eta2.JudgesFlow = false;
+            Assert.Equal(4, eta2.JudgeCount);
+
+            var model = vm.BuildModelFromFields();
+            var limit = model.StepLimits.Single(x => x.Step == TestSteps.Eta2);
+            Assert.DoesNotContain(JudgeItemKeys.Vacuum, TestSteps.ParseItems(limit.JudgedItems));
+            Assert.DoesNotContain(JudgeItemKeys.Flow, TestSteps.ParseItems(limit.JudgedItems));
+
+            await repo.SaveOrUpdateModelAsync(model);
+            var saved = await repo.GetModelByNameAsync(model.ModelName);
+            Assert.NotNull(saved);
+            var savedEta2 = saved!.GetStepLimit(TestSteps.Eta2);
+            Assert.False(savedEta2.IsJudged(JudgeItemKeys.Vacuum));
+            Assert.False(savedEta2.IsJudged(JudgeItemKeys.Flow));
+            Assert.True(savedEta2.IsJudged(JudgeItemKeys.InletPower));
+        });
+
+    /// <summary>
+    /// 步骤顺序：上移/下移要真的改表格顺序、写进配方，并且能原样读回。
+    /// 默认顺序存空串，避免升级后每个配方都被写上一串冗余顺序。
+    /// </summary>
+    [Fact]
+    public Task StepOrder_MoveDownPersistsAndRoundTrips()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            Assert.Equal(TestSteps.All, vm.StepRows.Select(r => r.Step).ToArray());
+            Assert.Equal(string.Empty, vm.BuildModelFromFields().StepOrder);
+
+            var open = vm.StepRows[0];
+            Assert.False(open.CanMoveUp);
+            Assert.True(open.CanMoveDown);
+
+            vm.MoveStepDownCommand.Execute(open);
+            Assert.Equal(TestSteps.Eta1, vm.StepRows[0].Step);
+            Assert.Equal(TestSteps.Open, vm.StepRows[1].Step);
+            Assert.True(vm.IsDirty);
+            // 换到第一行的是效率1，它不能再上移；被下移的全开现在可以上移
+            Assert.False(vm.StepRows[0].CanMoveUp);
+            Assert.True(vm.StepRows[1].CanMoveUp);
+            Assert.False(vm.StepRows[^1].CanMoveDown);
+
+            var model = vm.BuildModelFromFields();
+            Assert.Equal(
+                $"{TestSteps.Eta1},{TestSteps.Open},{TestSteps.Eta2},{TestSteps.Eta3},{TestSteps.Vac}",
+                model.StepOrder);
+
+            await repo.SaveOrUpdateModelAsync(model);
+            var saved = await repo.GetModelByNameAsync(model.ModelName);
+            Assert.NotNull(saved);
+            Assert.Equal(model.StepOrder, saved!.StepOrder);
+            Assert.Equal(TestSteps.Eta1, saved.EffectiveStepOrder[0]);
+        });
+
+    [Fact]
+    public Task StepOrder_BadgesAndFlowStripFollowReorderAndReset()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+
+            // 构造期会刷一遍标签与序号，这些是派生值，不能把刚打开的配方标成「未保存」
+            Assert.False(vm.IsDirty);
+            await vm.LoadAsync();
+            Assert.Equal(new[] { 1, 2, 3, 4, 5 }, vm.StepRows.Select(r => r.OrderNo).ToArray());
+            Assert.True(vm.StepRows[^1].IsLastInFlow);
+            Assert.False(vm.StepRows[0].IsLastInFlow);
+            Assert.False(vm.HasCustomStepOrder);
+
+            // 下移全开：序号重排、流程文本同步、标记为已自定义
+            var open = vm.StepRows[0];
+            vm.MoveStepDownCommand.Execute(open);
+            Assert.Equal(TestSteps.Eta1, vm.StepRows[0].Step);
+            Assert.Equal(new[] { 1, 2, 3, 4, 5 }, vm.StepRows.Select(r => r.OrderNo).ToArray());
+            Assert.Equal(1, vm.StepRows[0].OrderNo);
+            Assert.Equal(2, vm.StepRows[1].OrderNo);
+            Assert.True(vm.HasCustomStepOrder);
+
+            // 流程文本按「序号. 名称」拼，停用的步骤用方括号包住（夹具里效率档默认停用）
+            Assert.Equal(
+                string.Join(" -> ", vm.StepRows.Select(r =>
+                    r.IsEnabled ? $"{r.OrderNo}. {r.Label}" : $"{r.OrderNo}. [{r.Label}]")),
+                vm.FlowOrderText);
+
+            // 切换启用状态，流程文本立刻跟着变
+            var flipped = vm.StepRows[1];
+            flipped.IsEnabled = false;
+            Assert.Contains($"{flipped.OrderNo}. [{flipped.Label}]", vm.FlowOrderText);
+            flipped.IsEnabled = true;
+            Assert.Contains($"{flipped.OrderNo}. {flipped.Label}", vm.FlowOrderText);
+            Assert.DoesNotContain($"{flipped.OrderNo}. [{flipped.Label}]", vm.FlowOrderText);
+
+            // 恢复默认顺序：行序、序号、自定义标记全部回退
+            vm.ResetStepOrderCommand.Execute(null);
+            Assert.Equal(TestSteps.All, vm.StepRows.Select(r => r.Step).ToArray());
+            Assert.Equal(new[] { 1, 2, 3, 4, 5 }, vm.StepRows.Select(r => r.OrderNo).ToArray());
+            Assert.False(vm.HasCustomStepOrder);
+            Assert.Equal(string.Empty, vm.BuildModelFromFields().StepOrder);
+        });
+
+    [Fact]
+    public Task DryRunPlan_TracksCurrentTableAndToggles()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var enabled = vm.StepRows.Where(r => r.IsEnabled).ToList();
+            Assert.Equal(enabled.Count, vm.PlanSteps.Count);
+            // 预演只列会跑的步骤，并按执行先后重新编号
+            Assert.Equal(enabled.Select(r => r.Label), vm.PlanSteps.Select(p => p.Label));
+            Assert.Equal(Enumerable.Range(1, enabled.Count), vm.PlanSteps.Select(p => p.Order));
+            Assert.True(vm.HasSkippedSteps);
+
+            // 勾上一个原本停用的步骤，预演立刻多一步；关掉一个启用的立刻少一步
+            var wasDisabled = vm.StepRows.First(r => !r.IsEnabled);
+            wasDisabled.IsEnabled = true;
+            Assert.Equal(enabled.Count + 1, vm.PlanSteps.Count);
+            Assert.Contains(wasDisabled.Label, vm.PlanSteps.Select(p => p.Label));
+
+            vm.StepRows.First(r => r.IsEnabled).IsEnabled = false;
+            Assert.Equal(enabled.Count, vm.PlanSteps.Count);
+
+            // 面板默认收起，点一下展开
+            Assert.False(vm.ShowPlanPreview);
+            vm.TogglePlanPreviewCommand.Execute(null);
+            Assert.True(vm.ShowPlanPreview);
+            vm.TogglePlanPreviewCommand.Execute(null);
+            Assert.False(vm.ShowPlanPreview);
         });
 
     [Fact]
@@ -520,26 +689,22 @@ public class ModelSettingsPageTests : IDisposable
             page.Arrange(new Rect(0, 0, 1400, 900));
             page.UpdateLayout();
 
-            var eta2TimeBox = Descendants(page).OfType<TextBox>().Single(box => box.Name == "EtaTime2Box");
-            Assert.False(eta2TimeBox.IsEnabled);
+            var eta2Row = vm.StepRows.Single(r => r.Step == TestSteps.Eta2);
+            Assert.False(eta2Row.IsRowEditable);
             Assert.False(page.HasInvalidInputs());
 
             vm.EnableEta2Test = true;
             page.UpdateLayout();
-            Assert.True(eta2TimeBox.IsEnabled);
-            Assert.Equal("0", eta2TimeBox.Text);
-            var eta2Binding = BindingOperations.GetBindingExpression(
-                eta2TimeBox, TextBox.TextProperty)!;
-            var eta2Rule = Assert.IsType<NumericValidationRule>(
-                eta2Binding.ParentBinding.ValidationRules.Single());
-            Assert.True(eta2Rule.Integer);
-            Assert.Equal(1, eta2Rule.Minimum);
-            Assert.False(eta2Rule.Validate("0", CultureInfo.InvariantCulture).IsValid);
+            Assert.True(eta2Row.IsRowEditable);
+            // 整机字段与分步行双向同步：置 0 后校验必须拦住
+            Assert.Equal(0, eta2Row.Time);
+            Assert.False(vm.ValidateModelFields(out _));
             Assert.True(page.HasInvalidInputs());
 
             vm.EtaTime2 = 1;
             vm.PHosize2 = 16;
             page.UpdateLayout();
+            Assert.True(vm.ValidateModelFields(out _));
             Assert.False(page.HasInvalidInputs());
         });
 
@@ -657,36 +822,35 @@ public class ModelSettingsPageTests : IDisposable
             page.Arrange(new Rect(0, 0, 1400, 900));
             page.UpdateLayout();
 
-            var qTimeBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "QTimeBox");
-            var openHoleBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "OpenHosizeBox");
-            var etaTimeBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "EtaTimeBox");
-            var pHoleBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "PHosizeBox");
-            var vacTimeBox = Descendants(page).OfType<TextBox>().Single(x => x.Name == "VacTimeBox");
+            Assert.Equal(15, vm.EstimatedTestDurationSeconds);
 
-            Assert.True(qTimeBox.IsEnabled);
-            Assert.True(openHoleBox.IsEnabled);
-            Assert.True(etaTimeBox.IsEnabled);
-            Assert.True(pHoleBox.IsEnabled);
-            Assert.True(vacTimeBox.IsEnabled);
+            // v3：启用/时长与分步行双向同步，行上禁用时输入框不接收编辑
+            var openRow = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            var eta1Row = vm.StepRows.Single(r => r.Step == TestSteps.Eta1);
+            var vacRow = vm.StepRows.Single(r => r.Step == TestSteps.Vac);
+            Assert.Equal(4, openRow.Time);
+            Assert.Equal(5, eta1Row.Time);
+            Assert.Equal(6, vacRow.Time);
+            Assert.True(openRow.IsRowEditable);
 
             vm.EnableOpenTest = false;
             vm.EnableEta1Test = false;
             vm.EnableVacTest = false;
             page.UpdateLayout();
 
-            Assert.False(qTimeBox.IsEnabled);
-            Assert.False(openHoleBox.IsEnabled);
-            Assert.False(etaTimeBox.IsEnabled);
-            Assert.False(pHoleBox.IsEnabled);
-            Assert.False(vacTimeBox.IsEnabled);
+            Assert.False(openRow.IsRowEditable);
+            Assert.False(eta1Row.IsRowEditable);
+            Assert.False(vacRow.IsRowEditable);
             Assert.Equal(0, vm.EstimatedTestDurationSeconds);
 
-            var powerRange = Descendants(page).OfType<RangeInputBox>().First();
-            powerRange.LowerText = "900";
-            powerRange.UpperText = "100";
-            Assert.False(page.EnsureInputsValidForSave(out string message));
-            Assert.Contains(powerRange.Label, message);
-            Assert.Contains(powerRange.Label, vm.StatusNotice);
+            // 下限 > 上限：由 ViewModel 在保存前统一拦截，提示里带步骤名
+            // （先恢复一个启用步骤，否则会先命中「至少启用一个测试项目」）
+            vm.EnableOpenTest = true;
+            openRow.PowerLo = 900;
+            openRow.PowerHi = 100;
+            Assert.True(page.EnsureInputsValidForSave(out _));
+            Assert.False(vm.ValidateModelFields(out string message));
+            Assert.Contains(openRow.Label, message);
         });
 
     /// <summary>逻辑树递归：DataTemplate 里的控件也在其中，够用来断言控件已实例化。</summary>

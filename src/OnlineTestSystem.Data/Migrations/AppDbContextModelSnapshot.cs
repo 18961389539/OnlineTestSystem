@@ -301,6 +301,69 @@ namespace OnlineTestSystem.Data.Migrations
                     b.ToTable("device_event", (string)null);
                 });
 
+            modelBuilder.Entity("OnlineTestSystem.Core.Models.ModelStepLimit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("CurHi")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("CurLo")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("EfficHi")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("EfficLo")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("JudgedItems")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ModelId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("P2Hi")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("P2Lo")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("PowerHi")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("PowerLo")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("QHi")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("QLo")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Step")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("VacHi")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("VacLo")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ModelId", "Step")
+                        .IsUnique();
+
+                    b.ToTable("model_step_limits", (string)null);
+                });
+
             modelBuilder.Entity("OnlineTestSystem.Core.Models.QualityAlert", b =>
                 {
                     b.Property<int>("Id")
@@ -489,7 +552,7 @@ namespace OnlineTestSystem.Data.Migrations
 
                     b.Property<string>("SpecSnapshotJson")
                         .IsRequired()
-                        .HasMaxLength(512)
+                        .HasMaxLength(4000)
                         .HasColumnType("TEXT");
 
                     b.Property<double>("TestCur1")
@@ -513,7 +576,16 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<double>("TestOpenCurrent")
                         .HasColumnType("REAL");
 
+                    b.Property<double>("TestOpenEta")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("TestOpenP2")
+                        .HasColumnType("REAL");
+
                     b.Property<double>("TestOpenPower")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("TestOpenVac")
                         .HasColumnType("REAL");
 
                     b.Property<double>("TestP2")
@@ -544,6 +616,21 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasColumnType("REAL");
 
                     b.Property<double>("TestQ3")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("TestVacCurrent")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("TestVacEta")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("TestVacP2")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("TestVacPower")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("TestVacQ")
                         .HasColumnType("REAL");
 
                     b.Property<double>("TestVacuum")
@@ -700,6 +787,10 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<double>("RotateVol")
                         .HasColumnType("REAL");
 
+                    b.Property<string>("StepOrder")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("UnitIsLiterPerSec")
                         .HasColumnType("INTEGER");
 
@@ -721,6 +812,22 @@ namespace OnlineTestSystem.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("vacuumset", (string)null);
+                });
+
+            modelBuilder.Entity("OnlineTestSystem.Core.Models.ModelStepLimit", b =>
+                {
+                    b.HasOne("OnlineTestSystem.Core.Models.VacuumModelSetting", "Model")
+                        .WithMany("StepLimits")
+                        .HasForeignKey("ModelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Model");
+                });
+
+            modelBuilder.Entity("OnlineTestSystem.Core.Models.VacuumModelSetting", b =>
+                {
+                    b.Navigation("StepLimits");
                 });
 #pragma warning restore 612, 618
         }

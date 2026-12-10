@@ -522,6 +522,9 @@ public sealed class QualityStatisticsService
     internal static string SnapshotKey(SpecSnapshot snapshot)
         => string.Join('|',
             snapshot.Steps,
+            // 执行顺序不同 = 测量时的热机/气路状态不同，整列数值会系统性平移；
+            // 不单独成组的话，两种流程的数据会混进同一个 Cpk，σ 被抬高。
+            snapshot.StepOrderKey,
             snapshot.QLo.ToString("R", CultureInfo.InvariantCulture),
             snapshot.QHi.ToString("R", CultureInfo.InvariantCulture),
             snapshot.OpenPowerLo.ToString("R", CultureInfo.InvariantCulture),

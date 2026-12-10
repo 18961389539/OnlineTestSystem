@@ -610,20 +610,34 @@ public partial class MainViewModel : ObservableObject
         ModelNameText = ActiveModel.ModelName;
         FlowUnitText = ActiveModel.UnitIsLiterPerSec ? "L/s" : "m³/min";
 
-        QUp = ActiveModel.QHi.ToString("0.##");
-        QLo = ActiveModel.QLo.ToString("0.##");
-        PUp = ActiveModel.OpenPowerHi.ToString("0.##");
-        PLo = ActiveModel.OpenPowerLo.ToString("0.##");
-        IUp = ActiveModel.OpenCurHi.ToString("0.##");
-        ILo = ActiveModel.OpenCurLo.ToString("0.##");
-        P2Hi = ActiveModel.P2Hi.ToString("0.##");
-        P2Lo = ActiveModel.P2Lo.ToString("0.##");
-        EtaHi = ActiveModel.EfficHi.ToString("0.##");
-        EtaLo = ActiveModel.EfficLo.ToString("0.##");
-        VacUp = ActiveModel.VacuumHi.ToString("0.##");
-        VacLo = ActiveModel.VacuumLo.ToString("0.##");
+        // v3：六组限值随步骤独立，测量区每行显示「产生该值的那一步」的上下限，
+        // 否则操作工会拿全开的风量限值去对照效率 2 的读数。
+        var openLimit = ActiveModel.GetStepLimit(TestSteps.Open);
+        var vacLimit = ActiveModel.GetStepLimit(TestSteps.Vac);
+
+        QUp = openLimit.QHi.ToString("0.##");
+        QLo = openLimit.QLo.ToString("0.##");
+        PUp = openLimit.PowerHi.ToString("0.##");
+        PLo = openLimit.PowerLo.ToString("0.##");
+        IUp = openLimit.CurHi.ToString("0.##");
+        ILo = openLimit.CurLo.ToString("0.##");
+        ApplyInletLimits(ActiveModel.GetStepLimit(TestSteps.Eta1));
+        VacUp = vacLimit.VacHi.ToString("0.##");
+        VacLo = vacLimit.VacLo.ToString("0.##");
         CurrentLanguageLabel = LanguageLabel(RuntimeSettings.Language);
         IsDarkTheme = App.IsDarkTheme;
+    }
+
+    /// <summary>
+    /// 吸入功率 / 吸入效率的上下限跟随「产生当前显示值的那一档」。
+    /// 三档限值不同，用固定一档对照会让操作工误判。
+    /// </summary>
+    private void ApplyInletLimits(ModelStepLimit limit)
+    {
+        P2Hi = limit.P2Hi.ToString("0.##");
+        P2Lo = limit.P2Lo.ToString("0.##");
+        EtaHi = limit.EfficHi.ToString("0.##");
+        EtaLo = limit.EfficLo.ToString("0.##");
     }
 
     /// <summary>把最近一条测试记录格式化为待机摘要，让空着的测量区也有信息价值。</summary>
@@ -811,6 +825,8 @@ public partial class MainViewModel : ObservableObject
             InletPower = snap.InletPower;
             InletEfficiency = snap.InletEfficiency;
             MaxVacuum = snap.MaxVacuum;
+            if (!string.IsNullOrEmpty(snap.InletLimitStep))
+                ApplyInletLimits(ActiveModel.GetStepLimit(snap.InletLimitStep));
             HasLiveMeasurements = snap.OpenFlow.Status != JudgementStatus.NotTested
                 || snap.OpenPower.Status != JudgementStatus.NotTested
                 || snap.OpenCurrent.Status != JudgementStatus.NotTested
@@ -992,12 +1008,12 @@ public partial class MainViewModel : ObservableObject
 
     public void RefreshWorkflowSteps(int activeStepIndex, TestPhase phase, JudgementStatus overallStatus)
     {
-        var defs = new List<string>(5);
-        if (ActiveModel.EnableOpenTest) defs.Add(Loc.T("StepFullOpen", "Full Open Test"));
-        if (ActiveModel.EnableEta1Test) defs.Add(Loc.T("StepEfficiency1", "Efficiency 1 Test"));
-        if (ActiveModel.EnableEta2Test) defs.Add(Loc.T("StepEfficiency2", "Efficiency 2 Test"));
-        if (ActiveModel.EnableEta3Test) defs.Add(Loc.T("StepEfficiency3", "Efficiency 3 Test"));
-        if (ActiveModel.EnableVacTest) defs.Add(Loc.T("StepVacuum", "Vacuum Test"));
+        // 必须跟引擎同源：引擎按 EffectiveStepOrder 跑，主页面若还按写死的
+        // 全开→效率1→效率2→效率3→全堵 显示，自定义顺序时进度会指错步骤。
+        var defs = ActiveModel.EffectiveStepOrder
+            .Where(ActiveModel.IsStepEnabled)
+            .Select(StepDisplayName)
+            .ToList();
 
         WorkflowSummaryText = string.Join("  →  ", defs);
 
@@ -1059,38 +1075,54 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 汇总所有超差项：项目名 + 实测值 + 上下限 + 超差方向，让操作工无需逐行比对即可定位 NG 原因。
-    /// 判定依据是 MeasuredField.Status，与总判定同源，不重复计算。
+    /// 汇总所有超差项：步骤 + 项目名 + 实测值 + 上下限 + 超差方向。
+    /// 数据源是引擎的逐项判定结果，因此「效率 2 的功率超差」这类没有汇总行的项也能列出来。
     /// </summary>
     private string BuildNgReasonText(TestSnapshot snap)
     {
         if (snap.OverallStatus != JudgementStatus.Ng) return string.Empty;
 
         var sb = new StringBuilder();
-        AppendNg(sb, snap.OpenFlow, "LblBlastAirVolume", "Blast air volume", QLo, QUp);
-        AppendNg(sb, snap.OpenPower, "LblInputPower", "Input power", PLo, PUp);
-        AppendNg(sb, snap.OpenCurrent, "LblOpenCurrent", "Open current", ILo, IUp);
-        AppendNg(sb, snap.InletPower, "LblInletPower", "Inlet power", P2Lo, P2Hi);
-        AppendNg(sb, snap.InletEfficiency, "LblInletEfficiency", "Inlet efficiency", EtaLo, EtaHi);
-        AppendNg(sb, snap.MaxVacuum, "LblMaxVacuum", "Max vacuum", VacLo, VacUp);
+        foreach (var j in snap.StepJudgements)
+        {
+            if (!j.IsNg) continue;
+            if (sb.Length > 0) sb.Append('\n');
+
+            string direction = j.Value > j.Hi
+                ? Loc.T("NgAboveLimit", "↑ above")
+                : j.Value < j.Lo
+                    ? Loc.T("NgBelowLimit", "↓ below")
+                    : string.Empty;
+
+            sb.Append(Loc.F("NgReasonLine", "{0} {1}: {2} ({3}~{4})",
+                $"{StepDisplayName(j.Step)}·{JudgeItemDisplayName(j.ItemKey)}",
+                direction,
+                j.Value.ToString("0.##"),
+                j.Lo.ToString("0.##"),
+                j.Hi.ToString("0.##")));
+        }
         return sb.ToString();
     }
 
-    private static void AppendNg(StringBuilder sb, MeasuredField field, string key, string fallback, string lo, string hi)
+    private static string StepDisplayName(string step) => step switch
     {
-        if (field.Status != JudgementStatus.Ng) return;
-        if (sb.Length > 0) sb.Append('\n');
+        TestSteps.Open => Loc.T("ChkFullOpenTest", "Full Open Test"),
+        TestSteps.Eta1 => Loc.T("ChkEffTest1", "Efficiency Test 1"),
+        TestSteps.Eta2 => Loc.T("ChkEffTest2", "Efficiency Test 2"),
+        TestSteps.Eta3 => Loc.T("ChkEffTest3", "Efficiency Test 3"),
+        _ => Loc.T("ChkFullClosedVac", "Full Closed Vacuum")
+    };
 
-        string name = Loc.T(key, fallback);
-        double value = field.RawValue;
-        string direction = double.TryParse(hi, NumberStyles.Any, CultureInfo.CurrentCulture, out double hiVal) && value > hiVal
-            ? Loc.T("NgAboveLimit", "↑ above")
-            : double.TryParse(lo, NumberStyles.Any, CultureInfo.CurrentCulture, out double loVal) && value < loVal
-                ? Loc.T("NgBelowLimit", "↓ below")
-                : string.Empty;
-
-        sb.Append(Loc.F("NgReasonLine", "{0} {1}: {2} ({3}~{4})", name, direction, field.DisplayValue, lo, hi));
-    }
+    private static string JudgeItemDisplayName(string itemKey) => itemKey switch
+    {
+        JudgeItemKeys.Power => Loc.T("LblInputPower", "Input power"),
+        JudgeItemKeys.Current => Loc.T("LblOpenCurrent", "Open current"),
+        JudgeItemKeys.Flow => Loc.T("LblBlastAirVolume", "Blast air volume"),
+        JudgeItemKeys.Vacuum => Loc.T("LblMaxVacuum", "Max vacuum"),
+        JudgeItemKeys.InletPower => Loc.T("LblInletPower", "Inlet power"),
+        JudgeItemKeys.InletEfficiency => Loc.T("LblInletEfficiency", "Inlet efficiency"),
+        _ => itemKey
+    };
 
     private async Task OnTestCompletedAsync(TestRecord record)
     {

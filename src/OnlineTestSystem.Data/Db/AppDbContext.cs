@@ -11,6 +11,7 @@ public sealed class AppDbContext : DbContext
 
     public DbSet<AppPassword> Passwords => Set<AppPassword>();
     public DbSet<VacuumModelSetting> VacuumSettings => Set<VacuumModelSetting>();
+    public DbSet<ModelStepLimit> ModelStepLimits => Set<ModelStepLimit>();
     public DbSet<TestRecord> TestRecords => Set<TestRecord>();
     public DbSet<CalibrationProfile> CalibrationProfiles => Set<CalibrationProfile>();
     public DbSet<ShiftStatistics> ShiftStatistics => Set<ShiftStatistics>();
@@ -36,6 +37,21 @@ public sealed class AppDbContext : DbContext
             e.Property(x => x.ModelName).HasMaxLength(50).IsRequired();
             e.Property(x => x.CalibrationProfileKey).HasMaxLength(20);
             e.HasIndex(x => x.ModelName).IsUnique();
+            // 分步限值随配方级联删除：删机型时残留的孤儿行会被历史报告误读成「有效限值」
+            e.HasMany(x => x.StepLimits)
+                .WithOne(x => x.Model)
+                .HasForeignKey(x => x.ModelId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ModelStepLimit>(e =>
+        {
+            e.ToTable("model_step_limits");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Step).HasMaxLength(10).IsRequired();
+            // 逗号分隔的判定项集合；空串 = 用步骤默认能力
+            e.Property(x => x.JudgedItems).HasMaxLength(120);
+            e.HasIndex(x => new { x.ModelId, x.Step }).IsUnique();
         });
 
         modelBuilder.Entity<TestRecord>(e =>
@@ -48,7 +64,9 @@ public sealed class AppDbContext : DbContext
             e.Property(x => x.TestValue).HasMaxLength(10);
             e.Property(x => x.ExportEta).HasMaxLength(45);
             e.Property(x => x.Unit).HasMaxLength(45);
-            e.Property(x => x.SpecSnapshotJson).HasMaxLength(512);
+            // v3 起快照还要冻结 5 个步骤各 12 项限值，JSON 从约 450 字符涨到 1200+；
+            // SQLite 对 TEXT 不强制长度，这里放宽只为让模型描述与实际内容一致。
+            e.Property(x => x.SpecSnapshotJson).HasMaxLength(4000);
             e.HasIndex(x => x.Sn);
             e.HasIndex(x => x.ModelName);
             e.HasIndex(x => x.AddTime);

@@ -85,6 +85,33 @@ public sealed class MeasuredField
     }
 }
 
+/// <summary>
+/// 单个步骤内某一项指标的判定结果。
+/// 自 v3 起每个步骤用自己的限值判定六项指标，界面需要按项展示「哪一步的哪一项超差」，
+/// 只靠六行汇总字段无法表达（例如效率 2 的功率超差在汇总里没有落点）。
+/// </summary>
+public sealed record StepJudgement(
+    string Step,
+    string ItemKey,
+    double Value,
+    double Lo,
+    double Hi,
+    JudgementStatus Status)
+{
+    public bool IsNg => Status == JudgementStatus.Ng;
+}
+
+/// <summary>判定项标识，与界面资源键一一对应。</summary>
+public static class JudgeItemKeys
+{
+    public const string Power = "Power";
+    public const string Current = "Current";
+    public const string Flow = "Flow";
+    public const string Vacuum = "Vacuum";
+    public const string InletPower = "InletPower";
+    public const string InletEfficiency = "InletEfficiency";
+}
+
 public sealed record TestSnapshot
 {
     public TestPhase Phase { get; init; } = TestPhase.Idle;
@@ -118,6 +145,19 @@ public sealed record TestSnapshot
     public MeasuredField MaxVacuum { get; init; } = MeasuredField.Empty;
 
     public JudgementStatus OverallStatus { get; init; } = JudgementStatus.NotTested;
+
+    /// <summary>
+    /// 本次测试所有步骤的逐项判定结果（含 OK 项）。总判定由这里聚合，
+    /// 界面据此列出「哪一步哪一项超差」。
+    /// </summary>
+    public IReadOnlyList<StepJudgement> StepJudgements { get; init; } = Array.Empty<StepJudgement>();
+
+    /// <summary>
+    /// 产生当前「吸入功率 / 吸入效率」显示值的效率步骤（Eta1/Eta2/Eta3）。
+    /// 三档限值不同，界面必须知道该用哪一档的上下限来对照显示。
+    /// </summary>
+    public string InletLimitStep { get; init; } = string.Empty;
+
     public string OverallDisplay => OverallStatus switch
     {
         JudgementStatus.Ok => "OK",

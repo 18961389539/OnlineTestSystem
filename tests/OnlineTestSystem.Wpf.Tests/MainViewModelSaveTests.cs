@@ -1038,6 +1038,33 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
         });
 
     [Fact]
+    public Task MainViewModel_WorkflowStepsFollowConfiguredStepOrder()
+        => ui.RunAsync(async () =>
+        {
+            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
+            await using var hw = new HardwareManager();
+            var vm = new MainViewModel(new OnlineTestRepository(factory), hw,
+                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi));
+
+            vm.ActiveModel.EnableOpenTest = true;
+            vm.ActiveModel.EnableVacTest = true;
+            vm.ActiveModel.EnableEta1Test = false;
+            vm.ActiveModel.EnableEta2Test = false;
+            vm.ActiveModel.EnableEta3Test = false;
+            vm.ActiveModel.StepOrder = $"{TestSteps.Vac},{TestSteps.Open}";
+
+            vm.RefreshWorkflowSteps(0, TestPhase.Idle, JudgementStatus.NotTested);
+
+            // 引擎会按「全堵 → 全开」跑，主页面也必须这么显示，否则进度会指错步骤
+            Assert.Equal(2, vm.WorkflowSteps.Count);
+            Assert.Equal(Loc.T("ChkFullClosedVac", "Full Closed Vacuum"), vm.WorkflowSteps[0].Title);
+            Assert.Equal(Loc.T("ChkFullOpenTest", "Full Open Test"), vm.WorkflowSteps[1].Title);
+            Assert.Equal(
+                $"{vm.WorkflowSteps[0].Title}  →  {vm.WorkflowSteps[1].Title}",
+                vm.WorkflowSummaryText);
+        });
+
+    [Fact]
     public Task MainViewModel_ThemeStepperAndNavigationLockWorkCorrectly()
         => ui.RunAsync(async () =>
         {

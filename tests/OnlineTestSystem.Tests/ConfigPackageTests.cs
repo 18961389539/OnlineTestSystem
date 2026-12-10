@@ -53,7 +53,7 @@ public class ConfigPackageTests : IDisposable
         // 配置包应保持人类可读：中文不转义，便于现场比对与版本管理
         string json = await File.ReadAllTextAsync(path);
         Assert.Contains("产线克隆", json);
-        Assert.Contains("\"SchemaVersion\": 2", json);
+        Assert.Contains($"\"SchemaVersion\": {ConfigPackageConstants.CurrentSchemaVersion}", json);
 
         // 破坏当前配置：改限值、删机型、改标定、改运行设置
         await using (var db = _factory.CreateDbContext())

@@ -9,4 +9,8 @@
     <Project Path="tests/OnlineTestSystem.Tests/OnlineTestSystem.Tests.csproj" />
     <Project Path="tests/OnlineTestSystem.Wpf.Tests/OnlineTestSystem.Wpf.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/OnlineTestSystem.DataGen/OnlineTestSystem.DataGen.csproj" />
+    <Project Path="tools/OnlineTestSystem.Backtest/OnlineTestSystem.Backtest.csproj" />
+  </Folder>
 </Solution>

@@ -9,6 +9,12 @@ public static class QualityChangeKeys
     /// <summary>启用的测试步骤发生变化。</summary>
     public const string Steps = "Steps";
 
+    /// <summary>
+    /// 步骤执行顺序发生变化。与 <see cref="Steps"/> 分开报：
+    /// 启用集合没变、只是先后换了，现场看到的同样是「数值突然平移」，但原因完全不同。
+    /// </summary>
+    public const string StepOrder = "StepOrder";
+
     /// <summary>标定档发生变化。</summary>
     public const string Calibration = "CalibrationProfile";
 

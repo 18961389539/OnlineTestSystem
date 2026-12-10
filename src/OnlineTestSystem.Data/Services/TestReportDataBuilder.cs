@@ -79,13 +79,19 @@ public sealed class TestReportDataBuilder
 
         var steps = snapshot != null ? StepsFrom(snapshot) : InferSteps(record);
 
-        var items = new List<MeasuredItem>(6);
+        var items = new List<MeasuredItem>(12);
 
         if (steps.Open)
         {
-            items.Add(Item("Q", record.TestQ, record.Unit, limits.QLo, limits.QHi, limits.HasAny));
-            items.Add(Item("OpenPower", record.TestOpenPower, "W", limits.OpenPowerLo, limits.OpenPowerHi, limits.HasAny));
-            items.Add(Item("OpenCurrent", record.TestOpenCurrent, "A", limits.OpenCurrentLo, limits.OpenCurrentHi, limits.HasAny));
+            var c = CtxFor(snapshot, fallbackModel, TestSteps.Open);
+            items.Add(Item("Q", record.TestQ, record.Unit, c.QLo, c.QHi, c.Judged(JudgeItemKeys.Flow)));
+            items.Add(Item("OpenPower", record.TestOpenPower, "W", c.PowerLo, c.PowerHi, c.Judged(JudgeItemKeys.Power)));
+            items.Add(Item("OpenCurrent", record.TestOpenCurrent, "A", c.CurLo, c.CurHi, c.Judged(JudgeItemKeys.Current)));
+            // 全开阶段的派生量：只有真的测到（非 0）且当时参与判定才出行，
+            // 否则老记录会凭空多出几条 0 值 NG 行。
+            AddDerived(items, "OpenVacuum", record.TestOpenVac, "kPa", c, JudgeItemKeys.Vacuum);
+            AddDerived(items, "OpenP2", record.TestOpenP2, "W", c, JudgeItemKeys.InletPower);
+            AddDerived(items, "OpenEta", record.TestOpenEta, "%", c, JudgeItemKeys.InletEfficiency);
         }
 
         if (steps.Eta)
@@ -96,10 +102,89 @@ public sealed class TestReportDataBuilder
 
         if (steps.Vac)
         {
-            items.Add(Item("Vacuum", record.TestVacuum, "kPa", limits.VacuumLo, limits.VacuumHi, limits.HasAny));
+            var c = CtxFor(snapshot, fallbackModel, TestSteps.Vac);
+            items.Add(Item("Vacuum", record.TestVacuum, "kPa", c.VacLo, c.VacHi, c.Judged(JudgeItemKeys.Vacuum)));
+            AddDerived(items, "VacPower", record.TestVacPower, "W", c, JudgeItemKeys.Power);
+            AddDerived(items, "VacCurrent", record.TestVacCurrent, "A", c, JudgeItemKeys.Current);
+            AddDerived(items, "VacQ", record.TestVacQ, record.Unit, c, JudgeItemKeys.Flow);
+            AddDerived(items, "VacP2", record.TestVacP2, "W", c, JudgeItemKeys.InletPower);
+            AddDerived(items, "VacEta", record.TestVacEta, "%", c, JudgeItemKeys.InletEfficiency);
         }
 
         return items;
+    }
+
+    /// <summary>
+    /// 派生量行：值为 0 视为「该记录没有这一项」（老记录、或当时未勾选判定），
+    /// 直接跳过而不是拿 0 去撞限值 —— 否则历史报告会凭空多出一堆 NG。
+    /// </summary>
+    private static void AddDerived(
+        List<MeasuredItem> items, string key, double value, string unit, StepCtx ctx, string itemKey)
+    {
+        if (value == 0) return;
+        var (lo, hi) = ctx.RangeOf(itemKey);
+        items.Add(Item(key, value, unit, lo, hi, ctx.Judged(itemKey)));
+    }
+
+    /// <summary>
+    /// 单个步骤的限值与判定开关。优先用记录冻结的分步快照，
+    /// 老记录没有分步快照时退回当前配方的同名步骤（报告会标注口径）。
+    /// </summary>
+    private readonly record struct StepCtx(
+        double PowerLo, double PowerHi, double CurLo, double CurHi,
+        double QLo, double QHi, double VacLo, double VacHi,
+        double P2Lo, double P2Hi, double EfficLo, double EfficHi,
+        bool HasLimits, string Step)
+    {
+        public static StepCtx None(string step)
+            => new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, step);
+
+        public (double Lo, double Hi) RangeOf(string itemKey) => itemKey switch
+        {
+            JudgeItemKeys.Power => (PowerLo, PowerHi),
+            JudgeItemKeys.Current => (CurLo, CurHi),
+            JudgeItemKeys.Flow => (QLo, QHi),
+            JudgeItemKeys.Vacuum => (VacLo, VacHi),
+            JudgeItemKeys.InletPower => (P2Lo, P2Hi),
+            _ => (EfficLo, EfficHi)
+        };
+
+        /// <summary>该项当时是否参与判定；没有限值来源时一律不判。</summary>
+        public bool Judged(string itemKey) => HasLimits && (DefaultJudged?.Invoke(itemKey) ?? false);
+
+        /// <summary>由调用方注入的判定开关（快照或配方）。</summary>
+        public Func<string, bool>? DefaultJudged { get; init; }
+    }
+
+    private static StepCtx CtxFor(SpecSnapshot? snapshot, VacuumModelSetting? model, string step)
+    {
+        var frozen = snapshot?.StepLimit(step);
+        if (frozen != null)
+        {
+            return new StepCtx(
+                frozen.PowerLo, frozen.PowerHi, frozen.CurLo, frozen.CurHi,
+                frozen.QLo, frozen.QHi, frozen.VacLo, frozen.VacHi,
+                frozen.P2Lo, frozen.P2Hi, frozen.EfficLo, frozen.EfficHi,
+                true, step)
+            {
+                DefaultJudged = frozen.IsJudged
+            };
+        }
+
+        if (model != null)
+        {
+            var live = model.GetStepLimit(step);
+            return new StepCtx(
+                live.PowerLo, live.PowerHi, live.CurLo, live.CurHi,
+                live.QLo, live.QHi, live.VacLo, live.VacHi,
+                live.P2Lo, live.P2Hi, live.EfficLo, live.EfficHi,
+                true, step)
+            {
+                DefaultJudged = live.IsJudged
+            };
+        }
+
+        return StepCtx.None(step);
     }
 
     private static MeasuredItem Item(string key, double value, string unit, double lo, double hi, bool hasLimits)
@@ -120,20 +205,28 @@ public sealed class TestReportDataBuilder
         "P2" => texts.ItemP2,
         "Eta" => texts.ItemEfficiency,
         "Vacuum" => texts.ItemVacuum,
+        "OpenVacuum" => texts.ItemOpenVacuum,
+        "OpenP2" => texts.ItemOpenP2,
+        "OpenEta" => texts.ItemOpenEta,
+        "VacPower" => texts.ItemVacPower,
+        "VacCurrent" => texts.ItemVacCurrent,
+        "VacQ" => texts.ItemVacQ,
+        "VacP2" => texts.ItemVacP2,
+        "VacEta" => texts.ItemVacEta,
         _ => key
     };
 
     private static string UnitFor(string key, string unit, string flowUnit, ReportTexts texts) => key switch
     {
-        "Q" => string.IsNullOrWhiteSpace(flowUnit) ? unit : flowUnit,
-        "OpenPower" or "P2" => texts.UnitWatt,
-        "OpenCurrent" => texts.UnitAmp,
-        "Eta" => texts.UnitPercent,
-        "Vacuum" => texts.UnitKpa,
+        "Q" or "VacQ" => string.IsNullOrWhiteSpace(flowUnit) ? unit : flowUnit,
+        "OpenPower" or "P2" or "OpenP2" or "VacPower" or "VacP2" => texts.UnitWatt,
+        "OpenCurrent" or "VacCurrent" => texts.UnitAmp,
+        "Eta" or "OpenEta" or "VacEta" => texts.UnitPercent,
+        "Vacuum" or "OpenVacuum" => texts.UnitKpa,
         _ => unit
     };
 
-    private static string FormatFor(string key) => key == "Q" ? "0.###" : "0.##";
+    private static string FormatFor(string key) => key is "Q" or "VacQ" ? "0.###" : "0.##";
 
     private static double ParseOrZero(string? text)
         => double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out double value) ? value : 0;

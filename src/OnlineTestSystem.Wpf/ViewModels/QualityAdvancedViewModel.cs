@@ -647,6 +647,7 @@ public partial class QualityAdvancedViewModel : ObservableObject
     {
         QualityChangeKeys.Snapshot => Loc.T("QaAdvChangeSnapshot", "Spec snapshot"),
         QualityChangeKeys.Steps => Loc.T("QaAdvChangeSteps", "Test steps"),
+        QualityChangeKeys.StepOrder => Loc.T("QaAdvChangeStepOrder", "Test step order"),
         QualityChangeKeys.Calibration => Loc.T("QaAdvChangeCalibration", "Calibration profile"),
         QualityChangeKeys.Caliber => Loc.T("QaAdvChangeCaliber", "Test caliber (vacuum / DC)"),
         _ => ItemLabel(key)

@@ -191,6 +191,13 @@ public static class DatabaseInitializer
 
         await SeedUsersAsync(db, ct);
 
+        // v3：新建机型补齐分步限值。老库升级由迁移 SQL 回填，这里只处理本次会话新建的实体，
+        // 幂等：已有步骤限值的机型不会被改写。
+        foreach (var model in db.VacuumSettings.Local)
+        {
+            model.EnsureStepLimits();
+        }
+
         await db.SaveChangesAsync(ct);
     }
 
@@ -331,7 +338,21 @@ public static class DatabaseInitializer
             && await ColumnExistsAsync(conn, "vacuumset", "CalibrationProfileKey", ct)),
         ("EnsureUniqueQualityAlertKey", async (conn, ct) =>
             await IndexIsUniqueAsync(conn, "quality_alert", "IX_quality_alert_AlertKey", ct)
-            && !await ColumnExistsAsync(conn, "runtime_settings", "EnableOpenTest", ct))
+            && !await ColumnExistsAsync(conn, "runtime_settings", "EnableOpenTest", ct)),
+        // v3：分步限值表。EnsureCreated 建库时若已含新模型，这条指纹命中，
+        // 迁移不会重复 CREATE TABLE。
+        ("AddModelStepLimits", async (conn, ct) => await TableExistsAsync(conn, "model_step_limits", ct)),
+        // 空迁移（SQLite 的 TEXT 无长度约束），永远视为已应用
+        ("WidenSpecSnapshotJson", (conn, ct) => Task.FromResult(true)),
+        // 判定项开关列：空串表示按步骤默认，因此只要列在就算已应用
+        ("AddStepJudgedItems", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "model_step_limits", "JudgedItems", ct)),
+        // 全开/全闭派生量：8 列一起加，探测第一列即可
+        ("AddOpenVacDerivedFields", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "testrecord", "TestOpenVac", ct)),
+        // 步骤执行顺序：空串 = 默认顺序，因此只要列在就算已应用
+        ("AddModelStepOrder", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "vacuumset", "StepOrder", ct))
     };
 
     private static async Task<bool> IndexIsUniqueAsync(

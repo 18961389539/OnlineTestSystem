@@ -49,6 +49,23 @@ public sealed class ExcelReportExporter
             if (sheet2.IsProtected) sheet2.Unprotect();
             sheet2.Name = rawSheetName;
 
+            // v3.3：全开/全闭阶段的派生量追加在原始记录页尾部。
+            // 模板里没有这几列，表头在写数据前补一次（幂等：Q2 已有值就跳过）。
+            if (string.IsNullOrWhiteSpace(sheet2.Cell(2, 17).GetString()))
+            {
+                string[] extraHeaders =
+                {
+                    "Open Vacuum(kPa)", "Open Inlet Power(W)", "Open Efficiency(%)",
+                    "Closed Power(W)", "Closed Current(A)", "Closed Volume",
+                    "Closed Inlet Power(W)", "Closed Efficiency(%)"
+                };
+                for (int c = 0; c < extraHeaders.Length; c++)
+                {
+                    sheet2.Cell(2, 17 + c).Value = extraHeaders[c];
+                    sheet2.Cell(2, 17 + c).Style = sheet2.Cell(2, 16).Style;
+                }
+            }
+
             for (int i = 0; i < records.Count; i++)
             {
                 var r = records[i];
@@ -69,10 +86,25 @@ public sealed class ExcelReportExporter
                 sheet2.Cell(row, 14).Value = r.TestVacuum;
                 sheet2.Cell(row, 15).Value = r.TestValue;
                 sheet2.Cell(row, 16).Value = r.AddTime.ToString("yyyy-MM-dd HH:mm:ss");
+                // 0 表示该记录没有这一项（老记录或当时未启用），留空更诚实
+                SetOrBlank(sheet2, row, 17, r.TestOpenVac);
+                SetOrBlank(sheet2, row, 18, r.TestOpenP2);
+                SetOrBlank(sheet2, row, 19, r.TestOpenEta);
+                SetOrBlank(sheet2, row, 20, r.TestVacPower);
+                SetOrBlank(sheet2, row, 21, r.TestVacCurrent);
+                SetOrBlank(sheet2, row, 22, r.TestVacQ);
+                SetOrBlank(sheet2, row, 23, r.TestVacP2);
+                SetOrBlank(sheet2, row, 24, r.TestVacEta);
             }
         }
 
         workbook.Save();
         return outputPath;
+    }
+
+    private static void SetOrBlank(IXLWorksheet sheet, int row, int column, double value)
+    {
+        if (value == 0) return;
+        sheet.Cell(row, column).Value = value;
     }
 }

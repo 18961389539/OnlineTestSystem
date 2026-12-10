@@ -437,11 +437,9 @@ public sealed class TestEngine
             var startedAt = DateTime.UtcNow;
             _lastSampleFailure = null;
             _stepIndex = 0;
-            _totalSteps = (_model.EnableOpenTest ? 1 : 0)
-                        + (_model.EnableEta1Test ? 1 : 0)
-                        + (_model.EnableEta2Test ? 1 : 0)
-                        + (_model.EnableEta3Test ? 1 : 0)
-                        + (_model.EnableVacTest ? 1 : 0);
+            // 步数由「顺序表 ∩ 启用开关」算出来，与下面的执行循环同源。
+            // 之前这里又手写了一遍五个开关，新增/调整步骤时极易与 IsStepEnabled 分叉。
+            _totalSteps = _model.EffectiveStepOrder.Count(_model.IsStepEnabled);
 
             if (_totalSteps == 0)
             {
@@ -494,268 +492,38 @@ public sealed class TestEngine
                 SpecSnapshotJson = SpecSnapshot.From(_model, calib, env).ToJson()
             };
 
-            double exportP = 0, exportEta = 0;
-
-            if (_model.EnableOpenTest)
+            // 顺序可配（v3.4）：按配方的 EffectiveStepOrder 依次执行，未启用的步骤跳过。
+            // 每个步骤开头都会显式设置继电器通道，因此任意顺序都不会留下上一阶段的气路状态。
+            var state = new TestRunState
             {
-                _stepIndex++;
-                if (!await TrySetChannelAsync(1, false, ct) || !await TrySetChannelAsync(2, true, ct))
+                Record = record,
+                Calibration = calib,
+                Environment = env,
+                StartedAt = startedAt,
+                Snapshot = snap
+            };
+
+            foreach (var step in _model.EffectiveStepOrder)
+            {
+                if (!_model.IsStepEnabled(step)) continue;
+
+                bool stepOk = step switch
                 {
-                    await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
-                    return null;
-                }
-
-                if (!await WaitPhaseAsync(L("StepFullOpen", "Full Open Test"), _model.QTime, startedAt, ct))
-                {
-                    await AbortTestAsync(L("ErrPowerOff", "Power Off - Test Fail"), ct);
-                    return null;
-                }
-                var samples = await CollectSamplesAsync(3, calib.KShutH, applyShutH: false, ct);
-                if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
-
-                var avgElec = samples.Value.AvgElectric;
-                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
-                var res = AirParaCalculator.ComputeIec(new IecComputeInput(
-                    _model.OpenHosize, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
-                    _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
-
-                double rawQ = _model.UnitIsLiterPerSec ? res.TestQ_Ls : res.TestQ_M3Min;
-                double qVal = calib.KOpenQ * Math.Round(rawQ, 3);
-                double pVal = calib.KOpenPow * Math.Round(avgElec.Power, 3);
-                double curVal = calib.KOpenCur * Math.Round(avgElec.Current, 2);
-
-                var qStatus = AirParaCalculator.JudgeRange(qVal, _model.QLo, _model.QHi);
-                var pStatus = AirParaCalculator.JudgeRange(pVal, _model.OpenPowerLo, _model.OpenPowerHi);
-                var cStatus = AirParaCalculator.JudgeRange(curVal, _model.OpenCurLo, _model.OpenCurHi);
-
-                record.TestQ = Math.Round(qVal, 2);
-                record.TestOpenPower = Math.Round(pVal, 2);
-                record.TestOpenCurrent = Math.Round(curVal, 2);
-
-                snap = CurrentSnapshot with
-                {
-                    ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
-                    StepMessage = L("StepFullOpenFinish", "Full Open Test Finish"),
-                    StepIndex = _stepIndex,
-                    TotalSteps = _totalSteps,
-                    StepProgress = 1,
-                    StepRemainingSeconds = 0,
-                    OpenFlow = MeasuredField.FromValue(qVal, qStatus),
-                    OpenPower = MeasuredField.FromValue(pVal, pStatus),
-                    OpenCurrent = MeasuredField.FromValue(curVal, cStatus)
+                    TestSteps.Open => await RunOpenStepAsync(state, ct),
+                    TestSteps.Vac => await RunVacuumStepAsync(state, ct),
+                    _ => await RunEfficiencyStepAsync(state, step, ct)
                 };
-                Publish(snap);
+                if (!stepOk) return null;
             }
 
-            if (_model.EnableEta1Test)
-            {
-                _stepIndex++;
-                if (!await TrySetChannelAsync(1, true, ct) || !await TrySetChannelAsync(2, false, ct))
-                {
-                    await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
-                    return null;
-                }
+            snap = state.Snapshot;
+            var judgements = state.Judgements;
+            double exportP = state.ExportP, exportEta = state.ExportEta;
+            string exportStep = state.ExportStep;
 
-                if (!await WaitPhaseAsync(L("StepEfficiency1", "Efficiency 1 Test"), _model.EtaTime, startedAt, ct))
-                {
-                    await AbortTestAsync(L("ErrPowerOff", "Power Off - Test Fail"), ct);
-                    return null;
-                }
-                var samples = await CollectSamplesAsync(3, calib.KShutH, applyShutH: false, ct);
-                if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
-
-                var avgElec = samples.Value.AvgElectric;
-                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
-                var res = AirParaCalculator.ComputeIec(new IecComputeInput(
-                    _model.PHosize, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
-                    _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
-
-                double p2 = Math.Round(calib.KP2 * res.TestP2, 3);
-                // 效率分子必须用未乘 KP2 的原始 TestP2（对应 VB6 ComputeEta 读 g_AirPara.TestP2）
-                double eta = Math.Round(calib.KEta * AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power), 3);
-
-                record.TestP2 = Math.Round(p2, 2);
-                record.TestEta = Math.Round(eta, 2);
-                record.TestPow1 = Math.Round(avgElec.Power, 2);
-                record.TestCur1 = Math.Round(avgElec.Current, 2);
-                record.TestQ1 = Math.Round(res.TestQ_Ls, 2);
-                record.TestVacuum1 = Math.Round(avgH, 2);
-
-                exportP = p2;
-                exportEta = eta;
-                var etaP2Flag = AirParaCalculator.JudgeRange(exportP, _model.P2Lo, _model.P2Hi);
-                var etaValFlag = AirParaCalculator.JudgeRange(exportEta, _model.EfficLo, _model.EfficHi);
-
-                snap = CurrentSnapshot with
-                {
-                    ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
-                    StepMessage = L("StepEfficiencyFinish", "Efficiency Test Finish"),
-                    StepIndex = _stepIndex,
-                    TotalSteps = _totalSteps,
-                    StepProgress = 1,
-                    StepRemainingSeconds = 0,
-                    InletPower = MeasuredField.FromValue(exportP, etaP2Flag),
-                    InletEfficiency = MeasuredField.FromValue(exportEta, etaValFlag)
-                };
-                Publish(snap);
-            }
-
-            if (_model.EnableEta2Test)
-            {
-                _stepIndex++;
-                if (!await TrySetChannelAsync(1, false, ct) || !await TrySetChannelAsync(2, true, ct))
-                {
-                    await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
-                    return null;
-                }
-                if (!await WaitPhaseAsync(L("StepEfficiency2", "Efficiency 2 Test"), _model.EtaTime2, startedAt, ct))
-                {
-                    await AbortTestAsync(L("ErrPowerOff", "Power Off - Test Fail"), ct);
-                    return null;
-                }
-                var samples = await CollectSamplesAsync(3, calib.KShutH, applyShutH: false, ct);
-                if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
-
-                var avgElec = samples.Value.AvgElectric;
-                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
-                var res = AirParaCalculator.ComputeIec(new IecComputeInput(
-                    _model.PHosize2, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
-                    _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
-
-                double p22 = Math.Round(calib.KP2 * res.TestP2, 3);
-                double eta2 = Math.Round(calib.KEta * AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power), 3);
-
-                record.TestP22 = Math.Round(p22, 2);
-                record.TestEta2 = Math.Round(eta2, 2);
-                record.TestPow2 = avgElec.Power;
-                record.TestCur2 = Math.Round(avgElec.Current, 2);
-                record.TestQ2 = Math.Round(res.TestQ_Ls, 2);
-                record.TestVacuum2 = Math.Round(avgH, 2);
-
-                if (!_model.EnableEta1Test || p22 > exportP)
-                {
-                    exportP = p22;
-                    exportEta = eta2;
-                }
-                var etaP2Flag = AirParaCalculator.JudgeRange(exportP, _model.P2Lo, _model.P2Hi);
-                var etaValFlag = AirParaCalculator.JudgeRange(exportEta, _model.EfficLo, _model.EfficHi);
-
-                snap = CurrentSnapshot with
-                {
-                    ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
-                    StepMessage = L("StepEfficiency2Finish", "Efficiency 2 Test Finish"),
-                    StepIndex = _stepIndex,
-                    TotalSteps = _totalSteps,
-                    StepProgress = 1,
-                    StepRemainingSeconds = 0,
-                    InletPower = MeasuredField.FromValue(exportP, etaP2Flag),
-                    InletEfficiency = MeasuredField.FromValue(exportEta, etaValFlag)
-                };
-                Publish(snap);
-            }
-
-            if (_model.EnableEta3Test)
-            {
-                _stepIndex++;
-                if (!await TrySetChannelAsync(1, false, ct) || !await TrySetChannelAsync(2, false, ct)
-                    || !await TrySetChannelAsync(3, false, ct) || !await TrySetChannelAsync(4, true, ct))
-                {
-                    await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
-                    return null;
-                }
-                if (!await WaitPhaseAsync(L("StepEfficiency3", "Efficiency 3 Test"), _model.EtaTime3, startedAt, ct))
-                {
-                    await AbortTestAsync(L("ErrPowerOff", "Power Off - Test Fail"), ct);
-                    return null;
-                }
-                var samples = await CollectSamplesAsync(3, calib.KShutH, applyShutH: false, ct);
-                if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
-
-                var avgElec = samples.Value.AvgElectric;
-                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
-                var res = AirParaCalculator.ComputeIec(new IecComputeInput(
-                    _model.PHosize3, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
-                    _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
-
-                double p3 = Math.Round(calib.KP2 * res.TestP2, 3);
-                double eta3 = Math.Round(calib.KEta * AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power), 3);
-
-                record.TestP3 = Math.Round(p3, 2);
-                record.TestEta3 = Math.Round(eta3, 2);
-                record.TestPow3 = Math.Round(avgElec.Power, 2);
-                record.TestCur3 = Math.Round(avgElec.Current, 2);
-                record.TestQ3 = Math.Round(res.TestQ_Ls, 2);
-                record.TestVacuum3 = Math.Round(avgH, 2);
-
-                if ((!_model.EnableEta1Test && !_model.EnableEta2Test) || p3 > exportP)
-                {
-                    exportP = p3;
-                    exportEta = eta3;
-                }
-                var etaP2Flag = AirParaCalculator.JudgeRange(exportP, _model.P2Lo, _model.P2Hi);
-                var etaValFlag = AirParaCalculator.JudgeRange(exportEta, _model.EfficLo, _model.EfficHi);
-
-                snap = CurrentSnapshot with
-                {
-                    ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
-                    StepMessage = L("StepEfficiency3Finish", "Efficiency 3 Test Finish"),
-                    StepIndex = _stepIndex,
-                    TotalSteps = _totalSteps,
-                    StepProgress = 1,
-                    StepRemainingSeconds = 0,
-                    InletPower = MeasuredField.FromValue(exportP, etaP2Flag),
-                    InletEfficiency = MeasuredField.FromValue(exportEta, etaValFlag)
-                };
-                Publish(snap);
-            }
-
-            if (_model.EnableVacTest)
-            {
-                _stepIndex++;
-                if (!await TrySetChannelAsync(1, true, ct) || !await TrySetChannelAsync(2, true, ct))
-                {
-                    await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
-                    return null;
-                }
-
-                if (!await WaitPhaseAsync(L("StepVacuum", "Vacuum Test"), _model.VacTime, startedAt, ct))
-                {
-                    await AbortTestAsync(L("ErrPowerOff", "Power Off - Test Fail"), ct);
-                    return null;
-                }
-                var samples = await CollectSamplesAsync(3, calib.KShutH, applyShutH: true, ct);
-                if (samples == null) { await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct); return null; }
-
-                var avgElec = samples.Value.AvgElectric;
-                var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
-                var res = AirParaCalculator.ComputeIec(new IecComputeInput(
-                    0, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
-                    _model.RotateVol, env.Temperature, env.Humidity, env.AtmosphericPressure));
-
-                double hVal = Math.Round(res.CorrectH, 2);
-                var hStatus = AirParaCalculator.JudgeRange(hVal, _model.VacuumLo, _model.VacuumHi);
-                record.TestVacuum = hVal;
-
-                snap = CurrentSnapshot with
-                {
-                    ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
-                    StepMessage = L("StepVacuumFinish", "Vacuum Test Finish"),
-                    StepIndex = _stepIndex,
-                    TotalSteps = _totalSteps,
-                    StepProgress = 1,
-                    StepRemainingSeconds = 0,
-                    MaxVacuum = MeasuredField.FromValue(hVal, hStatus)
-                };
-                Publish(snap);
-            }
-
-            bool isNg =
-                CurrentSnapshot.OpenFlow.Status == JudgementStatus.Ng ||
-                CurrentSnapshot.OpenPower.Status == JudgementStatus.Ng ||
-                CurrentSnapshot.OpenCurrent.Status == JudgementStatus.Ng ||
-                CurrentSnapshot.InletPower.Status == JudgementStatus.Ng ||
-                CurrentSnapshot.InletEfficiency.Status == JudgementStatus.Ng ||
-                CurrentSnapshot.MaxVacuum.Status == JudgementStatus.Ng;
+            // 总判定改为「任一判定项 NG 即 NG」：v3 起每个步骤按自己的限值判六项，
+            // 只看六个汇总字段会漏掉效率 2 的功率超差这类情况。
+            bool isNg = judgements.Any(j => j.IsNg);
 
             var overall = isNg ? JudgementStatus.Ng : JudgementStatus.Ok;
             record.ExportP = Math.Round(exportP, 2);
@@ -869,6 +637,315 @@ public sealed class TestEngine
         }
     }
 
+    /// <summary>
+    /// 一次测试序列的共享状态。步骤顺序可配之后，五个步骤不再是一段顺序代码，
+    /// 而是被分发器逐个调用，因此这些值必须有个共同载体。
+    /// </summary>
+    private sealed class TestRunState
+    {
+        public required TestRecord Record { get; init; }
+        public required CalibrationProfile Calibration { get; init; }
+        public required EnvironmentReading Environment { get; init; }
+        public required DateTime StartedAt { get; init; }
+        public required TestSnapshot Snapshot { get; set; }
+
+        public List<StepJudgement> Judgements { get; } = new();
+
+        /// <summary>效率档中吸入功率最大的一次（界面「吸入功率/效率」显示的就是它）。</summary>
+        public double ExportP { get; set; }
+        public double ExportEta { get; set; }
+        public string ExportStep { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// 按步骤设置继电器通道。顺序可配之后这里必须显式穷举每一步的气路组合，
+    /// 不能依赖「上一步留下的状态」。
+    /// </summary>
+    private async Task<bool> ApplyStepChannelsAsync(string step, CancellationToken ct)
+    {
+        // 与配方页「预演执行计划」共用同一份通道表：现场看到的次序/气路就是机器要跑的。
+        // foreach 里提前返回保留了原来的 && 短路语义（某路失败就不再继续设后面的路）。
+        foreach (var (channel, on) in TestSteps.Channels(step))
+        {
+            if (!await TrySetChannelAsync(channel, on, ct)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>全开步骤：孔板 OpenHosize，判六项（含吸入功率/效率）。</summary>
+    private async Task<bool> RunOpenStepAsync(TestRunState ctx, CancellationToken ct)
+    {
+        _stepIndex++;
+        if (!await ApplyStepChannelsAsync(TestSteps.Open, ct))
+        {
+            await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
+            return false;
+        }
+
+        if (!await WaitPhaseAsync(L("StepFullOpen", "Full Open Test"),
+                TestSteps.Duration(_model, TestSteps.Open), ctx.StartedAt, ct))
+        {
+            await AbortTestAsync(L("ErrPowerOff", "Power Off - Test Fail"), ct);
+            return false;
+        }
+
+        var samples = await CollectSamplesAsync(3, ctx.Calibration.KShutH, applyShutH: false, ct);
+        if (samples == null)
+        {
+            await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct);
+            return false;
+        }
+
+        var avgElec = samples.Value.AvgElectric;
+        var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
+        var res = AirParaCalculator.ComputeIec(new IecComputeInput(
+            TestSteps.HoleSize(_model, TestSteps.Open),
+            avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
+            _model.RotateVol, ctx.Environment.Temperature, ctx.Environment.Humidity,
+            ctx.Environment.AtmosphericPressure));
+
+        double rawQ = _model.UnitIsLiterPerSec ? res.TestQ_Ls : res.TestQ_M3Min;
+        double qVal = ctx.Calibration.KOpenQ * Math.Round(rawQ, 3);
+        double pVal = ctx.Calibration.KOpenPow * Math.Round(avgElec.Power, 3);
+        double curVal = ctx.Calibration.KOpenCur * Math.Round(avgElec.Current, 2);
+        double vacVal = Math.Round(res.CorrectH, 2);
+        // 全开阶段同样能算出吸入功率与效率（同一组压力/功率/孔径），以前只是没记录。
+        double openP2 = Math.Round(ctx.Calibration.KP2 * res.TestP2, 3);
+        double openEta = Math.Round(
+            ctx.Calibration.KEta * AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power), 3);
+
+        var limits = _model.GetStepLimit(TestSteps.Open);
+        var qStatus = JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Flow, qVal, limits.QLo, limits.QHi);
+        var pStatus = JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Power, pVal, limits.PowerLo, limits.PowerHi);
+        var cStatus = JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Current, curVal, limits.CurLo, limits.CurHi);
+        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Vacuum, vacVal, limits.VacLo, limits.VacHi);
+        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.InletPower, openP2, limits.P2Lo, limits.P2Hi);
+        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.InletEfficiency, openEta, limits.EfficLo, limits.EfficHi);
+
+        ctx.Record.TestQ = Math.Round(qVal, 2);
+        ctx.Record.TestOpenPower = Math.Round(pVal, 2);
+        ctx.Record.TestOpenCurrent = Math.Round(curVal, 2);
+        ctx.Record.TestOpenVac = vacVal;
+        ctx.Record.TestOpenP2 = Math.Round(openP2, 2);
+        ctx.Record.TestOpenEta = Math.Round(openEta, 2);
+
+        ctx.Snapshot = CurrentSnapshot with
+        {
+            ElapsedSeconds = (int)(DateTime.UtcNow - ctx.StartedAt).TotalSeconds,
+            StepMessage = L("StepFullOpenFinish", "Full Open Test Finish"),
+            StepIndex = _stepIndex,
+            TotalSteps = _totalSteps,
+            StepProgress = 1,
+            StepRemainingSeconds = 0,
+            OpenFlow = MeasuredField.FromValue(qVal, qStatus),
+            OpenPower = MeasuredField.FromValue(pVal, pStatus),
+            OpenCurrent = MeasuredField.FromValue(curVal, cStatus),
+            StepJudgements = ctx.Judgements.ToArray()
+        };
+        Publish(ctx.Snapshot);
+        return true;
+    }
+
+    /// <summary>
+    /// 效率档步骤（效率1/2/3）。三档的差异只有孔板、时长、通道组合和记录字段，
+    /// 顺序可配之后必须合并成一个方法，否则「谁先执行」的规则会散落在三处。
+    /// </summary>
+    private async Task<bool> RunEfficiencyStepAsync(TestRunState ctx, string step, CancellationToken ct)
+    {
+        var (label, time, hole) = EfficiencyMeta(step);
+
+        _stepIndex++;
+        if (!await ApplyStepChannelsAsync(step, ct))
+        {
+            await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
+            return false;
+        }
+
+        if (!await WaitPhaseAsync(label, time, ctx.StartedAt, ct))
+        {
+            await AbortTestAsync(L("ErrPowerOff", "Power Off - Test Fail"), ct);
+            return false;
+        }
+
+        var samples = await CollectSamplesAsync(3, ctx.Calibration.KShutH, applyShutH: false, ct);
+        if (samples == null)
+        {
+            await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct);
+            return false;
+        }
+
+        var avgElec = samples.Value.AvgElectric;
+        var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
+        var res = AirParaCalculator.ComputeIec(new IecComputeInput(
+            hole, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
+            _model.RotateVol, ctx.Environment.Temperature, ctx.Environment.Humidity,
+            ctx.Environment.AtmosphericPressure));
+
+        double p2 = Math.Round(ctx.Calibration.KP2 * res.TestP2, 3);
+        // 效率分子必须用未乘 KP2 的原始 TestP2（对应 VB6 ComputeEta 读 g_AirPara.TestP2）
+        double eta = Math.Round(
+            ctx.Calibration.KEta * AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power), 3);
+        double power = Math.Round(avgElec.Power, 2);
+        double current = Math.Round(avgElec.Current, 2);
+        double flow = Math.Round(res.TestQ_Ls, 2);
+        double vacuum = Math.Round(avgH, 2);
+
+        AssignEfficiencyRecord(ctx.Record, step, p2, eta, power, current, flow, vacuum);
+
+        var limits = _model.GetStepLimit(step);
+        JudgeEfficiencyStep(ctx.Judgements, limits, p2, eta, power, current, flow, vacuum);
+
+        // 旧规则是「效率1 无条件赋值，2/3 只在更大时覆盖」，隐含了固定顺序。
+        // 顺序可配后改成「第一个执行到的效率档无条件赋值」，语义与默认顺序完全一致。
+        if (string.IsNullOrEmpty(ctx.ExportStep) || p2 > ctx.ExportP)
+        {
+            ctx.ExportP = p2;
+            ctx.ExportEta = eta;
+            ctx.ExportStep = step;
+        }
+
+        var exportLimits = _model.GetStepLimit(ctx.ExportStep);
+        var p2Flag = FlagIf(exportLimits, JudgeItemKeys.InletPower, ctx.ExportP, exportLimits.P2Lo, exportLimits.P2Hi);
+        var etaFlag = FlagIf(exportLimits, JudgeItemKeys.InletEfficiency, ctx.ExportEta, exportLimits.EfficLo, exportLimits.EfficHi);
+
+        ctx.Snapshot = CurrentSnapshot with
+        {
+            ElapsedSeconds = (int)(DateTime.UtcNow - ctx.StartedAt).TotalSeconds,
+            StepMessage = EfficiencyFinishMessage(step),
+            StepIndex = _stepIndex,
+            TotalSteps = _totalSteps,
+            StepProgress = 1,
+            StepRemainingSeconds = 0,
+            InletPower = MeasuredField.FromValue(ctx.ExportP, p2Flag),
+            InletEfficiency = MeasuredField.FromValue(ctx.ExportEta, etaFlag),
+            InletLimitStep = ctx.ExportStep,
+            StepJudgements = ctx.Judgements.ToArray()
+        };
+        Publish(ctx.Snapshot);
+        return true;
+    }
+
+    /// <summary>全闭步骤：无孔板，风量/吸入功率/效率按 0 参与判定。</summary>
+    private async Task<bool> RunVacuumStepAsync(TestRunState ctx, CancellationToken ct)
+    {
+        _stepIndex++;
+        if (!await ApplyStepChannelsAsync(TestSteps.Vac, ct))
+        {
+            await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
+            return false;
+        }
+
+        if (!await WaitPhaseAsync(L("StepVacuum", "Vacuum Test"),
+                TestSteps.Duration(_model, TestSteps.Vac), ctx.StartedAt, ct))
+        {
+            await AbortTestAsync(L("ErrPowerOff", "Power Off - Test Fail"), ct);
+            return false;
+        }
+
+        var samples = await CollectSamplesAsync(3, ctx.Calibration.KShutH, applyShutH: true, ct);
+        if (samples == null)
+        {
+            await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct);
+            return false;
+        }
+
+        var avgElec = samples.Value.AvgElectric;
+        var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
+        var res = AirParaCalculator.ComputeIec(new IecComputeInput(
+            0, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
+            _model.RotateVol, ctx.Environment.Temperature, ctx.Environment.Humidity,
+            ctx.Environment.AtmosphericPressure));
+
+        double hVal = Math.Round(res.CorrectH, 2);
+        double vacQ = Math.Round(res.TestQ_Ls, 2);
+        double vacP2 = Math.Round(ctx.Calibration.KP2 * res.TestP2, 3);
+        double vacEta = Math.Round(
+            ctx.Calibration.KEta * AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power), 3);
+        double vacPower = Math.Round(avgElec.Power, 2);
+        double vacCurrent = Math.Round(avgElec.Current, 2);
+
+        var limits = _model.GetStepLimit(TestSteps.Vac);
+        var hStatus = JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Vacuum, hVal, limits.VacLo, limits.VacHi);
+        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Power, vacPower, limits.PowerLo, limits.PowerHi);
+        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Current, vacCurrent, limits.CurLo, limits.CurHi);
+        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Flow, vacQ, limits.QLo, limits.QHi);
+        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.InletPower, vacP2, limits.P2Lo, limits.P2Hi);
+        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.InletEfficiency, vacEta, limits.EfficLo, limits.EfficHi);
+
+        ctx.Record.TestVacuum = hVal;
+        ctx.Record.TestVacPower = vacPower;
+        ctx.Record.TestVacCurrent = vacCurrent;
+        ctx.Record.TestVacQ = vacQ;
+        ctx.Record.TestVacP2 = vacP2;
+        ctx.Record.TestVacEta = vacEta;
+
+        ctx.Snapshot = CurrentSnapshot with
+        {
+            ElapsedSeconds = (int)(DateTime.UtcNow - ctx.StartedAt).TotalSeconds,
+            StepMessage = L("StepVacuumFinish", "Vacuum Test Finish"),
+            StepIndex = _stepIndex,
+            TotalSteps = _totalSteps,
+            StepProgress = 1,
+            StepRemainingSeconds = 0,
+            MaxVacuum = MeasuredField.FromValue(hVal, hStatus),
+            StepJudgements = ctx.Judgements.ToArray()
+        };
+        Publish(ctx.Snapshot);
+        return true;
+    }
+
+    private (string Label, int Time, double Hole) EfficiencyMeta(string step) => (
+        step switch
+        {
+            TestSteps.Eta1 => L("StepEfficiency1", "Efficiency 1 Test"),
+            TestSteps.Eta2 => L("StepEfficiency2", "Efficiency 2 Test"),
+            _ => L("StepEfficiency3", "Efficiency 3 Test")
+        },
+        // 时长与孔板走共享映射，预演面板拿到的就是这里的数字。
+        TestSteps.Duration(_model, step),
+        TestSteps.HoleSize(_model, step));
+
+    private string EfficiencyFinishMessage(string step) => step switch
+    {
+        TestSteps.Eta1 => L("StepEfficiencyFinish", "Efficiency Test Finish"),
+        TestSteps.Eta2 => L("StepEfficiency2Finish", "Efficiency 2 Test Finish"),
+        _ => L("StepEfficiency3Finish", "Efficiency 3 Test Finish")
+    };
+
+    /// <summary>三档效率各自写自己的记录字段，不能混用（报告与回算都按这些列取数）。</summary>
+    private static void AssignEfficiencyRecord(
+        TestRecord record, string step,
+        double p2, double eta, double power, double current, double flow, double vacuum)
+    {
+        switch (step)
+        {
+            case TestSteps.Eta1:
+                record.TestP2 = Math.Round(p2, 2);
+                record.TestEta = Math.Round(eta, 2);
+                record.TestPow1 = power;
+                record.TestCur1 = current;
+                record.TestQ1 = flow;
+                record.TestVacuum1 = vacuum;
+                break;
+            case TestSteps.Eta2:
+                record.TestP22 = Math.Round(p2, 2);
+                record.TestEta2 = Math.Round(eta, 2);
+                record.TestPow2 = power;
+                record.TestCur2 = current;
+                record.TestQ2 = flow;
+                record.TestVacuum2 = vacuum;
+                break;
+            case TestSteps.Eta3:
+                record.TestP3 = Math.Round(p2, 2);
+                record.TestEta3 = Math.Round(eta, 2);
+                record.TestPow3 = power;
+                record.TestCur3 = current;
+                record.TestQ3 = flow;
+                record.TestVacuum3 = vacuum;
+                break;
+        }
+    }
+
     private async Task TurnOffRedLightAfterDelayAsync(int seconds, CancellationToken ct)
     {
         try
@@ -885,6 +962,47 @@ public sealed class TestEngine
     /// 板卡掉线或应答不符时气缸不动作，但流程照常走完，会基于错误气路算出 TestQ/TestP2/TestVacuum
     /// 并写库、判 OK/NG —— 属于静默错数据。驱动层已能返回 false，这里必须接住。
     /// </summary>
+    /// <summary>判定一项并记入明细；返回状态供界面行直接复用，避免二次计算。</summary>
+    private static JudgementStatus Judge(
+        List<StepJudgement> list, string step, string itemKey, double value, double lo, double hi)
+    {
+        var status = AirParaCalculator.JudgeRange(value, lo, hi);
+        list.Add(new StepJudgement(step, itemKey, value, lo, hi, status));
+        return status;
+    }
+
+    /// <summary>
+    /// 按配方开关决定是否判定。关掉的指标照常测量、照常落库与进报告，
+    /// 只是不参与 OK/NG 汇总，所以这里返回 NotTested 而不是 Ok。
+    /// </summary>
+    private static JudgementStatus JudgeIf(
+        List<StepJudgement> list, ModelStepLimit limits, string itemKey, double value, double lo, double hi)
+        => limits.IsJudged(itemKey)
+            ? Judge(list, limits.Step, itemKey, value, lo, hi)
+            : JudgementStatus.NotTested;
+
+    private static JudgementStatus FlagIf(ModelStepLimit limits, string itemKey, double value, double lo, double hi)
+        => limits.IsJudged(itemKey)
+            ? AirParaCalculator.JudgeRange(value, lo, hi)
+            : JudgementStatus.NotTested;
+
+    /// <summary>
+    /// 效率步骤判六项：吸入功率、吸入效率，以及本步实测的功率/电流/风量/真空度。
+    /// 后四项在 v2 之前只记录不判定，导致「效率 2 阶段电流超差」这类问题被静默放过。
+    /// v3 起每项还受配方开关控制（<see cref="ModelStepLimit.IsJudged"/>）。
+    /// </summary>
+    private static void JudgeEfficiencyStep(
+        List<StepJudgement> list, ModelStepLimit limits,
+        double p2, double eta, double power, double current, double flow, double vacuum)
+    {
+        JudgeIf(list, limits, JudgeItemKeys.InletPower, p2, limits.P2Lo, limits.P2Hi);
+        JudgeIf(list, limits, JudgeItemKeys.InletEfficiency, eta, limits.EfficLo, limits.EfficHi);
+        JudgeIf(list, limits, JudgeItemKeys.Power, power, limits.PowerLo, limits.PowerHi);
+        JudgeIf(list, limits, JudgeItemKeys.Current, current, limits.CurLo, limits.CurHi);
+        JudgeIf(list, limits, JudgeItemKeys.Flow, flow, limits.QLo, limits.QHi);
+        JudgeIf(list, limits, JudgeItemKeys.Vacuum, vacuum, limits.VacLo, limits.VacHi);
+    }
+
     private async Task<bool> TrySetChannelAsync(int channel, bool on, CancellationToken ct)
     {
         bool ok;

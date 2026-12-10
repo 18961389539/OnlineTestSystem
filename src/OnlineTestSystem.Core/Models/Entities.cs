@@ -77,6 +77,99 @@ public class VacuumModelSetting
     /// </summary>
     public string CalibrationProfileKey { get; set; } = string.Empty;
 
+    // ── 分步限值（v3）─────────────────────────────────────────────────
+    // 六组上下限自 v3 起随步骤独立：不同孔板下的吸入功率/效率量级差一个数量级，
+    // 用一套全局值必然误判。上方那些全局字段降级为「新建配方时的初始值」，
+    // 运行时判定一律读这里，避免又变成双真源。
+
+    public List<ModelStepLimit> StepLimits { get; set; } = new();
+
+    /// <summary>
+    /// 测试步骤的执行顺序（逗号分隔，见 <see cref="TestSteps"/>）。
+    ///
+    /// 空串 = 默认顺序 全开 → 效率1 → 效率2 → 效率3 → 全闭，这也是 v3.3 之前写死的顺序，
+    /// 所以老库、老配置包不需要回填。配置里漏掉的步骤按默认顺序补在后面，
+    /// 未知标识直接忽略 —— 顺序表永远不会让某个步骤「消失」。
+    /// </summary>
+    public string StepOrder { get; set; } = string.Empty;
+
+    /// <summary>归一化后的执行顺序：已配置的在前，未配置的按默认顺序补齐。</summary>
+    public IReadOnlyList<string> EffectiveStepOrder
+    {
+        get
+        {
+            var configured = TestSteps.ParseItems(StepOrder)
+                .Select(raw => TestSteps.All.FirstOrDefault(
+                    step => string.Equals(step, raw, StringComparison.OrdinalIgnoreCase)))
+                .Where(step => step != null)
+                .Select(step => step!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            foreach (var step in TestSteps.All)
+            {
+                if (!configured.Contains(step, StringComparer.OrdinalIgnoreCase))
+                    configured.Add(step);
+            }
+            return configured;
+        }
+    }
+
+    /// <summary>该步骤是否启用（顺序表只管先后，不管开关）。</summary>
+    public bool IsStepEnabled(string step) => step switch
+    {
+        TestSteps.Open => EnableOpenTest,
+        TestSteps.Eta1 => EnableEta1Test,
+        TestSteps.Eta2 => EnableEta2Test,
+        TestSteps.Eta3 => EnableEta3Test,
+        _ => EnableVacTest
+    };
+
+    /// <summary>
+    /// 取某步骤的限值。缺失时不写回集合，而是按旧共享值临时兜底 ——
+    /// 只读路径（报告复算、历史回看）不应该产生副作用。
+    /// </summary>
+    public ModelStepLimit GetStepLimit(string step)
+        => StepLimits.FirstOrDefault(x => string.Equals(x.Step, step, StringComparison.OrdinalIgnoreCase))
+           ?? SeedStepLimit(this, step);
+
+    /// <summary>补齐缺失的步骤限值；返回是否补过，供保存流程决定要不要落盘。</summary>
+    public bool EnsureStepLimits()
+    {
+        bool changed = false;
+        foreach (var step in TestSteps.All)
+        {
+            if (StepLimits.Any(x => string.Equals(x.Step, step, StringComparison.OrdinalIgnoreCase)))
+                continue;
+            StepLimits.Add(SeedStepLimit(this, step));
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>
+    /// v2 → v3 兼容：用旧的全局共享值生成某步骤的初始限值。
+    /// 老库、老配置包导入后所有步骤都拿到同一套值，行为与升级前一致，
+    /// 现场再按实际孔板逐个调整。
+    /// </summary>
+    public static ModelStepLimit SeedStepLimit(VacuumModelSetting model, string step) => new()
+    {
+        ModelId = model.Id,
+        Step = step,
+        PowerLo = model.OpenPowerLo,
+        PowerHi = model.OpenPowerHi,
+        CurLo = model.OpenCurLo,
+        CurHi = model.OpenCurHi,
+        QLo = model.QLo,
+        QHi = model.QHi,
+        VacLo = model.VacuumLo,
+        VacHi = model.VacuumHi,
+        P2Lo = model.P2Lo,
+        P2Hi = model.P2Hi,
+        EfficLo = model.EfficLo,
+        EfficHi = model.EfficHi
+    };
+
     public DateTime AddTime { get; set; } = DateTime.Now;
 }
 
@@ -117,6 +210,19 @@ public class TestRecord
     public double TestVacuum1 { get; set; }
     public double TestVacuum2 { get; set; }
     public double TestVacuum3 { get; set; }
+
+    // ── 全开 / 全闭阶段的派生量（v3.3）─────────────────────────────────
+    // 六项判定全部可配之后，全开也会判真空度与吸入功率/效率、全闭也会判功率/电流/风量，
+    // 这些值以前只在内存里算过、从不落库：报告看不到，事后也无法复算。
+    // 0 一律视为「该记录没有这一项」（老记录或当时未启用），报告据此跳过，不伪造 NG 行。
+    public double TestOpenVac { get; set; }
+    public double TestOpenP2 { get; set; }
+    public double TestOpenEta { get; set; }
+    public double TestVacPower { get; set; }
+    public double TestVacCurrent { get; set; }
+    public double TestVacQ { get; set; }
+    public double TestVacP2 { get; set; }
+    public double TestVacEta { get; set; }
 
     public string Unit { get; set; } = "L/s";
 

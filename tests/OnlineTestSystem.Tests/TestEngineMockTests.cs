@@ -186,6 +186,29 @@ public class TestEngineMockTests
             NgTime = 1
         };
 
+        // v3：六组限值随步骤独立。Mock 在全开阶段的真空度只有 1.85/3≈0.6 kPa，
+        // 不能沿用全闭那套 2~40，否则按「每步都判定」的新规则会被判 NG。
+        // 这里只放宽新增判定项，原有的功率/电流/吸入功率/效率限值保持不动，
+        // 以免把「happy path 能过」的测试变成「限值随便填」。
+        model.EnsureStepLimits();
+        var openStep = model.GetStepLimit(TestSteps.Open);
+        openStep.VacLo = 0;
+        openStep.VacHi = 10;
+        var eta1Step = model.GetStepLimit(TestSteps.Eta1);
+        eta1Step.PowerLo = 0;
+        eta1Step.PowerHi = 5000;
+        eta1Step.CurLo = 0;
+        eta1Step.CurHi = 50;
+        eta1Step.QLo = 0;
+        eta1Step.QHi = 500;
+        eta1Step.VacLo = 0;
+        eta1Step.VacHi = 200;
+        var vacStep = model.GetStepLimit(TestSteps.Vac);
+        vacStep.PowerLo = 0;
+        vacStep.PowerHi = 5000;
+        vacStep.CurLo = 0;
+        vacStep.CurHi = 50;
+
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
@@ -207,11 +230,172 @@ public class TestEngineMockTests
         Assert.True(record.TestQ > 0);
         Assert.True(record.TestP2 > 0);
         Assert.True(record.TestVacuum > 0);
+        // v3.3：全开/全闭的派生量必须落库，否则报告与回算都看不到
+        Assert.True(record.TestOpenVac > 0, "open vacuum must be persisted");
+        Assert.True(record.TestOpenP2 > 0, "open inlet power must be persisted");
+        Assert.True(record.TestOpenEta > 0, "open efficiency must be persisted");
+        Assert.True(record.TestVacPower > 0, "closed power must be persisted");
+        Assert.True(record.TestVacCurrent > 0, "closed current must be persisted");
         // 锁定 VB6 口径：全闭真空度 Mock 原始值约 16.8 kPa，除 3 后应落在 5.2~6.1
         // 若误用原始最大值则会是 16.4~17.2，此断言可拦截口径回退
         Assert.InRange(record.TestVacuum, 5.2, 6.1);
         Assert.True(hw.MockState.GreenLightOn);
         Assert.False(hw.MockState.RedLightOn);
+    }
+
+    /// <summary>
+    /// 判定项开关：同一组超差数据，勾着就是 NG，取消勾选后不参与判定 ——
+    /// 但实测值仍然写进记录（「不判但仍记录」是产品约定，不能退化成不测）。
+    /// </summary>
+    [Fact]
+    public async Task RunSingleTestSequence_UnjudgedItem_DoesNotFailButIsStillRecorded()
+    {
+        static VacuumModelSetting BuildModel()
+        {
+            var model = new VacuumModelSetting
+            {
+                ModelName = "TEST-TOGGLE",
+                EnableOpenTest = true,
+                EnableVacTest = true,
+                LegacyDivideMaxHBy3 = true,
+                OpenPowerLo = 0,
+                OpenPowerHi = 5000,
+                QLo = 0,
+                QHi = 500,
+                OpenCurLo = 0,
+                OpenCurHi = 50,
+                VacuumLo = 2,
+                VacuumHi = 40,
+                QTime = 1,
+                VacTime = 1,
+                OpenHosize = 50,
+                RotateVol = 220,
+                UnitIsLiterPerSec = true,
+                NgTime = 1
+            };
+            model.EnsureStepLimits();
+            // Mock 在全开阶段的真空度只有 1.85/3≈0.6 kPa，放宽全开真空度，
+            // 让本用例的 NG 只可能来自「全闭功率」这一项。
+            var open = model.GetStepLimit(TestSteps.Open);
+            open.VacLo = 0;
+            open.VacHi = 10;
+            // 全闭功率限值故意设成不可能通过，用来验证「关掉判定后不再拦」
+            var vac = model.GetStepLimit(TestSteps.Vac);
+            vac.PowerLo = 10000;
+            vac.PowerHi = 20000;
+            return model;
+        }
+
+        static TestEngine BuildEngine(HardwareManager hw, VacuumModelSetting model, AppRuntimeSettings settings)
+        {
+            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+            engine.UpdateConfiguration(
+                model, settings,
+                new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 },
+                new CalibrationProfile { ProfileKey = "Amend3b", StandardVoltage = 120 });
+            return engine;
+        }
+
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+
+        // ① 勾着判定 → 功率远超上限，整机 NG
+        await using (var hw = new HardwareManager())
+        {
+            var model = BuildModel();
+            await hw.ApplySettingsAsync(settings, model.RotateVol);
+            hw.MockState.CleanerPoweredOn = true;
+
+            var record = await BuildEngine(hw, model, settings).RunSingleTestSequenceAsync(
+                new ElectricReading(220, 3.45, 690, 50),
+                new EnvironmentReading(20, 60, 101.3),
+                CancellationToken.None);
+
+            Assert.NotNull(record);
+            Assert.Equal("NG", record.TestValue);
+        }
+
+        // ② 关掉「全闭·功率」判定 → 同样数据判 OK，但功率值照样落库
+        await using (var hw = new HardwareManager())
+        {
+            var model = BuildModel();
+            var vac = model.GetStepLimit(TestSteps.Vac);
+            vac.JudgedItems = TestSteps.FormatItems(
+                TestSteps.DefaultItems(TestSteps.Vac).Where(x => x != JudgeItemKeys.Power));
+
+            await hw.ApplySettingsAsync(settings, model.RotateVol);
+            hw.MockState.CleanerPoweredOn = true;
+
+            var record = await BuildEngine(hw, model, settings).RunSingleTestSequenceAsync(
+                new ElectricReading(220, 3.45, 690, 50),
+                new EnvironmentReading(20, 60, 101.3),
+                CancellationToken.None);
+
+            Assert.NotNull(record);
+            Assert.Equal("OK", record.TestValue);
+            // 记录里仍有全闭真空度，说明「不判」不等于「不测」
+            Assert.True(record.TestVacuum > 0);
+        }
+    }
+
+    /// <summary>
+    /// 步骤顺序可配：把全闭排到全开前面，两个步骤都必须真的执行，
+    /// 且顺序要冻结进规格快照（否则事后无法解释「为什么先测的全闭」）。
+    /// </summary>
+    [Fact]
+    public async Task RunSingleTestSequence_RespectsConfiguredStepOrder()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            ModelName = "TEST-ORDER",
+            EnableOpenTest = true,
+            EnableVacTest = true,
+            LegacyDivideMaxHBy3 = true,
+            OpenPowerLo = 0,
+            OpenPowerHi = 5000,
+            QLo = 0,
+            QHi = 500,
+            OpenCurLo = 0,
+            OpenCurHi = 50,
+            VacuumLo = 2,
+            VacuumHi = 40,
+            QTime = 1,
+            VacTime = 1,
+            OpenHosize = 50,
+            RotateVol = 220,
+            UnitIsLiterPerSec = true,
+            NgTime = 1,
+            StepOrder = $"{TestSteps.Vac},{TestSteps.Open}"
+        };
+        model.EnsureStepLimits();
+        var openStep = model.GetStepLimit(TestSteps.Open);
+        openStep.VacLo = 0;
+        openStep.VacHi = 10;
+
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        engine.UpdateConfiguration(
+            model, settings,
+            new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 },
+            new CalibrationProfile { ProfileKey = "Amend3b", StandardVoltage = 120 });
+
+        var record = await engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+
+        Assert.NotNull(record);
+        Assert.Equal("OK", record.TestValue);
+        Assert.True(record.TestQ > 0, "full-open step must still run");
+        Assert.True(record.TestVacuum > 0, "full-closed step must still run");
+
+        var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
+        Assert.NotNull(snapshot);
+        // 快照只冻结启用步骤的执行顺序：本用例只开了全开与全堵，效率档不应出现在里面。
+        Assert.Equal($"{TestSteps.Vac},{TestSteps.Open}", snapshot!.StepOrder);
     }
 
     [Fact]

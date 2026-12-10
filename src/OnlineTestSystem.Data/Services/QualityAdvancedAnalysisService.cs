@@ -389,6 +389,12 @@ public class QualityAdvancedAnalysisService
         var keys = new List<string>();
         if (!string.Equals(before.Steps, after.Steps, StringComparison.Ordinal))
             keys.Add(QualityChangeKeys.Steps);
+
+        // 顺序走归一化键：老记录没有 StepOrder 字段，但当时跑的就是默认顺序，
+        // 直接比 null 会把「升级」误报成一次流程变更。
+        if (!string.Equals(before.StepOrderKey, after.StepOrderKey, StringComparison.Ordinal))
+            keys.Add(QualityChangeKeys.StepOrder);
+
         if (!string.Equals(before.CalibrationProfile, after.CalibrationProfile, StringComparison.OrdinalIgnoreCase))
             keys.Add(QualityChangeKeys.Calibration);
 

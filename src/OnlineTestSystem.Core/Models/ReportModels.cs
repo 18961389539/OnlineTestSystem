@@ -104,7 +104,16 @@ public sealed record ReportTexts(
     string UnitWatt,
     string UnitAmp,
     string UnitPercent,
-    string UnitKpa)
+    string UnitKpa,
+    // ── 全开 / 全闭阶段的派生量（v3.3）──────────────────────────────
+    string ItemOpenVacuum = "Open Vacuum",
+    string ItemOpenP2 = "Open Inlet Power",
+    string ItemOpenEta = "Open Efficiency",
+    string ItemVacPower = "Closed Power",
+    string ItemVacCurrent = "Closed Current",
+    string ItemVacQ = "Closed Air Flow",
+    string ItemVacP2 = "Closed Inlet Power",
+    string ItemVacEta = "Closed Efficiency")
 {
     public static ReportTexts Default { get; } = new(
         Title: "Product Performance Test Report",
