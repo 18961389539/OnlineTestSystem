@@ -287,6 +287,20 @@ public partial class ModelSettingsViewModel : ObservableObject
 
         PropertyChanged += (_, e) =>
         {
+            // 口径三项变了要重算"是否已自定义"，并决定要不要自动展开折叠区
+            if (e.PropertyName is nameof(LegacyDivideMaxHBy3)
+                or nameof(DcVoltageThreshold) or nameof(DcSeriesMultiplier))
+            {
+                RefreshCaliberState();
+            }
+
+            // 编辑中的机种是否就是生产中机种，决定编辑区顶部的影响提示是否显示
+            if (e.PropertyName is nameof(ActiveModelName) or nameof(EditingModelName))
+            {
+                OnPropertyChanged(nameof(IsEditingActiveModel));
+                OnPropertyChanged(nameof(ShowActiveModelImpactHint));
+            }
+
             if (e.PropertyName is nameof(EnableOpenTest) or nameof(EnableEta1Test)
                 or nameof(EnableEta2Test) or nameof(EnableEta3Test) or nameof(EnableVacTest)
                 or nameof(QTime) or nameof(EtaTime) or nameof(EtaTime2)
@@ -303,6 +317,11 @@ public partial class ModelSettingsViewModel : ObservableObject
                 nameof(ActivateBlockedReason) or nameof(ActivateToolTipDetail) or
                 nameof(FlowUnitLabel) or nameof(FlowColumnHeader) or nameof(UnitIsM3PerMin) or
                 nameof(EstimatedTestDurationSeconds) or nameof(EstimatedTestDurationText) or
+                // 折叠区的展开/收起与"是否自定义"只是展示态：点一下折叠就标脏的话，
+                // 保存按钮会凭空空亮，还会把「选用」锁住（CanActivate 要求 !IsDirty）。
+                nameof(IsCaliberExpanded) or nameof(HasCustomCaliber) or
+                nameof(HasCustomLegacyVacuum) or nameof(HasCustomDcSettings) or
+                nameof(IsEditingActiveModel) or nameof(ShowActiveModelImpactHint) or
                 nameof(IsDirty)))
             {
                 SetDirty(true);
@@ -385,6 +404,9 @@ public partial class ModelSettingsViewModel : ObservableObject
             : m.CalibrationProfileKey;
 
         LoadStepRows(m);
+
+        // 换了配方就看一眼口径：有自定义值必须展开，否则等于把改过的换算口径藏起来。
+        RefreshCaliberState(forceExpand: true);
     }
 
     // ── 分步限值表（v3）────────────────────────────────────────────────

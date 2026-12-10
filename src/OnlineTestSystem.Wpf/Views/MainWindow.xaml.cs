@@ -1012,6 +1012,8 @@ public partial class MainWindow : Window
                 if (overwrite != MessageBoxResult.Yes) return false;
             }
             if (!await _modelSettingsVm.SaveModelAsync(allowOverwrite)) return false;
+
+            await OfferActivateAfterSaveAsync();
         }
         else
         {
@@ -1031,6 +1033,34 @@ public partial class MainWindow : Window
             ? Loc.T("MsgRecipeSettingsSaved", "Recipe settings saved.")
             : Loc.T("MsgSystemSettingsSaved", "System settings saved."));
         return true;
+    }
+
+    /// <summary>
+    /// 保存完一个"不是当前生产机种"的配方后，顺手问一句要不要切过去。
+    /// 不问的话，用户还得回列表找到那一行再点"选用"——新建机种的收尾动作从来没结束过。
+    /// </summary>
+    private async Task OfferActivateAfterSaveAsync()
+    {
+        if (_modelSettingsVm is null) return;
+        if (_modelSettingsVm.IsSelectedModelActive) return; // 已经是生产机种，没有可问的
+
+        var answer = UiNotifier.ShowDialog(
+            this,
+            Loc.F("MsgConfirmActivateAfterSave",
+                "Recipe '{0}' was saved. Activate it as the production model now? If not, the test bench keeps the current model.",
+                _modelSettingsVm.ModelName.Trim()),
+            Loc.T("TitleActivateAfterSave", "Activate model"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.No);
+
+        if (answer != MessageBoxResult.Yes) return;
+
+        if (!await _modelSettingsVm.ActivateSelectedModelAsync())
+        {
+            // 选用失败的原因（权限 / 仍脏 / 主台正在测试）已由 VM 自己的提示说过，这里不再重复弹窗。
+            Log.Information("Activate after save was declined or failed; staying on the previous model");
+        }
     }
 
     private void OnNavTestBenchClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.TestBench);
