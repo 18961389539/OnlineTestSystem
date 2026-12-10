@@ -249,6 +249,64 @@
                          controls:ToolTipAssistant.Detail="{DynamicResource TipQaTabOverviewDetail}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="0,12,0,0">
+                            <!-- 一句话结论：把统计结果翻成"现在该干什么"。
+                                 非质量专家读不动 KPI/Cpk 表格，但能读懂"良率 96.8%，主要不良是全闭真空度"。 -->
+                            <Border Padding="14,12" Margin="0,0,0,12"
+                                    Visibility="{Binding HasConclusion, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <Border.Style>
+                                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                                        <Style.Triggers>
+                                            <!-- 语义色与判定条一致：风险红、关注黄、正常绿；无数据保持中性卡片色 -->
+                                            <DataTrigger Binding="{Binding Conclusion.Tone}" Value="Bad">
+                                                <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.DangerOutline}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Conclusion.Tone}" Value="Watch">
+                                                <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.WarningOutline}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Conclusion.Tone}" Value="Good">
+                                                <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.PassOutline}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                                VerticalAlignment="Center" Margin="14,0,0,0">
+                                        <Button Content="{DynamicResource QaConclusionOpenNg}"
+                                                Command="{Binding DrillDownTopNgCommand}"
+                                                Height="30" Padding="12,0" Margin="0,0,8,0"
+                                                Style="{StaticResource DialogButton}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource QaConclusionOpenNg}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipQaConclusionOpenNgDetail}"
+                                                Visibility="{Binding Conclusion.HasNgFocus,
+                                                             Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        <Button Content="{DynamicResource QaConclusionDeepDive}"
+                                                Command="{Binding ShowInsightsTabCommand}"
+                                                Height="30" Padding="12,0"
+                                                Style="{StaticResource DialogButton}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource QaConclusionDeepDive}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipQaConclusionDeepDiveDetail}" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource QaConclusionTitle}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                        <TextBlock Text="{Binding Conclusion.Headline}" TextWrapping="Wrap"
+                                                   FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Bold"
+                                                   Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding Conclusion.Detail}" TextWrapping="Wrap"
+                                                   FontSize="{DynamicResource FontSize.Caption}"
+                                                   Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,5,0,0"
+                                                   Visibility="{Binding HasConclusionDetail,
+                                                                Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
                             <!-- KPI -->
                             <UniformGrid Columns="6" Margin="0,0,-10,12">
                 <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,10,0">

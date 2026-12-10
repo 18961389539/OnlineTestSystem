@@ -61,6 +61,9 @@ public sealed partial class QualityStatsViewModel
         ApplyCapability(summary);
         ApplyDataHealth(summary.DataHealth);
         ApplyComparisons(summary.Comparisons);
+
+        // 结论要最后算：它读 NgReasons / Capability / Comparisons，前面铺完才拿得到完整数据。
+        RefreshConclusion();
     }
 
     private void ApplyTakt(TaktStats takt)

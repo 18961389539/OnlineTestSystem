@@ -52,6 +52,8 @@ public sealed partial class QualityStatsViewModel
         if (_summary == null) return;
         ApplyBuckets(_summary);
         ApplyComparisons(_summary.Comparisons);
+        // 目标良率直接决定结论卡的语义色档（达目标=关注，未达=风险），必须一起重算。
+        RefreshConclusion();
     }
 
     partial void OnTargetCpkChanged(double value)
