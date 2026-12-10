@@ -84,6 +84,9 @@ public partial class MainViewModel
                 _completionStepMessage = Loc.T("MsgDataSaveFail", "Data Save Fail");
                 StepMessage = _completionStepMessage;
                 ResultPersistenceStatus = ResultSaveState.Failed;
+                // 落库失败会进待补存队列：就绪灯的「待处理队列」立刻要变
+                RefreshPendingCount();
+                RefreshReadiness();
             });
         }
     }
@@ -181,6 +184,8 @@ public partial class MainViewModel
         try
         {
             var result = await _results.ReplayAsync();
+            RefreshPendingCount();
+            RefreshReadiness();
 
             if (result.Saved > 0)
             {

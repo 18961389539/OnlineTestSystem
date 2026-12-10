@@ -603,6 +603,102 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
+                                <!-- 就绪灯：开班 / 换型前先看这 5 项。
+                                     只聚合设备健康监控、配置校验、运行时设置与待补存队列的既有状态；
+                                     灯最高到黄——红色结论仍由顶部告警条统一表达，避免"两个红色预警"。 -->
+                                <Border Margin="0,0,0,10" Padding="9,7" BorderThickness="1"
+                                        CornerRadius="{StaticResource Radius.Md}">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Readiness.Overall}" Value="Ready">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.PassOutline}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Readiness.Overall}" Value="Attention">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.WarningOutline}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel>
+                                        <Button Command="{Binding Readiness.ToggleExpandedCommand}"
+                                                Background="Transparent" BorderThickness="0" Padding="0"
+                                                HorizontalContentAlignment="Stretch" Cursor="Hand"
+                                                controls:ToolTipAssistant.Title="{DynamicResource ReadyTitle}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipReadyDetail}">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Readiness.ToggleGlyph}"
+                                                           VerticalAlignment="Center"
+                                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                           Foreground="{DynamicResource Brush.TextMuted}" />
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0">
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse">
+                                                                <Setter Property="Fill" Value="{DynamicResource Brush.TextMuted}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Readiness.Overall}" Value="Ready">
+                                                                        <Setter Property="Fill" Value="{DynamicResource Brush.Pass}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Readiness.Overall}" Value="Attention">
+                                                                        <Setter Property="Fill" Value="{DynamicResource Brush.Warning}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <TextBlock Text="{DynamicResource ReadyTitle}"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                               FontWeight="SemiBold" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                    <TextBlock Text="{Binding Readiness.OverallText}"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                               Margin="6,0,0,0" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource Brush.TextSecondary}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Button>
+
+                                        <ItemsControl ItemsSource="{Binding Readiness.Checks}" Margin="0,7,0,0"
+                                                      Visibility="{Binding Readiness.IsExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="0,0,0,6">
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                                   FontSize="{DynamicResource FontSize.CaptionSmall}">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding Level}" Value="Attention">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding Level}" Value="Blocked">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding Level}" Value="Unknown">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                        <TextBlock Text="{Binding Detail}" TextWrapping="Wrap"
+                                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                   Foreground="{DynamicResource Brush.TextSecondary}"
+                                                                   Margin="0,1,0,0" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+
                                 <!-- 工位头：机型 + 环境压缩成一行，不再独占整条横幅 -->
                                 <StackPanel Grid.Row="0" Margin="0,0,0,10">
                                     <Grid>

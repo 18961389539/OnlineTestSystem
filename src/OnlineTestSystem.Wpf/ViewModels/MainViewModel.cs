@@ -100,6 +100,9 @@ public partial class MainViewModel : ObservableObject
     private string? _activeShiftSerialNumber;
     private bool _isUnsafeState;
 
+    private readonly DeviceHealthMonitor? _healthMonitor;
+    private readonly PendingTestRecordStore? _pendingStore;
+
     /// <summary>配方被校验拒绝 → 生产暂停中。为 true 时顶部告警条由配置错误占用。</summary>
     private bool _configurationBlocked;
     private TestConfigurationException? _configurationError;
@@ -470,6 +473,13 @@ public partial class MainViewModel : ObservableObject
         _runtime = runtime ?? new TestRuntimeCoordinator(repo, hw, engine, healthMonitor);
         _results = results ?? new TestResultCoordinator(repo, pendingStore, labelPrinter, alertService);
 
+        // 就绪灯只读既有状态，所以这里只留引用，不上报、不新增轮询。
+        _healthMonitor = healthMonitor;
+        _pendingStore = pendingStore;
+
+        if (_healthMonitor != null)
+            _healthMonitor.HealthChanged += OnDeviceHealthChanged;
+
         if (_session != null)
         {
             _session.Changed += RefreshSessionInfo;
@@ -496,10 +506,13 @@ public partial class MainViewModel : ObservableObject
         // 配方不合规不再让整个应用起不来（以前会一路抛到 App.Startup 的 catch-all → Shutdown(-1)，
         // 现场除了改数据库没有任何自救手段）。降级为：界面照常打开、顶部告警条说明原因、
         // 监控不启动（因此也不会自动开测），操作员去配方页改好保存即可自动恢复。
+        // 启动时补存队列可能非空：先取一次，就绪灯的第一帧才是对的
+        RefreshPendingCount();
+
         bool configured = await TryReloadConfigurationAsync();
 
         // 上次运行期间数据库写不进去的测试记录在这里补存；失败则保留队列，等下次启动/保存再试。
-        report?.Invoke(Loc.T("SplashRetryPending", "Retrying unsaved test results..."), 0.45);
+        report?.Invoke(Loc.T("SplashRetryingPending", "Retrying unsaved test results..."), 0.45);
         await ReplayPendingRecordsAsync();
 
         if (configured)
@@ -613,6 +626,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsConfigurationBlocked));
         NotifyConfigFixTargetChanged();
         NotifyOperatorStateChanged();
+        RefreshReadiness();
     }
 
     /// <summary>配置错误变了，"前往修复"的可用性与目标一起变；三者必须同一次通知，否则按钮和提示会错位。</summary>
@@ -629,6 +643,9 @@ public partial class MainViewModel : ObservableObject
         IsMockPoweredOn = _hw.MockState.CleanerPoweredOn;
         ModelNameText = ActiveModel.ModelName;
         FlowUnitText = ActiveModel.UnitIsLiterPerSec ? "L/s" : "m³/min";
+
+        // 配方一换，就绪灯里的"当前机种/条码/自动打印"三项都要跟着变
+        RefreshReadiness();
 
         // v3：六组限值随步骤独立，测量区每行显示「产生该值的那一步」的上下限，
         // 否则操作工会拿全开的风量限值去对照效率 2 的读数。
@@ -707,7 +724,11 @@ public partial class MainViewModel : ObservableObject
 
         // 配置被拒期间，告警条必须留给配置错误（那才是操作员要处理的事）；
         // 恢复后再把硬件状态显示回来。
-        if (_configurationBlocked) return;
+        if (_configurationBlocked)
+        {
+            RefreshReadiness();
+            return;
+        }
 
         if (errors.Count == 0)
         {
