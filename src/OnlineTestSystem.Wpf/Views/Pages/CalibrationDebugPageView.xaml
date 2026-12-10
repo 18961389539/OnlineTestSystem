@@ -122,10 +122,19 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="{DynamicResource LblStandardVoltage}" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Column="1" Text="{Binding StandardVoltage}" Height="32"
+                                <TextBox Grid.Column="1" Height="32"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblStandardVoltage}"
                                          controls:ToolTipAssistant.Detail="{DynamicResource TipCalStandardVoltageDetail}"
-                                         VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}" />
+                                         VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}">
+                                    <TextBox.Text>
+                                        <Binding Path="StandardVoltage" UpdateSourceTrigger="LostFocus">
+                                            <Binding.ValidationRules>
+                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                    ValidationStep="RawProposedValue" />
+                                            </Binding.ValidationRules>
+                                        </Binding>
+                                    </TextBox.Text>
+                                </TextBox>
                                 <TextBlock Grid.Column="2" Text="V" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" />
                             </Grid>
 
@@ -148,39 +157,102 @@
                                 </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblVacuum}" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding KShutH}" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                <TextBox Grid.Row="0" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblVacuum}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}" />
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                                    <TextBox.Text>
+                                        <Binding Path="KShutH" UpdateSourceTrigger="LostFocus">
+                                            <Binding.ValidationRules>
+                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                    ValidationStep="RawProposedValue" />
+                                            </Binding.ValidationRules>
+                                        </Binding>
+                                    </TextBox.Text>
+                                </TextBox>
 
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenFlow}" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding KOpenQ}" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                <TextBox Grid.Row="1" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenFlow}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}" />
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                                    <TextBox.Text>
+                                        <Binding Path="KOpenQ" UpdateSourceTrigger="LostFocus">
+                                            <Binding.ValidationRules>
+                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                    ValidationStep="RawProposedValue" />
+                                            </Binding.ValidationRules>
+                                        </Binding>
+                                    </TextBox.Text>
+                                </TextBox>
 
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenPower}" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding KOpenPow}" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                <TextBox Grid.Row="2" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenPower}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}" />
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                                    <TextBox.Text>
+                                        <Binding Path="KOpenPow" UpdateSourceTrigger="LostFocus">
+                                            <Binding.ValidationRules>
+                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                    ValidationStep="RawProposedValue" />
+                                            </Binding.ValidationRules>
+                                        </Binding>
+                                    </TextBox.Text>
+                                </TextBox>
 
                                 <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenCurrent}" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding KOpenCur}" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                <TextBox Grid.Row="3" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenCurrent}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}" />
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                                    <TextBox.Text>
+                                        <Binding Path="KOpenCur" UpdateSourceTrigger="LostFocus">
+                                            <Binding.ValidationRules>
+                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                    ValidationStep="RawProposedValue" />
+                                            </Binding.ValidationRules>
+                                        </Binding>
+                                    </TextBox.Text>
+                                </TextBox>
 
                                 <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource LblInletPower}" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding KP2}" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                <TextBox Grid.Row="4" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblInletPower}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}" />
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                                    <TextBox.Text>
+                                        <Binding Path="KP2" UpdateSourceTrigger="LostFocus">
+                                            <Binding.ValidationRules>
+                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                    ValidationStep="RawProposedValue" />
+                                            </Binding.ValidationRules>
+                                        </Binding>
+                                    </TextBox.Text>
+                                </TextBox>
 
                                 <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource LblCoeffEfficiency}" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding KEta}" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                <TextBox Grid.Row="5" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblCoeffEfficiency}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}" />
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                                    <TextBox.Text>
+                                        <Binding Path="KEta" UpdateSourceTrigger="LostFocus">
+                                            <Binding.ValidationRules>
+                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                    ValidationStep="RawProposedValue" />
+                                            </Binding.ValidationRules>
+                                        </Binding>
+                                    </TextBox.Text>
+                                </TextBox>
 
                                 <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource LblCoeffRpm}" Style="{StaticResource FieldLabel}" />
-                                <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding KRpm}" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                <TextBox Grid.Row="6" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblCoeffRpm}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}" />
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                                    <TextBox.Text>
+                                        <Binding Path="KRpm" UpdateSourceTrigger="LostFocus">
+                                            <Binding.ValidationRules>
+                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                    ValidationStep="RawProposedValue" />
+                                            </Binding.ValidationRules>
+                                        </Binding>
+                                    </TextBox.Text>
+                                </TextBox>
                             </Grid>
 
                             <TextBlock Text="{DynamicResource LblCoeffHint}" TextWrapping="Wrap"

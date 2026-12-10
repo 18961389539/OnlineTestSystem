@@ -79,7 +79,7 @@
     <sys:String x:Key="NavSettings">Einstellungen</sys:String>
     <sys:String x:Key="NavHistory">Verlauf</sys:String>
     <sys:String x:Key="MsgResetStatsTitle">Zurücksetzen bestätigen</sys:String>
-    <sys:String x:Key="MsgResetStatsBody">Schichtstatistik (Gesamt / OK / NG / OK-Rate) zurücksetzen? Dies kann nicht rückgängig gemacht werden.</sys:String>
+    <sys:String x:Key="MsgResetStatsBody">Schichtstatistik (Gesamt / OK / NG / OK-Rate) zurücksetzen? Nur die Statistikzeile wird genullt - Testdatensätze bleiben erhalten, die Schichtlaufnummer beginnt wieder bei 0. Historie und Qualitätsstatistik sind nicht betroffen. Nicht umkehrbar.</sys:String>
     <sys:String x:Key="MsgThemeRestartTitle">Design wechseln</sys:String>
     <sys:String x:Key="MsgThemeRestartBody">Die Anwendung muss neu gestartet werden, damit das Design vollständig wirkt. Jetzt neu starten?</sys:String>
     <sys:String x:Key="MsgThemeBlockedTesting">Während eines Tests kann das Design nicht gewechselt werden. Bitte warten Sie, bis der aktuelle Test beendet ist.</sys:String>
@@ -453,6 +453,8 @@
     <sys:String x:Key="MsgConfigReloadError">Rezept gespeichert, aber das Neuladen der Laufzeitkonfiguration ist fehlgeschlagen:&#10;{0}</sys:String>
     <sys:String x:Key="MsgSaveModelFailed">Speichern fehlgeschlagen: {0}</sys:String>
     <sys:String x:Key="MsgSaveCalibrationFailed">Speichern fehlgeschlagen: {0}</sys:String>
+    <sys:String x:Key="MsgCalibrationInputInvalid">Bitte die markierten Zahlenfelder korrigieren, bevor die Kalibrierung gespeichert wird.</sys:String>
+    <sys:String x:Key="MsgCalibrationFieldInvalid">„{0}“ prüfen: Der Wert muss eine Zahl größer 0 sein. Markiertes Feld korrigieren, dann speichern.</sys:String>
     <sys:String x:Key="MsgCalibrationSaved">Kalibrierprofil gespeichert: {0}</sys:String>
     <sys:String x:Key="MsgModelDeleted">Modell gelöscht: {0}</sys:String>
     <sys:String x:Key="MsgModelSelected">Produktionsrezept aktiviert: {0}</sys:String>
@@ -461,9 +463,9 @@
     <sys:String x:Key="MsgModelAlreadyActive">Rezept „{0}“ ist bereits aktiv.</sys:String>
     <sys:String x:Key="MsgModelLoadedForEditing">„{0}“ wurde zum Bearbeiten geladen. Das aktive Produktionsrezept bleibt „{1}“.</sys:String>
     <sys:String x:Key="MsgDiscardRecipeEditsForSelection">Rezept „{0}“ enthält ungespeicherte Änderungen. Verwerfen und „{1}“ zum Bearbeiten laden? Das aktive Produktionsrezept bleibt unverändert.</sys:String>
-    <sys:String x:Key="MsgConfirmActivateModel">Rezept „{0}“ für die Produktion aktivieren? Neue Tests verwenden es sofort.</sys:String>
+    <sys:String x:Key="MsgConfirmActivateModel">Rezept „{0}“ für die Produktion aktivieren? Neue Tests verwenden es sofort; gespeicherte Datensätze behalten ihren damaligen Spezifikations-Schnappschuss und werden nicht umgeschrieben.</sys:String>
     <sys:String x:Key="MsgConfirmDiscardRecipeEdits">Alle ungespeicherten Änderungen an Rezept „{0}“ verwerfen?</sys:String>
-    <sys:String x:Key="MsgConfirmOverwriteModel">Rezept „{0}“ ist bereits vorhanden. Alle Parameter mit dem aktuellen Formular überschreiben?</sys:String>
+    <sys:String x:Key="MsgConfirmOverwriteModel">Rezept „{0}“ ist bereits vorhanden. Alle Parameter mit dem aktuellen Formular überschreiben? Ist es das aktive Modell, gilt die neue Parametrierung sofort; gespeicherte Datensätze und Spezifikations-Schnappschüsse bleiben unverändert.</sys:String>
     <sys:String x:Key="MsgOverwriteModelConfirmationRequired">Rezept „{0}“ ist bereits vorhanden. Überschreiben vor dem Speichern bestätigen.</sys:String>
     <sys:String x:Key="MsgRecipeChangesDiscarded">Ungespeicherte Änderungen an Rezept „{0}“ wurden verworfen.</sys:String>
     <sys:String x:Key="MsgRecipeCopiedForNew">Rezeptwerte wurden nach „{0}“ kopiert. Name ändern und speichern, um es anzulegen.</sys:String>
@@ -547,7 +549,7 @@
     <sys:String x:Key="TitleHardwareSafety">Hardwaresicherheit</sys:String>
     <sys:String x:Key="MsgUnsafeOutputsNavBody">Ausgänge konnten nicht sicher als AUS bestätigt werden:&#10;{0}&#10;&#10;Die Überwachung bleibt angehalten und die Hardware wird getrennt. Prüfstand ausgeschaltet lassen. Trotzdem fortfahren?</sys:String>
     <sys:String x:Key="MsgResumeUnsafeOutputs">Beim Anhalten der Überwachung konnten die Ausgänge nicht als AUS bestätigt werden. Prüfen Sie den Prüfstand und schalten Sie ihn erst bei Sicherheit wieder ein. Überwachung jetzt fortsetzen?</sys:String>
-    <sys:String x:Key="MsgConfirmDeleteModel">Modell „{0}“ löschen?</sys:String>
+    <sys:String x:Key="MsgConfirmDeleteModel">Modell „{0}“ löschen? Datensätze und Spezifikations-Schnappschüsse bleiben erhalten. Ist es das aktive Modell, pausiert der Prüfplatz, bis ein anderes Modell aktiviert wird.</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">Mindestens ein Prüfmodell muss konfiguriert bleiben.</sys:String>
     <sys:String x:Key="MsgSelectLegacyFolder">Altbestand-VB6-Projektordner auswählen (mit .ini und .sql)</sys:String>
     <sys:String x:Key="MsgLegacyImportResult">Modelle hinzugefügt: {0}, durch Altbestand überschrieben: {1}, Testdatensätze: {2}, INI geladen: {3}</sys:String>
@@ -1103,6 +1105,7 @@
     <sys:String x:Key="QiFinalYieldSub">{0} von {1} Stück nach Nachprüfung OK</sys:String>
     <sys:String x:Key="QiRecoverySub">{0} NG-Stück im Erstlauf wiederhergestellt</sys:String>
     <sys:String x:Key="QiRecoveryNone">Keine NG-Stücke im Erstlauf</sys:String>
+    <sys:String x:Key="QiReloadAction">Neu berechnen</sys:String>
     <sys:String x:Key="QiBusy">Analyse läuft...</sys:String>
     <sys:String x:Key="QiNoData">Keine Prüfdatensätze im gewählten Zeitraum.</sys:String>
     <sys:String x:Key="QiNoDataTitle">Keine Analysedaten</sys:String>

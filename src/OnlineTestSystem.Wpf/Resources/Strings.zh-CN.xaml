@@ -79,7 +79,7 @@
     <sys:String x:Key="NavSettings">参数设置</sys:String>
     <sys:String x:Key="NavHistory">历史记录</sys:String>
     <sys:String x:Key="MsgResetStatsTitle">确认清零</sys:String>
-    <sys:String x:Key="MsgResetStatsBody">确定清零本班产量统计（总数量 / 合格数 / 不合格数 / 合格率）？此操作不可撤销。</sys:String>
+    <sys:String x:Key="MsgResetStatsBody">确定清零本班产量统计（总数量 / 合格数 / 不合格数 / 合格率）？只清零统计行，不删除测试记录，班次流水号从 0 重新开始；历史记录与质量统计不受影响。此操作不可撤销。</sys:String>
     <sys:String x:Key="MsgThemeRestartTitle">切换主题</sys:String>
     <sys:String x:Key="MsgThemeRestartBody">切换主题需要重启应用才能完整生效。是否立即重启？</sys:String>
     <sys:String x:Key="MsgThemeBlockedTesting">测试进行中，无法切换主题。请等待当前测试结束后再试。</sys:String>
@@ -454,6 +454,8 @@
     <sys:String x:Key="MsgConfigReloadError">配方已保存，但重载运行时配置失败：&#10;{0}</sys:String>
     <sys:String x:Key="MsgSaveModelFailed">保存失败：{0}</sys:String>
     <sys:String x:Key="MsgSaveCalibrationFailed">保存失败：{0}</sys:String>
+    <sys:String x:Key="MsgCalibrationInputInvalid">请修正标红的数字后再保存标定。</sys:String>
+    <sys:String x:Key="MsgCalibrationFieldInvalid">请检查“{0}”：必须是大于 0 的数字，修正标红项后再保存。</sys:String>
     <sys:String x:Key="MsgCalibrationSaved">已保存校准档：{0}</sys:String>
     <sys:String x:Key="MsgModelDeleted">已删除机种：{0}</sys:String>
     <sys:String x:Key="MsgModelSelected">已设为当前生产机种：{0}</sys:String>
@@ -462,9 +464,9 @@
     <sys:String x:Key="MsgModelAlreadyActive">机种“{0}”已经是当前生产机种。</sys:String>
     <sys:String x:Key="MsgModelLoadedForEditing">已载入“{0}”进行编辑；当前生产机种仍为“{1}”。</sys:String>
     <sys:String x:Key="MsgDiscardRecipeEditsForSelection">配方“{0}”有未保存修改。是否放弃修改并载入“{1}”？当前生产机种不会改变。</sys:String>
-    <sys:String x:Key="MsgConfirmActivateModel">确认将配方“{0}”设为当前生产机种？后续测试将立即使用该配方。</sys:String>
+    <sys:String x:Key="MsgConfirmActivateModel">确认将配方“{0}”设为当前生产机种？后续测试立即使用该配方；已保存的历史记录仍按各自当时的规格快照判定，不会被改写。</sys:String>
     <sys:String x:Key="MsgConfirmDiscardRecipeEdits">确认放弃配方“{0}”的全部未保存修改？</sys:String>
-    <sys:String x:Key="MsgConfirmOverwriteModel">配方“{0}”已存在。确认用当前表单内容覆盖其全部参数？</sys:String>
+    <sys:String x:Key="MsgConfirmOverwriteModel">配方“{0}”已存在。确认用当前表单内容覆盖其全部参数？若它正是当前生产机种，后续判定立即按新参数执行；已保存的历史记录与规格快照不受影响。</sys:String>
     <sys:String x:Key="MsgOverwriteModelConfirmationRequired">配方“{0}”已存在，请确认覆盖后再保存。</sys:String>
     <sys:String x:Key="MsgRecipeChangesDiscarded">已放弃配方“{0}”的未保存修改。</sys:String>
     <sys:String x:Key="MsgRecipeCopiedForNew">已将参数复制到“{0}”。请修改机种名后保存。</sys:String>
@@ -554,7 +556,7 @@
     <sys:String x:Key="TitleHardwareSafety">硬件安全</sys:String>
     <sys:String x:Key="MsgUnsafeOutputsNavBody">无法确认全部输出已关闭：&#10;{0}&#10;&#10;监控将保持暂停并断开硬件，请保持测试台断电。是否仍进入该页面？</sys:String>
     <sys:String x:Key="MsgResumeUnsafeOutputs">此前暂停监控时未能确认输出全部关闭。请先检查测试台，仅在确认安全后上电。是否现在恢复监控？</sys:String>
-    <sys:String x:Key="MsgConfirmDeleteModel">确认删除机种“{0}”？</sys:String>
+    <sys:String x:Key="MsgConfirmDeleteModel">确认删除机种“{0}”？历史记录与规格快照保留；若它是当前生产机种，删除后主测试台会暂停，需先启用其他机种。</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">至少必须保留一个已配置的测试机种。</sys:String>
     <sys:String x:Key="MsgSelectLegacyFolder">选择旧版 VB6 工程目录（含 .ini 与 .sql）</sys:String>
     <sys:String x:Key="MsgLegacyImportResult">新增机种：{0}，被旧数据覆盖的机种：{1}，测试记录：{2}，INI 已加载：{3}</sys:String>
@@ -1110,6 +1112,7 @@
     <sys:String x:Key="QiFinalYieldSub">复测后 {0} / {1} 台合格</sys:String>
     <sys:String x:Key="QiRecoverySub">{0} 台首测 NG 已挽回</sys:String>
     <sys:String x:Key="QiRecoveryNone">没有首测 NG 台数</sys:String>
+    <sys:String x:Key="QiReloadAction">重新计算</sys:String>
     <sys:String x:Key="QiBusy">分析中……</sys:String>
     <sys:String x:Key="QiNoData">所选区间内没有测试记录。</sys:String>
     <sys:String x:Key="QiNoDataTitle">暂无分析数据</sys:String>

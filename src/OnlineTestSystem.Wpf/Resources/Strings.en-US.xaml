@@ -79,7 +79,7 @@
     <sys:String x:Key="NavSettings">Settings</sys:String>
     <sys:String x:Key="NavHistory">History</sys:String>
     <sys:String x:Key="MsgResetStatsTitle">Confirm Reset</sys:String>
-    <sys:String x:Key="MsgResetStatsBody">Reset shift statistics (Total / OK / NG / Pass Rate)? This cannot be undone.</sys:String>
+    <sys:String x:Key="MsgResetStatsBody">Reset shift statistics (Total / OK / NG / Pass Rate)? Only the statistics row is zeroed - test records are kept and the shift serial restarts from 0. History and quality statistics are unaffected. This cannot be undone.</sys:String>
     <sys:String x:Key="MsgThemeRestartTitle">Switch Theme</sys:String>
     <sys:String x:Key="MsgThemeRestartBody">The application must restart for the theme change to take full effect. Restart now?</sys:String>
     <sys:String x:Key="MsgThemeBlockedTesting">The theme cannot be changed while a test is running. Wait for the current test to finish and try again.</sys:String>
@@ -454,6 +454,8 @@
     <sys:String x:Key="MsgConfigReloadError">Saved, but reloading the runtime configuration failed:&#10;{0}</sys:String>
     <sys:String x:Key="MsgSaveModelFailed">Save failed: {0}</sys:String>
     <sys:String x:Key="MsgSaveCalibrationFailed">Save failed: {0}</sys:String>
+    <sys:String x:Key="MsgCalibrationInputInvalid">Fix the highlighted numeric fields before saving the calibration.</sys:String>
+    <sys:String x:Key="MsgCalibrationFieldInvalid">Check '{0}': the value must be a number greater than 0. Fix the highlighted field before saving.</sys:String>
     <sys:String x:Key="MsgCalibrationSaved">Saved calibration profile: {0}</sys:String>
     <sys:String x:Key="MsgModelDeleted">Deleted model: {0}</sys:String>
     <sys:String x:Key="MsgModelSelected">Activated production recipe: {0}</sys:String>
@@ -462,9 +464,9 @@
     <sys:String x:Key="MsgModelAlreadyActive">Recipe '{0}' is already active.</sys:String>
     <sys:String x:Key="MsgModelLoadedForEditing">Loaded '{0}' for editing. Active production recipe remains '{1}'.</sys:String>
     <sys:String x:Key="MsgDiscardRecipeEditsForSelection">Recipe '{0}' has unsaved changes. Discard them and load '{1}' for editing? The active production recipe will not change.</sys:String>
-    <sys:String x:Key="MsgConfirmActivateModel">Activate recipe '{0}' for production? New tests will use this recipe immediately.</sys:String>
+    <sys:String x:Key="MsgConfirmActivateModel">Activate recipe '{0}' for production? New tests use this recipe immediately; saved records keep the spec snapshot they were judged with and are not rewritten.</sys:String>
     <sys:String x:Key="MsgConfirmDiscardRecipeEdits">Discard all unsaved changes to recipe '{0}'?</sys:String>
-    <sys:String x:Key="MsgConfirmOverwriteModel">Recipe '{0}' already exists. Overwrite all of its parameters with the current form?</sys:String>
+    <sys:String x:Key="MsgConfirmOverwriteModel">Recipe '{0}' already exists. Overwrite all of its parameters with the current form? If it is the active model, judgements switch to the new parameters immediately; saved records and spec snapshots are not affected.</sys:String>
     <sys:String x:Key="MsgOverwriteModelConfirmationRequired">Recipe '{0}' already exists. Confirm overwrite before saving.</sys:String>
     <sys:String x:Key="MsgRecipeChangesDiscarded">Discarded unsaved changes to recipe '{0}'.</sys:String>
     <sys:String x:Key="MsgRecipeCopiedForNew">Copied recipe values to '{0}'. Edit the name and save to create it.</sys:String>
@@ -554,7 +556,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="TitleHardwareSafety">Hardware Safety</sys:String>
     <sys:String x:Key="MsgUnsafeOutputsNavBody">Outputs could not be confirmed OFF:&#10;{0}&#10;&#10;Monitoring will stay paused and hardware will be disconnected. Keep the test bench powered off. Continue anyway?</sys:String>
     <sys:String x:Key="MsgResumeUnsafeOutputs">Outputs were not confirmed OFF when monitoring was paused. Check the bench and power it on only when it is safe. Resume monitoring now?</sys:String>
-    <sys:String x:Key="MsgConfirmDeleteModel">Confirm delete model '{0}'?</sys:String>
+    <sys:String x:Key="MsgConfirmDeleteModel">Confirm delete model '{0}'? Records and their spec snapshots are kept. If it is the active model, the test bench pauses until another model is activated.</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">At least one test model must remain configured.</sys:String>
     <sys:String x:Key="MsgSelectLegacyFolder">Select Legacy VB6 Project Folder (with .ini and .sql)</sys:String>
     <sys:String x:Key="MsgLegacyImportResult">Models added: {0}, models overwritten by legacy data: {1}, TestRecords: {2}, INI Loaded: {3}</sys:String>
@@ -1110,6 +1112,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="QiFinalYieldSub">{0} of {1} units OK after retest</sys:String>
     <sys:String x:Key="QiRecoverySub">{0} first-pass NG unit(s) recovered</sys:String>
     <sys:String x:Key="QiRecoveryNone">No first-pass NG units</sys:String>
+    <sys:String x:Key="QiReloadAction">Recalculate</sys:String>
     <sys:String x:Key="QiBusy">Analyzing...</sys:String>
     <sys:String x:Key="QiNoData">No test records in the selected range.</sys:String>
     <sys:String x:Key="QiNoDataTitle">No analysis data</sys:String>

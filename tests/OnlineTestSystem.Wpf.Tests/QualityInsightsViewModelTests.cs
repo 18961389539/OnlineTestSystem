@@ -56,6 +56,44 @@ public class QualityInsightsViewModelTests(WpfDispatcherFixture ui)
             Assert.Equal("100.0%", vm.FpyText);
         });
 
+    /// <summary>
+    /// 空态上的「重新计算」必须真的再查一次。空态只给一句"没有数据"时，
+    /// 用户改完筛选或上一次查询失败后没有任何自救动作，只能退出重进。
+    /// </summary>
+    [Fact]
+    public Task ReloadCommand_QueriesAgain_AndFillsData()
+        => ui.RunAsync(async () =>
+        {
+            var query = new QualityQuery(
+                new DateTime(2026, 12, 1), new DateTime(2026, 12, 2), null, null, QualityGroupBy.Day);
+
+            int calls = 0;
+            var service = new FakeInsightService(_ =>
+            {
+                calls++;
+                // 第一次没数据（模拟区间太窄/刚被清空），第二次才有
+                return calls == 1
+                    ? FakeInsightService.Empty(query)
+                    : FakeInsightService.Summary(query, fpy: 90, units: 10, firstPassOk: 9);
+            });
+            var vm = new QualityInsightsViewModel(service);
+
+            vm.Invalidate(query);
+            await vm.EnsureLoadedAsync();
+
+            Assert.Equal(1, calls);
+            Assert.False(vm.HasData);
+            Assert.True(vm.ShowEmpty);
+            Assert.True(vm.ReloadCommand.CanExecute(null));
+
+            await vm.ReloadCommand.ExecuteAsync(null);
+
+            Assert.Equal(2, calls);
+            Assert.True(vm.HasData);
+            Assert.False(vm.ShowEmpty);
+            Assert.Equal("90.0%", vm.FpyText);
+        });
+
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
@@ -116,6 +154,15 @@ public class QualityInsightsViewModelTests(WpfDispatcherFixture ui)
             QualityQuery query,
             CancellationToken ct = default)
             => Task.FromResult(_factory(query));
+
+        public static QualityInsightSummary Empty(QualityQuery query) => new(
+            query.From, query.To, query.ModelName,
+            0, 0, 0, false,
+            new FirstPassStats(0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0),
+            Array.Empty<RetestRow>(),
+            Array.Empty<EnvironmentCorrelationRow>(),
+            Array.Empty<CalibrationComparisonRow>(),
+            Array.Empty<MarginRow>());
 
         public static QualityInsightSummary Summary(
             QualityQuery query,

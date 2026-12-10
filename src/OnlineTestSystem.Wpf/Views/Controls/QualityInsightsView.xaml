@@ -444,7 +444,9 @@
                     Visibility="{Binding ShowEmpty, Converter={StaticResource BoolToVisibilityConverter}}">
                 <controls:EmptyStateView Icon="{DynamicResource Icon.Quality}"
                                          Title="{DynamicResource QiNoDataTitle}"
-                                         Description="{Binding EmptyHint}" />
+                                         Description="{Binding EmptyHint}"
+                                         ActionText="{DynamicResource QiReloadAction}"
+                                         ActionCommand="{Binding ReloadCommand}" />
             </Border>
         </StackPanel>
     </ScrollViewer>

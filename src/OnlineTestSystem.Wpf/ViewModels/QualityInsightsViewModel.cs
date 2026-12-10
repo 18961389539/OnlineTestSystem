@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
 using Serilog;
@@ -186,6 +187,21 @@ public partial class QualityInsightsViewModel : ObservableObject
             if (retryWithLatestQuery && _query != null)
                 _ = EnsureLoadedAsync();
         }
+    }
+
+    /// <summary>
+    /// 空态上的「重新计算」：清掉已加载标记后再查一次。
+    /// 用途是筛选刚调过、或上一次加载因数据库忙而失败——此时用户只看到"没有数据"，
+    /// 没有按钮就只能去改筛选或重进页面。
+    /// </summary>
+    [RelayCommand]
+    private async Task ReloadAsync()
+    {
+        if (_query is null) return; // 还没拿到筛选条件，等父页面刷新时会自动加载
+
+        _loaded = false;
+        _loadVersion++;
+        await EnsureLoadedAsync();
     }
 
     /// <summary>语言切换后重算所有展示文案，不重新查库。</summary>

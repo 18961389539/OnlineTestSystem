@@ -264,7 +264,7 @@ public partial class ModelSettingsPageView : UserControl
 
     private bool FindFirstInvalidInput(out DependencyObject? invalidElement, out string? fieldLabel)
     {
-        foreach (var element in EnabledVisualDescendants(this))
+        foreach (var element in InputValidationScanner.EnabledVisualDescendants(this))
         {
             if (element is RangeInputBox { HasRangeError: true } range)
             {
@@ -282,26 +282,15 @@ public partial class ModelSettingsPageView : UserControl
                 fieldLabel = DescribeRangeCell(cell);
                 return true;
             }
-            if (element is TextBox textBox
-                && BindingOperations.GetBindingExpression(textBox, TextBox.TextProperty) is { } expression
-                && expression.ParentBinding.ValidationRules.Count > 0)
-            {
-                expression.UpdateSource();
-                if (Validation.GetHasError(textBox)
-                    || expression.ParentBinding.ValidationRules.Any(rule =>
-                        !rule.Validate(textBox.Text, System.Globalization.CultureInfo.CurrentCulture).IsValid))
-                {
-                    invalidElement = textBox;
-                    fieldLabel = ToolTipAssistant.GetTitle(textBox);
-                    return true;
-                }
-            }
-            if (Validation.GetHasError(element))
-            {
-                invalidElement = element;
-                fieldLabel = ToolTipAssistant.GetTitle(element);
-                return true;
-            }
+        }
+
+        // 限值类控件（RangeInputBox / RangeCell）有自己的范围语义，已在上面先判；
+        // 剩下普通数字输入框交给共享扫描器，与校准页共用同一套判定。
+        if (InputValidationScanner.TryFindInvalidInput(this, out var invalid, out var label))
+        {
+            invalidElement = invalid;
+            fieldLabel = label;
+            return true;
         }
 
         invalidElement = null;
@@ -333,11 +322,9 @@ public partial class ModelSettingsPageView : UserControl
             return;
         }
 
-        if (invalidElement is TextBox textBox)
+        if (invalidElement is TextBox)
         {
-            textBox.BringIntoView();
-            textBox.Focus();
-            textBox.SelectAll();
+            InputValidationScanner.FocusInvalidInput(invalidElement);
             return;
         }
 
@@ -353,18 +340,6 @@ public partial class ModelSettingsPageView : UserControl
         if (EnsureInputsValidForSave(out var message)) return true;
         UiNotifier.Warning(message);
         return false;
-    }
-
-    private static IEnumerable<DependencyObject> EnabledVisualDescendants(DependencyObject root)
-    {
-        int count = VisualTreeHelper.GetChildrenCount(root);
-        for (int i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is UIElement { IsEnabled: false }) continue;
-            yield return child;
-            foreach (var nested in EnabledVisualDescendants(child)) yield return nested;
-        }
     }
 
     private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
