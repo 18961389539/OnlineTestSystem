@@ -34,7 +34,13 @@ public enum AppPermission
     EditModels = 1 << 8,
     EditSystemSettings = 1 << 9,
     ImportConfigPackage = 1 << 10,
-    ManageUsers = 1 << 11
+    ManageUsers = 1 << 11,
+
+    /// <summary>
+    /// 允许开启「培训演练」：把硬件切到 Mock 但不写库、不打印、不累计产量。
+    /// 只给管理员——演练会掩盖真实产出，操作员随手开一个"看起来在测其实没测"的会话是事故源。
+    /// </summary>
+    TrainingMode = 1 << 12
 }
 
 /// <summary>角色 → 权限集合的映射。唯一事实来源，界面与服务都查这里。</summary>
@@ -49,7 +55,7 @@ public static class RolePermissions
 
     public const AppPermission AdministratorSet =
         InspectorSet | AppPermission.EditModels | AppPermission.EditSystemSettings
-        | AppPermission.ImportConfigPackage | AppPermission.ManageUsers;
+        | AppPermission.ImportConfigPackage | AppPermission.ManageUsers | AppPermission.TrainingMode;
 
     public static AppPermission For(UserRole role) => role switch
     {
@@ -182,12 +188,18 @@ public static class AuditActions
     public const string ClearDemoData = "ClearDemoData";
     public const string RestoreDatabase = "RestoreDatabase";
 
+    /// <summary>进入培训演练：这是"某段时间没有真实产出"的证据，必须留审计。</summary>
+    public const string StartTrainingSession = "StartTrainingSession";
+
+    /// <summary>退出培训演练。</summary>
+    public const string EndTrainingSession = "EndTrainingSession";
+
     public static IReadOnlyList<string> All { get; } = new[]
     {
         Login, LoginFailed, Logout, SessionTimeout, ChangeOwnPassword,
         CreateUser, UpdateUser, ResetUserPassword, DeleteUser,
         SaveModel, ActivateModel, DeleteModel, SaveCalibration, SaveRuntimeSettings,
-        ExportConfigPackage, ImportConfigPackage, ResetShiftStatistics,
+        ExportConfigPackage, ImportConfigPackage, ResetShiftStatistics, StartTrainingSession, EndTrainingSession,
         DatabaseBackup, VerifyBackupRestore, ExportDiagnostics, ClearDeviceEvents, SaveMaintenanceSettings,
         AuditRetention, ClearAudit, ReconnectDevice, DeviceSelfTest, PrintReport, PrintLabel, ExportRecords,
         AcknowledgeQualityAlert, ResolveQualityAlert, GenerateDemoData, ClearDemoData, RestoreDatabase

@@ -234,6 +234,13 @@ public partial class MainViewModel
     {
         // 自动打印与标签尺寸都随配方走：不同机型可以用不同规格的标签。
         if (!ActiveModel.AutoPrintLabel) return;
+
+        // 演练不打印：标签是有物理成本的，而且贴上机台就成了"看起来真的测过"的证据
+        if (Training.IsActive)
+        {
+            Log.Information("Auto print skipped: training session active");
+            return;
+        }
         if (string.IsNullOrWhiteSpace(RuntimeSettings.LabelPrinterName)) return;
 
         bool queued = _results.QueueLabel(

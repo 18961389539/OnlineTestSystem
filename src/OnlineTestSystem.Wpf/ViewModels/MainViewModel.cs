@@ -365,6 +365,8 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowIdleLastTestSummary))]
     [NotifyPropertyChangedFor(nameof(CanPrintLastLabel))]
     [NotifyPropertyChangedFor(nameof(CanViewLastDetail))]
+    [NotifyPropertyChangedFor(nameof(CanStartTraining))]
+    [NotifyPropertyChangedFor(nameof(CanExitTraining))]
     private bool _isTesting;
     public bool CanSwitchPage => !IsTesting;
     public bool CanResetStats => !IsTesting;
@@ -532,6 +534,14 @@ public partial class MainViewModel : ObservableObject
     {
         var configuration = await _runtime.LoadConfigurationAsync();
         RuntimeSettings = configuration.Settings;
+
+        // 演练期间在内存里强制 Mock：不写库，退出演练时重新读库就恢复真实设置。
+        // 只改界面标志是不够的——硬件是否真的走 Mock 由 HardwareManager 按这份设置决定。
+        if (Training.IsActive && !RuntimeSettings.UseMockHardware)
+        {
+            RuntimeSettings.UseMockHardware = true;
+            Log.Warning("Training session: UseMockHardware forced on for this process only");
+        }
         ActiveModel = configuration.Model;
         _amend3a = configuration.Amend3a;
         _amend3b = configuration.Amend3b;

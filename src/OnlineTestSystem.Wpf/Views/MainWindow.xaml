@@ -294,6 +294,15 @@
                                 <Button Content="{DynamicResource HelpShowOnboarding}" Height="32"
                                         HorizontalContentAlignment="Left" Padding="10,0"
                                         Style="{StaticResource DialogButton}" Click="OnShowOnboardingClick" />
+                                <!-- 演练入口只对管理员可见（权限位 TrainingMode）：
+                                     它会让界面看起来"在正常测试"却不产生任何真实记录。 -->
+                                <Button Content="{DynamicResource HelpStartTraining}" Height="32" Margin="0,6,0,0"
+                                        HorizontalContentAlignment="Left" Padding="10,0"
+                                        Style="{StaticResource DialogButton}"
+                                        Visibility="{Binding CanStartTraining, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource HelpStartTraining}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipStartTrainingDetail}"
+                                        Click="OnStartTrainingClick" />
                                 <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,8,0,8" />
                                 <Button Content="{DynamicResource HelpExportRoleCard}" Height="32"
                                         HorizontalContentAlignment="Left" Padding="10,0"
@@ -337,9 +346,63 @@
                 <ColumnDefinition Width="82" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- 演练横幅：横跨导航与内容，避免"忘了自己还在演练"。
+                 常驻橙色，因为这件事的后果是"这段时间没有真实产出"。 -->
+            <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Padding="16,8"
+                    Background="{DynamicResource Brush.WarningSurface}"
+                    BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="0,0,0,2"
+                    Visibility="{Binding Training.IsActive, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="{DynamicResource BtnShowTrainingScripts}" Height="28" Padding="10,0"
+                                    Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                    Command="{Binding Training.ToggleScriptExpandedCommand}"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnShowTrainingScripts}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipTrainingScriptsDetail}" />
+                            <Button Content="{DynamicResource BtnExitTraining}" Height="28" Padding="12,0"
+                                    Style="{StaticResource DialogPrimaryButton}"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnExitTraining}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipExitTrainingDetail}"
+                                    IsEnabled="{Binding CanExitTraining}"
+                                    Click="OnExitTrainingClick" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{DynamicResource Icon.Warning}" Width="15" Height="15" Stretch="Uniform"
+                                  Fill="{DynamicResource Brush.Warning}" Margin="10,2,10,0" VerticalAlignment="Top" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{DynamicResource MsgTrainingBanner}" FontWeight="Bold"
+                                           FontSize="{DynamicResource FontSize.Body}"
+                                           Foreground="{DynamicResource Brush.WarningText}" />
+                                <TextBlock Text="{DynamicResource MsgTrainingBannerDetail}" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <StackPanel Margin="25,8,0,0"
+                                Visibility="{Binding Training.IsScriptExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock Text="{DynamicResource TrainingScript1}" TextWrapping="Wrap" Margin="0,0,0,4"
+                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <TextBlock Text="{DynamicResource TrainingScript2}" TextWrapping="Wrap" Margin="0,0,0,4"
+                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <TextBlock Text="{DynamicResource TrainingScript3}" TextWrapping="Wrap"
+                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
             <!-- 左侧多页导航栏 -->
-            <Border Grid.Column="0" Background="{DynamicResource Brush.Surface}"
+            <Border Grid.Row="1" Grid.Column="0" Background="{DynamicResource Brush.Surface}"
                     BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,1,0"
                     Padding="0,8,0,10">
                 <!-- 屏幕高度较小时导航可滚动，避免最后一个入口被裁掉 -->
@@ -480,7 +543,7 @@
             </Border>
 
             <!-- 右侧内容区 -->
-            <Grid Grid.Column="1">
+            <Grid Grid.Row="1" Grid.Column="1">
                 <!-- 1. 在线测试页 · 操作流布局（方案 B）
                      左轨 = 当前动作 + 输入 + 流程步骤 + 进度；中栏 = 测量 + 横置判定条；右栏 = 电参 / 波形 / 产量。
                      原先顶部的动作大卡与底部步骤条已合并进左轨，固定 chrome 让出的高度全部留给测量区。 -->
