@@ -676,10 +676,11 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 page.SnapsToDevicePixels = true;
                 var content = (FrameworkElement)page;
 
+                // 删除/导入旧版已收进「···」菜单，顶栏只保留高频动作 + 更多。
                 string[] keys =
                 [
                     "BtnQuery", "BtnCopyRecipe", "BtnDiscardRecipe", "BtnSaveRecipe",
-                    "BtnDelete", "BtnSelect", "BtnImportLegacy"
+                    "BtnSelect", "BtnMoreActions"
                 ];
                 foreach (bool canEdit in new[] { false, true })
                 {
@@ -693,11 +694,11 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
                     if (!canEdit)
                     {
-                        foreach (int hiddenIndex in new[] { 1, 2, 3, 4, 6 })
+                        foreach (int hiddenIndex in new[] { 1, 2, 3 })
                             Assert.Equal(Visibility.Collapsed, buttons[hiddenIndex].Visibility);
                     }
 
-                    int[] activeIndices = canEdit ? [0, 1, 2, 3, 4, 5, 6] : [0, 5];
+                    int[] activeIndices = canEdit ? [0, 1, 2, 3, 4, 5] : [0, 4, 5];
                     var bounds = buttons.Select(b => b.TransformToAncestor(content).TransformBounds(new Rect(b.RenderSize))).ToArray();
 
                     foreach (int i in activeIndices)

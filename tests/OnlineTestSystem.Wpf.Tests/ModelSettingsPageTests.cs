@@ -10,7 +10,9 @@ using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Converters;
+using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
+using OnlineTestSystem.Wpf.Views;
 using OnlineTestSystem.Wpf.Views.Pages;
 
 namespace OnlineTestSystem.Wpf.Tests;
@@ -653,7 +655,7 @@ public class ModelSettingsPageTests : IDisposable
             Assert.True(recipeList.IsEnabled);
 
             string[] visibleKeys = ["BtnQuery", "BtnSelect"];
-            string[] hiddenKeys = ["BtnCopyRecipe", "BtnDiscardRecipe", "BtnSaveRecipe", "BtnDelete", "BtnImportLegacy", "BtnNewRecipe"];
+            string[] hiddenKeys = ["BtnCopyRecipe", "BtnDiscardRecipe", "BtnSaveRecipe", "BtnNewRecipe"];
 
             foreach (var key in visibleKeys)
             {
@@ -670,6 +672,19 @@ public class ModelSettingsPageTests : IDisposable
                     Equals(b.Content, label) || VisualDescendants(b).OfType<TextBlock>().Any(t => t.Text == label)));
                 Assert.Equal(Visibility.Collapsed, btn.Visibility);
             }
+
+            // 删除/导入旧版已收进「···」：只读用户打开菜单时不应出现编辑类动作。
+            var more = Assert.Single(VisualDescendants(page).OfType<Button>().Where(b => Equals(b.Tag, "MoreActions")));
+            Assert.Equal(Visibility.Visible, more.Visibility);
+            more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.NotNull(more.ContextMenu);
+
+            var headers = more.ContextMenu!.Items.OfType<MenuItem>()
+                .Select(item => item.Header?.ToString() ?? string.Empty)
+                .ToList();
+            Assert.DoesNotContain((string)Application.Current.FindResource("BtnDelete"), headers);
+            Assert.DoesNotContain((string)Application.Current.FindResource("BtnImportLegacy"), headers);
+            Assert.Contains((string)Application.Current.FindResource("BtnExportRecipe"), headers);
         });
 
     [Fact]
@@ -1082,6 +1097,646 @@ public class ModelSettingsPageTests : IDisposable
             Assert.False(vm.CanCopyLimits);
 
             await Task.CompletedTask;
+        });
+
+    /// <summary>
+    /// 只读模式不能把整块编辑区禁死：预演执行计划、高级口径折叠是纯查看交互，
+    /// 操作员/质检也必须能展开。可编辑控件仍须禁用。
+    /// </summary>
+    [Fact]
+    public Task Page_ReadOnlyMode_AllowsPlanPreviewAndCaliberToggle()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+            vm.CanEditModels = false;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var planButton = VisualDescendants(page).OfType<Button>()
+                .Single(b => ReferenceEquals(b.Command, vm.TogglePlanPreviewCommand));
+            var caliberButton = VisualDescendants(page).OfType<Button>()
+                .Single(b => ReferenceEquals(b.Command, vm.ToggleCaliberCommand));
+
+            Assert.True(planButton.IsEnabled, "只读模式下「预演执行计划」必须仍可点");
+            Assert.True(caliberButton.IsEnabled, "只读模式下「高级口径」折叠必须仍可点");
+
+            bool planBefore = vm.ShowPlanPreview;
+            planButton.Command.Execute(planButton.CommandParameter);
+            Assert.NotEqual(planBefore, vm.ShowPlanPreview);
+
+            bool caliberBefore = vm.IsCaliberExpanded;
+            caliberButton.Command.Execute(caliberButton.CommandParameter);
+            Assert.NotEqual(caliberBefore, vm.IsCaliberExpanded);
+
+            // 编辑控件仍然禁用：只读不是「能点开就能改」
+            var rotateBox = Descendants(page).OfType<TextBox>().Single(box =>
+                BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == "RotateVol");
+            Assert.False(rotateBox.IsEnabled);
+        });
+
+    /// <summary>
+    /// 停用步骤整行置灰，6 个判定复选框必须一起禁用；
+    /// 否则用户误点灰行里的复选框仍会改状态、把配方标脏并锁住「选用」。
+    /// </summary>
+    [Fact]
+    public Task Page_DisabledStep_JudgeCheckboxesAreDisabled()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+            vm.CanEditModels = true;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var eta2 = vm.StepRows.Single(r => r.Step == TestSteps.Eta2);
+            Assert.False(eta2.IsEnabled);
+
+            var judgeBoxes = VisualDescendants(page).OfType<CheckBox>()
+                .Where(c => ReferenceEquals(c.DataContext, eta2))
+                .Where(c => (BindingOperations.GetBinding(c, CheckBox.IsCheckedProperty)?.Path.Path ?? string.Empty)
+                    .StartsWith("Judges", StringComparison.Ordinal))
+                .ToList();
+
+            Assert.Equal(6, judgeBoxes.Count);
+            Assert.All(judgeBoxes, box => Assert.False(box.IsEnabled));
+            Assert.All(judgeBoxes, box => Assert.Equal(
+                "IsRowEditable",
+                BindingOperations.GetBinding(box, UIElement.IsEnabledProperty)?.Path.Path));
+        });
+
+    /// <summary>
+    /// 未勾选判定项的限值格即使下限大于上限，也不能阻断保存——
+    /// 与 ValidateModelFields 的「未判定项不设约束」保持单一真相。
+    /// </summary>
+    [Fact]
+    public Task Page_MutedRangeCell_DoesNotBlockSaveUntilJudgeIsTicked()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+            vm.CanEditModels = true;
+
+            var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            open.JudgesPower = false;
+            open.PowerLo = 900;
+            open.PowerHi = 100;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var powerCell = VisualDescendants(page).OfType<RangeCell>()
+                .First(c => ReferenceEquals(c.DataContext, open));
+            Assert.True(powerCell.IsMuted);
+            Assert.False(powerCell.HasRangeError);
+            Assert.True(page.EnsureInputsValidForSave(out _));
+            Assert.True(vm.ValidateModelFields(out _));
+
+            // 勾上判定项：同一格立刻变红并阻断保存
+            open.JudgesPower = true;
+            page.UpdateLayout();
+            Assert.True(powerCell.HasRangeError);
+            Assert.False(page.EnsureInputsValidForSave(out string uiMessage));
+            Assert.Contains(open.Label, uiMessage);
+            Assert.False(vm.ValidateModelFields(out string modelMessage));
+            Assert.Contains(open.Label, modelMessage);
+        });
+
+    /// <summary>搜索无命中时不能只剩空白列表：要有空态提示和清空入口。</summary>
+    [Fact]
+    public Task Page_SearchNoMatch_ShowsFilterEmptyStateAndClearRestores()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            vm.ModelFilter = "NO-SUCH-RECIPE-XYZ";
+            Assert.True(vm.HasModelFilter);
+            Assert.True(vm.IsFilterEmpty);
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var empty = Descendants(page).OfType<EmptyStateView>()
+                .Single(x => x.IsCompact && Equals(x.Title, Application.Current.FindResource("MsNoMatchingRecipes")));
+            Assert.Equal(Visibility.Visible, empty.Visibility);
+
+            vm.ClearModelFilterCommand.Execute(null);
+            page.UpdateLayout();
+
+            Assert.False(vm.HasModelFilter);
+            Assert.False(vm.IsFilterEmpty);
+            Assert.Equal(Visibility.Collapsed, empty.Visibility);
+        });
+
+    /// <summary>
+    /// 风量单位切换必须显式处理已有数值：换算要保留 2 位小数并标脏，
+    /// 载入配方时则必须静默（不能一打开页面就弹换算提示）。
+    /// </summary>
+    [Fact]
+    public Task FlowUnitSwitch_ConvertsLimitsMarksDirtyAndStaysSilentOnLoad()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+
+            // 先落一份 L/s + 非零风量的配方，保证载入后 IsDirty=false
+            var seed = await repo.GetActiveModelAsync();
+            seed.UnitIsLiterPerSec = true;
+            seed.EnsureStepLimits();
+            var seedOpen = seed.GetStepLimit(TestSteps.Open);
+            seedOpen.QLo = 10;
+            seedOpen.QHi = 20;
+            await repo.SaveOrUpdateModelAsync(seed);
+
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+            Assert.False(vm.IsDirty);
+
+            var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            Assert.Equal(10, open.QLo);
+            Assert.Equal(20, open.QHi);
+
+            vm.UnitIsM3PerMin = true;
+            Assert.True(vm.ShowFlowUnitConversionHint);
+
+            vm.ConvertFlowLimitsCommand.Execute(null);
+            Assert.False(vm.ShowFlowUnitConversionHint);
+            Assert.Equal(0.6, open.QLo);
+            Assert.Equal(1.2, open.QHi);
+            Assert.True(vm.IsDirty);
+
+            vm.UnitIsLiterPerSec = true;
+            Assert.True(vm.ShowFlowUnitConversionHint);
+            vm.ConvertFlowLimitsCommand.Execute(null);
+            Assert.Equal(10, open.QLo);
+            Assert.Equal(20, open.QHi);
+
+            // 载入：保存一份 m³/min + 非零风量的配方，重新 LoadAsync 不应弹提示
+            var saved = await repo.GetActiveModelAsync();
+            saved.UnitIsLiterPerSec = false;
+            saved.EnsureStepLimits();
+            var savedOpen = saved.GetStepLimit(TestSteps.Open);
+            savedOpen.QLo = 0.6;
+            savedOpen.QHi = 1.2;
+            await repo.SaveOrUpdateModelAsync(saved);
+
+            var reloaded = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await reloaded.LoadAsync();
+            Assert.False(reloaded.ShowFlowUnitConversionHint);
+            Assert.False(reloaded.IsDirty);
+        });
+
+    /// <summary>
+    /// 改名保存实际是「另存为新配方」，界面必须当场说明，
+    /// 并在目标名已存在时提前给出覆盖提示。
+    /// </summary>
+    [Fact]
+    public Task RecipeNameHints_DistinguishSaveAsNewFromOverwrite()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            Assert.True(vm.IsEditingSavedRecipe);
+            Assert.False(vm.ShowSaveAsNewRecipeHint);
+            Assert.False(vm.ShowOverwriteRecipeHint);
+
+            vm.ModelName = "BRAND-NEW-RECIPE-NAME";
+            Assert.True(vm.ShowSaveAsNewRecipeHint);
+            Assert.False(vm.ShowOverwriteRecipeHint);
+            Assert.Contains("BRAND-NEW-RECIPE-NAME", vm.SaveAsNewRecipeHintText);
+            Assert.Contains(vm.EditingModelName, vm.SaveAsNewRecipeHintText);
+
+            var other = vm.Models.First(x =>
+                !string.Equals(x.ModelName, vm.EditingModelName, StringComparison.OrdinalIgnoreCase));
+            vm.ModelName = other.ModelName;
+            Assert.False(vm.ShowSaveAsNewRecipeHint);
+            Assert.True(vm.ShowOverwriteRecipeHint);
+            Assert.Contains(other.ModelName, vm.OverwriteRecipeHintText);
+
+            vm.ModelName = vm.EditingModelName;
+            Assert.False(vm.ShowSaveAsNewRecipeHint);
+            Assert.False(vm.ShowOverwriteRecipeHint);
+        });
+
+    /// <summary>
+    /// 列表壳层：生产中置顶排序、条码/自定义口径筛选、命中计数与收起宽度。
+    /// 这些属性写错不会报编译错，只会让现场在几十款机种里找不到配方。
+    /// </summary>
+    [Fact]
+    public Task RecipeList_SortsFiltersCountsAndCollapses()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            Assert.Equal(vm.Models.Count, vm.FilteredModelCount);
+            Assert.Equal($"{vm.Models.Count} / {vm.Models.Count}", vm.ModelCountText);
+
+            // 生产中置顶：无论按名称还是产线号排序，active 必须在第一行
+            foreach (var mode in new[]
+                     {
+                         RecipeSortMode.NameAsc, RecipeSortMode.LineNum, RecipeSortMode.RecentlyModified
+                     })
+            {
+                vm.RecipeSortMode = mode;
+                var ordered = vm.ModelView.Cast<VacuumModelSetting>().ToList();
+                Assert.Equal(vm.ActiveModelName, ordered[0].ModelName);
+            }
+
+            // 条码筛选
+            foreach (var m in vm.Models) m.UseBarcode = false;
+            vm.Models[0].UseBarcode = true;
+            vm.ModelView.Refresh();
+            vm.RecipeListFilter = RecipeListFilterMode.BarcodeOnly;
+            var barcodeOnly = vm.ModelView.Cast<VacuumModelSetting>().ToList();
+            Assert.Single(barcodeOnly);
+            Assert.True(barcodeOnly[0].UseBarcode);
+            Assert.Equal(1, vm.FilteredModelCount);
+
+            // 自定义口径筛选
+            vm.RecipeListFilter = RecipeListFilterMode.All;
+            vm.Models[1].LegacyDivideMaxHBy3 = false;
+            vm.ModelView.Refresh();
+            vm.RecipeListFilter = RecipeListFilterMode.CustomCaliber;
+            var custom = vm.ModelView.Cast<VacuumModelSetting>().ToList();
+            Assert.Single(custom);
+            Assert.False(custom[0].LegacyDivideMaxHBy3);
+
+            // 收起列表：列宽从 300 缩到 40
+            vm.RecipeListFilter = RecipeListFilterMode.All;
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1250, 900));
+            page.Arrange(new Rect(0, 0, 1250, 900));
+            page.UpdateLayout();
+
+            var workbench = VisualDescendants(page).OfType<Grid>().First(g =>
+                g.ColumnDefinitions.Count == 3
+                && Math.Abs(g.ColumnDefinitions[1].Width.Value - 12) < 0.1
+                && g.ColumnDefinitions[2].Width.IsStar);
+            Assert.Equal(300, workbench.ColumnDefinitions[0].Width.Value);
+
+            vm.IsRecipeListCollapsed = true;
+            page.UpdateLayout();
+            Assert.Equal(40, workbench.ColumnDefinitions[0].Width.Value);
+        });
+
+    /// <summary>
+    /// Excel 粘贴：从当前格起按行列填充，只写启用行，非法文本与无孔板的孔径列跳过。
+    /// 这是工艺员最容易出错、也最能省时间的入口，必须锁住边界行为。
+    /// </summary>
+    [Fact]
+    public Task PasteMatrix_FillsOnlyEnabledRowsAndSkipsInvalidCells()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            var eta1 = vm.StepRows.Single(r => r.Step == TestSteps.Eta1);
+            Assert.True(open.IsRowEditable);
+            Assert.False(eta1.IsRowEditable);
+
+            double eta1PowerLo = eta1.PowerLo;
+
+            // 从全开的功率下限列（索引 2）起贴 4 列 × 2 行：
+            // 第一行 3 格有效 + 1 格非法；第二行整行停用，全部跳过。
+            var matrix = new List<IReadOnlyList<string>>
+            {
+                new[] { "11", "22", "not-a-number", "44" },
+                new[] { "1", "2", "3", "4" }
+            };
+
+            var result = vm.ApplyLimitMatrix(open, 2, matrix);
+            Assert.Equal(3, result.Filled);
+            Assert.Equal(5, result.Skipped);
+            Assert.Equal(11, open.PowerLo);
+            Assert.Equal(22, open.PowerHi);
+            Assert.Equal(44, open.CurHi);
+            Assert.Equal(eta1PowerLo, eta1.PowerLo);
+            Assert.True(vm.IsDirty);
+
+            // 全闭没有孔板：孔径列必须跳过
+            var vac = vm.StepRows.Single(r => r.Step == TestSteps.Vac);
+            Assert.False(vac.HasHole);
+            var holeResult = vm.ApplyLimitMatrix(vac, 1, new List<IReadOnlyList<string>> { new[] { "9" } });
+            Assert.Equal(0, holeResult.Filled);
+            Assert.Equal(1, holeResult.Skipped);
+
+            // 超出 14 列的部分跳过，不越界
+            var overflow = vm.ApplyLimitMatrix(open, 13,
+                new List<IReadOnlyList<string>> { new[] { "1", "2" } });
+            Assert.Equal(1, overflow.Filled);
+            Assert.Equal(1, overflow.Skipped);
+
+            // 解析器：Excel 的 CRLF、末尾空行都要正确处理
+            var parsed = RecipeGridPasteParser.Parse("1\t2\r\n3\t4\r\n");
+            Assert.Equal(2, parsed.Count);
+            Assert.Equal(2, parsed[0].Count);
+            Assert.Equal("4", parsed[1][1]);
+            Assert.Empty(RecipeGridPasteParser.Parse("   "));
+        });
+
+    /// <summary>
+    /// 变更摘要必须只报真实变化：AddTime 每次 Build 都会变成 Now，
+    /// 不排除它会导致「什么都没改也弹一堆变更」。行级高亮同理。
+    /// </summary>
+    [Fact]
+    public Task RecipeDiff_OnlyReportsRealChangesAndTracksRowFlags()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            Assert.Empty(vm.GetPendingChanges());
+            Assert.All(vm.StepRows, row => Assert.False(row.HasChanges));
+
+            var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            double beforeLo = open.PowerLo;
+            open.PowerLo = beforeLo + 123;
+
+            var change = Assert.Single(vm.GetPendingChanges());
+            Assert.Contains(open.Label, change.Target);
+            Assert.Contains("123", change.After ?? string.Empty);
+            Assert.Contains("0 ~", change.Before ?? string.Empty);
+            Assert.True(open.HasChanges);
+            Assert.False(vm.StepRows.Single(r => r.Step == TestSteps.Vac).HasChanges);
+
+            // 改回去：差异与行标记都消失（基线不是「保存后」才刷新）
+            open.PowerLo = beforeLo;
+            Assert.Empty(vm.GetPendingChanges());
+            Assert.False(open.HasChanges);
+        });
+
+    /// <summary>
+    /// 历史版本：保存审计里的 AfterJson 必须能反序列化回配方，
+    /// 载入只标脏、不写库，用户确认后再走正常保存。
+    /// </summary>
+    [Fact]
+    public Task RecipeHistory_ReturnsSnapshotsAndLoadsWithoutSaving()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var audit = new AuditService(_factory);
+
+            var current = await repo.GetActiveModelAsync();
+            var after = await repo.GetActiveModelAsync();
+            after.EnsureStepLimits();
+            after.GetStepLimit(TestSteps.Open).QHi = 777;
+
+            await audit.LogAsync(
+                "tester",
+                "Admin",
+                AuditActions.SaveModel,
+                current.ModelName,
+                current,
+                after);
+
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory), null, audit);
+            await vm.LoadAsync();
+
+            var history = await vm.GetRecipeHistoryAsync();
+            var entry = Assert.Single(history);
+            Assert.Equal("tester", entry.UserName);
+            Assert.Equal(777d, entry.Snapshot.GetStepLimit(TestSteps.Open).QHi);
+
+            double savedQHi = (await repo.GetModelByNameAsync(vm.ModelName))!
+                .GetStepLimit(TestSteps.Open).QHi;
+            Assert.NotEqual(777d, savedQHi);
+
+            vm.LoadRecipeSnapshot(entry.Snapshot);
+            Assert.True(vm.IsDirty);
+            Assert.Equal(777d, vm.StepRows.Single(r => r.Step == TestSteps.Open).QHi);
+
+            // 只改编辑区，数据库必须保持原值
+            Assert.Equal(savedQHi,
+                (await repo.GetModelByNameAsync(vm.ModelName))!.GetStepLimit(TestSteps.Open).QHi);
+        });
+
+    /// <summary>
+    /// 模板只预填结构、不猜测限值；保存非生产机种后应给出「立即启用」入口，
+    /// 且关闭/切换后不残留。
+    /// </summary>
+    [Fact]
+    public Task RecipeTemplates_StartFromStructureAndOfferPostSaveActivation()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            Assert.Equal(3, vm.RecipeTemplates.Count);
+            var ac220 = vm.RecipeTemplates.Single(t => t.Key == "NEW-AC-220");
+            string name = vm.ApplyRecipeTemplate(ac220);
+
+            Assert.StartsWith("NEW-AC-220", name);
+            Assert.Empty(vm.EditingModelName);
+            Assert.Null(vm.SelectedModelRow);
+            Assert.True(vm.EnableOpenTest);
+            Assert.True(vm.EnableEta1Test);
+            Assert.False(vm.EnableEta2Test);
+            Assert.True(vm.EnableVacTest);
+            Assert.Equal(220, vm.RotateVol);
+            Assert.True(vm.IsDirty);
+
+            vm.CanEditModels = true;
+            Assert.True(await vm.SaveModelAsync());
+            Assert.False(vm.ShowPostSaveActivateHint);
+
+            vm.NotifySavedForActivation();
+            Assert.True(vm.ShowPostSaveActivateHint);
+            Assert.Equal(name, vm.PostSaveRecipeName);
+            Assert.Contains(name, vm.PostSaveActivateHintText);
+
+            vm.DismissPostSaveActivateHintCommand.Execute(null);
+            Assert.False(vm.ShowPostSaveActivateHint);
+        });
+
+    /// <summary>业务校验要一次列全，不能改一条才发现下一条。</summary>
+    [Fact]
+    public Task ValidationIssues_CollectAllAtOnceAndClearAfterFix()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            double voltage = vm.RotateVol;
+            int ngTime = vm.NgTime;
+            vm.RotateVol = 0;
+            vm.NgTime = -1;
+
+            var issues = vm.CollectValidationIssues();
+            Assert.Contains(issues, i => i.SectionKey == SectionKeys.ModelBasic);
+            Assert.Contains(issues, i => i.SectionKey == SectionKeys.ModelOutput);
+            Assert.True(vm.HasValidationIssues);
+            Assert.Equal(issues.Count, vm.ValidationIssues.Count);
+            Assert.NotEmpty(vm.ValidationIssuesSummary);
+
+            vm.RotateVol = voltage;
+            vm.NgTime = ngTime;
+            Assert.False(vm.HasValidationIssues);
+            Assert.Empty(vm.ValidationIssues);
+            Assert.True(vm.ValidateModelFields(out _));
+        });
+
+    /// <summary>历史实测参考：统计要跳过 0 值，填入只改限值、标脏但不自动保存。</summary>
+    [Fact]
+    public Task ReferenceData_AggregatesRecentRecordsAndFillsLimits()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var model = await repo.GetActiveModelAsync();
+
+            await using (var db = await _factory.CreateDbContextAsync())
+            {
+                for (int i = 1; i <= 3; i++)
+                {
+                    db.TestRecords.Add(new TestRecord
+                    {
+                        RecId = $"REF{i:000}",
+                        Sn = $"REF{i:000}",
+                        ModelName = model.ModelName,
+                        LineNum = model.LineNum,
+                        TestOpenPower = 100 + i,
+                        TestOpenCurrent = 2 + i,
+                        TestQ = 10 + i,
+                        TestOpenVac = 20 + i,
+                        TestOpenP2 = 30 + i,
+                        TestOpenEta = 40 + i,
+                        TestValue = "OK",
+                        AddTime = DateTime.Now.AddMinutes(-i)
+                    });
+                }
+                await db.SaveChangesAsync();
+            }
+
+            var reference = new ModelReferenceDataService(_factory);
+            var report = await reference.BuildAsync(model.ModelName, 10);
+            Assert.Equal(3, report.SampleCount);
+
+            var power = report.Stats.Single(s =>
+                s.Step == TestSteps.Open && s.Item == JudgeItemKeys.Power);
+            Assert.Equal(3, power.Count);
+            Assert.Equal(101, power.Min);
+            Assert.Equal(102, power.Mean);
+            Assert.Equal(103, power.Max);
+
+            var vm = new ModelSettingsViewModel(
+                repo, new LegacyImporter(_factory), null, null, reference);
+            await vm.LoadAsync();
+
+            int applied = vm.ApplyReferenceFills(
+                new[] { new ReferenceFill(TestSteps.Open, JudgeItemKeys.Power, 100, 104) });
+
+            Assert.Equal(1, applied);
+            var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            Assert.Equal(100, open.PowerLo);
+            Assert.Equal(104, open.PowerHi);
+            Assert.True(vm.IsDirty);
+            Assert.False(string.IsNullOrWhiteSpace(vm.StatusNotice));
+        });
+
+    /// <summary>单配方文件：导出后可原样读回，主键/外键必须清零，避免跨工位撞主键。</summary>
+    [Fact]
+    public Task RecipeFile_RoundTripsAndResetsIdentifiers()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var model = await repo.GetActiveModelAsync();
+            string path = Path.Combine(_tempDir, "roundtrip.recipe.json");
+
+            var service = new RecipeFileService(_factory);
+            await service.ExportAsync(model.ModelName, path);
+            Assert.True(File.Exists(path));
+
+            var imported = await service.ReadAsync(path);
+            Assert.Equal(model.ModelName, imported.ModelName);
+            Assert.Equal(model.RotateVol, imported.RotateVol);
+            Assert.Equal(model.StepLimits.Count, imported.StepLimits.Count);
+            Assert.All(imported.StepLimits, l => Assert.Equal(0, l.Id));
+            Assert.Equal(
+                model.GetStepLimit(TestSteps.Open).PowerHi,
+                imported.GetStepLimit(TestSteps.Open).PowerHi);
+        });
+
+    /// <summary>工艺卡 PDF/Excel 生成是纯数据层动作，至少保证能产出非空文件。</summary>
+    [Fact]
+    public Task CraftCard_GeneratesPdfAndExcelFiles()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var model = await repo.GetActiveModelAsync();
+
+            var stepLabels = TestSteps.All.ToDictionary(x => x, x => x, StringComparer.OrdinalIgnoreCase);
+            var itemLabels = TestSteps.ItemOrder.ToDictionary(x => x, x => x, StringComparer.OrdinalIgnoreCase);
+            var texts = new RecipeCraftCardTexts(
+                "Craft", "Model", "Line", "Voltage", "Unit", "Step", "Enabled", "Time", "Hole",
+                "Limits", "Caliber", "Label", "Exported", "Yes", "No", stepLabels, itemLabels);
+
+            string pdf = Path.Combine(_tempDir, "craft.pdf");
+            string xlsx = Path.Combine(_tempDir, "craft.xlsx");
+            var generator = new RecipeCraftCardGenerator();
+
+            await Task.Run(() =>
+            {
+                generator.GeneratePdf(model, texts, pdf);
+                generator.GenerateExcel(model, texts, xlsx);
+            });
+
+            Assert.True(new FileInfo(pdf).Length > 1000, "PDF 工艺卡不应为空");
+            Assert.True(new FileInfo(xlsx).Length > 1000, "Excel 工艺卡不应为空");
+        });
+
+    /// <summary>
+    /// 新增的四个弹窗必须在加载时就能解析全部 StaticResource；缺键只会在打开时炸，
+    /// 纯逻辑测试发现不了，所以这里只构造不显示。
+    /// </summary>
+    [Fact]
+    public Task NewRecipeWindows_LoadWithoutMissingResources()
+        => _ui.RunAsync(async () =>
+        {
+            await Task.CompletedTask;
+
+            var models = new List<VacuumModelSetting>
+            {
+                new() { ModelName = "COMPARE-A" },
+                new() { ModelName = "COMPARE-B" }
+            };
+            var changes = new List<RecipeChange>
+            {
+                new("Steps", "Power", "0 ~ 1", "0 ~ 2")
+            };
+            var report = new ModelReferenceReport(
+                "COMPARE-A", 0, null, null, true, Array.Empty<ReferenceStat>());
+
+            var windows = new Window[]
+            {
+                new RecipeChangeListWindow("Changes", "summary", changes),
+                new RecipeHistoryWindow("COMPARE-A", Array.Empty<RecipeHistoryEntry>(), null),
+                new RecipeCompareWindow(models, "COMPARE-A", "COMPARE-B"),
+                new ModelReferenceWindow("COMPARE-A", report, _ => 0)
+            };
+
+            foreach (var window in windows) window.Close();
         });
 
     /// <summary>逻辑树递归：DataTemplate 里的控件也在其中，够用来断言控件已实例化。</summary>

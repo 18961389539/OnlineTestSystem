@@ -130,6 +130,9 @@ public partial class App : Application
         services.AddSingleton(new AuditAnchorStore(Path.Combine(ExportDirectory, "AuditAnchors", "audit-anchor.json")));
         services.AddSingleton<AuditService>();
         services.AddSingleton<AuditIntegrityService>();
+        services.AddSingleton<ModelReferenceDataService>();
+        services.AddSingleton<RecipeFileService>();
+        services.AddSingleton<RecipeCraftCardGenerator>();
         services.AddSingleton(sp => new UserAccountService(
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
             sp.GetRequiredService<AuditService>(),

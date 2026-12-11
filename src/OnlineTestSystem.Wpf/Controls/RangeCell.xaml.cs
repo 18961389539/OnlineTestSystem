@@ -48,7 +48,7 @@ public partial class RangeCell : UserControl
     /// 提醒用户填的值不会参与 OK/NG 汇总。
     /// </summary>
     public static readonly DependencyProperty IsMutedProperty = DependencyProperty.Register(
-        nameof(IsMuted), typeof(bool), typeof(RangeCell), new PropertyMetadata(false));
+        nameof(IsMuted), typeof(bool), typeof(RangeCell), new PropertyMetadata(false, OnIsMutedChanged));
 
     /// <summary>下限输入框的本地编辑态，只由本控件维护，不对外承载语义。</summary>
     public static readonly DependencyProperty LowerEditProperty = DependencyProperty.Register(
@@ -141,6 +141,13 @@ public partial class RangeCell : UserControl
         cell.UpdateRangeState();
     }
 
+    /// <summary>
+    /// 判定开关变化会改变这一格是否参与 OK/NG：勾上时若存在倒挂必须立刻重新标红，
+    /// 取消勾选时则把红框收掉——否则会出现「红框亮着但保存不拦」的第二套口径。
+    /// </summary>
+    private static void OnIsMutedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        => ((RangeCell)d).UpdateRangeState();
+
     /// <summary>外部（VM）值变了：数值语义不同才覆盖输入框，避免吞掉用户的中间态。</summary>
     private void PullExternalIntoEdit(string? external, bool isLower)
     {
@@ -188,6 +195,14 @@ public partial class RangeCell : UserControl
     /// </summary>
     private void UpdateRangeState()
     {
+        // 只测不判的格：数值不参与判定，倒挂也不该阻断保存，更不该亮红框。
+        // 这里和 ViewModel 的 HasInvalidRange() 保持同一口径：没勾判定就不设约束。
+        if (IsMuted)
+        {
+            ApplyRangeError(false, string.Empty);
+            return;
+        }
+
         string lower = LowerText?.Trim() ?? string.Empty;
         string upper = UpperText?.Trim() ?? string.Empty;
 

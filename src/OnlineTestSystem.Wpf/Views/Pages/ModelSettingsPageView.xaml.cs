@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -6,6 +7,7 @@ using System.Windows.Media;
 using Microsoft.Win32;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
+using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
@@ -27,6 +29,190 @@ public partial class ModelSettingsPageView : UserControl
     private void OnCopyClick(object sender, RoutedEventArgs e)
         => AsyncHandler.Run(CopyRecipeAsync, Loc.T("ActCopyRecipe", "Copying recipe"));
 
+    private void OnOpenHistoryClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(OpenRecipeHistoryAsync, Loc.T("ActRecipeHistory", "Loading recipe history"));
+
+    private void OnOpenReferenceClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(OpenReferenceAsync, Loc.T("ActReferenceData", "Loading measured reference data"));
+
+    /// <summary>点击校验摘要里的条目：滚动到对应卡片并闪两下。</summary>
+    private void OnValidationIssueClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string sectionKey }) return;
+        SectionHighlighter.Focus(sectionKey);
+    }
+
+    private void OnCompareRecipesClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ModelSettingsViewModel vm) return;
+        if (vm.Models.Count < 2)
+        {
+            UiNotifier.Warning(Loc.T("MsgCompareNeedsTwoRecipes", "At least two recipes are required for comparison."));
+            return;
+        }
+
+        var dialog = new RecipeCompareWindow(
+            vm.Models.ToList(),
+            vm.EditingModelName,
+            vm.ActiveModelName)
+        {
+            Owner = Window.GetWindow(this),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        dialog.ShowDialog();
+    }
+
+    /// <summary>历史实测参考：只读最近 N 台记录，勾选后填入限值，仍由人工复核再保存。</summary>
+    private async Task OpenReferenceAsync()
+    {
+        if (DataContext is not ModelSettingsViewModel vm) return;
+
+        var report = await vm.GetModelReferenceReportAsync();
+        if (report == null) return;
+
+        var dialog = new ModelReferenceWindow(vm.ModelName, report, fills => vm.ApplyReferenceFills(fills))
+        {
+            Owner = Window.GetWindow(this),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        if (dialog.ShowDialog() == true)
+            UiNotifier.Success(vm.StatusNotice);
+    }
+
+    /// <summary>
+    /// 历史版本：查看不设权限；载入编辑区需要编辑权限 + 管理员解锁，
+    /// 且只标脏不落库，用户确认无误后再走正常保存。
+    /// </summary>
+    private async Task OpenRecipeHistoryAsync()
+    {
+        if (DataContext is not ModelSettingsViewModel vm) return;
+
+        var entries = await vm.GetRecipeHistoryAsync();
+        Func<RecipeHistoryEntry, bool>? load = null;
+        if (vm.CanEditModels)
+        {
+            load = entry =>
+            {
+                if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return false;
+                vm.LoadRecipeSnapshot(entry.Snapshot);
+                UiNotifier.Info(vm.StatusNotice);
+                return true;
+            };
+        }
+
+        var dialog = new RecipeHistoryWindow(vm.EditingModelName, entries, load)
+        {
+            Owner = Window.GetWindow(this),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        dialog.ShowDialog();
+    }
+
+    /// <summary>搜索框内按 Esc 清空筛选；其余按键交给 TextBox 正常处理。</summary>
+    private void OnModelFilterKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        if (DataContext is not ModelSettingsViewModel vm || !vm.HasModelFilter) return;
+        vm.ClearModelFilterCommand.Execute(null);
+        e.Handled = true;
+    }
+
+    /// <summary>数值格获得焦点即全选，省掉 Ctrl+A / 连续退格。</summary>
+    private void OnStepTableGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (e.NewFocus is TextBox box) box.SelectAll();
+    }
+
+    /// <summary>
+    /// 分步表键盘录入：Enter / ↓ 下一行同列，↑ 上一行同列；
+    /// Ctrl+V 在剪贴板是制表符/换行分隔矩阵时按行列批量填充。
+    /// </summary>
+    private void OnStepTablePreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            if (TryPasteLimitMatrix()) e.Handled = true;
+            return;
+        }
+
+        if (e.Key is not (Key.Enter or Key.Down or Key.Up)) return;
+        if (Keyboard.FocusedElement is not TextBox current) return;
+
+        var (row, column) = LocateStepEditor(current);
+        if (row < 0 || column < 0) return;
+
+        int targetRow = e.Key == Key.Up ? row - 1 : row + 1;
+        if (targetRow < 0 || targetRow >= StepTable.Items.Count) return;
+
+        var target = FindStepEditor(targetRow, column);
+        if (target == null) return;
+
+        target.Focus();
+        target.SelectAll();
+        e.Handled = true;
+    }
+
+    /// <summary>单值粘贴仍交给 TextBox 默认行为；只有矩阵才走批量填充。</summary>
+    private bool TryPasteLimitMatrix()
+    {
+        if (DataContext is not ModelSettingsViewModel vm) return false;
+        if (Keyboard.FocusedElement is not TextBox current) return false;
+        if (!Clipboard.ContainsText()) return false;
+
+        string text = Clipboard.GetText();
+        if (!text.Contains('\t') && !text.Contains('\n') && !text.Contains('\r')) return false;
+
+        var (row, column) = LocateStepEditor(current);
+        if (row < 0 || column < 0) return false;
+
+        var matrix = RecipeGridPasteParser.Parse(text);
+        if (matrix.Count == 0) return false;
+
+        vm.ApplyLimitMatrix(vm.StepRows[row], column, matrix);
+        UiNotifier.Success(vm.StatusNotice);
+        return true;
+    }
+
+    /// <summary>一行的 TextBox 视觉顺序就是表格列顺序（时长、孔径、六组上下限）。</summary>
+    private (int Row, int Column) LocateStepEditor(TextBox target)
+    {
+        for (int row = 0; row < StepTable.Items.Count; row++)
+        {
+            if (StepTable.ItemContainerGenerator.ContainerFromIndex(row) is not DependencyObject container)
+                continue;
+            int column = VisualDescendants(container).OfType<TextBox>().ToList().IndexOf(target);
+            if (column >= 0) return (row, column);
+        }
+
+        return (-1, -1);
+    }
+
+    private TextBox? FindStepEditor(int row, int column)
+    {
+        if (StepTable.ItemContainerGenerator.ContainerFromIndex(row) is not DependencyObject container)
+            return null;
+        if (StepTable.Items[row] is ModelStepRow { IsRowEditable: false })
+            return null;
+
+        var editors = VisualDescendants(container).OfType<TextBox>().ToList();
+        if (editors.Count == 0) return null;
+
+        int index = Math.Clamp(column, 0, editors.Count - 1);
+        if (editors[index].IsVisible) return editors[index];
+        return editors.FirstOrDefault(x => x.IsVisible);
+    }
+
+    private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject root)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var nested in VisualDescendants(child)) yield return nested;
+        }
+    }
+
     private async Task CopyRecipeAsync()
     {
         if (DataContext is not ModelSettingsViewModel vm) return;
@@ -40,20 +226,318 @@ public partial class ModelSettingsPageView : UserControl
         await Task.CompletedTask;
     }
 
-    private void OnNewBlankClick(object sender, RoutedEventArgs e)
-        => AsyncHandler.Run(NewBlankRecipeAsync, Loc.T("ActNewBlankRecipe", "Creating blank recipe"));
+    /// <summary>新建按钮改为模板菜单：空白配方仍是其中一项，老用户的操作路径不变。</summary>
+    private void OnNewRecipeMenuClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ModelSettingsViewModel vm || sender is not Button button) return;
 
-    private async Task NewBlankRecipeAsync()
+        var menu = new ContextMenu();
+        foreach (var template in vm.RecipeTemplates)
+        {
+            var item = new MenuItem
+            {
+                Header = template.Name,
+                ToolTip = template.Description,
+                Tag = template
+            };
+            item.Click += (_, _) => AsyncHandler.Run(
+                () => NewRecipeFromTemplateAsync(template),
+                Loc.T("ActNewBlankRecipe", "Creating recipe"));
+            menu.Items.Add(item);
+        }
+
+        menu.PlacementTarget = button;
+        menu.IsOpen = true;
+    }
+
+    private async Task NewRecipeFromTemplateAsync(RecipeTemplate template)
     {
         if (DataContext is not ModelSettingsViewModel vm) return;
         if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (!EnsureInputsValid()) return;
 
-        vm.NewBlankRecipe();
+        vm.ApplyRecipeTemplate(template);
         ModelNameBox.Focus();
         ModelNameBox.SelectAll();
         UiNotifier.Info(vm.StatusNotice);
         await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// 顶栏「···」：按权限动态生成低频/维护操作。
+    /// 只读用户只看到导出类动作，删除/导入等编辑动作直接不出现。
+    /// </summary>
+    private void OnMoreActionsClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ModelSettingsViewModel vm || sender is not Button button) return;
+
+        var menu = new ContextMenu { PlacementTarget = button };
+
+        void Add(string header, RoutedEventHandler handler)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += handler;
+            menu.Items.Add(item);
+        }
+
+        void Separator()
+        {
+            if (menu.Items.Count > 0 && menu.Items[^1] is not System.Windows.Controls.Separator)
+                menu.Items.Add(new System.Windows.Controls.Separator());
+        }
+
+        if (vm.CanEditModels)
+        {
+            Add(Loc.T("BtnDelete", "Delete"), OnDeleteClick);
+            Add(Loc.T("BtnImportLegacy", "Import legacy data"), OnImportLegacyClick);
+            Separator();
+        }
+
+        if (vm.IsEditingSavedRecipe)
+            Add(Loc.T("BtnExportRecipe", "Export recipe"), OnExportRecipeClick);
+
+        if (vm.CanEditModels)
+            Add(Loc.T("BtnImportRecipe", "Import recipe"), OnImportRecipeClick);
+
+        if (vm.IsEditingSavedRecipe)
+        {
+            Separator();
+            Add(Loc.T("BtnExportCraftPdf", "Craft card (PDF)"), OnExportCraftPdfClick);
+            Add(Loc.T("BtnExportCraftExcel", "Craft card (Excel)"), OnExportCraftExcelClick);
+        }
+
+        if (menu.Items.Count == 0) return;
+        button.ContextMenu = menu;
+        // 单测里页面没有宿主窗口，直接 Open 会触发 Popup 定位异常；菜单内容仍可断言。
+        if (button.IsLoaded) menu.IsOpen = true;
+    }
+
+    private void OnExportRecipeClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ExportRecipeAsync, Loc.T("ActExportRecipe", "Exporting recipe"));
+
+    private async Task ExportRecipeAsync()
+    {
+        if (DataContext is not ModelSettingsViewModel vm || !vm.IsEditingSavedRecipe) return;
+        var service = GetService<RecipeFileService>();
+        if (service == null) return;
+
+        var dialog = new SaveFileDialog
+        {
+            Filter = "Recipe (*.json)|*.json",
+            FileName = $"{SafeFileName(vm.EditingModelName)}.recipe.json",
+            AddExtension = true
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            await service.ExportAsync(vm.EditingModelName, dialog.FileName);
+            await vm.LogRecipeArtifactExportAsync(Path.GetFileName(dialog.FileName));
+            UiNotifier.Success(Loc.F(
+                "MsgRecipeExported",
+                "Exported recipe to {0}.",
+                Path.GetFileName(dialog.FileName)));
+        }
+        catch (Exception ex)
+        {
+            UiNotifier.Warning(Loc.F("MsgRecipeExportFailed", "Export failed: {0}", ex.Message));
+        }
+    }
+
+    private void OnImportRecipeClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ImportRecipeAsync, Loc.T("ActImportRecipe", "Importing recipe"));
+
+    private async Task ImportRecipeAsync()
+    {
+        if (DataContext is not ModelSettingsViewModel vm) return;
+        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
+        if (!EnsureInputsValid()) return;
+
+        var service = GetService<RecipeFileService>();
+        if (service == null) return;
+
+        var dialog = new OpenFileDialog { Filter = "Recipe (*.json)|*.json" };
+        if (dialog.ShowDialog() != true) return;
+
+        VacuumModelSetting recipe;
+        try
+        {
+            recipe = await service.ReadAsync(dialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            UiNotifier.Warning(Loc.F("MsgRecipeImportFailed", "Import failed: {0}", ex.Message));
+            return;
+        }
+
+        bool exists = vm.Models.Any(x =>
+            string.Equals(x.ModelName, recipe.ModelName, StringComparison.OrdinalIgnoreCase));
+        if (exists)
+        {
+            var confirm = UiNotifier.ShowDialog(
+                Window.GetWindow(this),
+                Loc.F(
+                    "MsgRecipeImportOverwrite",
+                    "Recipe '{0}' already exists. Load the imported file over it? Nothing is saved until you press Save.",
+                    recipe.ModelName),
+                Loc.T("TitleOverwriteRecipe", "Overwrite Recipe"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+            if (confirm != MessageBoxResult.Yes) return;
+        }
+
+        await vm.ApplyImportedRecipeAsync(recipe, exists);
+        UiNotifier.Info(vm.StatusNotice);
+    }
+
+    private void OnExportCraftPdfClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(() => ExportCraftCardAsync(pdf: true),
+            Loc.T("ActExportCraftCard", "Exporting craft card"));
+
+    private void OnExportCraftExcelClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(() => ExportCraftCardAsync(pdf: false),
+            Loc.T("ActExportCraftCard", "Exporting craft card"));
+
+    private async Task ExportCraftCardAsync(bool pdf)
+    {
+        if (DataContext is not ModelSettingsViewModel vm) return;
+        var generator = GetService<RecipeCraftCardGenerator>();
+        if (generator == null) return;
+
+        var model = vm.BuildModelFromFields();
+        var dialog = new SaveFileDialog
+        {
+            Filter = pdf ? "PDF (*.pdf)|*.pdf" : "Excel (*.xlsx)|*.xlsx",
+            FileName = $"{SafeFileName(model.ModelName)}-craft{(pdf ? ".pdf" : ".xlsx")}",
+            AddExtension = true
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            var texts = BuildCraftCardTexts();
+            await Task.Run(() =>
+            {
+                if (pdf) generator.GeneratePdf(model, texts, dialog.FileName);
+                else generator.GenerateExcel(model, texts, dialog.FileName);
+            });
+            await vm.LogRecipeArtifactExportAsync(Path.GetFileName(dialog.FileName));
+            UiNotifier.Success(Loc.F(
+                "MsgCraftCardExported",
+                "Craft card exported to {0}.",
+                Path.GetFileName(dialog.FileName)));
+        }
+        catch (Exception ex)
+        {
+            UiNotifier.Warning(Loc.F("MsgCraftCardExportFailed", "Craft card export failed: {0}", ex.Message));
+        }
+    }
+
+    /// <summary>标签试打样张：用当前配方的尺寸渲染一张合成记录，不写库。</summary>
+    private void OnPreviewLabelClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ModelSettingsViewModel vm) return;
+
+        var printer = GetService<LabelPrintService>() ?? new LabelPrintService();
+        var record = new TestRecord
+        {
+            RecId = "PREVIEW",
+            Sn = "PREVIEW-SN",
+            ModelName = string.IsNullOrWhiteSpace(vm.ModelName) ? "MODEL" : vm.ModelName,
+            LineNum = vm.LineNum,
+            TestValue = "OK",
+            AddTime = DateTime.Now
+        };
+        var options = LabelOptions.From(string.Empty, vm.LabelWidthMm, vm.LabelHeightMm);
+        var document = printer.BuildDocument(record, options);
+
+        new LabelPreviewWindow(document, printer, options)
+        {
+            Owner = Window.GetWindow(this),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        }.ShowDialog();
+    }
+
+    private static RecipeCraftCardTexts BuildCraftCardTexts()
+    {
+        var stepLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [TestSteps.Open] = Loc.T("ChkFullOpenTest", "Full Open Test"),
+            [TestSteps.Eta1] = Loc.T("ChkEffTest1", "Efficiency Test 1"),
+            [TestSteps.Eta2] = Loc.T("ChkEffTest2", "Efficiency Test 2"),
+            [TestSteps.Eta3] = Loc.T("ChkEffTest3", "Efficiency Test 3"),
+            [TestSteps.Vac] = Loc.T("ChkFullClosedVac", "Full Closed Test")
+        };
+        var itemLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [JudgeItemKeys.Power] = Loc.T("LblPowerCol", "Power"),
+            [JudgeItemKeys.Current] = Loc.T("LblCurrentCol", "Current"),
+            [JudgeItemKeys.Flow] = Loc.T("LblFlowCol", "Air flow"),
+            [JudgeItemKeys.Vacuum] = Loc.T("LblVacuumCol", "Vacuum"),
+            [JudgeItemKeys.InletPower] = Loc.T("LblInletPowerCol", "Inlet power"),
+            [JudgeItemKeys.InletEfficiency] = Loc.T("LblInletEfficiencyCol", "Inlet efficiency")
+        };
+
+        return new RecipeCraftCardTexts(
+            Loc.T("CraftCardTitle", "Recipe Craft Card"),
+            Loc.T("CraftCardModel", "Model"),
+            Loc.T("CraftCardLine", "Line"),
+            Loc.T("LblRatedVoltage", "Rated voltage"),
+            Loc.T("LblFlowUnit", "Flow unit"),
+            Loc.T("CraftCardStep", "Step"),
+            Loc.T("ColEnabled", "Enabled"),
+            Loc.T("CraftCardTime", "Time (s)"),
+            Loc.T("CraftCardHole", "Hole (mm)"),
+            Loc.T("CraftCardLimits", "Judged limits"),
+            Loc.T("GrpAdvancedCaliber", "Advanced caliber"),
+            Loc.T("LblLabelSize", "Label size"),
+            Loc.T("CraftCardExportedAt", "Exported at"),
+            Loc.T("CraftCardYes", "Yes"),
+            Loc.T("CraftCardNo", "No"),
+            stepLabels,
+            itemLabels);
+    }
+
+    private static string SafeFileName(string value)
+    {
+        foreach (char c in Path.GetInvalidFileNameChars())
+            value = value.Replace(c, '_');
+        return value;
+    }
+
+    private static T? GetService<T>() where T : class
+        => (Application.Current as App)?.Services?.GetService(typeof(T)) as T;
+
+    /// <summary>Ctrl+S 保存、Ctrl+F 聚焦搜索、Esc 清空搜索。</summary>
+    private void OnPagePreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (DataContext is not ModelSettingsViewModel vm) return;
+
+        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+        if (ctrl && e.Key == Key.S)
+        {
+            if (vm.CanEditModels && vm.IsDirty)
+                AsyncHandler.Run(SaveRecipeAsync, Loc.T("ActSaveRecipe", "Saving recipe"));
+            e.Handled = true;
+            return;
+        }
+
+        if (ctrl && e.Key == Key.F)
+        {
+            ModelFilterBox.Focus();
+            ModelFilterBox.SelectAll();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Escape
+            && ReferenceEquals(Keyboard.FocusedElement, ModelFilterBox)
+            && vm.HasModelFilter)
+        {
+            vm.ClearModelFilterCommand.Execute(null);
+            e.Handled = true;
+        }
     }
 
     private void OnDiscardClick(object sender, RoutedEventArgs e)
@@ -88,9 +572,12 @@ public partial class ModelSettingsPageView : UserControl
         if (!EnsureInputsValid()) return;
         bool allowOverwrite = vm.WillOverwriteAnotherRecipe;
         if (allowOverwrite && !ConfirmOverwriteIfNeeded(vm)) return;
+        // 生产中机种保存会立刻改变主测试台判定：先把「改了哪几项」摊开核对。
+        if (!ConfirmActiveModelChangesIfNeeded(vm)) return;
         if (await vm.SaveModelAsync(allowOverwrite))
         {
             UiNotifier.Success(vm.StatusNotice);
+            vm.NotifySavedForActivation();
             await ReloadAfterCommitAsync();
         }
         else
@@ -129,6 +616,10 @@ public partial class ModelSettingsPageView : UserControl
     }
 
     private void OnActivateClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ActivateFromButtonAsync, Loc.T("ActActivateRecipe", "Activating recipe"));
+
+    /// <summary>保存成功后的一键启用：复用「选用」的权限门禁与二次确认。</summary>
+    private void OnPostSaveActivateClick(object sender, RoutedEventArgs e)
         => AsyncHandler.Run(ActivateFromButtonAsync, Loc.T("ActActivateRecipe", "Activating recipe"));
 
     private async Task ActivateFromButtonAsync()
@@ -226,6 +717,32 @@ public partial class ModelSettingsPageView : UserControl
         }
     }
 
+    /// <summary>
+    /// 生产中机种保存前的变更清单。非生产机种不打断；
+    /// 没有任何实际变化（例如只点了保存）也不弹空窗口。
+    /// </summary>
+    private bool ConfirmActiveModelChangesIfNeeded(ModelSettingsViewModel vm)
+    {
+        if (!vm.IsEditingActiveModel) return true;
+
+        var changes = vm.GetPendingChanges();
+        if (changes.Count == 0) return true;
+
+        var dialog = new RecipeChangeListWindow(
+            Loc.T("TitleActiveRecipeSave", "Save Active Recipe"),
+            Loc.F(
+                "MsgActiveRecipeChangeSummary",
+                "{0} change(s) will affect production immediately after saving.",
+                changes.Count),
+            changes)
+        {
+            Owner = Window.GetWindow(this),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+
+        return dialog.ShowDialog() == true;
+    }
+
     private bool ConfirmOverwriteIfNeeded(ModelSettingsViewModel vm)
     {
         return UiNotifier.ShowDialog(
@@ -276,7 +793,10 @@ public partial class ModelSettingsPageView : UserControl
             }
             // 限值表用的是 RangeCell：下限 > 上限同样要拦下并定位到具体那一格，
             // 否则只能等到保存时由 ViewModel 报「某步骤」，现场不知道是 6 项里的哪一项。
-            if (element is RangeCell { HasRangeError: true } cell)
+            // 只测不判的格不参与 OK/NG，倒挂也不该阻断保存——与 ValidateModelFields 的
+            // 「未判定项不设约束」保持单一真相。RangeCell 自身在 IsMuted 时也不再置 HasRangeError，
+            // 这里再判一次是防御：视觉树状态可能来自旧绑定或测试直接构造。
+            if (element is RangeCell { HasRangeError: true, IsMuted: false } cell)
             {
                 invalidElement = cell;
                 fieldLabel = DescribeRangeCell(cell);

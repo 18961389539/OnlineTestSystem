@@ -4,12 +4,14 @@
              xmlns:loc="clr-namespace:OnlineTestSystem.Wpf"
              xmlns:converters="clr-namespace:OnlineTestSystem.Wpf.Converters"
              xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls"
-             xmlns:services="clr-namespace:OnlineTestSystem.Wpf.Services">
+             xmlns:services="clr-namespace:OnlineTestSystem.Wpf.Services"
+             PreviewKeyDown="OnPagePreviewKeyDown">
     <UserControl.Resources>
         <converters:StringEqualsConverter x:Key="StringEqualsConverter" />
         <converters:RecipeTableSummaryConverter x:Key="RecipeTableSummaryConverter" />
         <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
         <converters:InverseBoolConverter x:Key="InverseBoolConverter" />
+        <converters:RecipeListWidthConverter x:Key="RecipeListWidthConverter" />
         <Style x:Key="AdminLockIcon" TargetType="Path">
             <Setter Property="Data" Value="{DynamicResource Icon.Lock}" />
             <Setter Property="Width" Value="13" />
@@ -141,24 +143,24 @@
                             <TextBlock Text="{DynamicResource BtnSaveRecipe}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <TextBlock Text="│" Foreground="{DynamicResource Brush.DividerStrong}"
-                               Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
-                               VerticalAlignment="Center" Margin="0,0,8,0" />
                     <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
-                            Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
-                            controls:ToolTipAssistant.Title="{DynamicResource BtnDelete}"
-                            controls:ToolTipAssistant.Detail="{DynamicResource TipModelDeleteDetail}"
-                            Click="OnDeleteClick">
-                        <StackPanel Orientation="Horizontal">
-                            <Path Style="{StaticResource AdminLockIcon}" />
-                            <TextBlock Text="{DynamicResource BtnDelete}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Height="36" Padding="12,0" Style="{StaticResource DialogButton}"
                             controls:ToolTipAssistant.Title="{DynamicResource BtnSelect}"
                             controls:ToolTipAssistant.Detail="{Binding ActivateToolTipDetail}"
                             IsEnabled="{Binding CanActivateSelectedModel}" Click="OnActivateClick">
                         <TextBlock Text="{DynamicResource BtnSelect}" VerticalAlignment="Center" />
+                    </Button>
+                    <!-- 低频/维护操作收进「···」：删除、导入旧版、单配方导入导出、工艺卡。
+                         顶栏只保留保存/放弃/选用三个高频动作。 -->
+                    <Button Tag="MoreActions"
+                            Height="36" Padding="10,0" Style="{StaticResource DialogButton}"
+                            Click="OnMoreActionsClick"
+                            controls:ToolTipAssistant.Title="{DynamicResource BtnMoreActions}"
+                            controls:ToolTipAssistant.Detail="{DynamicResource TipMoreActions}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="···" VerticalAlignment="Center" Margin="0,0,5,0"
+                                       FontWeight="Bold" />
+                            <TextBlock Text="{DynamicResource BtnMoreActions}" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
                 </StackPanel>
             </controls:PageHeaderView.Actions>
@@ -167,27 +169,57 @@
         <!-- 工作台：左侧配方列表 + 右侧卡片式编辑区 -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="300" />
+                <ColumnDefinition x:Name="RecipeListColumn"
+                                  Width="{Binding IsRecipeListCollapsed, Converter={StaticResource RecipeListWidthConverter}}" />
                 <ColumnDefinition Width="12" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- 左：配方列表 -->
-            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="12">
+            <!-- 左：配方列表。可收起为 40px 窄栏，给小屏/高 DPI 下的限值表让出横向空间。 -->
+            <Border Grid.Column="0">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                        <Setter Property="Padding" Value="12" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsRecipeListCollapsed}" Value="True">
+                                <Setter Property="Padding" Value="4" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
                 <Grid>
+                    <Grid Visibility="{Binding IsRecipeListCollapsed,
+                                       Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="{DynamicResource LblRecipeList}" Style="{StaticResource CardTitle}"
-                               Margin="0,0,0,8" />
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Content="«" Width="22" Height="22" Padding="0"
+                                Command="{Binding ToggleRecipeListCommand}"
+                                Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                controls:ToolTipAssistant.Title="{DynamicResource BtnCollapseRecipeList}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipCollapseRecipeList}" />
+                        <Border DockPanel.Dock="Right" Margin="0,0,6,0" Padding="6,1" VerticalAlignment="Center"
+                                Background="{DynamicResource Brush.SurfaceMuted}"
+                                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                CornerRadius="{StaticResource Radius.Sm}">
+                            <TextBlock Text="{Binding ModelCountText}"
+                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                        </Border>
+                        <TextBlock Text="{DynamicResource LblRecipeList}" Style="{StaticResource CardTitle}"
+                                   Margin="0" VerticalAlignment="Center" />
+                    </DockPanel>
                     <Grid Grid.Row="1" Margin="0,0,0,8">
                         <TextBox x:Name="ModelFilterBox" Text="{Binding ModelFilter, UpdateSourceTrigger=PropertyChanged}"
                                  controls:ToolTipAssistant.Title="{DynamicResource LblSearch}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelFilterDetail}"
-                                 Height="30" VerticalContentAlignment="Center" Padding="10,0" />
+                                 PreviewKeyDown="OnModelFilterKeyDown"
+                                 Height="30" VerticalContentAlignment="Center" Padding="10,0,28,0" />
                         <TextBlock Text="{DynamicResource LblSearchPlaceholder}" IsHitTestVisible="False"
                                    Margin="11,0,0,0" VerticalAlignment="Center"
                                    FontSize="{DynamicResource FontSize.Caption}"
@@ -203,9 +235,44 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
+                        <!-- 清空按钮只改筛选，不触发查询；Esc 同效。 -->
+                        <Button x:Name="ClearModelFilterButton"
+                                Command="{Binding ClearModelFilterCommand}"
+                                Visibility="{Binding HasModelFilter, Converter={StaticResource BoolToVisibilityConverter}}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Width="24" Height="24" Margin="0,0,2,0" Padding="0"
+                                Background="Transparent" BorderThickness="0" Cursor="Hand" Focusable="False"
+                                controls:ToolTipAssistant.Title="{DynamicResource MsClearFilter}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipClearModelFilter}">
+                            <TextBlock Text="✕" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
                     </Grid>
 
-                    <Grid Grid.Row="2">
+                    <Grid Grid.Row="2" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox Grid.Column="0" ItemsSource="{Binding RecipeSortOptions}"
+                                  DisplayMemberPath="Label" SelectedValuePath="Mode"
+                                  SelectedValue="{Binding RecipeSortMode}"
+                                  Height="26" VerticalContentAlignment="Center"
+                                  FontSize="{DynamicResource FontSize.Caption}"
+                                  controls:ToolTipAssistant.Title="{DynamicResource LblSortRecipes}"
+                                  controls:ToolTipAssistant.Detail="{DynamicResource TipSortRecipes}" />
+                        <ComboBox Grid.Column="2" ItemsSource="{Binding RecipeFilterOptions}"
+                                  DisplayMemberPath="Label" SelectedValuePath="Mode"
+                                  SelectedValue="{Binding RecipeListFilter}"
+                                  Height="26" VerticalContentAlignment="Center"
+                                  FontSize="{DynamicResource FontSize.Caption}"
+                                  controls:ToolTipAssistant.Title="{DynamicResource LblRecipeFilter}"
+                                  controls:ToolTipAssistant.Detail="{DynamicResource TipRecipeFilter}" />
+                    </Grid>
+
+                    <Grid Grid.Row="3">
                         <ListBox x:Name="RecipeList" ItemsSource="{Binding ModelView}"
                                  SelectedItem="{Binding SelectedModelRow}"
                                  ItemContainerStyle="{StaticResource RecipeItem}"
@@ -323,12 +390,20 @@
                                                  ActionText="{DynamicResource MsEmptyAction}"
                                                  ActionCommand="{Binding QueryModelsCommand}"
                                                  Visibility="{Binding HasModels, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                        <!-- 有数据但筛选无命中：显示轻量空态，否则列表只剩一片空白。 -->
+                        <controls:EmptyStateView Icon="{DynamicResource Icon.Search}"
+                                                 Title="{DynamicResource MsNoMatchingRecipes}"
+                                                 Description="{DynamicResource MsNoMatchingRecipesHint}"
+                                                 ActionText="{DynamicResource MsClearFilter}"
+                                                 ActionCommand="{Binding ClearModelFilterCommand}"
+                                                 IsCompact="True"
+                                                 Visibility="{Binding IsFilterEmpty, Converter={StaticResource BoolToVisibilityConverter}}" />
                     </Grid>
 
                     <!-- 「整份配方」级别的操作都归到列表底部：复制当前配方、空白新建、导入旧版。
                          放在顶栏会跟保存/删除/选用挤在一起，窄窗口下压掉标题区。
                          分两行：三个按钮并排时每列只有 88px，「导入旧版」的文案放不下会被裁。 -->
-                    <StackPanel Grid.Row="3" Margin="0,8,0,0">
+                    <StackPanel Grid.Row="4" Margin="0,8,0,0">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -347,7 +422,7 @@
                             </Button>
                             <Button Grid.Column="2" Height="32" Style="{StaticResource DialogButton}"
                                     Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
-                                    Click="OnNewBlankClick"
+                                    Click="OnNewRecipeMenuClick"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnNewRecipe}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipModelNewBlankDetail}">
                                 <StackPanel Orientation="Horizontal">
@@ -356,23 +431,35 @@
                                 </StackPanel>
                             </Button>
                         </Grid>
-                        <Button Height="32" Margin="0,6,0,0" Style="{StaticResource DialogButton}"
-                                Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
-                                Click="OnImportLegacyClick"
-                                controls:ToolTipAssistant.Title="{DynamicResource BtnImportLegacy}"
-                                controls:ToolTipAssistant.Detail="{DynamicResource TipModelImportLegacyDetail}">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Style="{StaticResource AdminLockIcon}" />
-                                <TextBlock Text="{DynamicResource BtnImportLegacy}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
+                    </StackPanel>
+                    </Grid>
+
+                    <!-- 收起态：40px 窄栏只保留展开按钮与当前编辑机种名。 -->
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Visibility="{Binding IsRecipeListCollapsed, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Button Content="»" Width="22" Height="22" Padding="0" Margin="0,2,0,10"
+                                Command="{Binding ToggleRecipeListCommand}"
+                                Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                controls:ToolTipAssistant.Title="{DynamicResource BtnExpandRecipeList}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipExpandRecipeList}" />
+                        <TextBlock Text="{Binding EditingModelName}" MaxWidth="240"
+                                   TextTrimming="CharacterEllipsis"
+                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                   HorizontalAlignment="Center">
+                            <TextBlock.LayoutTransform>
+                                <RotateTransform Angle="90" />
+                            </TextBlock.LayoutTransform>
+                        </TextBlock>
                     </StackPanel>
                 </Grid>
             </Border>
 
             <!-- 右：卡片式编辑区 -->
             <ScrollViewer x:Name="EditorScroll" Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Margin="0,0,4,4" IsEnabled="{Binding CanEditModels}">
+                <!-- 只读模式不再整块禁用编辑区：预演计划、高级口径折叠、滚动条都是纯查看交互，
+                     必须保持可用。可编辑控件在各自容器上绑 CanEditModels。 -->
+                <StackPanel Margin="0,0,4,4">
 
                     <!-- 编辑的就是生产中机种：保存会立刻改变主测试台判定，必须先说清楚再说别的 -->
                     <Border Padding="12,9" Margin="0,0,0,10"
@@ -389,13 +476,42 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- 实时业务校验摘要：一次列出全部待修正项，点击定位到对应卡片。
+                         保存时仍会逐条拦（ValidateModelFields），这里只是把反馈提前。 -->
+                    <Border Padding="12,9" Margin="0,0,0,10"
+                            Background="{DynamicResource Brush.DangerSurface}"
+                            BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
+                            CornerRadius="{StaticResource Radius.Md}"
+                            Visibility="{Binding HasValidationIssues, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding ValidationIssuesSummary}" FontWeight="SemiBold"
+                                       FontSize="{DynamicResource FontSize.Caption}"
+                                       Foreground="{DynamicResource Brush.Danger}" />
+                            <ItemsControl ItemsSource="{Binding ValidationIssues}" Margin="0,4,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Tag="{Binding SectionKey}" Click="OnValidationIssueClick"
+                                                Background="Transparent" BorderThickness="0" Padding="0"
+                                                Margin="0,2,0,0" Cursor="Hand"
+                                                HorizontalContentAlignment="Left"
+                                                ToolTip="{DynamicResource TipValidationIssue}">
+                                            <TextBlock Text="{Binding Message}" TextWrapping="Wrap"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.Danger}" />
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
                     <!-- 卡片 1 · 基本信息 -->
                     <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,10"
                             controls:SectionHighlighter.Key="{x:Static services:SectionKeys.ModelBasic}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource GrpBasicInfo}" Style="{StaticResource CardTitle}"
                                        Margin="0,0,0,10" />
-                            <Grid>
+                            <Grid IsEnabled="{Binding CanEditModels}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="1.4*" />
                                     <ColumnDefinition Width="0.8*" />
@@ -408,6 +524,19 @@
                                              Text="{Binding ModelName, UpdateSourceTrigger=PropertyChanged}"
                                              controls:ToolTipAssistant.Title="{DynamicResource LblModelColon}"
                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelNameDetail}" />
+                                    <!-- 改名保存实际是「另存为新配方」：原配方仍在。必须当场说清，
+                                         否则现场会以为在重命名，保存后发现多出一条重复配方。 -->
+                                    <TextBlock Text="{Binding SaveAsNewRecipeHintText}" TextWrapping="Wrap"
+                                               Margin="0,4,0,0"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               Visibility="{Binding ShowSaveAsNewRecipeHint, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <TextBlock Text="{Binding OverwriteRecipeHintText}" TextWrapping="Wrap"
+                                               Margin="0,4,0,0"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.WarningText}"
+                                               Visibility="{Binding ShowOverwriteRecipeHint, Converter={StaticResource BoolToVisibilityConverter}}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Margin="0,0,14,0">
                                     <TextBlock Text="{DynamicResource LblLineNumColon}" Style="{StaticResource FormRowLabel}" />
@@ -498,6 +627,7 @@
                                             Style="{StaticResource HeaderPillButton}"
                                             Height="24" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                             VerticalAlignment="Center" Margin="10,0,0,0"
+                                            IsEnabled="{Binding CanEditModels}"
                                             Command="{Binding ResetStepOrderCommand}"
                                             Visibility="{Binding HasCustomStepOrder, Converter={StaticResource BoolToVisibilityConverter}}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnResetStepOrder}"
@@ -565,6 +695,31 @@
                                         Command="{Binding TogglePlanPreviewCommand}"
                                         controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewPlan}"
                                         controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewPlan}" />
+                                <!-- 历史版本：查看所有角色可用；载入编辑区在弹窗内再过管理员门禁。 -->
+                                <Button DockPanel.Dock="Left" Content="{DynamicResource BtnRecipeHistory}"
+                                        Style="{StaticResource HeaderPillButton}"
+                                        Height="24" Padding="10,0" Margin="8,0,0,0"
+                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Visibility="{Binding CanViewRecipeHistory, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        Click="OnOpenHistoryClick"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnRecipeHistory}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipRecipeHistory}" />
+                                <Button DockPanel.Dock="Left" Content="{DynamicResource BtnReferenceData}"
+                                        Style="{StaticResource HeaderPillButton}"
+                                        Height="24" Padding="10,0" Margin="8,0,0,0"
+                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Visibility="{Binding CanUseReferenceData, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        Click="OnOpenReferenceClick"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnReferenceData}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipReferenceData}" />
+                                <Button DockPanel.Dock="Left" Content="{DynamicResource BtnCompareRecipes}"
+                                        Style="{StaticResource HeaderPillButton}"
+                                        Height="24" Padding="10,0" Margin="8,0,0,0"
+                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Visibility="{Binding CanCompareRecipes, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        Click="OnCompareRecipesClick"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnCompareRecipes}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCompareRecipes}" />
                                 <TextBlock Text="{Binding PlanSummaryText}" Margin="10,0,0,0"
                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
                                            Foreground="{DynamicResource Brush.TextMuted}"
@@ -651,6 +806,7 @@
                             <!-- 限值复制：效率 1/2/3 往往只有孔径不同、六组限值是同一套，
                                  逐格重填要 18 个数字。启用/时长/孔径不会被带走。 -->
                             <DockPanel Margin="0,0,0,6"
+                                       IsEnabled="{Binding CanEditModels}"
                                        controls:ToolTipAssistant.Title="{DynamicResource LblCopyLimits}"
                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCopyLimits}">
                                 <TextBlock DockPanel.Dock="Left" Text="{DynamicResource LblCopyLimits}"
@@ -681,7 +837,9 @@
                             </DockPanel>
 
                             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                                <StackPanel MinWidth="742">
+                                <!-- 只读时禁用表格内容，但 ScrollViewer 本身保持可用：
+                                     滚动条属于查看交互，不能被 CanEditModels 一起关掉。 -->
+                                <StackPanel MinWidth="742" IsEnabled="{Binding CanEditModels}">
                                     <Grid Background="{DynamicResource Brush.SurfaceMuted}" Margin="0,0,0,2">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="40" />
@@ -735,7 +893,11 @@
                                         </StackPanel>
                                     </Grid>
 
-                                    <ItemsControl ItemsSource="{Binding StepRows}">
+                                    <!-- 键盘导航与 Excel 粘贴挂在表格根上：
+                                         每行按视觉顺序正好 14 个 TextBox，无需给每个控件打 Tag。 -->
+                                    <ItemsControl x:Name="StepTable" ItemsSource="{Binding StepRows}"
+                                                  PreviewKeyDown="OnStepTablePreviewKeyDown"
+                                                  GotKeyboardFocus="OnStepTableGotKeyboardFocus">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <Border BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1">
@@ -762,6 +924,11 @@
                                                             <ColumnDefinition Width="76" />
                                                         </Grid.ColumnDefinitions>
 
+                                                        <!-- 行级脏标记：与载入基线比较，改过的行左侧亮一条窄边。 -->
+                                                        <Border Width="3" HorizontalAlignment="Left" Panel.ZIndex="1"
+                                                                Background="{DynamicResource Brush.Info}"
+                                                                Visibility="{Binding HasChanges, Converter={StaticResource BoolToVisibilityConverter}}" />
+
                                                         <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}"
                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
 
@@ -769,7 +936,7 @@
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="20" />
                                                                 <ColumnDefinition Width="*" />
-                                                                <ColumnDefinition Width="24" />
+                                                                <ColumnDefinition Width="28" />
                                                             </Grid.ColumnDefinitions>
                                                             <Border Grid.Column="0" Width="16" Height="16" CornerRadius="8"
                                                                     Background="{DynamicResource Brush.AccentDeep}"
@@ -792,7 +959,7 @@
                                                                            TextTrimming="CharacterEllipsis" />
                                                             </StackPanel>
                                                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                                                <Button Content="&#x25B2;" FontSize="8" Width="22" Height="19"
+                                                                <Button Content="&#x25B2;" FontSize="9" Width="26" Height="22"
                                                                         Padding="0" Margin="0,0,0,1" Focusable="False"
                                                                         Background="{DynamicResource Brush.SurfaceMuted}"
                                                                         BorderBrush="{DynamicResource Brush.Outline}"
@@ -802,7 +969,7 @@
                                                                         IsEnabled="{Binding CanMoveUp}"
                                                                         controls:ToolTipAssistant.Title="{DynamicResource BtnMoveStepUp}"
                                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipMoveStep}" />
-                                                                <Button Content="&#x25BC;" FontSize="8" Width="22" Height="19"
+                                                                <Button Content="&#x25BC;" FontSize="9" Width="26" Height="22"
                                                                         Padding="0" Focusable="False"
                                                                         Background="{DynamicResource Brush.SurfaceMuted}"
                                                                         BorderBrush="{DynamicResource Brush.Outline}"
@@ -860,6 +1027,7 @@
                                                                 <ColumnDefinition Width="*" />
                                                             </Grid.ColumnDefinitions>
                                                             <CheckBox Grid.Column="0" IsChecked="{Binding JudgesPower}"
+                                                                      IsEnabled="{Binding IsRowEditable}"
                                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
                                                                       controls:ToolTipAssistant.Title="{DynamicResource LblPowerCol}"
                                                                       controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
@@ -877,6 +1045,7 @@
                                                                 <ColumnDefinition Width="*" />
                                                             </Grid.ColumnDefinitions>
                                                             <CheckBox Grid.Column="0" IsChecked="{Binding JudgesCurrent}"
+                                                                      IsEnabled="{Binding IsRowEditable}"
                                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
                                                                       controls:ToolTipAssistant.Title="{DynamicResource LblCurrentCol}"
                                                                       controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
@@ -894,6 +1063,7 @@
                                                                 <ColumnDefinition Width="*" />
                                                             </Grid.ColumnDefinitions>
                                                             <CheckBox Grid.Column="0" IsChecked="{Binding JudgesFlow}"
+                                                                      IsEnabled="{Binding IsRowEditable}"
                                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
                                                                       controls:ToolTipAssistant.Title="{Binding DataContext.FlowColumnHeader, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                       controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
@@ -911,6 +1081,7 @@
                                                                 <ColumnDefinition Width="*" />
                                                             </Grid.ColumnDefinitions>
                                                             <CheckBox Grid.Column="0" IsChecked="{Binding JudgesVacuum}"
+                                                                      IsEnabled="{Binding IsRowEditable}"
                                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
                                                                       controls:ToolTipAssistant.Title="{DynamicResource LblVacuumCol}"
                                                                       controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
@@ -928,6 +1099,7 @@
                                                                 <ColumnDefinition Width="*" />
                                                             </Grid.ColumnDefinitions>
                                                             <CheckBox Grid.Column="0" IsChecked="{Binding JudgesInletPower}"
+                                                                      IsEnabled="{Binding IsRowEditable}"
                                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
                                                                       controls:ToolTipAssistant.Title="{DynamicResource LblInletPowerCol}"
                                                                       controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
@@ -945,6 +1117,7 @@
                                                                 <ColumnDefinition Width="*" />
                                                             </Grid.ColumnDefinitions>
                                                             <CheckBox Grid.Column="0" IsChecked="{Binding JudgesEfficiency}"
+                                                                      IsEnabled="{Binding IsRowEditable}"
                                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
                                                                       controls:ToolTipAssistant.Title="{DynamicResource LblInletEfficiencyCol}"
                                                                       controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
@@ -984,7 +1157,8 @@
                                 <StackPanel Grid.Column="0" Margin="0,0,18,0">
                                     <TextBlock Text="{DynamicResource LblFlowUnit}" Style="{StaticResource FieldLabel}"
                                                FontWeight="SemiBold" Margin="0,0,0,4" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12"
+                                                IsEnabled="{Binding CanEditModels}">
                                         <RadioButton Content="L/s" IsChecked="{Binding UnitIsLiterPerSec}" Margin="0,0,24,0"
                                                      controls:ToolTipAssistant.Title="{DynamicResource LblFlowUnit}"
                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipModelFlowUnitDetail}" />
@@ -992,9 +1166,37 @@
                                                      controls:ToolTipAssistant.Title="{DynamicResource LblFlowUnit}"
                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipModelFlowUnitDetail}" />
                                     </StackPanel>
+
+                                    <!-- 单位切换不能静默：1 m³/min ≈ 16.67 L/s，改了单位不换算数值，
+                                         产线会按错误量级判定。保留「换算」与「保留原数值」两个出口，
+                                         由现场明确选择，避免系统替工艺员猜。 -->
+                                    <Border Margin="0,0,0,10" Padding="10,8"
+                                            Background="{DynamicResource Brush.WarningSurface}"
+                                            BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
+                                            CornerRadius="{StaticResource Radius.Sm}"
+                                            Visibility="{Binding ShowFlowUnitConversionHint, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding FlowUnitConversionHintText}" TextWrapping="Wrap"
+                                                       FontSize="{DynamicResource FontSize.Caption}"
+                                                       Foreground="{DynamicResource Brush.WarningText}" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                <Button Content="{DynamicResource BtnConvertFlowLimits}"
+                                                        Command="{Binding ConvertFlowLimitsCommand}"
+                                                        Style="{StaticResource HeaderPillButton}"
+                                                        Height="24" Padding="10,0" Margin="0,0,8,0"
+                                                        FontSize="{DynamicResource FontSize.CaptionSmall}" />
+                                                <Button Content="{DynamicResource BtnKeepFlowLimits}"
+                                                        Command="{Binding KeepFlowLimitsCommand}"
+                                                        Style="{StaticResource HeaderPillButton}"
+                                                        Height="24" Padding="10,0"
+                                                        FontSize="{DynamicResource FontSize.CaptionSmall}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
                                     <!-- 报警时长：引擎据此决定不合格红灯亮多久（TestEngine.TurnOffRedLightAfterDelayAsync）。
                                          之前 VM / 校验 / 审计 / 三语言资源都齐了，只差这个入口，现场改不了。 -->
-                                    <Grid Margin="0,6,0,0">
+                                    <Grid Margin="0,6,0,0" IsEnabled="{Binding CanEditModels}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="130" /><ColumnDefinition Width="80" /><ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
@@ -1065,7 +1267,10 @@
                                                            Foreground="{DynamicResource Brush.TextMuted}" />
                                             </Grid>
 
+                                            <!-- 折叠按钮本身始终可点（只读也要能展开查看），
+                                                 真正的编辑控件在这一层绑权限。 -->
                                             <StackPanel Margin="0,10,0,0"
+                                                        IsEnabled="{Binding CanEditModels}"
                                                         Visibility="{Binding IsCaliberExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,12"
                                                             controls:ToolTipAssistant.Title="{DynamicResource ChkLegacyVacDiv3}"
@@ -1129,7 +1334,8 @@
                                     </Border>
                                 </StackPanel>
                                 <Border Grid.Column="1" Background="{DynamicResource Brush.Divider}" Margin="0,2,0,2" />
-                                <StackPanel Grid.Column="2" Margin="18,0,0,0">
+                                <StackPanel Grid.Column="2" Margin="18,0,0,0"
+                                            IsEnabled="{Binding CanEditModels}">
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,12"
                                                 controls:ToolTipAssistant.Title="{DynamicResource ChkUseBarcode}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelUseBarcodeDetail}">
@@ -1186,6 +1392,55 @@
                                     <TextBlock Text="{DynamicResource SettingsLabelSizeHint}" TextWrapping="Wrap"
                                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,12" />
+
+                                    <!-- 标签尺寸所见即所得：按宽高比例缩放的迷你样张 + 试打入口。 -->
+                                    <Border Padding="8" Margin="0,0,0,12"
+                                            Background="{DynamicResource Brush.SurfaceMuted}"
+                                            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                            CornerRadius="{StaticResource Radius.Sm}">
+                                        <StackPanel>
+                                            <Viewbox Stretch="Uniform" MaxHeight="76" HorizontalAlignment="Left">
+                                                <Border Width="120" Height="78" Background="White"
+                                                        BorderBrush="#FFCBD5E1" BorderThickness="1" Padding="5">
+                                                    <StackPanel>
+                                                        <DockPanel>
+                                                            <TextBlock Text="{Binding ModelName}" FontSize="7"
+                                                                       FontWeight="SemiBold"
+                                                                       TextTrimming="CharacterEllipsis" Width="82" />
+                                                            <TextBlock Text="OK" FontSize="9" FontWeight="Bold"
+                                                                       Foreground="#FF16A34A"
+                                                                       HorizontalAlignment="Right" />
+                                                        </DockPanel>
+                                                        <Border Height="24" Margin="0,4,0,2"
+                                                                BorderBrush="#FF94A3B8" BorderThickness="1"
+                                                                CornerRadius="1">
+                                                            <TextBlock Text="||| |||| ||| ||||"
+                                                                       FontSize="9" FontFamily="Consolas"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <TextBlock FontSize="6" Foreground="#FF64748B">
+                                                            <TextBlock.Text>
+                                                                <MultiBinding StringFormat="{}{0:0.#} × {1:0.#} mm">
+                                                                    <Binding Path="LabelWidthMm" />
+                                                                    <Binding Path="LabelHeightMm" />
+                                                                </MultiBinding>
+                                                            </TextBlock.Text>
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </Border>
+                                            </Viewbox>
+                                            <Button Content="{DynamicResource BtnPreviewLabel}"
+                                                    Style="{StaticResource HeaderPillButton}"
+                                                    Height="24" Padding="10,0" Margin="0,8,0,0"
+                                                    HorizontalAlignment="Left"
+                                                    FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                    Click="OnPreviewLabelClick"
+                                                    controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewLabel}"
+                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewLabel}" />
+                                        </StackPanel>
+                                    </Border>
+
                                     <StackPanel Orientation="Horizontal"
                                                 controls:ToolTipAssistant.Title="{DynamicResource ChkAutoPrintLabel}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipAutoPrintLabel}">
@@ -1201,16 +1456,36 @@
             </ScrollViewer>
         </Grid>
 
-        <!-- 状态栏：只在有未保存改动时出现。
-             操作结果（成功 / 失败 / 校验错误）一律走 toast，这里不再重复同一条消息。 -->
-        <Border Grid.Row="2" Margin="0,8,0,0" Padding="10,6"
-                Background="{DynamicResource Brush.WarningSurface}"
-                CornerRadius="{StaticResource Radius.Sm}"
-                Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibilityConverter}}">
-            <TextBlock Text="{DynamicResource ModelDirtySelectHint}"
-                       FontSize="{DynamicResource FontSize.CaptionSmall}"
-                       Foreground="{DynamicResource Brush.WarningText}"
-                       VerticalAlignment="Center" />
-        </Border>
+        <!-- 状态栏：保存成功后的快捷启用 + 未保存提示。
+             操作结果（失败 / 校验错误）仍走 toast，这里不重复同一条消息。 -->
+        <StackPanel Grid.Row="2">
+            <Border Margin="0,8,0,0" Padding="10,6"
+                    Background="{DynamicResource Brush.PassSurface}"
+                    BorderBrush="{DynamicResource Brush.Pass}" BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Sm}"
+                    Visibility="{Binding ShowPostSaveActivateHint, Converter={StaticResource BoolToVisibilityConverter}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{DynamicResource BtnClose}"
+                            Style="{StaticResource DialogButton}" Height="26" Padding="10,0" Margin="8,0,0,0"
+                            Command="{Binding DismissPostSaveActivateHintCommand}" />
+                    <Button DockPanel.Dock="Right" Content="{DynamicResource BtnActivateNow}"
+                            Style="{StaticResource DialogPrimaryButton}" Height="26" Padding="10,0"
+                            Click="OnPostSaveActivateClick" />
+                    <TextBlock Text="{Binding PostSaveActivateHintText}" TextWrapping="Wrap"
+                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                               Foreground="{DynamicResource Brush.TextPrimary}"
+                               VerticalAlignment="Center" Margin="0,0,10,0" />
+                </DockPanel>
+            </Border>
+            <Border Margin="0,8,0,0" Padding="10,6"
+                    Background="{DynamicResource Brush.WarningSurface}"
+                    CornerRadius="{StaticResource Radius.Sm}"
+                    Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock Text="{DynamicResource ModelDirtySelectHint}"
+                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                           Foreground="{DynamicResource Brush.WarningText}"
+                           VerticalAlignment="Center" />
+            </Border>
+        </StackPanel>
     </Grid>
 </UserControl>

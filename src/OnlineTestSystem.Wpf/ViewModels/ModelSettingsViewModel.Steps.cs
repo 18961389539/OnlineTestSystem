@@ -51,6 +51,7 @@ public partial class ModelSettingsViewModel
             or nameof(ModelStepRow.CanMoveUp)
             or nameof(ModelStepRow.CanMoveDown)
             or nameof(ModelStepRow.IsRowEditable)
+            or nameof(ModelStepRow.HasChanges)
             or nameof(ModelStepRow.JudgeCount))
         {
             return;
@@ -70,6 +71,12 @@ public partial class ModelSettingsViewModel
             // 流程条要把停用的步骤画成灰色，启用状态一变就得重绘。
             OnPropertyChanged(nameof(FlowOrderText));
         }
+
+        // 行级变更高亮：与基线比较，决定表格左侧是否亮条。
+        RefreshRowChangeFlags();
+
+        // 业务校验摘要随输入实时更新：不要等用户点保存才逐条报错。
+        RefreshValidationIssues();
 
         // 时长、孔径、判定项、启用状态一变，预演计划立刻跟着变。
         RefreshPlan();

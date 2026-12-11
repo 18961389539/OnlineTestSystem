@@ -135,6 +135,7 @@ public partial class ModelSettingsViewModel
         }
 
         ActiveModelName = modelName;
+        ShowPostSaveActivateHint = false;
         OnPropertyChanged(nameof(CanActivateSelectedModel));
         SetStatusNotice(Loc.F("MsgModelSelected", "Selected active model: {0}", modelName));
 

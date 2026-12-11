@@ -58,6 +58,13 @@ public partial class ModelStepRow : ObservableObject
     [ObservableProperty] private bool _canMoveUp;
     [ObservableProperty] private bool _canMoveDown;
 
+    /// <summary>
+    /// 相对「载入时基线」这一行是否有改动。
+    /// 只做行级标记：5 行 × 14 格的逐格高亮需要几十个绑定，
+    /// 保存前的变更清单已经能定位到具体步骤与指标。
+    /// </summary>
+    [ObservableProperty] private bool _hasChanges;
+
     // ── 执行顺序（v3.4）──────────────────────────────────────────────
     // 序号与「是否末位」都只用于显示：表格左列的序号徽标、流程条里最后一个箭头要藏起来。
 

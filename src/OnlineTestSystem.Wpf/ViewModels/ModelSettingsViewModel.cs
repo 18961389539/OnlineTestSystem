@@ -15,6 +15,8 @@ public partial class ModelSettingsViewModel : ObservableObject
     private readonly OnlineTestRepository _repo;
     private readonly LegacyImporter _importer;
     private readonly AuditLogger? _audit;
+    private readonly AuditService? _auditService;
+    private readonly ModelReferenceDataService? _referenceData;
 
     public ObservableCollection<VacuumModelSetting> Models { get; } = new();
     /// <summary>机种表为空时展示统一空状态，并提供重新查询入口。</summary>
@@ -25,7 +27,29 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     [ObservableProperty] private string _modelFilter = string.Empty;
 
-    partial void OnModelFilterChanged(string value) => ModelView.Refresh();
+    partial void OnModelFilterChanged(string value)
+    {
+        ModelView.Refresh();
+        OnPropertyChanged(nameof(HasModelFilter));
+        OnPropertyChanged(nameof(IsFilterEmpty));
+        NotifyListCounts();
+    }
+
+    /// <summary>搜索框有内容时显示清空按钮。</summary>
+    public bool HasModelFilter => !string.IsNullOrWhiteSpace(ModelFilter);
+
+    /// <summary>至少两款配方才有对比意义。</summary>
+    public bool CanCompareRecipes => Models.Count > 1;
+
+    /// <summary>
+    /// 有配方但当前关键字一个都没命中。与 <see cref="HasModels"/> 分开：
+    /// 前者决定「整张表为空」的大空态，后者决定「筛选无结果」的轻提示，
+    /// 两者混用会出现「有数据却显示空白列表」的无反馈状态。
+    /// </summary>
+    public bool IsFilterEmpty => HasModels && ModelView.IsEmpty;
+
+    [RelayCommand]
+    private void ClearModelFilter() => ModelFilter = string.Empty;
 
     [ObservableProperty] private VacuumModelSetting? _selectedModelRow;
     partial void OnSelectedModelRowChanged(VacuumModelSetting? value)
@@ -43,11 +67,17 @@ public partial class ModelSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSelectedModelActive));
         OnPropertyChanged(nameof(ActivateBlockedReason));
         OnPropertyChanged(nameof(ActivateToolTipDetail));
+        // 「生产中置顶」排序依赖 ActiveModelName，切换生产机种后要重排。
+        ApplyRecipeSort();
+        NotifyListCounts();
     }
 
     [ObservableProperty] private string _editingModelName = string.Empty;
     partial void OnEditingModelNameChanged(string value)
-        => OnPropertyChanged(nameof(WillOverwriteAnotherRecipe));
+    {
+        OnPropertyChanged(nameof(WillOverwriteAnotherRecipe));
+        NotifyRecipeNameHints();
+    }
 
     [ObservableProperty] private bool _canEditModels;
 
@@ -98,10 +128,51 @@ public partial class ModelSettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>当前改的是一个已存在的配方（而不是空白新建）。</summary>
+    public bool IsEditingSavedRecipe => !string.IsNullOrWhiteSpace(EditingModelName);
+
+    /// <summary>名称被改动：保存动作实际是「另存为新配方」，不是重命名。</summary>
+    public bool IsRenamingWhileSaving =>
+        IsEditingSavedRecipe
+        && !string.IsNullOrWhiteSpace(ModelName)
+        && !string.Equals(ModelName.Trim(), EditingModelName, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>新名字不存在：保存会新建一条，原配方保持不变。</summary>
+    public bool ShowSaveAsNewRecipeHint => IsRenamingWhileSaving && !WillOverwriteAnotherRecipe;
+
+    /// <summary>新名字已存在：保存前会二次确认覆盖。</summary>
+    public bool ShowOverwriteRecipeHint => IsRenamingWhileSaving && WillOverwriteAnotherRecipe;
+
+    public string SaveAsNewRecipeHintText => Loc.F(
+        "MsgSaveAsNewRecipeHint",
+        "Saving will create a new recipe '{0}'; '{1}' stays unchanged.",
+        ModelName.Trim(),
+        EditingModelName);
+
+    public string OverwriteRecipeHintText => Loc.F(
+        "MsgSaveOverwriteExistingHint",
+        "Recipe '{0}' already exists. Saving will ask before overwriting.",
+        ModelName.Trim());
+
+    private void NotifyRecipeNameHints()
+    {
+        OnPropertyChanged(nameof(CanViewRecipeHistory));
+        OnPropertyChanged(nameof(CanUseReferenceData));
+        OnPropertyChanged(nameof(IsEditingSavedRecipe));
+        OnPropertyChanged(nameof(IsRenamingWhileSaving));
+        OnPropertyChanged(nameof(ShowSaveAsNewRecipeHint));
+        OnPropertyChanged(nameof(ShowOverwriteRecipeHint));
+        OnPropertyChanged(nameof(SaveAsNewRecipeHintText));
+        OnPropertyChanged(nameof(OverwriteRecipeHintText));
+    }
+
     // 表单编辑字段
     [ObservableProperty] private string _modelName = string.Empty;
     partial void OnModelNameChanged(string value)
-        => OnPropertyChanged(nameof(WillOverwriteAnotherRecipe));
+    {
+        OnPropertyChanged(nameof(WillOverwriteAnotherRecipe));
+        NotifyRecipeNameHints();
+    }
     [ObservableProperty] private int _lineNum = 1;
     [ObservableProperty] private double _openPowerLo;
     [ObservableProperty] private double _openPowerHi;
@@ -179,6 +250,8 @@ public partial class ModelSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(UnitIsM3PerMin));
         OnPropertyChanged(nameof(FlowUnitLabel));
         OnPropertyChanged(nameof(FlowColumnHeader));
+        OnPropertyChanged(nameof(FlowUnitConversionHintText));
+        EvaluateFlowUnitConversion();
     }
 
     // ── 测试口径（随配方）──────────────────────────────────────────────
@@ -262,28 +335,48 @@ public partial class ModelSettingsViewModel : ObservableObject
     public ModelSettingsViewModel(
         OnlineTestRepository repo,
         LegacyImporter importer,
-        AuditLogger? audit = null)
+        AuditLogger? audit = null,
+        AuditService? auditService = null,
+        ModelReferenceDataService? referenceData = null)
     {
         _repo = repo;
         _importer = importer;
         _audit = audit;
+        _auditService = auditService;
+        _referenceData = referenceData;
 
         Models.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(HasModels));
             OnPropertyChanged(nameof(WillOverwriteAnotherRecipe));
+            OnPropertyChanged(nameof(IsFilterEmpty));
+            OnPropertyChanged(nameof(CanCompareRecipes));
+            NotifyRecipeNameHints();
+            NotifyListCounts();
         };
 
         PopulateCalibrationOptions();
+        PopulateRecipeListOptions();
+        PopulateRecipeTemplates();
         BuildStepRows();
 
         ModelView = CollectionViewSource.GetDefaultView(Models);
         ModelView.Filter = obj =>
         {
-            if (obj is not VacuumModelSetting m || string.IsNullOrWhiteSpace(ModelFilter)) return true;
+            if (obj is not VacuumModelSetting m) return false;
+            if (!MatchesRecipeListFilter(m)) return false;
+            if (string.IsNullOrWhiteSpace(ModelFilter)) return true;
+
+            // 现场定位配方时记得住的信息不止名称：产线号、额定电压、标定档都可能是线索。
+            // 条码是布尔开关，不参与文本匹配，由筛选下拉单独处理。
             return m.ModelName.Contains(ModelFilter, StringComparison.OrdinalIgnoreCase)
-                || m.LineNum.ToString().Contains(ModelFilter, StringComparison.OrdinalIgnoreCase);
+                || m.LineNum.ToString().Contains(ModelFilter, StringComparison.OrdinalIgnoreCase)
+                || m.RotateVol.ToString("0.##", System.Globalization.CultureInfo.CurrentCulture)
+                    .Contains(ModelFilter, StringComparison.OrdinalIgnoreCase)
+                || (m.CalibrationProfileKey ?? string.Empty)
+                    .Contains(ModelFilter, StringComparison.OrdinalIgnoreCase);
         };
+        InitializeRecipeList();
 
         PropertyChanged += (_, e) =>
         {
@@ -322,12 +415,26 @@ public partial class ModelSettingsViewModel : ObservableObject
                 nameof(IsCaliberExpanded) or nameof(HasCustomCaliber) or
                 nameof(HasCustomLegacyVacuum) or nameof(HasCustomDcSettings) or
                 nameof(IsEditingActiveModel) or nameof(ShowActiveModelImpactHint) or
+                // 列表壳层、空态提示、单位换算提示、改名提示同样只是展示态：
+                // 排序/筛选/收起/提示条亮起都不该把配方标脏。
+                nameof(HasModelFilter) or nameof(IsFilterEmpty) or nameof(CanCompareRecipes) or
+                nameof(FilteredModelCount) or nameof(ModelCountText) or
+                nameof(RecipeSortMode) or nameof(RecipeListFilter) or nameof(IsRecipeListCollapsed) or
+                nameof(ShowFlowUnitConversionHint) or nameof(FlowUnitConversionHintText) or
+                nameof(HasFlowLimitsToConvert) or
+                nameof(IsEditingSavedRecipe) or nameof(IsRenamingWhileSaving) or
+                nameof(ShowSaveAsNewRecipeHint) or nameof(ShowOverwriteRecipeHint) or
+                nameof(SaveAsNewRecipeHintText) or nameof(OverwriteRecipeHintText) or
+                nameof(ShowPostSaveActivateHint) or nameof(PostSaveRecipeName) or
+                nameof(PostSaveActivateHintText) or
+                nameof(HasValidationIssues) or nameof(ValidationIssuesSummary) or
                 nameof(IsDirty)))
             {
                 SetDirty(true);
                 // 整机字段被外部直接赋值时同步到分步行，避免两处真源分叉
                 if (!_syncingFlatFromRows && e.PropertyName != null)
                     PushFlatToRow(e.PropertyName);
+                RefreshValidationIssues();
             }
         };
     }
@@ -407,6 +514,14 @@ public partial class ModelSettingsViewModel : ObservableObject
 
         // 换了配方就看一眼口径：有自定义值必须展开，否则等于把改过的换算口径藏起来。
         RefreshCaliberState(forceExpand: true);
+
+        // 载入完成才拍基线：之后所有改动都以「刚载入的样子」为比较对象。
+        CaptureBaseline(m);
+
+        // 换配方/重新载入后，上一条「保存后立即启用」提示已经失去上下文。
+        ShowPostSaveActivateHint = false;
+
+        RefreshValidationIssues();
     }
 
     // ── 分步限值表（v3）────────────────────────────────────────────────
@@ -474,105 +589,24 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     public bool ValidateModelFields(out string error)
     {
-        if (string.IsNullOrWhiteSpace(ModelName))
-        {
-            error = Loc.T("ValModelNameRequired", "Model Name is required.");
-            return false;
-        }
-        if (!EnableOpenTest && !EnableEta1Test && !EnableEta2Test && !EnableEta3Test && !EnableVacTest)
-        {
-            error = Loc.T("ValNoTestSteps", "Enable at least one test step.");
-            return false;
-        }
-        if (!double.IsFinite(RotateVol) || RotateVol <= 0)
-        {
-            error = Loc.T("ValRatedVoltage", "Rated Voltage must be greater than 0.");
-            return false;
-        }
-        // 时长与孔径按步骤启用状态校验：停用步骤不参与测试，
-        // 旧数据 / 导入数据里留下的 0 不该拦住保存——界面上这些行是灰的，用户也改不了。
-        var badTimeRow = StepRows.FirstOrDefault(r => r.IsEnabled && r.Time < 1);
-        if (badTimeRow != null)
-        {
-            error = Loc.F("ValStepTime", "Step '{0}': test time must be at least 1s.", badTimeRow.Label);
-            return false;
-        }
-
-        var badHoleRow = StepRows.FirstOrDefault(r => r.IsEnabled && r.HasHole
-                                                      && (!double.IsFinite(r.Hole) || r.Hole <= 0));
-        if (badHoleRow != null)
-        {
-            error = Loc.F("ValStepHole", "Step '{0}': hole diameter must be greater than 0.", badHoleRow.Label);
-            return false;
-        }
-
-        if (NgTime < 0)
-        {
-            error = Loc.T("ValAlarmDuration", "Alarm Duration must be >= 0s.");
-            return false;
-        }
-        // v3：限值逐步骤校验。只校验该步骤实际参与判定的指标，
-        // 未判定的项（例如全闭的风量）不设约束，避免旧数据里的 0/0 被拦下；
-        // 停用步骤整行是灰的、用户改不了，它的限值同样不该拦住保存。
-        var invalidRow = StepRows.FirstOrDefault(r => r.IsEnabled && r.HasInvalidRange());
-        if (invalidRow != null)
-        {
-            error = Loc.F("ValStepLimits",
-                "Step '{0}': lower limit cannot exceed upper limit.",
-                invalidRow.Label);
-            return false;
-        }
-
-        // 启用了步骤却一项都不判，等于「只测不判」：数据进库但永远 OK，属于静默失效。
-        var noJudgeRow = StepRows.FirstOrDefault(r => r.IsEnabled && r.JudgeCount == 0);
-        if (noJudgeRow != null)
-        {
-            error = Loc.F("ValStepNoJudgeItems",
-                "Step '{0}': tick at least one judged item, otherwise the step can never fail.",
-                noJudgeRow.Label);
-            return false;
-        }
-        if (!double.IsFinite(LabelWidthMm) || LabelWidthMm is < 20 or > 150
-            || !double.IsFinite(LabelHeightMm) || LabelHeightMm is < 15 or > 150)
-        {
-            error = Loc.T("ValLabelSize", "Label size must be 20-150 mm wide and 15-150 mm high.");
-            return false;
-        }
-        if (!double.IsFinite(DcVoltageThreshold) || DcVoltageThreshold <= 0
-            || !double.IsFinite(DcSeriesMultiplier) || DcSeriesMultiplier < 1)
-        {
-            error = Loc.T("ValDcSettings", "DC threshold must be greater than 0 and series multiplier must be at least 1.");
-            return false;
-        }
-        // 配置包导入校验会拦非法档名，前端也得拦：否则手输一个不存在的档名
-        // 能存进配方，直到开测时引擎才发现（或悄悄回落到自动选档）。
-        // 比较用 OrdinalIgnoreCase：引擎 ResolveCalibrationProfile 就是忽略大小写匹配，
-        // 前端若按大小写敏感校验，会出现「界面拒绝保存、但引擎其实认得」的矛盾。
-        if (!string.IsNullOrWhiteSpace(CalibrationProfileKey)
-            && !string.Equals(CalibrationProfileKey, AutoCalibrationKey, StringComparison.OrdinalIgnoreCase)
-            && CalibrationOptions.All(o => !string.Equals(o.Key, CalibrationProfileKey, StringComparison.OrdinalIgnoreCase)))
-        {
-            error = Loc.F("ValCalibrationKey",
-                "Unknown calibration profile '{0}'. Pick Auto or one of the installed profiles.",
-                CalibrationProfileKey);
-            return false;
-        }
-        error = string.Empty;
-        return true;
+        var issue = CollectValidationIssues().FirstOrDefault();
+        error = issue?.Message ?? string.Empty;
+        return issue == null;
     }
-
-    private static bool IsInvalidRange(double lower, double upper)
-        => !double.IsFinite(lower) || !double.IsFinite(upper) || lower > upper;
 
     /// <summary>语言切换后重算由 C# 计算的配方文案。</summary>
     public void RefreshLocalizedText()
     {
         OnPropertyChanged(nameof(FlowUnitLabel));
         OnPropertyChanged(nameof(FlowColumnHeader));
+        OnPropertyChanged(nameof(FlowUnitConversionHintText));
         OnPropertyChanged(nameof(ActivateBlockedReason));
         OnPropertyChanged(nameof(ActivateToolTipDetail));
         OnPropertyChanged(nameof(EstimatedTestDurationText));
+        OnPropertyChanged(nameof(PostSaveActivateHintText));
         RefreshCalibrationOptionLabels();
+        PopulateRecipeListOptions();
+        PopulateRecipeTemplates();
         RefreshStepRowLabels();
     }
 

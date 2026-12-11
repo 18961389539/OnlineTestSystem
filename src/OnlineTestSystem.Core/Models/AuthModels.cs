@@ -212,7 +212,8 @@ public sealed record AuditQuery(
     DateTime? To = null,
     string? UserName = null,
     string? Action = null,
-    int MaxRows = 500);
+    int MaxRows = 500,
+    string? Target = null);
 
 /// <summary>一个字段的前后值变化。</summary>
 public sealed record AuditFieldChange(string Key, string? Before, string? After);

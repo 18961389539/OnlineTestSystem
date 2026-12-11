@@ -200,6 +200,11 @@ public sealed class AuditService
         {
             q = q.Where(x => x.Action == query.Action);
         }
+        if (!string.IsNullOrWhiteSpace(query.Target))
+        {
+            string target = query.Target.Trim();
+            q = q.Where(x => x.Target == target);
+        }
 
         return await q
             .OrderByDescending(x => x.Timestamp)
