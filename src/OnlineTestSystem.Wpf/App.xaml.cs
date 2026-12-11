@@ -30,6 +30,12 @@ public partial class App : Application
     /// <summary>日志目录，供运维页查看日志与打包诊断。</summary>
     public static string LogDirectory { get; private set; } = string.Empty;
 
+    /// <summary>
+    /// 是否在登录时强制修改默认口令/重置口令。默认 false：
+    /// 生产现场不拦登录，系统设置页仍可主动修改密码。
+    /// </summary>
+    public static bool ForcePasswordChangeOnLogin { get; private set; }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -60,6 +66,10 @@ public partial class App : Application
             .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
             .Build();
 
+        // 缺键、写错、拼错一律按 false 处理：生产现场默认不强制改密。
+        ForcePasswordChangeOnLogin =
+            bool.TryParse(config["Security:ForcePasswordChangeOnLogin"], out bool forceChange) && forceChange;
+
         bool baseWritable = IsDirectoryWritable(AppContext.BaseDirectory);
         string logDir = ResolveWritablePath(config["Logging:LogDirectory"], "Logs", baseWritable);
         Directory.CreateDirectory(logDir);
@@ -69,6 +79,10 @@ public partial class App : Application
             .MinimumLevel.Information()
             .WriteTo.File(Path.Combine(logDir, "app-.log"), rollingInterval: RollingInterval.Day)
             .CreateLogger();
+
+        Log.Information(
+            "Security:ForcePasswordChangeOnLogin={ForcePasswordChange}",
+            ForcePasswordChangeOnLogin);
 
         RegisterGlobalExceptionHandlers();
 
@@ -116,7 +130,10 @@ public partial class App : Application
         services.AddSingleton(new AuditAnchorStore(Path.Combine(ExportDirectory, "AuditAnchors", "audit-anchor.json")));
         services.AddSingleton<AuditService>();
         services.AddSingleton<AuditIntegrityService>();
-        services.AddSingleton<UserAccountService>();
+        services.AddSingleton(sp => new UserAccountService(
+            sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+            sp.GetRequiredService<AuditService>(),
+            enforcePasswordChange: ForcePasswordChangeOnLogin));
         services.AddSingleton<SessionService>();
         services.AddSingleton<AuditLogger>();
         services.AddSingleton<HardwareManager>();
@@ -159,7 +176,9 @@ public partial class App : Application
             var factory = Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
             await using (var db = await factory.CreateDbContextAsync())
             {
-                await DatabaseInitializer.InitializeAsync(db);
+                await DatabaseInitializer.InitializeAsync(
+                    db,
+                    enforcePasswordChange: ForcePasswordChangeOnLogin);
             }
 
             // 升级前没有链哈希的旧审计在这里一次补齐，后续写入才能继续串链。
@@ -204,7 +223,10 @@ public partial class App : Application
             else
             {
                 // 启动即要求账号登录：没有登录就没有可追溯的操作者
-                var login = new LoginWindow(accounts, session)
+                var login = new LoginWindow(
+                    accounts,
+                    session,
+                    enforcePasswordChange: ForcePasswordChangeOnLogin)
                 {
                     WindowStartupLocation = WindowStartupLocation.CenterScreen
                 };

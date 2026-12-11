@@ -8,7 +8,18 @@ namespace OnlineTestSystem.Data.Services;
 
 public static class DatabaseInitializer
 {
-    public static async Task InitializeAsync(AppDbContext db, CancellationToken ct = default)
+    /// <summary>保留原有调用签名：默认仍沿用「强制首次改密」策略。</summary>
+    public static Task InitializeAsync(AppDbContext db, CancellationToken ct = default)
+        => InitializeAsync(db, enforcePasswordChange: true, ct);
+
+    /// <summary>
+    /// 初始化数据库。<paramref name="enforcePasswordChange"/> 为 false 时，
+    /// 播种账号和老库中残留的 MustChangePassword 都会被清掉，现场不会被登录页拦住改密。
+    /// </summary>
+    public static async Task InitializeAsync(
+        AppDbContext db,
+        bool enforcePasswordChange,
+        CancellationToken ct = default)
     {
         await EnsureMigrationsHistoryBaselineIfEnsureCreatedAsync(db, ct);
 
@@ -190,7 +201,18 @@ public static class DatabaseInitializer
             });
         }
 
-        await SeedUsersAsync(db, ct);
+        await SeedUsersAsync(db, enforcePasswordChange, ct);
+
+        // 现场关闭强制改密时，把历史库里残留的标志一次性清掉。
+        // 否则即使登录页不再拦截，用户与审计页仍会显示「必须修改密码」，口径不一致。
+        if (!enforcePasswordChange)
+        {
+            await db.Users
+                .Where(x => x.MustChangePassword)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(x => x.MustChangePassword, false),
+                    ct);
+        }
 
         // v3：新建机型补齐分步限值。老库升级由迁移 SQL 回填，这里只处理本次会话新建的实体，
         // 幂等：已有步骤限值的机型不会被改写。
@@ -208,7 +230,10 @@ public static class DatabaseInitializer
     /// · operator / inspector 用默认口令 123456，并强制首次登录修改。
     /// 若旧口令本身就是默认的 123456，admin 也标记为必须修改。
     /// </summary>
-    private static async Task SeedUsersAsync(AppDbContext db, CancellationToken ct)
+    private static async Task SeedUsersAsync(
+        AppDbContext db,
+        bool enforcePasswordChange,
+        CancellationToken ct)
     {
         if (await db.Users.AnyAsync(ct)) return;
 
@@ -229,7 +254,7 @@ public static class DatabaseInitializer
                 PasswordHash = adminHash,
                 Role = UserRole.Administrator,
                 IsActive = true,
-                MustChangePassword = legacyIsDefault,
+                MustChangePassword = enforcePasswordChange && legacyIsDefault,
                 CreatedAt = DateTime.Now
             },
             new AppUser
@@ -239,7 +264,7 @@ public static class DatabaseInitializer
                 PasswordHash = defaultHash,
                 Role = UserRole.Inspector,
                 IsActive = true,
-                MustChangePassword = true,
+                MustChangePassword = enforcePasswordChange,
                 CreatedAt = DateTime.Now
             },
             new AppUser
@@ -249,7 +274,7 @@ public static class DatabaseInitializer
                 PasswordHash = defaultHash,
                 Role = UserRole.Operator,
                 IsActive = true,
-                MustChangePassword = true,
+                MustChangePassword = enforcePasswordChange,
                 CreatedAt = DateTime.Now
             });
     }

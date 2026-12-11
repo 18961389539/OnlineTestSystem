@@ -15,17 +15,24 @@ public partial class LoginWindow : Window
     private readonly UserAccountService _accounts;
     private readonly SessionService _session;
     private readonly LoginPreferencesService _preferences;
+    private readonly bool _enforcePasswordChange;
     private DispatcherTimer? _lockTimer;
 
     public bool IsAuthenticated { get; private set; }
 
     public AppUser? User { get; private set; }
 
-    public LoginWindow(UserAccountService accounts, SessionService session, LoginPreferencesService? preferences = null)
+    public LoginWindow(
+        UserAccountService accounts,
+        SessionService session,
+        LoginPreferencesService? preferences = null,
+        bool? enforcePasswordChange = null)
     {
         _accounts = accounts;
         _session = session;
         _preferences = preferences ?? new LoginPreferencesService();
+        // 未显式传入时跟随全局策略；默认 false，现场不会因为账号残留标志被拦住改密。
+        _enforcePasswordChange = enforcePasswordChange ?? App.ForcePasswordChangeOnLogin;
         InitializeComponent();
         TxtVersion.Text = $"OnlineTestSystem · v{ReportTextsProvider.SoftwareVersion}";
         Loaded += (_, _) =>
@@ -125,9 +132,9 @@ public partial class LoginWindow : Window
         IsAuthenticated = true;
         _session.SignIn(result.User);
 
-        if (result.User.MustChangePassword)
+        if (_enforcePasswordChange && result.User.MustChangePassword)
         {
-            // 播种账号用的是默认口令：强制改密，不允许取消
+            // 仅当现场配置显式开启强制改密时才拦截；默认关闭。
             var change = new ChangePasswordWindow(_accounts, result.User.Id, force: true) { Owner = this };
 
             if (change.ShowDialog() != true)

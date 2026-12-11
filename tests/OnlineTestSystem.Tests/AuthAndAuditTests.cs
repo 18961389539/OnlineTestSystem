@@ -54,6 +54,36 @@ public class AuthAndAuditTests : IDisposable
         Assert.All(users, x => Assert.StartsWith("PBKDF2$", x.PasswordHash));
     }
 
+    [Fact]
+    public async Task Initialize_WithForcePasswordChangeDisabled_ClearsExistingFlags()
+    {
+        await using var db = await _factory.CreateDbContextAsync();
+        await DatabaseInitializer.InitializeAsync(db, enforcePasswordChange: false);
+
+        var users = await _accounts.ListUsersAsync();
+        Assert.Equal(3, users.Count);
+        Assert.All(users, x => Assert.False(x.MustChangePassword));
+    }
+
+    [Fact]
+    public async Task CreateAndReset_WithForcePasswordChangeDisabled_DoNotSetFlag()
+    {
+        var accounts = new UserAccountService(_factory, _audit, enforcePasswordChange: false);
+
+        var created = await accounts.CreateUserAsync(
+            "admin", "noforce", "No Force", UserRole.Operator, StrongPassword, "Administrator");
+        Assert.True(created.Ok);
+
+        var user = (await accounts.ListUsersAsync()).Single(x => x.UserName == "noforce");
+        Assert.False(user.MustChangePassword);
+
+        var reset = await accounts.ResetPasswordAsync("admin", user.Id, "Line#2026ok2", "Administrator");
+        Assert.True(reset.Ok);
+
+        var after = await accounts.GetByIdAsync(user.Id);
+        Assert.False(after!.MustChangePassword);
+    }
+
     // ── 登录 ───────────────────────────────────────────────────────────────
 
     [Fact]

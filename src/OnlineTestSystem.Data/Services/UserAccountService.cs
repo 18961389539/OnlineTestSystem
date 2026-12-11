@@ -30,11 +30,20 @@ public sealed class UserAccountService
 
     private readonly IDbContextFactory<AppDbContext> _factory;
     private readonly AuditService _audit;
+    private readonly bool _enforcePasswordChange;
 
-    public UserAccountService(IDbContextFactory<AppDbContext> factory, AuditService audit)
+    /// <summary>
+    /// <paramref name="enforcePasswordChange"/> 为 false 时，新建账号和管理员重置口令都不会再打强制改密标记；
+    /// 原来的默认 true 保留给单元测试和需要严格策略的调用方。
+    /// </summary>
+    public UserAccountService(
+        IDbContextFactory<AppDbContext> factory,
+        AuditService audit,
+        bool enforcePasswordChange = true)
     {
         _factory = factory;
         _audit = audit;
+        _enforcePasswordChange = enforcePasswordChange;
     }
 
     // ── 登录 ───────────────────────────────────────────────────────────────
@@ -140,7 +149,7 @@ public sealed class UserAccountService
             PasswordHash = PasswordHasher.Hash(password),
             Role = role,
             IsActive = true,
-            MustChangePassword = true,
+            MustChangePassword = _enforcePasswordChange,
             CreatedAt = DateTime.Now
         };
 
@@ -222,7 +231,7 @@ public sealed class UserAccountService
         if (!IsPasswordAcceptable(user.UserName, newPassword, out string error)) return (false, error);
 
         user.PasswordHash = PasswordHasher.Hash(newPassword);
-        user.MustChangePassword = true;
+        user.MustChangePassword = _enforcePasswordChange;
         user.FailedAttempts = 0;
         user.LockedUntil = null;
 
