@@ -157,7 +157,7 @@ public sealed partial class ReadinessViewModel : ObservableObject
                        || inputs.PressureKpa <= 0
                        || inputs.PressureKpa > MaxPressureKpa;
 
-        string values = Loc.F("ReadyEnvironmentValues", "{0:0.#} °C · {1:0.#} %RH · {2:0.##} kPa",
+        string values = Loc.F("ReadyEnvironmentValues", "{0:0.0} °C · {1:0.0} %RH · {2:0.0} kPa",
             inputs.TemperatureC, inputs.HumidityRh, inputs.PressureKpa);
 
         return invalid

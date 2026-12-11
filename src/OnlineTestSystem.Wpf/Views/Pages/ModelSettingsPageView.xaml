@@ -1020,7 +1020,7 @@
                                     </Grid>
                                     <!-- 高级 / 兼容口径：默认折叠，避免新人把低频兼容项当必填。
                                          有非默认值时自动展开并打「已自定义」——折叠着又不提示，等于把改过的换算口径藏起来。 -->
-                                    <Border Margin="0,14,0,0" Padding="0,10,0,0"
+                                    <Border x:Name="CaliberSection" Margin="0,14,0,0" Padding="0,10,0,0"
                                             BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0">
                                         <StackPanel>
                                             <Grid>
@@ -1034,8 +1034,8 @@
                                                         controls:ToolTipAssistant.Title="{DynamicResource BtnToggleCaliber}"
                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipToggleCaliberDetail}">
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center"
-                                                                   FontSize="{DynamicResource FontSize.CaptionSmall}">
+                                                        <TextBlock Margin="0,0,7,0" VerticalAlignment="Center"
+                                                                   FontSize="12" FontWeight="Bold">
                                                             <TextBlock.Style>
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="Text" Value="▸" />

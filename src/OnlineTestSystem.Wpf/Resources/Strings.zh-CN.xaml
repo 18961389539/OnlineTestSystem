@@ -643,7 +643,7 @@
 
     <!-- 其他标签 -->
     <sys:String x:Key="TxtMockTooltip">模拟硬件已启用。测试结果不会写入数据库或产量统计。</sys:String>
-    <sys:String x:Key="ReadyTitle">就绪</sys:String>
+    <sys:String x:Key="ReadyTitle">开班自检</sys:String>
     <sys:String x:Key="TipReadyDetail">开班与换型前看这 5 项：硬件通信、当前机种、环境参数、标签与条码、待补存队列。这里只汇总已有状态，红色告警仍由顶部提示条给出。</sys:String>
     <sys:String x:Key="ReadyHardware">硬件通信</sys:String>
     <sys:String x:Key="ReadyHardwareMock">仿真模式，不校验真实设备</sys:String>
@@ -654,7 +654,7 @@
     <sys:String x:Key="ReadyModelMissing">未选择生产机种</sys:String>
     <sys:String x:Key="ReadyModelBlocked">{0}：配置校验未通过，见顶部红色提示条</sys:String>
     <sys:String x:Key="ReadyEnvironment">环境参数</sys:String>
-    <sys:String x:Key="ReadyEnvironmentValues">{0:0.#} °C · {1:0.#} %RH · {2:0.##} kPa</sys:String>
+    <sys:String x:Key="ReadyEnvironmentValues">{0:0.0} °C · {1:0.0} %RH · {2:0.0} kPa</sys:String>
     <sys:String x:Key="ReadyEnvironmentInvalid">{0}：超出物理范围，开始测试会被拦下</sys:String>
     <sys:String x:Key="ReadyPrint">标签与条码</sys:String>
     <sys:String x:Key="ReadyPrintNoPrinter">已开启自动打印但未选择打印机，标签不会打印</sys:String>

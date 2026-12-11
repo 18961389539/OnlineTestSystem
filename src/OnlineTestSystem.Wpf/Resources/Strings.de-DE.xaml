@@ -636,7 +636,7 @@
 
     <!-- Misc labels -->
     <sys:String x:Key="TxtMockTooltip">Simulationshardware ist aktiv. Testergebnisse werden NICHT in Datenbank oder Schichtstatistik geschrieben.</sys:String>
-    <sys:String x:Key="ReadyTitle">Bereitschaft</sys:String>
+    <sys:String x:Key="ReadyTitle">Startprüfung</sys:String>
     <sys:String x:Key="TipReadyDetail">Vor Schichtbeginn oder Modellwechsel diese fünf Punkte prüfen: Hardware, aktives Modell, Umgebung, Etikett und Barcode, Nachspeicher-Warteschlange. Es werden nur vorhandene Zustände zusammengefasst; rote Hinweise kommen weiterhin von der oberen Leiste.</sys:String>
     <sys:String x:Key="ReadyHardware">Hardware</sys:String>
     <sys:String x:Key="ReadyHardwareMock">Mock-Modus - echte Geräte werden nicht geprüft</sys:String>
@@ -647,7 +647,7 @@
     <sys:String x:Key="ReadyModelMissing">Kein Produktionsmodell gewählt</sys:String>
     <sys:String x:Key="ReadyModelBlocked">{0}: Konfigurationsprüfung fehlgeschlagen, siehe roter Hinweis oben</sys:String>
     <sys:String x:Key="ReadyEnvironment">Umgebung</sys:String>
-    <sys:String x:Key="ReadyEnvironmentValues">{0:0.#} °C · {1:0.#} %RH · {2:0.##} kPa</sys:String>
+    <sys:String x:Key="ReadyEnvironmentValues">{0:0.0} °C · {1:0.0} %RH · {2:0.0} kPa</sys:String>
     <sys:String x:Key="ReadyEnvironmentInvalid">{0}: außerhalb des Bereichs, Test würde blockiert</sys:String>
     <sys:String x:Key="ReadyPrint">Etikett und Barcode</sys:String>
     <sys:String x:Key="ReadyPrintNoPrinter">Automatischer Druck aktiv, aber kein Drucker gewählt - es werden keine Etiketten gedruckt</sys:String>

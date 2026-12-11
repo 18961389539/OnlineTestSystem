@@ -643,7 +643,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
 
     <!-- Misc labels -->
     <sys:String x:Key="TxtMockTooltip">Mock hardware is active. Test results are NOT written to the database or shift statistics.</sys:String>
-    <sys:String x:Key="ReadyTitle">Readiness</sys:String>
+    <sys:String x:Key="ReadyTitle">Startup check</sys:String>
     <sys:String x:Key="TipReadyDetail">Check these five items before a shift or model change: hardware, active model, environment, label and barcode, pending queue. Only existing states are aggregated; red banners still come from the top bar.</sys:String>
     <sys:String x:Key="ReadyHardware">Hardware</sys:String>
     <sys:String x:Key="ReadyHardwareMock">Mock mode - real devices are not checked</sys:String>
@@ -654,7 +654,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="ReadyModelMissing">No production model selected</sys:String>
     <sys:String x:Key="ReadyModelBlocked">{0}: configuration check failed, see the red banner on top</sys:String>
     <sys:String x:Key="ReadyEnvironment">Environment</sys:String>
-    <sys:String x:Key="ReadyEnvironmentValues">{0:0.#} °C · {1:0.#} %RH · {2:0.##} kPa</sys:String>
+    <sys:String x:Key="ReadyEnvironmentValues">{0:0.0} °C · {1:0.0} %RH · {2:0.0} kPa</sys:String>
     <sys:String x:Key="ReadyEnvironmentInvalid">{0}: out of range, a test would be blocked</sys:String>
     <sys:String x:Key="ReadyPrint">Label and barcode</sys:String>
     <sys:String x:Key="ReadyPrintNoPrinter">Auto print is on but no printer is selected - labels will not be printed</sys:String>
