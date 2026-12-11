@@ -10,6 +10,7 @@ using Microsoft.Win32;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Services;
+using OnlineTestSystem.Wpf.Shortcuts;
 
 namespace OnlineTestSystem.Wpf.Views;
 
@@ -658,43 +659,31 @@ public partial class HelpWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        if (!ShortcutCatalog.TryMatch(ShortcutScope.Help, e, out var shortcut)) return;
+
+        switch (shortcut.Id)
         {
-            if (e.Key == Key.F)
-            {
+            case ShortcutIds.HelpSearch:
                 SearchBox.Focus();
                 SearchBox.SelectAll();
-                e.Handled = true;
-                return;
-            }
-
-            if (e.Key is Key.OemPlus or Key.Add)
-            {
+                break;
+            case ShortcutIds.HelpFontIncrease:
                 ApplyFontScale(_fontScale + 0.1);
-                e.Handled = true;
-                return;
-            }
-
-            if (e.Key is Key.OemMinus or Key.Subtract)
-            {
+                break;
+            case ShortcutIds.HelpFontDecrease:
                 ApplyFontScale(_fontScale - 0.1);
-                e.Handled = true;
-                return;
-            }
-
-            if (e.Key is Key.D0 or Key.NumPad0)
-            {
+                break;
+            case ShortcutIds.HelpFontReset:
                 ApplyFontScale(1.0);
-                e.Handled = true;
+                break;
+            case ShortcutIds.HelpClose:
+                Close();
+                break;
+            default:
                 return;
-            }
         }
 
-        if (e.Key == Key.Escape)
-        {
-            Close();
-            e.Handled = true;
-        }
+        e.Handled = true;
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();

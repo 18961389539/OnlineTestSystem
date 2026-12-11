@@ -164,7 +164,6 @@
     <sys:String x:Key="BtnSelect">设为当前机种</sys:String>
     <sys:String x:Key="BtnCalibrationCoeff">校准系数</sys:String>
     <sys:String x:Key="BtnDebug">设备调试</sys:String>
-    <sys:String x:Key="BtnImportLegacy">导入旧版配置...</sys:String>
     <sys:String x:Key="GrpCleanerInfo">吸尘器信息</sys:String>
     <sys:String x:Key="LblModelColon">机种名:</sys:String>
     <sys:String x:Key="LblActiveProductionRecipe">当前生产:</sys:String>
@@ -551,7 +550,6 @@
     <sys:String x:Key="TitleExportError">导出错误</sys:String>
     <sys:String x:Key="TitleValidation">校验失败</sys:String>
     <sys:String x:Key="TitleConfirm">确认</sys:String>
-    <sys:String x:Key="TitleLegacyImport">旧版导入</sys:String>
     <sys:String x:Key="TitleSaveSettings">保存设置</sys:String>
     <sys:String x:Key="MsgAlreadyRunning">在线测试系统已在运行。</sys:String>
     <sys:String x:Key="MsgStartupFailed">启动失败：{0}</sys:String>
@@ -583,8 +581,6 @@
     <sys:String x:Key="MsgResumeUnsafeOutputs">此前暂停监控时未能确认输出全部关闭。请先检查测试台，仅在确认安全后上电。是否现在恢复监控？</sys:String>
     <sys:String x:Key="MsgConfirmDeleteModel">确认删除机种“{0}”？历史记录与规格快照保留；若它是当前生产机种，删除后主测试台会暂停，需先启用其他机种。</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">至少必须保留一个已配置的测试机种。</sys:String>
-    <sys:String x:Key="MsgSelectLegacyFolder">选择旧版 VB6 工程目录（含 .ini 与 .sql）</sys:String>
-    <sys:String x:Key="MsgLegacyImportResult">新增机种：{0}，被旧数据覆盖的机种：{1}，测试记录：{2}，INI 已加载：{3}</sys:String>
     <sys:String x:Key="MsgImportFailed">导入失败：{0}</sys:String>
     <sys:String x:Key="MsgSaveSettingsOnClose">关闭前是否保存已修改的设置？（需要管理员登录；选“否”放弃修改。）</sys:String>
 
@@ -1006,7 +1002,6 @@
     <sys:String x:Key="ActDiscardRecipe">放弃配方修改</sys:String>
     <sys:String x:Key="ActActivateRecipe">启用配方</sys:String>
     <sys:String x:Key="ActDeleteRecipe">删除配方</sys:String>
-    <sys:String x:Key="ActImportLegacy">导入旧版配置</sys:String>
     <sys:String x:Key="ActSaveCalibration">保存标定</sys:String>
     <sys:String x:Key="ActCloseApp">退出程序</sys:String>
     <sys:String x:Key="MsgBackupFailed">备份失败：{0}</sys:String>
@@ -1741,8 +1736,12 @@
     <sys:String x:Key="TipJudgeFlowVac">全闭步骤风量通常恒为 0，默认不参与判定；需要判定时再勾选。</sys:String>
     <sys:String x:Key="LblComfortableDensity">舒适密度</sys:String>
     <sys:String x:Key="TipComfortableDensity">增大行高与输入框，适合工控触摸屏；关闭则更紧凑。</sys:String>
+    <sys:String x:Key="BtnShowStepTools">显示说明与工具</sys:String>
+    <sys:String x:Key="BtnHideStepTools">收起说明与工具</sys:String>
+    <sys:String x:Key="LblStepTools">说明与工具</sys:String>
+    <sys:String x:Key="TipStepTools">说明、执行顺序、预演、变更记录、历史实测参考、配方对比与限值复制默认折叠，把纵向空间留给限值表；需要时再展开。</sys:String>
     <sys:String x:Key="BtnMoreActions">更多</sys:String>
-    <sys:String x:Key="TipMoreActions">删除、导入旧版、单配方导入导出与工艺卡。</sys:String>
+    <sys:String x:Key="TipMoreActions">删除、单配方导入导出与工艺卡。</sys:String>
     <sys:String x:Key="BtnExportRecipe">导出配方</sys:String>
     <sys:String x:Key="BtnImportRecipe">导入配方</sys:String>
     <sys:String x:Key="BtnExportCraftPdf">导出工艺卡（PDF）</sys:String>
@@ -1969,7 +1968,6 @@
     <sys:String x:Key="TipModelSaveDetail">保存当前表单；不会自动设为当前生产机种。</sys:String>
     <sys:String x:Key="TipModelDeleteDetail">删除选中配方，操作不可恢复；需要管理员权限。</sys:String>
     <sys:String x:Key="TipModelSelectDetail">将选中且已保存的配方设为当前生产机种；不会保存当前未保存修改。</sys:String>
-    <sys:String x:Key="TipModelImportLegacyDetail">从旧系统导入配方数据。</sys:String>
     <sys:String x:Key="TipModelNameDetail">配方或机种名称，用于记录与报表标识。</sys:String>
     <sys:String x:Key="TipModelLineDetail">产线编号。</sys:String>
     <sys:String x:Key="TipModelTimeDetail">该测试项的持续时间（秒）。</sys:String>
@@ -1995,7 +1993,7 @@
     <sys:String x:Key="TipQaTargetDetail">目标良率（%）；低于该值的分组以红色标记。</sys:String>
     <sys:String x:Key="TipQaPresetDetail">将统计区间设为该范围并立即刷新。</sys:String>
     <sys:String x:Key="TipQaTabOverviewDetail">查看良率、NG 原因与节拍等总览指标。</sys:String>
-    <sys:String x:Key="TipQaTabShortcut">Ctrl+D1~D5 快速切换质量页标签。</sys:String>
+    <sys:String x:Key="TipQaTabShortcut">Ctrl+1~5 快速切换质量页标签。</sys:String>
     <sys:String x:Key="TipQaTabAlertsDetail">查看主动质量预警并执行确认或解决。</sys:String>
     <sys:String x:Key="TipQaTabCapabilityDetail">查看按配方版本拆分的过程能力指标。</sys:String>
     <sys:String x:Key="TipQaTabInsightsDetail">查看环境相关性、标定档对比与性能余量等深入分析。</sys:String>
@@ -2113,7 +2111,27 @@
     <sys:String x:Key="QaCapabilityLegend">判定参考：Cpk ≥ 1.33 能力充足 · 1.00~1.33 需关注 · &lt; 1.00 能力不足</sys:String>
     <sys:String x:Key="TestBenchLockedHint">测试进行中，页面切换与统计清零已锁定。</sys:String>
     <sys:String x:Key="ShortcutsDialogTitle">快捷键与效率技巧</sys:String>
-    <sys:String x:Key="ShortcutsDialogBody">· F1：打开当前页面的使用手册&#10;· Ctrl + /：打开本快捷键速查&#10;· Alt + 1~8：快速切换左侧功能页（仅限当前角色可用页）&#10;· 主测试台免点击直接扫码：焦点不在文本框时，扫码枪字符自动进入条码框；Enter 确认，Esc 清空&#10;· 历史记录页：Enter 立即查询，Esc 关闭右侧详情&#10;· 质量统计页：Ctrl + 1~5 切换五大分析标签&#10;· 手册窗口：Ctrl + F 搜索，Ctrl + 加减号缩放字号，Ctrl + 0 重置</sys:String>
+    <sys:String x:Key="ShortcutHelp">打开当前页使用手册</sys:String>
+    <sys:String x:Key="ShortcutCheatSheet">打开快捷键速查</sys:String>
+    <sys:String x:Key="ShortcutSwitchPage">切换左侧功能页（第 1~8 页）</sys:String>
+    <sys:String x:Key="ShortcutBarcodeConfirm">条码框确认（主测试台）</sys:String>
+    <sys:String x:Key="ShortcutBarcodeClear">清空条码（主测试台）</sys:String>
+    <sys:String x:Key="ShortcutSaveRecipe">保存配方（机种配方页）</sys:String>
+    <sys:String x:Key="ShortcutFocusRecipeSearch">聚焦配方搜索</sys:String>
+    <sys:String x:Key="ShortcutClearRecipeSearch">清空配方搜索</sys:String>
+    <sys:String x:Key="ShortcutStepNextRow">限值表同列下一行</sys:String>
+    <sys:String x:Key="ShortcutStepPrevRow">限值表同列上一行</sys:String>
+    <sys:String x:Key="ShortcutStepPasteMatrix">矩阵粘贴到限值表</sys:String>
+    <sys:String x:Key="ShortcutQuery">立即查询（历史记录）</sys:String>
+    <sys:String x:Key="ShortcutCloseDetail">关闭右侧详情（历史记录）</sys:String>
+    <sys:String x:Key="ShortcutQualityTabs">切换质量统计标签</sys:String>
+    <sys:String x:Key="ShortcutCollapseNewUser">收起新建用户表单</sys:String>
+    <sys:String x:Key="ShortcutHelpSearch">手册内搜索</sys:String>
+    <sys:String x:Key="ShortcutHelpFontIncrease">放大手册字号</sys:String>
+    <sys:String x:Key="ShortcutHelpFontDecrease">缩小手册字号</sys:String>
+    <sys:String x:Key="ShortcutHelpFontReset">重置手册字号</sys:String>
+    <sys:String x:Key="ShortcutHelpClose">关闭手册</sys:String>
+    <sys:String x:Key="ShortcutDialogCancel">关闭当前弹窗</sys:String>
     <sys:String x:Key="BtnClearBarcode">清空条码</sys:String>
     <sys:String x:Key="TxtBarcodeConfirmed">已确认 · 请上电</sys:String>
     <sys:String x:Key="ActionDetailWaitingPowerOff">检测到残余电流 {0} A，请先关闭产品电源再进行下一台测试。</sys:String>

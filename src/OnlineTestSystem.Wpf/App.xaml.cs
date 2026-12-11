@@ -107,7 +107,6 @@ public partial class App : Application
         var services = new ServiceCollection();
         services.AddDbContextFactory<AppDbContext>(opt => opt.UseSqlite($"Data Source={dbPath}"));
         services.AddSingleton<OnlineTestRepository>();
-        services.AddSingleton<LegacyImporter>();
         services.AddSingleton<ExcelReportExporter>();
         services.AddSingleton<TestReportDataBuilder>();
         services.AddSingleton<PdfReportGenerator>();

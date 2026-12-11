@@ -10,6 +10,7 @@ using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Wpf.Services;
+using OnlineTestSystem.Wpf.Shortcuts;
 using OnlineTestSystem.Wpf.ViewModels;
 
 namespace OnlineTestSystem.Wpf.Views.Pages;
@@ -108,15 +109,6 @@ public partial class ModelSettingsPageView : UserControl
         dialog.ShowDialog();
     }
 
-    /// <summary>搜索框内按 Esc 清空筛选；其余按键交给 TextBox 正常处理。</summary>
-    private void OnModelFilterKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Escape) return;
-        if (DataContext is not ModelSettingsViewModel vm || !vm.HasModelFilter) return;
-        vm.ClearModelFilterCommand.Execute(null);
-        e.Handled = true;
-    }
-
     /// <summary>数值格获得焦点即全选，省掉 Ctrl+A / 连续退格。</summary>
     private void OnStepTableGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
@@ -126,22 +118,30 @@ public partial class ModelSettingsPageView : UserControl
     /// <summary>
     /// 分步表键盘录入：Enter / ↓ 下一行同列，↑ 上一行同列；
     /// Ctrl+V 在剪贴板是制表符/换行分隔矩阵时按行列批量填充。
+    /// 具体手势见 <see cref="ShortcutCatalog"/> 的 ModelStepTable 作用域。
     /// </summary>
     private void OnStepTablePreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        if (!ShortcutCatalog.TryMatch(ShortcutScope.ModelStepTable, e, out var shortcut)) return;
+
+        switch (shortcut.Id)
         {
-            if (TryPasteLimitMatrix()) e.Handled = true;
-            return;
+            case ShortcutIds.StepPasteMatrix:
+                if (TryPasteLimitMatrix()) e.Handled = true;
+                return;
+            case ShortcutIds.StepNextRow:
+            case ShortcutIds.StepPrevRow:
+                break;
+            default:
+                return;
         }
 
-        if (e.Key is not (Key.Enter or Key.Down or Key.Up)) return;
         if (Keyboard.FocusedElement is not TextBox current) return;
 
         var (row, column) = LocateStepEditor(current);
         if (row < 0 || column < 0) return;
 
-        int targetRow = e.Key == Key.Up ? row - 1 : row + 1;
+        int targetRow = shortcut.Id == ShortcutIds.StepPrevRow ? row - 1 : row + 1;
         if (targetRow < 0 || targetRow >= StepTable.Items.Count) return;
 
         var target = FindStepEditor(targetRow, column);
@@ -298,7 +298,6 @@ public partial class ModelSettingsPageView : UserControl
         if (vm.CanEditModels)
         {
             Add(Loc.T("BtnDelete", "Delete"), OnDeleteClick);
-            Add(Loc.T("BtnImportLegacy", "Import legacy data"), OnImportLegacyClick);
             Separator();
         }
 
@@ -518,34 +517,29 @@ public partial class ModelSettingsPageView : UserControl
     private static T? GetService<T>() where T : class
         => (Application.Current as App)?.Services?.GetService(typeof(T)) as T;
 
-    /// <summary>Ctrl+S 保存、Ctrl+F 聚焦搜索、Esc 清空搜索。</summary>
+    /// <summary>Ctrl+S 保存、Ctrl+F 聚焦搜索、Esc 清空搜索；手势定义见 <see cref="ShortcutCatalog"/>。</summary>
     private void OnPagePreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (DataContext is not ModelSettingsViewModel vm) return;
+        if (!ShortcutCatalog.TryMatch(ShortcutScope.ModelSettings, e, out var shortcut)) return;
 
-        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
-        if (ctrl && e.Key == Key.S)
+        switch (shortcut.Id)
         {
-            if (vm.CanEditModels && vm.IsDirty)
-                AsyncHandler.Run(SaveRecipeAsync, Loc.T("ActSaveRecipe", "Saving recipe"));
-            e.Handled = true;
-            return;
-        }
-
-        if (ctrl && e.Key == Key.F)
-        {
-            ModelFilterBox.Focus();
-            ModelFilterBox.SelectAll();
-            e.Handled = true;
-            return;
-        }
-
-        if (e.Key == Key.Escape
-            && ReferenceEquals(Keyboard.FocusedElement, ModelFilterBox)
-            && vm.HasModelFilter)
-        {
-            vm.ClearModelFilterCommand.Execute(null);
-            e.Handled = true;
+            case ShortcutIds.SaveRecipe:
+                if (vm.CanEditModels && vm.IsDirty)
+                    AsyncHandler.Run(SaveRecipeAsync, Loc.T("ActSaveRecipe", "Saving recipe"));
+                e.Handled = true;
+                break;
+            case ShortcutIds.FocusRecipeSearch:
+                ModelFilterBox.Focus();
+                ModelFilterBox.SelectAll();
+                e.Handled = true;
+                break;
+            case ShortcutIds.ClearRecipeSearch:
+                if (!ReferenceEquals(Keyboard.FocusedElement, ModelFilterBox) || !vm.HasModelFilter) return;
+                vm.ClearModelFilterCommand.Execute(null);
+                e.Handled = true;
+                break;
         }
     }
 
@@ -885,36 +879,6 @@ public partial class ModelSettingsPageView : UserControl
             current = VisualTreeHelper.GetParent(current);
         }
         return null;
-    }
-
-    private void OnImportLegacyClick(object sender, RoutedEventArgs e)
-        => AsyncHandler.Run(ImportLegacyAsync, Loc.T("ActImportLegacy", "Importing legacy data"));
-
-    /// <summary>
-    /// 导入失败有"哪一步没成功"的专有文案，所以内部自己接住异常；
-    /// 外层 <see cref="AsyncHandler"/> 只兜底选目录之后、页面可能已失效这类意外。
-    /// </summary>
-    private async Task ImportLegacyAsync()
-    {
-        if (DataContext is not ModelSettingsViewModel vm) return;
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
-        var dlg = new OpenFolderDialog { Title = Loc.T("MsgSelectLegacyFolder", "Select Legacy VB6 Project Folder (with .ini and .sql)") };
-        if (dlg.ShowDialog() != true) return;
-        try
-        {
-            var res = await vm.ImportLegacyAsync(dlg.FolderName);
-            UiNotifier.ShowDialog(
-                Window.GetWindow(this),
-                Loc.F("MsgLegacyImportResult", "Models added: {0}, models overwritten by legacy data: {1}, TestRecords: {2}, INI Loaded: {3}", res.ModelsImported, res.ModelsUpdated, res.RecordsImported, res.IniImported),
-                Loc.T("TitleLegacyImport", "Legacy Import"),
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-            await ReloadAfterCommitAsync();
-        }
-        catch (Exception ex)
-        {
-            UiNotifier.ShowDialog(Window.GetWindow(this), Loc.F("MsgImportFailed", "Import failed: {0}", ConfigErrorText.Describe(ex)), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
-        }
     }
 
     /// <summary>

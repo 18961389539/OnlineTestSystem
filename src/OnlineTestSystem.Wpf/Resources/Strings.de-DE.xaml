@@ -164,7 +164,6 @@
     <sys:String x:Key="BtnSelect">Als aktiv setzen</sys:String>
     <sys:String x:Key="BtnCalibrationCoeff">Kalibrierkoeffizient</sys:String>
     <sys:String x:Key="BtnDebug">Diagnose</sys:String>
-    <sys:String x:Key="BtnImportLegacy">Altbestand importieren...</sys:String>
     <sys:String x:Key="GrpCleanerInfo">Staubsauger-Informationen</sys:String>
     <sys:String x:Key="LblModelColon">Modell:</sys:String>
     <sys:String x:Key="LblActiveProductionRecipe">Aktive Produktion:</sys:String>
@@ -550,7 +549,6 @@
     <sys:String x:Key="TitleExportError">Exportfehler</sys:String>
     <sys:String x:Key="TitleValidation">Validierung</sys:String>
     <sys:String x:Key="TitleConfirm">Bestätigen</sys:String>
-    <sys:String x:Key="TitleLegacyImport">Altbestand importieren</sys:String>
     <sys:String x:Key="TitleSaveSettings">Einstellungen speichern</sys:String>
     <sys:String x:Key="MsgAlreadyRunning">Das Online-Prüfsystem läuft bereits.</sys:String>
     <sys:String x:Key="MsgStartupFailed">Start fehlgeschlagen: {0}</sys:String>
@@ -576,8 +574,6 @@
     <sys:String x:Key="MsgResumeUnsafeOutputs">Beim Anhalten der Überwachung konnten die Ausgänge nicht als AUS bestätigt werden. Prüfen Sie den Prüfstand und schalten Sie ihn erst bei Sicherheit wieder ein. Überwachung jetzt fortsetzen?</sys:String>
     <sys:String x:Key="MsgConfirmDeleteModel">Modell „{0}“ löschen? Datensätze und Spezifikations-Schnappschüsse bleiben erhalten. Ist es das aktive Modell, pausiert der Prüfplatz, bis ein anderes Modell aktiviert wird.</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">Mindestens ein Prüfmodell muss konfiguriert bleiben.</sys:String>
-    <sys:String x:Key="MsgSelectLegacyFolder">Altbestand-VB6-Projektordner auswählen (mit .ini und .sql)</sys:String>
-    <sys:String x:Key="MsgLegacyImportResult">Modelle hinzugefügt: {0}, durch Altbestand überschrieben: {1}, Testdatensätze: {2}, INI geladen: {3}</sys:String>
     <sys:String x:Key="MsgImportFailed">Import fehlgeschlagen: {0}</sys:String>
     <sys:String x:Key="MsgSaveSettingsOnClose">Geänderte Einstellungen vor dem Schließen speichern? (Administratoranmeldung erforderlich; „Nein“ verwirft die Änderungen.)</sys:String>
 
@@ -999,7 +995,6 @@
     <sys:String x:Key="ActDiscardRecipe">Rezeptänderungen verwerfen</sys:String>
     <sys:String x:Key="ActActivateRecipe">Rezept aktivieren</sys:String>
     <sys:String x:Key="ActDeleteRecipe">Rezept löschen</sys:String>
-    <sys:String x:Key="ActImportLegacy">Altbestand importieren</sys:String>
     <sys:String x:Key="ActSaveCalibration">Kalibrierung speichern</sys:String>
     <sys:String x:Key="ActCloseApp">Anwendung beenden</sys:String>
     <sys:String x:Key="MsgBackupFailed">Sicherung fehlgeschlagen: {0}</sys:String>
@@ -1734,8 +1729,12 @@
     <sys:String x:Key="TipJudgeFlowVac">Der Durchfluss bei ganz geschlossen ist normalerweise 0 und wird standardmäßig nicht bewertet; zum Bewerten anhaken.</sys:String>
     <sys:String x:Key="LblComfortableDensity">Komfortdichte</sys:String>
     <sys:String x:Key="TipComfortableDensity">Erhöht Zeilenhöhe und Eingabefelder für Touchscreens; deaktiviert für kompaktere Darstellung.</sys:String>
+    <sys:String x:Key="BtnShowStepTools">Hinweise &amp; Tools anzeigen</sys:String>
+    <sys:String x:Key="BtnHideStepTools">Hinweise &amp; Tools ausblenden</sys:String>
+    <sys:String x:Key="LblStepTools">Hinweise &amp; Tools</sys:String>
+    <sys:String x:Key="TipStepTools">Hinweise, Ausführungsreihenfolge, Probelauf, Änderungsprotokoll, Messreferenz, Rezeptvergleich und Grenzwertkopie sind standardmäßig eingeklappt, damit die Grenzwerttabelle den Platz behält; bei Bedarf ausklappen.</sys:String>
     <sys:String x:Key="BtnMoreActions">Mehr</sys:String>
-    <sys:String x:Key="TipMoreActions">Löschen, Legacy-Import, Einzelrezeptur-Import/-Export und Arbeitskarte.</sys:String>
+    <sys:String x:Key="TipMoreActions">Löschen, Einzelrezeptur-Import/-Export und Arbeitskarte.</sys:String>
     <sys:String x:Key="BtnExportRecipe">Rezeptur exportieren</sys:String>
     <sys:String x:Key="BtnImportRecipe">Rezeptur importieren</sys:String>
     <sys:String x:Key="BtnExportCraftPdf">Arbeitskarte exportieren (PDF)</sys:String>
@@ -1962,7 +1961,6 @@
     <sys:String x:Key="TipModelSaveDetail">Speichert das aktuelle Formular, ohne es für die Produktion zu aktivieren.</sys:String>
     <sys:String x:Key="TipModelDeleteDetail">Löscht das ausgewählte Rezept. Nicht rückgängig machbar; erfordert Administratorrecht.</sys:String>
     <sys:String x:Key="TipModelSelectDetail">Aktiviert das ausgewählte gespeicherte Rezept für die Produktion. Ungespeicherte Änderungen werden nicht gespeichert.</sys:String>
-    <sys:String x:Key="TipModelImportLegacyDetail">Rezeptdaten aus dem Altsystem importieren.</sys:String>
     <sys:String x:Key="TipModelNameDetail">Rezept- oder Modellname für Datensätze und Berichte.</sys:String>
     <sys:String x:Key="TipModelLineDetail">Produktionsliniennummer.</sys:String>
     <sys:String x:Key="TipModelTimeDetail">Dauer dieses Testelements in Sekunden.</sys:String>
@@ -1988,7 +1986,7 @@
     <sys:String x:Key="TipQaTargetDetail">Zielausbeute (%); Gruppen darunter werden rot markiert.</sys:String>
     <sys:String x:Key="TipQaPresetDetail">Setzt den Statistikzeitraum auf diesen Bereich und aktualisiert sofort.</sys:String>
     <sys:String x:Key="TipQaTabOverviewDetail">Ausbeute, NG-Gründe, Takt und weitere Übersichtskennzahlen anzeigen.</sys:String>
-    <sys:String x:Key="TipQaTabShortcut">Ctrl+D1~D5 wechselt zwischen den Qualitätsregisterkarten.</sys:String>
+    <sys:String x:Key="TipQaTabShortcut">Ctrl+1~5 wechselt zwischen den Qualitätsregisterkarten.</sys:String>
     <sys:String x:Key="TipQaTabAlertsDetail">Proaktive Qualitätswarnungen prüfen und bestätigen oder lösen.</sys:String>
     <sys:String x:Key="TipQaTabCapabilityDetail">Prozessfähigkeitskennzahlen nach Rezeptversion anzeigen.</sys:String>
     <sys:String x:Key="TipQaTabInsightsDetail">Umgebungskorrelation, Kalibrierstufen-Vergleich und Leistungsreserven anzeigen.</sys:String>
@@ -2106,7 +2104,27 @@
     <sys:String x:Key="QaCapabilityLegend">Referenz: Cpk ≥ 1,33 Fähig · 1,00–1,33 Grenzwertig · &lt; 1,00 Unzureichend</sys:String>
     <sys:String x:Key="TestBenchLockedHint">Prüfung läuft: Seitenwechsel und Zurücksetzen sind gesperrt.</sys:String>
     <sys:String x:Key="ShortcutsDialogTitle">Tastenkürzel &amp; Tipps</sys:String>
-    <sys:String x:Key="ShortcutsDialogBody">· F1: Handbuch zur aktuellen Seite öffnen&#10;· Ctrl + /: Diese Tastenkürzel-Übersicht öffnen&#10;· Alt + 1–8: Linke Navigationsseiten wechseln (je nach Rolle)&#10;· Direkter Barcode-Scan am Prüfstand: Scanner-Zeichen landen automatisch im Barcode-Feld; Enter bestätigt, Esc leert&#10;· Historie: Enter für Abfrage, Esc schließt Details&#10;· Qualität: Ctrl + 1–5 wechselt Analyse-Tabs&#10;· Handbuchfenster: Ctrl + F Suche, Ctrl + +/- Schriftgröße, Ctrl + 0 Zurücksetzen</sys:String>
+    <sys:String x:Key="ShortcutHelp">Handbuch der aktuellen Seite öffnen</sys:String>
+    <sys:String x:Key="ShortcutCheatSheet">Tastenkürzel-Übersicht öffnen</sys:String>
+    <sys:String x:Key="ShortcutSwitchPage">Funktionsseite wechseln (1–8)</sys:String>
+    <sys:String x:Key="ShortcutBarcodeConfirm">Barcode bestätigen (Prüfstand)</sys:String>
+    <sys:String x:Key="ShortcutBarcodeClear">Barcode löschen (Prüfstand)</sys:String>
+    <sys:String x:Key="ShortcutSaveRecipe">Rezeptur speichern (Rezeptseite)</sys:String>
+    <sys:String x:Key="ShortcutFocusRecipeSearch">Rezeptursuche fokussieren</sys:String>
+    <sys:String x:Key="ShortcutClearRecipeSearch">Rezeptursuche leeren</sys:String>
+    <sys:String x:Key="ShortcutStepNextRow">Nächste Zeile in derselben Grenzwertspalte</sys:String>
+    <sys:String x:Key="ShortcutStepPrevRow">Vorherige Zeile in derselben Grenzwertspalte</sys:String>
+    <sys:String x:Key="ShortcutStepPasteMatrix">Matrix in die Grenzwerttabelle einfügen</sys:String>
+    <sys:String x:Key="ShortcutQuery">Abfrage sofort starten (Verlauf)</sys:String>
+    <sys:String x:Key="ShortcutCloseDetail">Detailbereich schließen (Verlauf)</sys:String>
+    <sys:String x:Key="ShortcutQualityTabs">Qualitätsregisterkarte wechseln</sys:String>
+    <sys:String x:Key="ShortcutCollapseNewUser">Formular „Neuer Benutzer“ einklappen</sys:String>
+    <sys:String x:Key="ShortcutHelpSearch">Im Handbuch suchen</sys:String>
+    <sys:String x:Key="ShortcutHelpFontIncrease">Handbuchschrift vergrößern</sys:String>
+    <sys:String x:Key="ShortcutHelpFontDecrease">Handbuchschrift verkleinern</sys:String>
+    <sys:String x:Key="ShortcutHelpFontReset">Handbuchschrift zurücksetzen</sys:String>
+    <sys:String x:Key="ShortcutHelpClose">Handbuch schließen</sys:String>
+    <sys:String x:Key="ShortcutDialogCancel">Aktuellen Dialog schließen</sys:String>
     <sys:String x:Key="BtnClearBarcode">Barcode leeren</sys:String>
     <sys:String x:Key="TxtBarcodeConfirmed">Bestätigt · einschalten</sys:String>
     <sys:String x:Key="ActionDetailWaitingPowerOff">Reststrom {0} A erkannt — Gerät ausschalten, bevor der nächste Test startet.</sys:String>

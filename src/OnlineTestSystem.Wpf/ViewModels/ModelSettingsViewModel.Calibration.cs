@@ -101,11 +101,4 @@ public partial class ModelSettingsViewModel
         OnPropertyChanged(nameof(ActivateBlockedReason));
         OnPropertyChanged(nameof(ActivateToolTipDetail));
     }
-
-    public async Task<LegacyImportResult> ImportLegacyAsync(string folderPath)
-    {
-        var result = await _importer.ImportFromLegacyDirectoryAsync(folderPath);
-        await LoadAsync();
-        return result;
-    }
 }

@@ -164,7 +164,6 @@
     <sys:String x:Key="BtnSelect">Set as Active</sys:String>
     <sys:String x:Key="BtnCalibrationCoeff">Calibration Coefficient</sys:String>
     <sys:String x:Key="BtnDebug">Debug</sys:String>
-    <sys:String x:Key="BtnImportLegacy">Import Legacy...</sys:String>
     <sys:String x:Key="GrpCleanerInfo">Vacuum Cleaner Information</sys:String>
     <sys:String x:Key="LblModelColon">Model:</sys:String>
     <sys:String x:Key="LblActiveProductionRecipe">Active production:</sys:String>
@@ -551,7 +550,6 @@
     <sys:String x:Key="TitleExportError">Export Error</sys:String>
     <sys:String x:Key="TitleValidation">Validation</sys:String>
     <sys:String x:Key="TitleConfirm">Confirm</sys:String>
-    <sys:String x:Key="TitleLegacyImport">Legacy Import</sys:String>
     <sys:String x:Key="TitleSaveSettings">Save Settings</sys:String>
     <sys:String x:Key="MsgAlreadyRunning">Online Test System is already running.</sys:String>
     <sys:String x:Key="MsgStartupFailed">Startup failed: {0}</sys:String>
@@ -583,8 +581,6 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="MsgResumeUnsafeOutputs">Outputs were not confirmed OFF when monitoring was paused. Check the bench and power it on only when it is safe. Resume monitoring now?</sys:String>
     <sys:String x:Key="MsgConfirmDeleteModel">Confirm delete model '{0}'? Records and their spec snapshots are kept. If it is the active model, the test bench pauses until another model is activated.</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">At least one test model must remain configured.</sys:String>
-    <sys:String x:Key="MsgSelectLegacyFolder">Select Legacy VB6 Project Folder (with .ini and .sql)</sys:String>
-    <sys:String x:Key="MsgLegacyImportResult">Models added: {0}, models overwritten by legacy data: {1}, TestRecords: {2}, INI Loaded: {3}</sys:String>
     <sys:String x:Key="MsgImportFailed">Import failed: {0}</sys:String>
     <sys:String x:Key="MsgSaveSettingsOnClose">Save modified settings before closing? (Requires admin login; click 'No' to discard changes.)</sys:String>
 
@@ -1006,7 +1002,6 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="ActDiscardRecipe">Discarding recipe changes</sys:String>
     <sys:String x:Key="ActActivateRecipe">Activating recipe</sys:String>
     <sys:String x:Key="ActDeleteRecipe">Deleting recipe</sys:String>
-    <sys:String x:Key="ActImportLegacy">Importing legacy data</sys:String>
     <sys:String x:Key="ActSaveCalibration">Saving calibration</sys:String>
     <sys:String x:Key="ActCloseApp">Exiting application</sys:String>
     <sys:String x:Key="MsgBackupFailed">Backup failed: {0}</sys:String>
@@ -1741,8 +1736,12 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="TipJudgeFlowVac">Full-closed flow is normally 0 and not judged by default; tick to include it in OK/NG.</sys:String>
     <sys:String x:Key="LblComfortableDensity">Comfortable density</sys:String>
     <sys:String x:Key="TipComfortableDensity">Increase row and input height for touch screens; clear for a more compact table.</sys:String>
+    <sys:String x:Key="BtnShowStepTools">Show notes &amp; tools</sys:String>
+    <sys:String x:Key="BtnHideStepTools">Hide notes &amp; tools</sys:String>
+    <sys:String x:Key="LblStepTools">Notes &amp; tools</sys:String>
+    <sys:String x:Key="TipStepTools">Notes, execution order, dry run, change log, measured reference, recipe comparison, and limit copy start collapsed so the limit table keeps the vertical space; expand when needed.</sys:String>
     <sys:String x:Key="BtnMoreActions">More</sys:String>
-    <sys:String x:Key="TipMoreActions">Delete, legacy import, single-recipe import/export and craft card.</sys:String>
+    <sys:String x:Key="TipMoreActions">Delete, single-recipe import/export and craft card.</sys:String>
     <sys:String x:Key="BtnExportRecipe">Export recipe</sys:String>
     <sys:String x:Key="BtnImportRecipe">Import recipe</sys:String>
     <sys:String x:Key="BtnExportCraftPdf">Export craft card (PDF)</sys:String>
@@ -1969,7 +1968,6 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="TipModelSaveDetail">Save the current form without activating it for production.</sys:String>
     <sys:String x:Key="TipModelDeleteDetail">Delete the selected recipe. This cannot be undone; requires Administrator permission.</sys:String>
     <sys:String x:Key="TipModelSelectDetail">Activate the selected saved recipe for production. Unsaved edits are not saved.</sys:String>
-    <sys:String x:Key="TipModelImportLegacyDetail">Import recipe data from the legacy system.</sys:String>
     <sys:String x:Key="TipModelNameDetail">Recipe or model name used in records and reports.</sys:String>
     <sys:String x:Key="TipModelLineDetail">Production line number.</sys:String>
     <sys:String x:Key="TipModelTimeDetail">Duration of this test item in seconds.</sys:String>
@@ -1995,7 +1993,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="TipQaTargetDetail">Target yield (%); groups below this value are marked red.</sys:String>
     <sys:String x:Key="TipQaPresetDetail">Set the statistics range to this period and refresh immediately.</sys:String>
     <sys:String x:Key="TipQaTabOverviewDetail">View yield, NG reasons, takt and other overview metrics.</sys:String>
-    <sys:String x:Key="TipQaTabShortcut">Ctrl+D1~D5 switches between quality tabs.</sys:String>
+    <sys:String x:Key="TipQaTabShortcut">Ctrl+1~5 switches between quality tabs.</sys:String>
     <sys:String x:Key="TipQaTabAlertsDetail">Review proactive quality alerts and acknowledge or resolve them.</sys:String>
     <sys:String x:Key="TipQaTabCapabilityDetail">View process capability metrics split by recipe version.</sys:String>
     <sys:String x:Key="TipQaTabInsightsDetail">View environment correlation, calibration-tier comparison and performance margin analysis.</sys:String>
@@ -2113,7 +2111,27 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="QaCapabilityLegend">Reference: Cpk ≥ 1.33 Capable · 1.00–1.33 Marginal · &lt; 1.00 Insufficient</sys:String>
     <sys:String x:Key="TestBenchLockedHint">Testing in progress: page navigation and stats reset are locked.</sys:String>
     <sys:String x:Key="ShortcutsDialogTitle">Shortcuts &amp; Tips</sys:String>
-    <sys:String x:Key="ShortcutsDialogBody">· F1: Open the manual for the current page&#10;· Ctrl + /: Show this shortcuts reference&#10;· Alt + 1–8: Switch left navigation pages (available to current role)&#10;· Hands-free barcode scan on Test Bench: scanner input goes straight to the barcode field; Enter confirms, Esc clears&#10;· History page: Enter to query, Esc to close detail drawer&#10;· Quality page: Ctrl + 1–5 to switch analysis tabs&#10;· Manual window: Ctrl + F search, Ctrl + +/- zoom font, Ctrl + 0 reset</sys:String>
+    <sys:String x:Key="ShortcutHelp">Open the manual for the current page</sys:String>
+    <sys:String x:Key="ShortcutCheatSheet">Open this shortcut cheat sheet</sys:String>
+    <sys:String x:Key="ShortcutSwitchPage">Switch function page (1–8)</sys:String>
+    <sys:String x:Key="ShortcutBarcodeConfirm">Confirm barcode (test bench)</sys:String>
+    <sys:String x:Key="ShortcutBarcodeClear">Clear barcode (test bench)</sys:String>
+    <sys:String x:Key="ShortcutSaveRecipe">Save recipe (recipe page)</sys:String>
+    <sys:String x:Key="ShortcutFocusRecipeSearch">Focus recipe search</sys:String>
+    <sys:String x:Key="ShortcutClearRecipeSearch">Clear recipe search</sys:String>
+    <sys:String x:Key="ShortcutStepNextRow">Next row in the same limit column</sys:String>
+    <sys:String x:Key="ShortcutStepPrevRow">Previous row in the same limit column</sys:String>
+    <sys:String x:Key="ShortcutStepPasteMatrix">Paste a matrix into the limit table</sys:String>
+    <sys:String x:Key="ShortcutQuery">Run query now (history)</sys:String>
+    <sys:String x:Key="ShortcutCloseDetail">Close the detail pane (history)</sys:String>
+    <sys:String x:Key="ShortcutQualityTabs">Switch quality tab</sys:String>
+    <sys:String x:Key="ShortcutCollapseNewUser">Collapse the new-user form</sys:String>
+    <sys:String x:Key="ShortcutHelpSearch">Search inside the manual</sys:String>
+    <sys:String x:Key="ShortcutHelpFontIncrease">Increase manual font size</sys:String>
+    <sys:String x:Key="ShortcutHelpFontDecrease">Decrease manual font size</sys:String>
+    <sys:String x:Key="ShortcutHelpFontReset">Reset manual font size</sys:String>
+    <sys:String x:Key="ShortcutHelpClose">Close the manual</sys:String>
+    <sys:String x:Key="ShortcutDialogCancel">Close the current dialog</sys:String>
     <sys:String x:Key="BtnClearBarcode">Clear barcode</sys:String>
     <sys:String x:Key="TxtBarcodeConfirmed">Confirmed · power on</sys:String>
     <sys:String x:Key="ActionDetailWaitingPowerOff">Live current {0} A detected — power off the unit before starting the next test.</sys:String>

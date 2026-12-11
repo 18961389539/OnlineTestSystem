@@ -9,6 +9,8 @@ using OnlineTestSystem.Wpf;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
 
+using OnlineTestSystem.Wpf.Shortcuts;
+
 namespace OnlineTestSystem.Wpf.Views;
 
 public partial class HistoryQueryWindow : Window
@@ -108,7 +110,7 @@ public partial class HistoryQueryWindow : Window
     /// <summary>Esc 关闭窗口（替代原“返回”按钮）。</summary>
     private void OnWindowKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape) return;
+        if (!ShortcutCatalog.TryMatch(ShortcutScope.Dialog, e, out _)) return;
         e.Handled = true;
         Close();
     }

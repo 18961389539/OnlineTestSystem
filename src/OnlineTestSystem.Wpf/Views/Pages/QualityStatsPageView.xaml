@@ -3,8 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:OnlineTestSystem.Wpf"
              xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls"
-             xmlns:insights="clr-namespace:OnlineTestSystem.Wpf.Views.Controls"
-             PreviewKeyDown="OnPreviewKeyDown">
+             xmlns:insights="clr-namespace:OnlineTestSystem.Wpf.Views.Controls">
     <UserControl.Resources>
         <Style x:Key="QaCell" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -77,14 +76,6 @@
             </Setter>
         </Style>
     </UserControl.Resources>
-
-    <UserControl.InputBindings>
-        <KeyBinding Key="D1" Modifiers="Control" Command="{Binding ShowOverviewTabCommand}" />
-        <KeyBinding Key="D2" Modifiers="Control" Command="{Binding ShowAlertsTabCommand}" />
-        <KeyBinding Key="D3" Modifiers="Control" Command="{Binding ShowCapabilityTabCommand}" />
-        <KeyBinding Key="D4" Modifiers="Control" Command="{Binding ShowInsightsTabCommand}" />
-        <KeyBinding Key="D5" Modifiers="Control" Command="{Binding ShowAdvancedTabCommand}" />
-    </UserControl.InputBindings>
 
     <Grid Margin="16,10" MinWidth="880">
         <Grid.RowDefinitions>

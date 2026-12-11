@@ -33,7 +33,7 @@ public class ModelCaliberSectionTests(WpfDispatcherFixture ui) : IDisposable
         using (var db = factory.CreateDbContext())
             DatabaseInitializer.InitializeAsync(db).GetAwaiter().GetResult();
 
-        var vm = new ModelSettingsViewModel(new OnlineTestRepository(factory), new LegacyImporter(factory));
+        var vm = new ModelSettingsViewModel(new OnlineTestRepository(factory));
         var page = new ModelSettingsPageView { DataContext = vm };
         page.Measure(new Size(1400, 900));
         page.Arrange(new Rect(0, 0, 1400, 900));

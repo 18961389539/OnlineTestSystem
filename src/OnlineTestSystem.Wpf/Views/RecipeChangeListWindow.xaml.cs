@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Input;
 using OnlineTestSystem.Wpf.Services;
 
+using OnlineTestSystem.Wpf.Shortcuts;
+
 namespace OnlineTestSystem.Wpf.Views;
 
 /// <summary>
@@ -34,6 +36,6 @@ public partial class RecipeChangeListWindow : Window
 
     private void OnWindowKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) DialogResult = false;
+        if (ShortcutCatalog.TryMatch(ShortcutScope.Dialog, e, out _)) DialogResult = false;
     }
 }

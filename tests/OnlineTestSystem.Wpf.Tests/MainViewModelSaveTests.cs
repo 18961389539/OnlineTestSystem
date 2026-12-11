@@ -666,7 +666,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             {
                 var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
                 var repo = new OnlineTestRepository(factory);
-                var settings = new ModelSettingsViewModel(repo, new LegacyImporter(factory));
+                var settings = new ModelSettingsViewModel(repo);
                 settings.QTime = 1;
                 settings.SelectedModelRow = new VacuumModelSetting { ModelName = "TEST" };
                 settings.ActiveModelName = "OTHER";
@@ -676,7 +676,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 page.SnapsToDevicePixels = true;
                 var content = (FrameworkElement)page;
 
-                // 删除/导入旧版已收进「···」菜单，顶栏只保留高频动作 + 更多。
+                // 删除已收进「···」菜单，顶栏只保留高频动作 + 更多。
                 string[] keys =
                 [
                     "BtnQuery", "BtnCopyRecipe", "BtnDiscardRecipe", "BtnSaveRecipe",
@@ -748,7 +748,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             }
 
             var repo = new OnlineTestRepository(factory);
-            var settings = new ModelSettingsViewModel(repo, new LegacyImporter(factory));
+            var settings = new ModelSettingsViewModel(repo);
             await settings.LoadAsync();
             Assert.False(settings.IsDirty);
             var page = new ModelSettingsPageView { DataContext = settings };

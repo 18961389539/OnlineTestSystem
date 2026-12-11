@@ -3,10 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:OnlineTestSystem.Wpf"
              xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls"
-             xmlns:views="clr-namespace:OnlineTestSystem.Wpf.Views.Controls">
-    <UserControl.InputBindings>
-        <KeyBinding Key="Escape" Command="{Binding CloseDetailCommand}" />
-    </UserControl.InputBindings>
+             xmlns:views="clr-namespace:OnlineTestSystem.Wpf.Views.Controls"
+             PreviewKeyDown="OnShortcutsPreviewKeyDown">
 
     <UserControl.Resources>
         <Style x:Key="SectionTitle" TargetType="{x:Type TextBlock}">
@@ -119,13 +117,11 @@
                     <TextBlock Grid.Column="2" Text="{DynamicResource LblKeyword}" Style="{StaticResource FieldLabel}"
                                Margin="20,0,10,0" />
                     <Grid Grid.Column="3">
-                        <TextBox Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}"
+                        <TextBox x:Name="KeywordBox"
+                                 Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}"
                                  controls:ToolTipAssistant.Title="{DynamicResource LblKeyword}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryKeywordDetail}"
                                  Height="34" VerticalContentAlignment="Center" Padding="32,0,10,0">
-                            <TextBox.InputBindings>
-                                <KeyBinding Key="Enter" Command="{Binding QueryCommand}" />
-                            </TextBox.InputBindings>
                         </TextBox>
                         <Path Data="{DynamicResource Icon.Search}" Fill="{DynamicResource Brush.TextDisabled}"
                               Width="14" Height="14" Stretch="Uniform"

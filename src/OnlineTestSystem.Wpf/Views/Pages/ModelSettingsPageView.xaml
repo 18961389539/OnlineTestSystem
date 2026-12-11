@@ -150,7 +150,7 @@
                             IsEnabled="{Binding CanActivateSelectedModel}" Click="OnActivateClick">
                         <TextBlock Text="{DynamicResource BtnSelect}" VerticalAlignment="Center" />
                     </Button>
-                    <!-- 低频/维护操作收进「···」：删除、导入旧版、单配方导入导出、工艺卡。
+                    <!-- 低频/维护操作收进「···」：删除、单配方导入导出、工艺卡。
                          顶栏只保留保存/放弃/选用三个高频动作。 -->
                     <Button Tag="MoreActions"
                             Height="36" Padding="10,0" Style="{StaticResource DialogButton}"
@@ -219,7 +219,6 @@
                         <TextBox x:Name="ModelFilterBox" Text="{Binding ModelFilter, UpdateSourceTrigger=PropertyChanged}"
                                  controls:ToolTipAssistant.Title="{DynamicResource LblSearch}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelFilterDetail}"
-                                 PreviewKeyDown="OnModelFilterKeyDown"
                                  Height="30" VerticalContentAlignment="Center" Padding="10,0,28,0" />
                         <TextBlock Text="{DynamicResource LblSearchPlaceholder}" IsHitTestVisible="False"
                                    Margin="11,0,0,0" VerticalAlignment="Center"
@@ -401,9 +400,8 @@
                                                  Visibility="{Binding IsFilterEmpty, Converter={StaticResource BoolToVisibilityConverter}}" />
                     </Grid>
 
-                    <!-- 「整份配方」级别的操作都归到列表底部：复制当前配方、空白新建、导入旧版。
-                         放在顶栏会跟保存/删除/选用挤在一起，窄窗口下压掉标题区。
-                         分两行：三个按钮并排时每列只有 88px，「导入旧版」的文案放不下会被裁。 -->
+                    <!-- 「整份配方」级别的操作都归到列表底部：复制当前配方、空白新建。
+                         放在顶栏会跟保存/删除/选用挤在一起，窄窗口下压掉标题区。 -->
                     <StackPanel Grid.Row="4" Margin="0,8,0,0">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -623,236 +621,241 @@
                                 <TextBlock Text="{DynamicResource GrpStepLimits}" Style="{StaticResource CardTitle}"
                                            Margin="0" VerticalAlignment="Center" />
                             </DockPanel>
-                            <TextBlock Text="{DynamicResource ModelStepLimitsHint}"
-                                       FontSize="{DynamicResource FontSize.Caption}"
-                                       Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap"
-                                       Margin="0,0,0,10" />
+                            <!-- 辅助区（说明 / 执行顺序 / 预演 / 历史 / 参考 / 对比 / 限值复制）
+                                 默认折叠，纵向空间优先留给表格或矩阵；这是查看偏好，不写入配方。 -->
+                            <StackPanel x:Name="StepToolsPanel"
+                                        Visibility="{Binding ShowStepTools, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock Text="{DynamicResource ModelStepLimitsHint}"
+                                           FontSize="{DynamicResource FontSize.Caption}"
+                                           Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap"
+                                           Margin="0,0,0,10" />
 
-                            <!-- 执行顺序（v3.4）：把当前流程画成一条链，停用的步骤划线置灰；
-                                 这里只做「确认」不做「编辑」——调整走表格步骤列的 ▲▼，
-                                 所以刻意不加边框，避免看起来像一排能点的按钮。 -->
-                            <Border Background="{DynamicResource Brush.SurfaceMuted}"
-                                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                                    CornerRadius="{StaticResource Radius.Sm}" Padding="10,7" Margin="0,0,0,10"
-                                    controls:ToolTipAssistant.Title="{DynamicResource LblFlowOrder}"
-                                    controls:ToolTipAssistant.Detail="{DynamicResource TipFlowOrder}">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Text="{DynamicResource LblFlowOrder}"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}"
-                                               VerticalAlignment="Center" Margin="0,0,10,0" />
-                                    <Button DockPanel.Dock="Right" Content="{DynamicResource BtnResetStepOrder}"
+                                <!-- 执行顺序（v3.4）：把当前流程画成一条链，停用的步骤划线置灰；
+                                     这里只做「确认」不做「编辑」——调整走表格步骤列的 ▲▼，
+                                     所以刻意不加边框，避免看起来像一排能点的按钮。 -->
+                                <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                                        BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                        CornerRadius="{StaticResource Radius.Sm}" Padding="10,7" Margin="0,0,0,10"
+                                        controls:ToolTipAssistant.Title="{DynamicResource LblFlowOrder}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipFlowOrder}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Text="{DynamicResource LblFlowOrder}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        <Button DockPanel.Dock="Right" Content="{DynamicResource BtnResetStepOrder}"
+                                                Style="{StaticResource HeaderPillButton}"
+                                                Height="24" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                VerticalAlignment="Center" Margin="10,0,0,0"
+                                                IsEnabled="{Binding CanEditModels}"
+                                                Command="{Binding ResetStepOrderCommand}"
+                                                Visibility="{Binding HasCustomStepOrder, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnResetStepOrder}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipResetStepOrder}" />
+                                        <ItemsControl ItemsSource="{Binding StepRows}" VerticalAlignment="Center">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Border Width="16" Height="16" CornerRadius="8"
+                                                                VerticalAlignment="Center">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="{DynamicResource Brush.AccentDeep}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                                                                            <Setter Property="Background" Value="{DynamicResource Brush.TextDisabled}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <TextBlock Text="{Binding OrderNo}"
+                                                                       FontSize="9" FontWeight="Bold"
+                                                                       Foreground="{DynamicResource Brush.Surface}"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Label}" Margin="5,0,1,0"
+                                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                   VerticalAlignment="Center">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextDisabled}" />
+                                                                            <Setter Property="TextDecorations" Value="Strikethrough" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                        <TextBlock Text="&#x2192;" Margin="6,0"
+                                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                                   VerticalAlignment="Center"
+                                                                   Visibility="{Binding IsLastInFlow, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </DockPanel>
+                                </Border>
+
+                                <!-- 预演执行计划：只读展示「机器会按什么顺序、什么气路跑」，
+                                     不切气缸、不采样、不产生记录。顺序/时长/孔板/通道与引擎共用映射。 -->
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button DockPanel.Dock="Left" Content="{Binding PlanToggleText}"
                                             Style="{StaticResource HeaderPillButton}"
                                             Height="24" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                            VerticalAlignment="Center" Margin="10,0,0,0"
-                                            IsEnabled="{Binding CanEditModels}"
-                                            Command="{Binding ResetStepOrderCommand}"
-                                            Visibility="{Binding HasCustomStepOrder, Converter={StaticResource BoolToVisibilityConverter}}"
-                                            controls:ToolTipAssistant.Title="{DynamicResource BtnResetStepOrder}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipResetStepOrder}" />
-                                    <ItemsControl ItemsSource="{Binding StepRows}" VerticalAlignment="Center">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <StackPanel Orientation="Horizontal" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border Width="16" Height="16" CornerRadius="8"
-                                                            VerticalAlignment="Center">
-                                                        <Border.Style>
-                                                            <Style TargetType="Border">
-                                                                <Setter Property="Background" Value="{DynamicResource Brush.AccentDeep}" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsEnabled}" Value="False">
-                                                                        <Setter Property="Background" Value="{DynamicResource Brush.TextDisabled}" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Border.Style>
-                                                        <TextBlock Text="{Binding OrderNo}"
-                                                                   FontSize="9" FontWeight="Bold"
-                                                                   Foreground="{DynamicResource Brush.Surface}"
-                                                                   HorizontalAlignment="Center"
-                                                                   VerticalAlignment="Center" />
-                                                    </Border>
-                                                    <TextBlock Text="{Binding Label}" Margin="5,0,1,0"
-                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                               VerticalAlignment="Center">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsEnabled}" Value="False">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextDisabled}" />
-                                                                        <Setter Property="TextDecorations" Value="Strikethrough" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                    <TextBlock Text="&#x2192;" Margin="6,0"
-                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                               Foreground="{DynamicResource Brush.TextMuted}"
-                                                               VerticalAlignment="Center"
-                                                               Visibility="{Binding IsLastInFlow, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </DockPanel>
-                            </Border>
-
-                            <!-- 预演执行计划：只读展示「机器会按什么顺序、什么气路跑」，
-                                 不切气缸、不采样、不产生记录。顺序/时长/孔板/通道与引擎共用映射。 -->
-                            <DockPanel Margin="0,0,0,6">
-                                <Button DockPanel.Dock="Left" Content="{Binding PlanToggleText}"
-                                        Style="{StaticResource HeaderPillButton}"
-                                        Height="24" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                        Command="{Binding TogglePlanPreviewCommand}"
-                                        controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewPlan}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewPlan}" />
-                                <!-- 历史版本：查看所有角色可用；载入编辑区在弹窗内再过管理员门禁。 -->
-                                <Button DockPanel.Dock="Left" Content="{DynamicResource BtnRecipeHistory}"
-                                        Style="{StaticResource HeaderPillButton}"
-                                        Height="24" Padding="10,0" Margin="8,0,0,0"
-                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                        Visibility="{Binding CanViewRecipeHistory, Converter={StaticResource BoolToVisibilityConverter}}"
-                                        Click="OnOpenHistoryClick"
-                                        controls:ToolTipAssistant.Title="{DynamicResource BtnRecipeHistory}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipRecipeHistory}" />
-                                <Button DockPanel.Dock="Left" Content="{DynamicResource BtnReferenceData}"
-                                        Style="{StaticResource HeaderPillButton}"
-                                        Height="24" Padding="10,0" Margin="8,0,0,0"
-                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                        Visibility="{Binding CanUseReferenceData, Converter={StaticResource BoolToVisibilityConverter}}"
-                                        Click="OnOpenReferenceClick"
-                                        controls:ToolTipAssistant.Title="{DynamicResource BtnReferenceData}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipReferenceData}" />
-                                <Button DockPanel.Dock="Left" Content="{DynamicResource BtnCompareRecipes}"
-                                        Style="{StaticResource HeaderPillButton}"
-                                        Height="24" Padding="10,0" Margin="8,0,0,0"
-                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                        Visibility="{Binding CanCompareRecipes, Converter={StaticResource BoolToVisibilityConverter}}"
-                                        Click="OnCompareRecipesClick"
-                                        controls:ToolTipAssistant.Title="{DynamicResource BtnCompareRecipes}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCompareRecipes}" />
-                                <TextBlock Text="{Binding PlanSummaryText}" Margin="10,0,0,0"
-                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                           Foreground="{DynamicResource Brush.TextMuted}"
-                                           VerticalAlignment="Center" />
-                            </DockPanel>
-
-                            <Border Visibility="{Binding ShowPlanPreview, Converter={StaticResource BoolToVisibilityConverter}}"
-                                    Background="{DynamicResource Brush.Surface}"
-                                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                                    CornerRadius="{StaticResource Radius.Sm}" Padding="10,8" Margin="0,0,0,10">
-                                <StackPanel>
-                                    <Grid Height="22">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="30" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="140" />
-                                            <ColumnDefinition Width="64" />
-                                            <ColumnDefinition Width="64" />
-                                            <ColumnDefinition Width="96" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="#" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{DynamicResource ColTestItem}" Style="{StaticResource StepHeader}" />
-                                        <TextBlock Grid.Column="2" Text="{DynamicResource PlanColChannels}" Style="{StaticResource StepHeader}" />
-                                        <TextBlock Grid.Column="3" Text="{DynamicResource ColTestDuration}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
-                                        <TextBlock Grid.Column="4" Text="{DynamicResource ColHoleSize}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
-                                        <TextBlock Grid.Column="5" Text="{DynamicResource ColJudgeCount}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
-                                    </Grid>
-
-                                    <ItemsControl ItemsSource="{Binding PlanSteps}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid Height="24">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="30" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="140" />
-                                                        <ColumnDefinition Width="64" />
-                                                        <ColumnDefinition Width="64" />
-                                                        <ColumnDefinition Width="96" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <Border Width="16" Height="16" CornerRadius="8"
-                                                            Background="{DynamicResource Brush.AccentDeep}"
-                                                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Order}" FontSize="9" FontWeight="Bold"
-                                                                   Foreground="{DynamicResource Brush.Surface}"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </Border>
-                                                    <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
-                                                               FontSize="{DynamicResource FontSize.Caption}"
-                                                               Foreground="{DynamicResource Brush.TextPrimary}" />
-                                                    <TextBlock Grid.Column="2" Text="{Binding Channels}" VerticalAlignment="Center"
-                                                               FontSize="{DynamicResource FontSize.Caption}"
-                                                               FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                               Foreground="{DynamicResource Brush.TextSecondary}" />
-                                                    <TextBlock Grid.Column="3" Text="{Binding Duration}" VerticalAlignment="Center"
-                                                               FontSize="{DynamicResource FontSize.Caption}"
-                                                               FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                               Foreground="{DynamicResource Brush.TextPrimary}"
-                                                               HorizontalAlignment="Center" />
-                                                    <TextBlock Grid.Column="4" Text="{Binding Hole}" VerticalAlignment="Center"
-                                                               FontSize="{DynamicResource FontSize.Caption}"
-                                                               FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                               Foreground="{DynamicResource Brush.TextPrimary}"
-                                                               HorizontalAlignment="Center" />
-                                                    <TextBlock Grid.Column="5" Text="{Binding Judges}" VerticalAlignment="Center"
-                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                               Foreground="{DynamicResource Brush.TextMuted}"
-                                                               HorizontalAlignment="Center" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-
-                                    <TextBlock Text="{Binding PlanSkippedText}" Margin="0,6,0,0"
+                                            Command="{Binding TogglePlanPreviewCommand}"
+                                            controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewPlan}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewPlan}" />
+                                    <!-- 历史版本：查看所有角色可用；载入编辑区在弹窗内再过管理员门禁。 -->
+                                    <Button DockPanel.Dock="Left" Content="{DynamicResource BtnRecipeHistory}"
+                                            Style="{StaticResource HeaderPillButton}"
+                                            Height="24" Padding="10,0" Margin="8,0,0,0"
+                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                            Visibility="{Binding CanViewRecipeHistory, Converter={StaticResource BoolToVisibilityConverter}}"
+                                            Click="OnOpenHistoryClick"
+                                            controls:ToolTipAssistant.Title="{DynamicResource BtnRecipeHistory}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipRecipeHistory}" />
+                                    <Button DockPanel.Dock="Left" Content="{DynamicResource BtnReferenceData}"
+                                            Style="{StaticResource HeaderPillButton}"
+                                            Height="24" Padding="10,0" Margin="8,0,0,0"
+                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                            Visibility="{Binding CanUseReferenceData, Converter={StaticResource BoolToVisibilityConverter}}"
+                                            Click="OnOpenReferenceClick"
+                                            controls:ToolTipAssistant.Title="{DynamicResource BtnReferenceData}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipReferenceData}" />
+                                    <Button DockPanel.Dock="Left" Content="{DynamicResource BtnCompareRecipes}"
+                                            Style="{StaticResource HeaderPillButton}"
+                                            Height="24" Padding="10,0" Margin="8,0,0,0"
+                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                            Visibility="{Binding CanCompareRecipes, Converter={StaticResource BoolToVisibilityConverter}}"
+                                            Click="OnCompareRecipesClick"
+                                            controls:ToolTipAssistant.Title="{DynamicResource BtnCompareRecipes}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipCompareRecipes}" />
+                                    <TextBlock Text="{Binding PlanSummaryText}" Margin="10,0,0,0"
                                                FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextDisabled}"
-                                               Visibility="{Binding HasSkippedSteps, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                    <TextBlock Text="{DynamicResource PlanDryRunHint}" Margin="0,4,0,0"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <Border Visibility="{Binding ShowPlanPreview, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        Background="{DynamicResource Brush.Surface}"
+                                        BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                        CornerRadius="{StaticResource Radius.Sm}" Padding="10,8" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <Grid Height="22">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="30" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="140" />
+                                                <ColumnDefinition Width="64" />
+                                                <ColumnDefinition Width="64" />
+                                                <ColumnDefinition Width="96" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="#" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{DynamicResource ColTestItem}" Style="{StaticResource StepHeader}" />
+                                            <TextBlock Grid.Column="2" Text="{DynamicResource PlanColChannels}" Style="{StaticResource StepHeader}" />
+                                            <TextBlock Grid.Column="3" Text="{DynamicResource ColTestDuration}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
+                                            <TextBlock Grid.Column="4" Text="{DynamicResource ColHoleSize}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
+                                            <TextBlock Grid.Column="5" Text="{DynamicResource ColJudgeCount}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
+                                        </Grid>
+
+                                        <ItemsControl ItemsSource="{Binding PlanSteps}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Height="24">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="30" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="140" />
+                                                            <ColumnDefinition Width="64" />
+                                                            <ColumnDefinition Width="64" />
+                                                            <ColumnDefinition Width="96" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Width="16" Height="16" CornerRadius="8"
+                                                                Background="{DynamicResource Brush.AccentDeep}"
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Order}" FontSize="9" FontWeight="Bold"
+                                                                       Foreground="{DynamicResource Brush.Surface}"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
+                                                                   FontSize="{DynamicResource FontSize.Caption}"
+                                                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding Channels}" VerticalAlignment="Center"
+                                                                   FontSize="{DynamicResource FontSize.Caption}"
+                                                                   FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                                   Foreground="{DynamicResource Brush.TextSecondary}" />
+                                                        <TextBlock Grid.Column="3" Text="{Binding Duration}" VerticalAlignment="Center"
+                                                                   FontSize="{DynamicResource FontSize.Caption}"
+                                                                   FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                                   Foreground="{DynamicResource Brush.TextPrimary}"
+                                                                   HorizontalAlignment="Center" />
+                                                        <TextBlock Grid.Column="4" Text="{Binding Hole}" VerticalAlignment="Center"
+                                                                   FontSize="{DynamicResource FontSize.Caption}"
+                                                                   FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                                   Foreground="{DynamicResource Brush.TextPrimary}"
+                                                                   HorizontalAlignment="Center" />
+                                                        <TextBlock Grid.Column="5" Text="{Binding Judges}" VerticalAlignment="Center"
+                                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                                   HorizontalAlignment="Center" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <TextBlock Text="{Binding PlanSkippedText}" Margin="0,6,0,0"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextDisabled}"
+                                                   Visibility="{Binding HasSkippedSteps, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        <TextBlock Text="{DynamicResource PlanDryRunHint}" Margin="0,4,0,0"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 限值复制：效率 1/2/3 往往只有孔径不同、六组限值是同一套，
+                                     逐格重填要 18 个数字。启用/时长/孔径不会被带走。 -->
+                                <DockPanel Margin="0,0,0,6"
+                                           IsEnabled="{Binding CanEditModels}"
+                                           controls:ToolTipAssistant.Title="{DynamicResource LblCopyLimits}"
+                                           controls:ToolTipAssistant.Detail="{DynamicResource TipCopyLimits}">
+                                    <TextBlock DockPanel.Dock="Left" Text="{DynamicResource LblCopyLimits}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <Button DockPanel.Dock="Right" Content="{DynamicResource BtnCopyLimits}"
+                                            Style="{StaticResource HeaderPillButton}"
+                                            Height="24" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                            VerticalAlignment="Center" Margin="8,0,0,0"
+                                            controls:ToolTipAssistant.Title="{DynamicResource BtnCopyLimits}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipModelCopyLimitsDetail}"
+                                            Command="{Binding CopyLimitsCommand}"
+                                            IsEnabled="{Binding CanCopyLimits}" />
+                                    <ComboBox ItemsSource="{Binding StepRows}" DisplayMemberPath="Label"
+                                              SelectedItem="{Binding LimitCopySource}"
+                                              Width="132" Height="26" HorizontalAlignment="Left"
+                                              VerticalContentAlignment="Center"
+                                              FontSize="{DynamicResource FontSize.Caption}" />
+                                    <TextBlock Text="&#x2192;" Margin="8,0" VerticalAlignment="Center"
                                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.TextMuted}" />
-                                </StackPanel>
-                            </Border>
-
-                            <!-- 限值复制：效率 1/2/3 往往只有孔径不同、六组限值是同一套，
-                                 逐格重填要 18 个数字。启用/时长/孔径不会被带走。 -->
-                            <DockPanel Margin="0,0,0,6"
-                                       IsEnabled="{Binding CanEditModels}"
-                                       controls:ToolTipAssistant.Title="{DynamicResource LblCopyLimits}"
-                                       controls:ToolTipAssistant.Detail="{DynamicResource TipCopyLimits}">
-                                <TextBlock DockPanel.Dock="Left" Text="{DynamicResource LblCopyLimits}"
-                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                           Foreground="{DynamicResource Brush.TextMuted}"
-                                           VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <Button DockPanel.Dock="Right" Content="{DynamicResource BtnCopyLimits}"
-                                        Style="{StaticResource HeaderPillButton}"
-                                        Height="24" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                        VerticalAlignment="Center" Margin="8,0,0,0"
-                                        controls:ToolTipAssistant.Title="{DynamicResource BtnCopyLimits}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipModelCopyLimitsDetail}"
-                                        Command="{Binding CopyLimitsCommand}"
-                                        IsEnabled="{Binding CanCopyLimits}" />
-                                <ComboBox ItemsSource="{Binding StepRows}" DisplayMemberPath="Label"
-                                          SelectedItem="{Binding LimitCopySource}"
-                                          Width="132" Height="26" HorizontalAlignment="Left"
-                                          VerticalContentAlignment="Center"
-                                          FontSize="{DynamicResource FontSize.Caption}" />
-                                <TextBlock Text="&#x2192;" Margin="8,0" VerticalAlignment="Center"
-                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                           Foreground="{DynamicResource Brush.TextMuted}" />
-                                <ComboBox ItemsSource="{Binding StepRows}" DisplayMemberPath="Label"
-                                          SelectedItem="{Binding LimitCopyTarget}"
-                                          Width="132" Height="26" HorizontalAlignment="Left"
-                                          VerticalContentAlignment="Center"
-                                          FontSize="{DynamicResource FontSize.Caption}" />
-                            </DockPanel>
+                                    <ComboBox ItemsSource="{Binding StepRows}" DisplayMemberPath="Label"
+                                              SelectedItem="{Binding LimitCopyTarget}"
+                                              Width="132" Height="26" HorizontalAlignment="Left"
+                                              VerticalContentAlignment="Center"
+                                              FontSize="{DynamicResource FontSize.Caption}" />
+                                </DockPanel>
+                            </StackPanel>
 
                             <!-- 单元格内已经有 L/H 前缀，这里只做一次图例说明，
                                  不再让六列各背一行"下限/上限"，避免表头被撑高。 -->
@@ -863,6 +866,16 @@
                                           IsChecked="{Binding IsComfortableDensity}"
                                           controls:ToolTipAssistant.Title="{DynamicResource LblComfortableDensity}"
                                           controls:ToolTipAssistant.Detail="{DynamicResource TipComfortableDensity}" />
+                                <!-- 辅助区默认折叠；入口就放在表格正上方，展开/收起都不挤占表头。 -->
+                                <Button DockPanel.Dock="Left" Tag="StepToolsToggle"
+                                        Content="{Binding StepToolsToggleText}"
+                                        Style="{StaticResource HeaderPillButton}"
+                                        Height="24" Padding="10,0" Margin="0,0,10,0"
+                                        VerticalAlignment="Top"
+                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Command="{Binding ToggleStepToolsCommand}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource LblStepTools}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipStepTools}" />
                                 <TextBlock Text="{Binding StepGridHintText}" TextWrapping="Wrap"
                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
                                            Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" />
@@ -1458,17 +1471,25 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Margin="0,0,18,0">
-                                    <TextBlock Text="{DynamicResource LblFlowUnit}" Style="{StaticResource FieldLabel}"
-                                               FontWeight="SemiBold" Margin="0,0,0,4" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12"
-                                                IsEnabled="{Binding CanEditModels}">
-                                        <RadioButton Content="L/s" IsChecked="{Binding UnitIsLiterPerSec}" Margin="0,0,24,0"
-                                                     controls:ToolTipAssistant.Title="{DynamicResource LblFlowUnit}"
-                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipModelFlowUnitDetail}" />
-                                        <RadioButton Content="m³/min" IsChecked="{Binding UnitIsM3PerMin}"
-                                                     controls:ToolTipAssistant.Title="{DynamicResource LblFlowUnit}"
-                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipModelFlowUnitDetail}" />
-                                    </StackPanel>
+                                    <!-- 单位标签与单选并排：和下面「报警时长」用同一套行式排布，省掉一整行高度。 -->
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="130" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{DynamicResource LblFlowUnit}" Style="{StaticResource FormRowLabel}"
+                                                   controls:ToolTipAssistant.Title="{DynamicResource LblFlowUnit}"
+                                                   controls:ToolTipAssistant.Detail="{DynamicResource TipModelFlowUnitDetail}" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                                    IsEnabled="{Binding CanEditModels}">
+                                            <RadioButton Content="L/s" IsChecked="{Binding UnitIsLiterPerSec}" Margin="0,0,24,0"
+                                                         controls:ToolTipAssistant.Title="{DynamicResource LblFlowUnit}"
+                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipModelFlowUnitDetail}" />
+                                            <RadioButton Content="m³/min" IsChecked="{Binding UnitIsM3PerMin}"
+                                                         controls:ToolTipAssistant.Title="{DynamicResource LblFlowUnit}"
+                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipModelFlowUnitDetail}" />
+                                        </StackPanel>
+                                    </Grid>
 
                                     <!-- 单位切换不能静默：1 m³/min ≈ 16.67 L/s，改了单位不换算数值，
                                          产线会按错误量级判定。保留「换算」与「保留原数值」两个出口，
@@ -1639,118 +1660,128 @@
                                 <Border Grid.Column="1" Background="{DynamicResource Brush.Divider}" Margin="0,2,0,2" />
                                 <StackPanel Grid.Column="2" Margin="18,0,0,0"
                                             IsEnabled="{Binding CanEditModels}">
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12"
-                                                controls:ToolTipAssistant.Title="{DynamicResource ChkUseBarcode}"
-                                                controls:ToolTipAssistant.Detail="{DynamicResource TipModelUseBarcodeDetail}">
-                                        <ToggleButton Style="{StaticResource ModernSwitchStyle}"
-                                                      IsChecked="{Binding UseBarcode}" Margin="0,0,10,0" />
-                                        <TextBlock Text="{DynamicResource ChkUseBarcode}" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                    <TextBlock Text="{DynamicResource LblLabelSize}" Style="{StaticResource FieldLabel}"
-                                               FontWeight="SemiBold" Margin="0,0,0,6" />
-                                    <Grid Margin="0,0,0,6">
+                                    <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{DynamicResource SettingsLabelWidth}"
-                                                   VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}"
-                                                   Margin="0,0,8,0" />
-                                        <TextBox Grid.Column="1" MinWidth="78" Height="30" VerticalContentAlignment="Center"
-                                                 TextAlignment="Right" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelWidth}"
-                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelLabelWidthDetail}">
-                                            <TextBox.Text>
-                                                <Binding Path="LabelWidthMm" UpdateSourceTrigger="PropertyChanged">
-                                                    <Binding.ValidationRules>
-                                                        <controls:NumericValidationRule Minimum="20" Maximum="150"
-                                                                                       ValidationStep="RawProposedValue" />
-                                                    </Binding.ValidationRules>
-                                                </Binding>
-                                            </TextBox.Text>
-                                        </TextBox>
-                                        <TextBlock Grid.Column="2" Text="×" Margin="10,0" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource Brush.TextMuted}" />
-                                        <TextBlock Grid.Column="3" Text="{DynamicResource SettingsLabelHeight}"
-                                                   VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}"
-                                                   Margin="0,0,8,0" />
-                                        <TextBox Grid.Column="4" MinWidth="78" Height="30" VerticalContentAlignment="Center"
-                                                 TextAlignment="Right" Margin="0,0,10,0"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelHeight}"
-                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelLabelHeightDetail}">
-                                            <TextBox.Text>
-                                                <Binding Path="LabelHeightMm" UpdateSourceTrigger="PropertyChanged">
-                                                    <Binding.ValidationRules>
-                                                        <controls:NumericValidationRule Minimum="15" Maximum="150"
-                                                                                       ValidationStep="RawProposedValue" />
-                                                    </Binding.ValidationRules>
-                                                </Binding>
-                                            </TextBox.Text>
-                                        </TextBox>
-                                        <TextBlock Grid.Column="5" Text="mm" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource Brush.TextMuted}" />
-                                    </Grid>
-                                    <TextBlock Text="{DynamicResource SettingsLabelSizeHint}" TextWrapping="Wrap"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,12" />
-
-                                    <!-- 标签尺寸所见即所得：按宽高比例缩放的迷你样张 + 试打入口。 -->
-                                    <Border Padding="8" Margin="0,0,0,12"
-                                            Background="{DynamicResource Brush.SurfaceMuted}"
-                                            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                                            CornerRadius="{StaticResource Radius.Sm}">
-                                        <StackPanel>
-                                            <Viewbox Stretch="Uniform" MaxHeight="76" HorizontalAlignment="Left">
-                                                <Border Width="120" Height="78" Background="White"
-                                                        BorderBrush="#FFCBD5E1" BorderThickness="1" Padding="5">
-                                                    <StackPanel>
-                                                        <DockPanel>
-                                                            <TextBlock Text="{Binding ModelName}" FontSize="7"
-                                                                       FontWeight="SemiBold"
-                                                                       TextTrimming="CharacterEllipsis" Width="82" />
-                                                            <TextBlock Text="OK" FontSize="9" FontWeight="Bold"
-                                                                       Foreground="#FF16A34A"
-                                                                       HorizontalAlignment="Right" />
-                                                        </DockPanel>
-                                                        <Border Height="24" Margin="0,4,0,2"
-                                                                BorderBrush="#FF94A3B8" BorderThickness="1"
-                                                                CornerRadius="1">
-                                                            <TextBlock Text="||| |||| ||| ||||"
-                                                                       FontSize="9" FontFamily="Consolas"
-                                                                       HorizontalAlignment="Center"
-                                                                       VerticalAlignment="Center" />
-                                                        </Border>
-                                                        <TextBlock FontSize="6" Foreground="#FF64748B">
-                                                            <TextBlock.Text>
-                                                                <MultiBinding StringFormat="{}{0:0.#} × {1:0.#} mm">
-                                                                    <Binding Path="LabelWidthMm" />
-                                                                    <Binding Path="LabelHeightMm" />
-                                                                </MultiBinding>
-                                                            </TextBlock.Text>
-                                                        </TextBlock>
-                                                    </StackPanel>
-                                                </Border>
-                                            </Viewbox>
-                                            <Button Content="{DynamicResource BtnPreviewLabel}"
-                                                    Style="{StaticResource HeaderPillButton}"
-                                                    Height="24" Padding="10,0" Margin="0,8,0,0"
-                                                    HorizontalAlignment="Left"
-                                                    FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                    Click="OnPreviewLabelClick"
-                                                    controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewLabel}"
-                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewLabel}" />
+                                        <StackPanel Grid.Column="0">
+                                            <!-- 两个开关并排，省下一行高度；窗口窄时自动换行。 -->
+                                            <WrapPanel Margin="0,0,0,12">
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,18,0"
+                                                            controls:ToolTipAssistant.Title="{DynamicResource ChkUseBarcode}"
+                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipModelUseBarcodeDetail}">
+                                                    <ToggleButton Style="{StaticResource ModernSwitchStyle}"
+                                                                  IsChecked="{Binding UseBarcode}" Margin="0,0,10,0" />
+                                                    <TextBlock Text="{DynamicResource ChkUseBarcode}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal"
+                                                            controls:ToolTipAssistant.Title="{DynamicResource ChkAutoPrintLabel}"
+                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipAutoPrintLabel}">
+                                                    <ToggleButton Style="{StaticResource ModernSwitchStyle}"
+                                                                  IsChecked="{Binding AutoPrintLabel}" Margin="0,0,10,0" />
+                                                    <TextBlock Text="{DynamicResource ChkAutoPrintLabel}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </WrapPanel>
+                                            <TextBlock Text="{DynamicResource LblLabelSize}" Style="{StaticResource FieldLabel}"
+                                                       FontWeight="SemiBold" Margin="0,0,0,6" />
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{DynamicResource SettingsLabelWidth}"
+                                                           VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}"
+                                                           Margin="0,0,8,0" />
+                                                <TextBox Grid.Column="1" MinWidth="78" Height="30" VerticalContentAlignment="Center"
+                                                         TextAlignment="Right" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                         controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelWidth}"
+                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipModelLabelWidthDetail}">
+                                                    <TextBox.Text>
+                                                        <Binding Path="LabelWidthMm" UpdateSourceTrigger="PropertyChanged">
+                                                            <Binding.ValidationRules>
+                                                                <controls:NumericValidationRule Minimum="20" Maximum="150"
+                                                                                               ValidationStep="RawProposedValue" />
+                                                            </Binding.ValidationRules>
+                                                        </Binding>
+                                                    </TextBox.Text>
+                                                </TextBox>
+                                                <TextBlock Grid.Column="2" Text="×" Margin="10,0" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource Brush.TextMuted}" />
+                                                <TextBlock Grid.Column="3" Text="{DynamicResource SettingsLabelHeight}"
+                                                           VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}"
+                                                           Margin="0,0,8,0" />
+                                                <TextBox Grid.Column="4" MinWidth="78" Height="30" VerticalContentAlignment="Center"
+                                                         TextAlignment="Right" Margin="0,0,10,0"
+                                                         FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                         controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelHeight}"
+                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipModelLabelHeightDetail}">
+                                                    <TextBox.Text>
+                                                        <Binding Path="LabelHeightMm" UpdateSourceTrigger="PropertyChanged">
+                                                            <Binding.ValidationRules>
+                                                                <controls:NumericValidationRule Minimum="15" Maximum="150"
+                                                                                               ValidationStep="RawProposedValue" />
+                                                            </Binding.ValidationRules>
+                                                        </Binding>
+                                                    </TextBox.Text>
+                                                </TextBox>
+                                                <TextBlock Grid.Column="5" Text="mm" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource Brush.TextMuted}" />
+                                            </Grid>
+                                            <TextBlock Text="{DynamicResource SettingsLabelSizeHint}" TextWrapping="Wrap"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" />
                                         </StackPanel>
-                                    </Border>
 
-                                    <StackPanel Orientation="Horizontal"
-                                                controls:ToolTipAssistant.Title="{DynamicResource ChkAutoPrintLabel}"
-                                                controls:ToolTipAssistant.Detail="{DynamicResource TipAutoPrintLabel}">
-                                        <ToggleButton Style="{StaticResource ModernSwitchStyle}"
-                                                      IsChecked="{Binding AutoPrintLabel}" Margin="0,0,10,0" />
-                                        <TextBlock Text="{DynamicResource ChkAutoPrintLabel}" VerticalAlignment="Center" />
-                                    </StackPanel>
+                                        <!-- 标签尺寸所见即所得：缩成小样张放在右侧，避免把整张卡片撑高。 -->
+                                        <Border Grid.Column="1" Padding="7" Margin="12,0,0,0" VerticalAlignment="Top"
+                                                Background="{DynamicResource Brush.SurfaceMuted}"
+                                                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                                CornerRadius="{StaticResource Radius.Sm}">
+                                            <StackPanel>
+                                                <Viewbox Stretch="Uniform" MaxHeight="60" HorizontalAlignment="Left">
+                                                    <Border Width="120" Height="78" Background="White"
+                                                            BorderBrush="#FFCBD5E1" BorderThickness="1" Padding="5">
+                                                        <StackPanel>
+                                                            <DockPanel>
+                                                                <TextBlock Text="{Binding ModelName}" FontSize="7"
+                                                                           FontWeight="SemiBold"
+                                                                           TextTrimming="CharacterEllipsis" Width="82" />
+                                                                <TextBlock Text="OK" FontSize="9" FontWeight="Bold"
+                                                                           Foreground="#FF16A34A"
+                                                                           HorizontalAlignment="Right" />
+                                                            </DockPanel>
+                                                            <Border Height="24" Margin="0,4,0,2"
+                                                                    BorderBrush="#FF94A3B8" BorderThickness="1"
+                                                                    CornerRadius="1">
+                                                                <TextBlock Text="||| |||| ||| ||||"
+                                                                           FontSize="9" FontFamily="Consolas"
+                                                                           HorizontalAlignment="Center"
+                                                                           VerticalAlignment="Center" />
+                                                            </Border>
+                                                            <TextBlock FontSize="6" Foreground="#FF64748B">
+                                                                <TextBlock.Text>
+                                                                    <MultiBinding StringFormat="{}{0:0.#} × {1:0.#} mm">
+                                                                        <Binding Path="LabelWidthMm" />
+                                                                        <Binding Path="LabelHeightMm" />
+                                                                    </MultiBinding>
+                                                                </TextBlock.Text>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Viewbox>
+                                                <Button Content="{DynamicResource BtnPreviewLabel}"
+                                                        Style="{StaticResource HeaderPillButton}"
+                                                        Height="24" Padding="10,0" Margin="0,6,0,0"
+                                                        HorizontalAlignment="Left"
+                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                        Click="OnPreviewLabelClick"
+                                                        controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewLabel}"
+                                                        controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewLabel}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
                                 </StackPanel>
                             </Grid>
                         </StackPanel>

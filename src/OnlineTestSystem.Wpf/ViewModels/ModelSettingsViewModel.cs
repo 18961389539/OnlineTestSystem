@@ -13,7 +13,6 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 public partial class ModelSettingsViewModel : ObservableObject
 {
     private readonly OnlineTestRepository _repo;
-    private readonly LegacyImporter _importer;
     private readonly AuditLogger? _audit;
     private readonly AuditService? _auditService;
     private readonly ModelReferenceDataService? _referenceData;
@@ -337,13 +336,11 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     public ModelSettingsViewModel(
         OnlineTestRepository repo,
-        LegacyImporter importer,
         AuditLogger? audit = null,
         AuditService? auditService = null,
         ModelReferenceDataService? referenceData = null)
     {
         _repo = repo;
-        _importer = importer;
         _audit = audit;
         _auditService = auditService;
         _referenceData = referenceData;
@@ -434,6 +431,7 @@ public partial class ModelSettingsViewModel : ObservableObject
                 nameof(IsComfortableDensity) or nameof(StepRowHeight) or
                 nameof(TableInputHeight) or nameof(RangeInputHeight) or
                 nameof(IsMatrixView) or nameof(IsTableView) or nameof(StepGridHintText) or
+                nameof(ShowStepTools) or nameof(StepToolsToggleText) or
                 nameof(IsDirty)))
             {
                 SetDirty(true);
@@ -612,6 +610,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(EstimatedTestDurationText));
         OnPropertyChanged(nameof(PostSaveActivateHintText));
         OnPropertyChanged(nameof(StepGridHintText));
+        OnPropertyChanged(nameof(StepToolsToggleText));
         RefreshCalibrationOptionLabels();
         PopulateRecipeListOptions();
         PopulateRecipeTemplates();

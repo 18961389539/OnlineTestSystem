@@ -15,6 +15,7 @@ using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Wpf.Services;
+using OnlineTestSystem.Wpf.Shortcuts;
 using OnlineTestSystem.Wpf.ViewModels;
 using Serilog;
 
@@ -428,7 +429,7 @@ public partial class MainWindow : Window
     {
         UiNotifier.ShowDialog(
             this,
-            Loc.T("ShortcutsDialogBody", string.Empty),
+            ShortcutCatalog.BuildCheatSheetText(),
             Loc.T("ShortcutsDialogTitle", "Shortcuts & Tips"),
             MessageBoxButton.OK,
             MessageBoxImage.Information);
@@ -470,18 +471,19 @@ public partial class MainWindow : Window
     private void OnBarcodePreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (_vm.IsTesting) return;
+        if (!ShortcutCatalog.TryMatch(ShortcutScope.TestBench, e, out var shortcut)) return;
 
-        if (e.Key == Key.Escape)
+        switch (shortcut.Id)
         {
-            _vm.ClearBarcodeCommand.Execute(null);
-            e.Handled = true;
-            return;
-        }
-
-        if (e.Key == Key.Enter && _vm.ConfirmBarcodeInput())
-        {
-            TxtSn.SelectAll();
-            e.Handled = true;
+            case ShortcutIds.BarcodeClear:
+                _vm.ClearBarcodeCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case ShortcutIds.BarcodeConfirm:
+                if (!_vm.ConfirmBarcodeInput()) return;
+                TxtSn.SelectAll();
+                e.Handled = true;
+                break;
         }
     }
 
@@ -533,59 +535,40 @@ public partial class MainWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.F1 && Keyboard.Modifiers == ModifierKeys.None)
+        if (ShortcutCatalog.TryMatch(ShortcutScope.Global, e, out var shortcut)
+            || (_vm.CurrentPage == WorkbenchPage.Quality
+                && ShortcutCatalog.TryMatch(ShortcutScope.Quality, e, out shortcut)))
         {
-            HelpWindow.ShowOrActivate(this, (int)_vm.CurrentPage, _vm.CurrentRole);
-            e.Handled = true;
-            return;
+            HandleShortcut(shortcut, e);
         }
+    }
 
-        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.OemQuestion)
+    /// <summary>
+    /// 全局与质量页快捷键的动作分派。手势只在 <see cref="ShortcutCatalog"/> 声明，
+    /// 这里只负责「按 Id 做动作」，不再比对 Key。
+    /// </summary>
+    private void HandleShortcut(ShortcutDefinition shortcut, KeyEventArgs e)
+    {
+        switch (shortcut.Id)
         {
-            ShowShortcutsDialog();
-            e.Handled = true;
-            return;
-        }
-
-        if (Keyboard.Modifiers == ModifierKeys.Control
-            && _vm.CurrentPage == WorkbenchPage.Quality
-            && _qualityVm != null)
-        {
-            int qualityTab = e.Key switch
-            {
-                Key.D1 or Key.NumPad1 => 0,
-                Key.D2 or Key.NumPad2 => 1,
-                Key.D3 or Key.NumPad3 => 2,
-                Key.D4 or Key.NumPad4 => 3,
-                Key.D5 or Key.NumPad5 => 4,
-                _ => -1
-            };
-            if (qualityTab >= 0)
-            {
-                _qualityVm.SelectedTabIndex = qualityTab;
-                e.Handled = true;
+            case ShortcutIds.Help:
+                HelpWindow.ShowOrActivate(this, (int)_vm.CurrentPage, _vm.CurrentRole);
+                break;
+            case ShortcutIds.CheatSheet:
+                ShowShortcutsDialog();
+                break;
+            case ShortcutIds.SwitchPage:
+                Navigate((WorkbenchPage)((int)ShortcutCatalog.Normalize(e.Key) - (int)Key.D1));
+                break;
+            case ShortcutIds.QualityTabs:
+                if (_qualityVm == null) return;
+                _qualityVm.SelectedTabIndex = (int)ShortcutCatalog.Normalize(e.Key) - (int)Key.D1;
+                break;
+            default:
                 return;
-            }
         }
-
-        if (Keyboard.Modifiers != ModifierKeys.Alt) return;
-
-        int page = e.Key switch
-        {
-            Key.D1 or Key.NumPad1 => 1,
-            Key.D2 or Key.NumPad2 => 2,
-            Key.D3 or Key.NumPad3 => 3,
-            Key.D4 or Key.NumPad4 => 4,
-            Key.D5 or Key.NumPad5 => 5,
-            Key.D6 or Key.NumPad6 => 6,
-            Key.D7 or Key.NumPad7 => 7,
-            Key.D8 or Key.NumPad8 => 8,
-            _ => 0
-        };
-        if (page == 0) return;
 
         e.Handled = true;
-        Navigate((WorkbenchPage)(page - 1));
     }
 
     /// <summary>

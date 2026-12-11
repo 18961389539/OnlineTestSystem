@@ -279,41 +279,6 @@ public class SqliteRepositoryAndExportTests : IDisposable
     }
 
     [Fact]
-    public async Task LegacyImporter_And_ExcelExporter_WorkWithRealLegacyFiles()
-    {
-        var legacyDir = @"D:\projects\私活\空气特性在线测试\在线测试20260629英文";
-        if (!Directory.Exists(legacyDir)) return;
-
-        var importer = new LegacyImporter(_factory);
-        var importRes = await importer.ImportFromLegacyDirectoryAsync(legacyDir);
-
-        Assert.True(importRes.IniImported);
-        Assert.True(importRes.RecordsImported > 0);
-
-        var repo = new OnlineTestRepository(_factory);
-        var runtime = await repo.GetRuntimeSettingsAsync();
-        Assert.False(runtime.UseMockHardware);
-
-        var records = await repo.QueryRecordsAsync(HistoryQueryType.All, null, null, null);
-        Assert.NotEmpty(records);
-
-        var (paged, total) = await repo.QueryRecordsPagedAsync(HistoryQueryType.BySn, "6901028", null, null, maxRows: 2);
-        Assert.True(total >= 2);
-        Assert.Equal(2, paged.Count);
-
-        var exporter = new ExcelReportExporter();
-        var outXlsx = Path.Combine(_tempDir, "ExportVerify.xlsx");
-        exporter.ExportRecords(records, Path.Combine(legacyDir, "Report", "IEC.xlsx"), outXlsx, "Raw Records");
-
-        Assert.True(File.Exists(outXlsx));
-        using var wb = new XLWorkbook(outXlsx);
-        Assert.Equal("ExportVerify", wb.Worksheet(1).Name);
-        Assert.False(string.IsNullOrEmpty(wb.Worksheet(1).Cell(3, 1).GetString()));
-        Assert.Equal("Raw Records", wb.Worksheet(2).Name);
-        Assert.False(string.IsNullOrEmpty(wb.Worksheet(2).Cell(3, 1).GetString()));
-    }
-
-    [Fact]
     public async Task Defaults_UseRealHardware_NotMock()
     {
         // 回归 P0-5：Mock 默认开启会让产线忘关模拟就「测」出假数据。
@@ -380,50 +345,6 @@ public class SqliteRepositoryAndExportTests : IDisposable
         }
         await Assert.ThrowsAsync<OnlineTestSystem.Core.Services.TestConfigurationException>(
             () => repo.GetCalibrationProfilesAsync());
-    }
-
-    [Fact]
-    public async Task LegacyImporter_OverwritesSeedModelsWithDumpValues()
-    {
-        // 回归 P0-3：旧实现遇到同名机种直接 continue，种子数据会把真实配方挡在门外，
-        // 导致迁移后 EfficLo/QTime/单位/P3Hi 全是错的。
-        var legacyDir = @"D:\projects\私活\空气特性在线测试\在线测试20260629英文";
-        if (!Directory.Exists(legacyDir)) return;
-
-        var importer = new LegacyImporter(_factory);
-        var res = await importer.ImportFromLegacyDirectoryAsync(legacyDir);
-
-        Assert.True(res.IniImported);
-        // dump 里 C3003-B2 / C3003-B3 两个机种都已被种子占位，必须走覆盖而不是跳过
-        Assert.Equal(0, res.ModelsImported);
-        Assert.Equal(2, res.ModelsUpdated);
-
-        using var db = _factory.CreateDbContext();
-
-        // ① 非活动机种：保持 dump 值。种子 P3Hi 默认 2000，dump 为 0 → 证明覆盖生效（P0-3 回归）
-        var b2 = await db.VacuumSettings.FirstAsync(x => x.ModelName == "C3003-B2");
-        Assert.Equal(1, b2.EfficLo);
-        Assert.Equal(0, b2.P3Hi);
-        Assert.True(b2.UnitIsLiterPerSec);   // dump Unit=-1
-        Assert.Equal(10, b2.QTime);
-        Assert.Equal(21.6, b2.RotateVol);
-
-        // ② 活动机种（SetPara.ini 的 MOTORNAME=C3003-B3）：必须以 ini 为准才等于 VB6 运行期
-        var b3 = await db.VacuumSettings.FirstAsync(x => x.ModelName == "C3003-B3");
-        Assert.Equal(10, b3.EfficLo);          // ini ETALO=10（dump 为 1）
-        Assert.Equal(2000, b3.P3Hi);           // ini P3HI=2000（dump 为 0）
-        Assert.True(b3.UnitIsLiterPerSec);     // ini UNIT=-1（dump 为 0）
-        Assert.Equal(5, b3.QTime);
-        Assert.Equal(5, b3.EtaTime);
-        Assert.Equal(5, b3.VacTime);
-        Assert.Equal(10, b3.EtaTime2);
-        Assert.Equal(10, b3.EtaTime3);
-        Assert.Equal(19, b3.PHosize);
-        Assert.Equal(50, b3.OpenHosize);
-        Assert.Equal(220, b3.RotateVol);
-        Assert.Equal(2, b3.NgTime);
-        Assert.Equal(900, b3.P2Hi);
-        Assert.Equal(800, b3.OpenPowerHi);
     }
 
     [Fact]

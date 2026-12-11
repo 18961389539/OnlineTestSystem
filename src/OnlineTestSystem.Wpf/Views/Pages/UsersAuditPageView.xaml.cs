@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using OnlineTestSystem.Wpf.Shortcuts;
 using OnlineTestSystem.Wpf.ViewModels;
 
 namespace OnlineTestSystem.Wpf.Views.Pages;
@@ -19,7 +20,9 @@ public partial class UsersAuditPageView : UserControl
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || DataContext is not UsersAuditViewModel vm || !vm.IsNewUserExpanded) return;
+        if (!ShortcutCatalog.TryMatch(ShortcutScope.UsersAudit, e, out var shortcut)) return;
+        if (shortcut.Id != ShortcutIds.CollapseNewUser) return;
+        if (DataContext is not UsersAuditViewModel vm || !vm.IsNewUserExpanded) return;
         vm.ToggleNewUserCommand.Execute(null);
         e.Handled = true;
     }

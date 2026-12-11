@@ -91,7 +91,7 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
 
         // ── 2. 机种配方页：默认折叠 / 自定义口径自动展开 ───────────
         {
-            var vm = new ModelSettingsViewModel(new OnlineTestRepository(factory), new LegacyImporter(factory));
+            var vm = new ModelSettingsViewModel(new OnlineTestRepository(factory));
             await vm.LoadAsync();
             var page = new ModelSettingsPageView { DataContext = vm };
             Render(page, Path.Combine(outDir, "03-models-default.png"), measureHeight: 1600);

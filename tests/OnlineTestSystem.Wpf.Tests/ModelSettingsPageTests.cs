@@ -50,8 +50,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var importer = new LegacyImporter(_factory);
-            var vm = new ModelSettingsViewModel(repo, importer);
+            var vm = new ModelSettingsViewModel(repo);
 
             await vm.LoadAsync();
 
@@ -100,7 +99,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await Task.CompletedTask;
 
             // 只填校验必需的最小字段，不落库：这条用例验证的是前端校验本身
@@ -155,7 +154,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await Task.CompletedTask;
 
             vm.CalibrationProfileKey = "Amend3a";
@@ -178,7 +177,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             vm.EnableEta1Test = true;
@@ -247,7 +246,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var modelVm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var modelVm = new ModelSettingsViewModel(repo);
             var systemVm = new SystemSettingsViewModel(repo);
             await modelVm.LoadAsync();
             await systemVm.LoadAsync();
@@ -296,7 +295,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             var page = new ModelSettingsPageView { DataContext = vm };
@@ -324,7 +323,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             string originalActive = vm.ActiveModelName;
@@ -358,7 +357,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             string sourceName = vm.ModelName;
@@ -390,7 +389,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await Task.CompletedTask;
 
             vm.ApplyModelToFields(new VacuumModelSetting
@@ -407,7 +406,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             var target = vm.Models.First(x =>
@@ -432,7 +431,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.CanEditModels = true;
             vm.IsMatrixView = false;
@@ -488,7 +487,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             var eta2 = vm.StepRows.Single(r => r.Step == TestSteps.Eta2);
@@ -524,7 +523,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             Assert.Equal(TestSteps.All, vm.StepRows.Select(r => r.Step).ToArray());
@@ -560,7 +559,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
 
             // 构造期会刷一遍标签与序号，这些是派生值，不能把刚打开的配方标成「未保存」
             Assert.False(vm.IsDirty);
@@ -606,7 +605,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             var enabled = vm.StepRows.Where(r => r.IsEnabled).ToList();
@@ -638,7 +637,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.CanEditModels = false;
 
@@ -675,7 +674,7 @@ public class ModelSettingsPageTests : IDisposable
                 Assert.Equal(Visibility.Collapsed, btn.Visibility);
             }
 
-            // 删除/导入旧版已收进「···」：只读用户打开菜单时不应出现编辑类动作。
+            // 删除等编辑类动作收进「···」：只读用户打开菜单时不应出现。
             var more = Assert.Single(VisualDescendants(page).OfType<Button>().Where(b => Equals(b.Tag, "MoreActions")));
             Assert.Equal(Visibility.Visible, more.Visibility);
             more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -685,7 +684,6 @@ public class ModelSettingsPageTests : IDisposable
                 .Select(item => item.Header?.ToString() ?? string.Empty)
                 .ToList();
             Assert.DoesNotContain((string)Application.Current.FindResource("BtnDelete"), headers);
-            Assert.DoesNotContain((string)Application.Current.FindResource("BtnImportLegacy"), headers);
             Assert.Contains((string)Application.Current.FindResource("BtnExportRecipe"), headers);
         });
 
@@ -694,7 +692,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.CanEditModels = true;
             vm.IsMatrixView = false;
@@ -731,7 +729,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             var page = new ModelSettingsPageView { DataContext = vm };
@@ -793,7 +791,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             var page = new ModelSettingsPageView { DataContext = vm };
@@ -820,7 +818,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.CanEditModels = true;
             vm.IsMatrixView = false;
@@ -884,7 +882,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             vm.UnitIsLiterPerSec = true;
@@ -958,7 +956,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             vm.ModelName = "TIME-HOLE-CHECK";
@@ -1008,7 +1006,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.IsMatrixView = false;
 
@@ -1037,7 +1035,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             // ── 「选用」的三种禁用原因 ─────────────────────────────────
@@ -1113,7 +1111,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.CanEditModels = false;
 
@@ -1153,7 +1151,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.CanEditModels = true;
 
@@ -1187,7 +1185,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.CanEditModels = true;
 
@@ -1224,7 +1222,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             vm.ModelFilter = "NO-SUCH-RECIPE-XYZ";
@@ -1267,7 +1265,7 @@ public class ModelSettingsPageTests : IDisposable
             seedOpen.QHi = 20;
             await repo.SaveOrUpdateModelAsync(seed);
 
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             Assert.False(vm.IsDirty);
 
@@ -1299,7 +1297,7 @@ public class ModelSettingsPageTests : IDisposable
             savedOpen.QHi = 1.2;
             await repo.SaveOrUpdateModelAsync(saved);
 
-            var reloaded = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var reloaded = new ModelSettingsViewModel(repo);
             await reloaded.LoadAsync();
             Assert.False(reloaded.ShowFlowUnitConversionHint);
             Assert.False(reloaded.IsDirty);
@@ -1314,7 +1312,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             Assert.True(vm.IsEditingSavedRecipe);
@@ -1348,7 +1346,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             Assert.Equal(vm.Models.Count, vm.FilteredModelCount);
@@ -1411,7 +1409,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
@@ -1468,7 +1466,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             Assert.Empty(vm.GetPendingChanges());
@@ -1515,7 +1513,7 @@ public class ModelSettingsPageTests : IDisposable
                 current,
                 after);
 
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory), null, audit);
+            var vm = new ModelSettingsViewModel(repo, null, audit);
             await vm.LoadAsync();
 
             var history = await vm.GetRecipeHistoryAsync();
@@ -1545,7 +1543,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             Assert.Equal(3, vm.RecipeTemplates.Count);
@@ -1581,7 +1579,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             double voltage = vm.RotateVol;
@@ -1646,7 +1644,7 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Equal(103, power.Max);
 
             var vm = new ModelSettingsViewModel(
-                repo, new LegacyImporter(_factory), null, null, reference);
+                repo, null, null, reference);
             await vm.LoadAsync();
 
             int applied = vm.ApplyReferenceFills(
@@ -1792,7 +1790,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.CanEditModels = true;
             vm.IsMatrixView = false;
@@ -1831,7 +1829,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
@@ -1855,7 +1853,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.IsMatrixView = false;
 
@@ -1890,7 +1888,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.IsMatrixView = false;
 
@@ -1915,7 +1913,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.CanEditModels = true;
             vm.IsMatrixView = false;
@@ -1949,7 +1947,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             var vac = vm.StepRows.Single(r => r.Step == TestSteps.Vac);
@@ -1969,7 +1967,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.CanEditModels = true;
 
@@ -2010,7 +2008,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.CanEditModels = true;
             vm.IsMatrixView = false;
@@ -2036,7 +2034,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
             vm.IsMatrixView = false;
 
@@ -2062,7 +2060,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             var page = new ModelSettingsPageView { DataContext = vm };
@@ -2092,13 +2090,51 @@ public class ModelSettingsPageTests : IDisposable
             Assert.True(vm.IsComfortableDensity);
         });
 
+    /// <summary>辅助区（说明/执行顺序/预演/历史/参考/对比/限值复制）默认折叠，一键展开且不标脏。</summary>
+    [Fact]
+    public Task Page_StepTools_DefaultCollapsedAndToggle()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var panel = (StackPanel)page.FindName("StepToolsPanel");
+            var toggle = VisualDescendants(page).OfType<Button>().Single(b => Equals(b.Tag, "StepToolsToggle"));
+
+            // 默认折叠：首屏只留标题行、提示行和限值表/矩阵。
+            Assert.False(vm.ShowStepTools);
+            Assert.Equal(Visibility.Collapsed, panel.Visibility);
+            Assert.Equal(vm.StepToolsToggleText, toggle.Content);
+            Assert.Same(vm.ToggleStepToolsCommand, toggle.Command);
+            Assert.False(vm.IsDirty);
+
+            // 展开/收起只是查看偏好，不能把配方记成「有未保存改动」。
+            vm.ToggleStepToolsCommand.Execute(null);
+            page.UpdateLayout();
+            Assert.True(vm.ShowStepTools);
+            Assert.Equal(Visibility.Visible, panel.Visibility);
+            Assert.Equal((string)Application.Current.FindResource("BtnHideStepTools"), toggle.Content);
+            Assert.False(vm.IsDirty);
+
+            vm.ToggleStepToolsCommand.Execute(null);
+            page.UpdateLayout();
+            Assert.Equal(Visibility.Collapsed, panel.Visibility);
+            Assert.False(vm.IsDirty);
+        });
+
     /// <summary>矩阵单元格编辑必须直接写回分步行，并触发脏状态。</summary>
     [Fact]
     public Task MatrixCell_EditWritesThroughToStepRow()
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             var powerRow = vm.StepMatrixRows.Single(r => r.ItemKey == JudgeItemKeys.Power);
@@ -2118,7 +2154,7 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
             var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);

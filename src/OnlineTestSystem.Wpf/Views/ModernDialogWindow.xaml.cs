@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 
+using OnlineTestSystem.Wpf.Shortcuts;
+
 namespace OnlineTestSystem.Wpf.Views;
 
 public partial class ModernDialogWindow : Window
@@ -146,7 +148,7 @@ public partial class ModernDialogWindow : Window
 
     private void OnWindowKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (ShortcutCatalog.TryMatch(ShortcutScope.Dialog, e, out _))
         {
             e.Handled = true;
             OnHeaderCloseClick(sender, e);

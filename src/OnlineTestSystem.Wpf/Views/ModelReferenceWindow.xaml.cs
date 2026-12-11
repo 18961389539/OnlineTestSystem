@@ -7,6 +7,8 @@ using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
 
+using OnlineTestSystem.Wpf.Shortcuts;
+
 namespace OnlineTestSystem.Wpf.Views;
 
 /// <summary>参考面板的一行：勾选后按 ±3σ 或 Min~Max 填入编辑区。</summary>
@@ -118,7 +120,7 @@ public partial class ModelReferenceWindow : Window
 
     private void OnWindowKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) DialogResult = false;
+        if (ShortcutCatalog.TryMatch(ShortcutScope.Dialog, e, out _)) DialogResult = false;
     }
 
     private static string N(double value) => value.ToString("0.###", CultureInfo.CurrentCulture);

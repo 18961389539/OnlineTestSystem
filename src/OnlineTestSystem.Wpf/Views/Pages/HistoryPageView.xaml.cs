@@ -12,6 +12,7 @@ using Microsoft.Win32;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Services;
+using OnlineTestSystem.Wpf.Shortcuts;
 using OnlineTestSystem.Wpf.ViewModels;
 using Serilog;
 
@@ -48,6 +49,26 @@ public partial class HistoryPageView : UserControl
     private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is false) SaveColumnLayout();
+    }
+
+    /// <summary>Enter 在关键词框内立即查询，Esc 关闭右侧详情；手势见 <see cref="ShortcutCatalog"/>。</summary>
+    private void OnShortcutsPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (DataContext is not HistoryQueryViewModel vm) return;
+        if (!ShortcutCatalog.TryMatch(ShortcutScope.History, e, out var shortcut)) return;
+
+        switch (shortcut.Id)
+        {
+            case ShortcutIds.Query when ReferenceEquals(Keyboard.FocusedElement, KeywordBox):
+                if (!vm.QueryCommand.CanExecute(null)) return;
+                vm.QueryCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case ShortcutIds.CloseDetail when vm.IsDetailOpen:
+                vm.CloseDetailCommand.Execute(null);
+                e.Handled = true;
+                break;
+        }
     }
 
     private void RestoreColumnLayout()
