@@ -428,6 +428,8 @@ public partial class ModelSettingsViewModel : ObservableObject
                 nameof(ShowPostSaveActivateHint) or nameof(PostSaveRecipeName) or
                 nameof(PostSaveActivateHintText) or
                 nameof(HasValidationIssues) or nameof(ValidationIssuesSummary) or
+                nameof(IsComfortableDensity) or nameof(StepRowHeight) or
+                nameof(TableInputHeight) or nameof(RangeInputHeight) or
                 nameof(IsDirty)))
             {
                 SetDirty(true);
@@ -589,7 +591,8 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     public bool ValidateModelFields(out string error)
     {
-        var issue = CollectValidationIssues().FirstOrDefault();
+        // 0/0 等待确认项不阻断保存；只取第一条真正阻断的。
+        var issue = CollectValidationIssues().FirstOrDefault(i => i.IsBlocking);
         error = issue?.Message ?? string.Empty;
         return issue == null;
     }

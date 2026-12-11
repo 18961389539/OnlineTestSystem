@@ -1720,8 +1720,14 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="MsgCompareSummary">{0} difference(s); left is the baseline, right is the comparison.</sys:String>
     <sys:String x:Key="MsgCompareNoDifference">No differences between the selected recipes.</sys:String>
     <sys:String x:Key="MsgCompareNeedsTwoRecipes">At least two recipes are required for comparison.</sys:String>
-    <sys:String x:Key="MsgValidationIssuesSummary">{0} item(s) to fix</sys:String>
+    <sys:String x:Key="MsgValidationIssuesSummary">{0} item(s) to check</sys:String>
     <sys:String x:Key="TipValidationIssue">Click to jump to the related settings section.</sys:String>
+    <sys:String x:Key="LblRowDisabled">Off</sys:String>
+    <sys:String x:Key="ModelStepLimitsGridHint">Each cell shows the lower limit (L) on top and the upper limit (H) below; tick the column checkbox to include this item in OK/NG judgement. Paste from Excel is supported; Enter/↓ moves down, ↑ moves up.</sys:String>
+    <sys:String x:Key="ValStepZeroLimits">Step '{0}': '{1}' limits are 0/0. Confirm whether this is intended or not yet filled.</sys:String>
+    <sys:String x:Key="TipJudgeFlowVac">Full-closed flow is normally 0 and not judged by default; tick to include it in OK/NG.</sys:String>
+    <sys:String x:Key="LblComfortableDensity">Comfortable density</sys:String>
+    <sys:String x:Key="TipComfortableDensity">Increase row and input height for touch screens; clear for a more compact table.</sys:String>
     <sys:String x:Key="BtnMoreActions">More</sys:String>
     <sys:String x:Key="TipMoreActions">Delete, legacy import, single-recipe import/export and craft card.</sys:String>
     <sys:String x:Key="BtnExportRecipe">Export recipe</sys:String>

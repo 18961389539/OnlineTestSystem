@@ -202,6 +202,15 @@ public partial class ModelSettingsPageView : UserControl
         return editors.FirstOrDefault(x => x.IsVisible);
     }
 
+    /// <summary>横向还能滚动时显示右侧渐变阴影，提示最右侧还有列。</summary>
+    private void OnStepTableScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (sender is not ScrollViewer scroll) return;
+        StepTableScrollShadow.Visibility = scroll.ScrollableWidth > 1
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
     private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject root)
     {
         int count = VisualTreeHelper.GetChildrenCount(root);

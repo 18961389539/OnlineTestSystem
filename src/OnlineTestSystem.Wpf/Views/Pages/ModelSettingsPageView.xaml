@@ -31,7 +31,8 @@
         </Style>
         <Style x:Key="StepHeader" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
-            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="Margin" Value="0,0,0,4" />
         </Style>
@@ -496,8 +497,19 @@
                                                 HorizontalContentAlignment="Left"
                                                 ToolTip="{DynamicResource TipValidationIssue}">
                                             <TextBlock Text="{Binding Message}" TextWrapping="Wrap"
-                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                       Foreground="{DynamicResource Brush.Danger}" />
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                        <Style.Triggers>
+                                                            <!-- 0/0 等“待确认”项只提示，不阻断保存，用琥珀色区分。 -->
+                                                            <DataTrigger Binding="{Binding IsBlocking}" Value="False">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -836,11 +848,32 @@
                                           FontSize="{DynamicResource FontSize.Caption}" />
                             </DockPanel>
 
-                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <!-- 单元格内已经有 L/H 前缀，这里只做一次图例说明，
+                                 不再让六列各背一行"下限/上限"，避免表头被撑高。 -->
+                            <DockPanel Margin="0,0,0,4">
+                                <CheckBox x:Name="DensityToggle" DockPanel.Dock="Right" Tag="DensityToggle"
+                                          VerticalAlignment="Top" Margin="12,0,0,0"
+                                          Content="{DynamicResource LblComfortableDensity}"
+                                          IsChecked="{Binding IsComfortableDensity}"
+                                          controls:ToolTipAssistant.Title="{DynamicResource LblComfortableDensity}"
+                                          controls:ToolTipAssistant.Detail="{DynamicResource TipComfortableDensity}" />
+                                <TextBlock Text="{DynamicResource ModelStepLimitsGridHint}" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" />
+                            </DockPanel>
+
+                            <Grid>
+                            <ScrollViewer x:Name="StepTableScroll"
+                                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                          ScrollChanged="OnStepTableScrollChanged">
                                 <!-- 只读时禁用表格内容，但 ScrollViewer 本身保持可用：
                                      滚动条属于查看交互，不能被 CanEditModels 一起关掉。 -->
                                 <StackPanel MinWidth="742" IsEnabled="{Binding CanEditModels}">
-                                    <Grid Background="{DynamicResource Brush.SurfaceMuted}" Margin="0,0,0,2">
+                                    <!-- 表头加 2px 底边，和数据区拉开层级，横向滚动时更容易定位列。 -->
+                                    <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                                            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,2"
+                                            Margin="0,0,0,2">
+                                    <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="40" />
                                             <ColumnDefinition Width="130" />
@@ -856,7 +889,7 @@
                                         <TextBlock Grid.Column="0" Text="{DynamicResource ColEnabled}"
                                                    Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
                                         <TextBlock Grid.Column="1" Text="{DynamicResource ColTestItem}"
-                                                   Style="{StaticResource StepHeader}" HorizontalAlignment="Left" Margin="6,0,0,0" />
+                                                   Style="{StaticResource StepHeader}" HorizontalAlignment="Left" Margin="26,0,0,0" />
                                         <TextBlock Grid.Column="2" Text="{DynamicResource ColTestDuration}"
                                                    Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
                                         <TextBlock Grid.Column="3" Text="{DynamicResource ColHoleSize}"
@@ -864,38 +897,40 @@
                                         <StackPanel Grid.Column="4" Margin="2,0">
                                             <TextBlock Text="{DynamicResource LblPowerCol}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource ColLowerUpper}" Style="{StaticResource StepSubHeader}" />
+                                            <TextBlock Text="W" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="5" Margin="2,0">
                                             <TextBlock Text="{DynamicResource LblCurrentCol}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource ColLowerUpper}" Style="{StaticResource StepSubHeader}" />
+                                            <TextBlock Text="A" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="6" Margin="2,0">
-                                            <TextBlock Text="{Binding FlowColumnHeader}" Style="{StaticResource StepHeader}"
+                                            <TextBlock Text="{DynamicResource LblFlowCol}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource ColLowerUpper}" Style="{StaticResource StepSubHeader}" />
+                                            <TextBlock Text="{Binding FlowUnitLabel}" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="7" Margin="2,0">
                                             <TextBlock Text="{DynamicResource LblVacuumCol}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource ColLowerUpper}" Style="{StaticResource StepSubHeader}" />
+                                            <TextBlock Text="kPa" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="8" Margin="2,0">
                                             <TextBlock Text="{DynamicResource LblInletPowerCol}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource ColLowerUpper}" Style="{StaticResource StepSubHeader}" />
+                                            <TextBlock Text="W" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="9" Margin="2,0">
                                             <TextBlock Text="{DynamicResource LblInletEfficiencyCol}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource ColLowerUpper}" Style="{StaticResource StepSubHeader}" />
+                                            <TextBlock Text="%" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
                                     </Grid>
+                                    </Border>
 
                                     <!-- 键盘导航与 Excel 粘贴挂在表格根上：
                                          每行按视觉顺序正好 14 个 TextBox，无需给每个控件打 Tag。 -->
                                     <ItemsControl x:Name="StepTable" ItemsSource="{Binding StepRows}"
+                                                  AlternationCount="2"
                                                   PreviewKeyDown="OnStepTablePreviewKeyDown"
                                                   GotKeyboardFocus="OnStepTableGotKeyboardFocus">
                                         <ItemsControl.ItemTemplate>
@@ -903,14 +938,26 @@
                                                 <Border BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1">
                                                     <Border.Style>
                                                         <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="Transparent" />
                                                             <Style.Triggers>
+                                                                <!-- 斑马纹 + 悬停高亮：10 列密集数据靠背景行更容易横向对齐。 -->
+                                                                <DataTrigger Value="1">
+                                                                    <DataTrigger.Binding>
+                                                                        <Binding Path="(ItemsControl.AlternationIndex)"
+                                                                                 RelativeSource="{RelativeSource AncestorType=ContentPresenter}" />
+                                                                    </DataTrigger.Binding>
+                                                                    <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                                                                </DataTrigger>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
+                                                                </Trigger>
                                                                 <DataTrigger Binding="{Binding IsRowEditable}" Value="False">
                                                                     <Setter Property="Opacity" Value="0.55" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
                                                     </Border.Style>
-                                                    <Grid Height="54">
+                                                    <Grid Height="{Binding DataContext.StepRowHeight, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="40" />
                                                             <ColumnDefinition Width="130" />
@@ -930,6 +977,8 @@
                                                                 Visibility="{Binding HasChanges, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                                                         <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}"
+                                                                  AutomationProperties.Name="{Binding Label}"
+                                                                  AutomationProperties.HelpText="{DynamicResource ColEnabled}"
                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
 
                                                         <Grid Grid.Column="1" Margin="6,0,4,0">
@@ -939,8 +988,18 @@
                                                                 <ColumnDefinition Width="28" />
                                                             </Grid.ColumnDefinitions>
                                                             <Border Grid.Column="0" Width="16" Height="16" CornerRadius="8"
-                                                                    Background="{DynamicResource Brush.AccentDeep}"
                                                                     VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="{DynamicResource Brush.AccentDeep}" />
+                                                                        <Style.Triggers>
+                                                                            <!-- 停用步骤的序号也要一起变灰，否则蓝色徽标仍在"抢视线"。 -->
+                                                                            <DataTrigger Binding="{Binding IsRowEditable}" Value="False">
+                                                                                <Setter Property="Background" Value="{DynamicResource Brush.TextDisabled}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
                                                                 <TextBlock Text="{Binding OrderNo}"
                                                                            FontSize="9" FontWeight="Bold"
                                                                            Foreground="{DynamicResource Brush.Surface}"
@@ -948,15 +1007,49 @@
                                                                            VerticalAlignment="Center" />
                                                             </Border>
                                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding Label}"
-                                                                           FontSize="{DynamicResource FontSize.Caption}"
-                                                                           FontWeight="SemiBold"
-                                                                           Foreground="{DynamicResource Brush.TextPrimary}"
-                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Text="{Binding Label}"
+                                                                               ToolTip="{Binding Label}"
+                                                                               FontSize="{DynamicResource FontSize.Caption}"
+                                                                               FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource Brush.TextPrimary}"
+                                                                               TextTrimming="CharacterEllipsis" />
+                                                                    <Border Grid.Column="1" Margin="4,0,0,0" Padding="4,0"
+                                                                            VerticalAlignment="Center"
+                                                                            Background="{DynamicResource Brush.SurfaceMuted}"
+                                                                            BorderBrush="{DynamicResource Brush.Divider}"
+                                                                            BorderThickness="1"
+                                                                            CornerRadius="{StaticResource Radius.Sm}"
+                                                                            Visibility="{Binding IsRowEditable, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
+                                                                        <TextBlock Text="{DynamicResource LblRowDisabled}"
+                                                                                   FontSize="9"
+                                                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                                                    </Border>
+                                                                </Grid>
                                                                 <TextBlock Text="{Binding SubLabel}"
-                                                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                                           Foreground="{DynamicResource Brush.TextMuted}"
-                                                                           TextTrimming="CharacterEllipsis" />
+                                                                           TextTrimming="CharacterEllipsis">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                                            <Style.Triggers>
+                                                                                <!-- 启用却一项都不判：判 0 项必须显眼，否则数据永远 OK。 -->
+                                                                                <MultiDataTrigger>
+                                                                                    <MultiDataTrigger.Conditions>
+                                                                                        <Condition Binding="{Binding IsRowEditable}" Value="True" />
+                                                                                        <Condition Binding="{Binding JudgeCount}" Value="0" />
+                                                                                    </MultiDataTrigger.Conditions>
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                                                </MultiDataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
                                                             </StackPanel>
                                                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                                                 <Button Content="&#x25B2;" FontSize="9" Width="26" Height="22"
@@ -982,7 +1075,8 @@
                                                             </StackPanel>
                                                         </Grid>
 
-                                                        <TextBox Grid.Column="2" Width="50" Height="26"
+                                                        <TextBox Grid.Column="2" Width="50"
+                                                                 Height="{Binding DataContext.TableInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                  VerticalAlignment="Center" HorizontalAlignment="Center"
                                                                  VerticalContentAlignment="Center" TextAlignment="Center"
                                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
@@ -999,7 +1093,9 @@
                                                         </TextBox>
 
                                                         <Grid Grid.Column="3">
-                                                            <TextBox Width="50" Height="26" VerticalAlignment="Center"
+                                                            <TextBox Width="50"
+                                                                     Height="{Binding DataContext.TableInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                     VerticalAlignment="Center"
                                                                      HorizontalAlignment="Center" VerticalContentAlignment="Center"
                                                                      TextAlignment="Center"
                                                                      FontFamily="{DynamicResource FontFamily.Numeric}"
@@ -1028,10 +1124,19 @@
                                                             </Grid.ColumnDefinitions>
                                                             <CheckBox Grid.Column="0" IsChecked="{Binding JudgesPower}"
                                                                       IsEnabled="{Binding IsRowEditable}"
+                                                                      Tag="{DynamicResource LblPowerCol}"
                                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
                                                                       controls:ToolTipAssistant.Title="{DynamicResource LblPowerCol}"
-                                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
+                                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}">
+                                                                <AutomationProperties.Name>
+                                                                    <MultiBinding StringFormat="{}{0} · {1}">
+                                                                        <Binding Path="Label" />
+                                                                        <Binding Path="Tag" RelativeSource="{RelativeSource Self}" />
+                                                                    </MultiBinding>
+                                                                </AutomationProperties.Name>
+                                                            </CheckBox>
                                                             <controls:RangeCell Grid.Column="1" Margin="0,0,4,0"
+                                                                                InputHeight="{Binding DataContext.RangeInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                                 LowerText="{Binding PowerLo}" UpperText="{Binding PowerHi}"
                                                                                 IsEnabled="{Binding IsRowEditable}"
                                                                                 IsMuted="{Binding JudgesPower, Converter={StaticResource InverseBoolConverter}}"
@@ -1046,10 +1151,19 @@
                                                             </Grid.ColumnDefinitions>
                                                             <CheckBox Grid.Column="0" IsChecked="{Binding JudgesCurrent}"
                                                                       IsEnabled="{Binding IsRowEditable}"
+                                                                      Tag="{DynamicResource LblCurrentCol}"
                                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
                                                                       controls:ToolTipAssistant.Title="{DynamicResource LblCurrentCol}"
-                                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
+                                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}">
+                                                                <AutomationProperties.Name>
+                                                                    <MultiBinding StringFormat="{}{0} · {1}">
+                                                                        <Binding Path="Label" />
+                                                                        <Binding Path="Tag" RelativeSource="{RelativeSource Self}" />
+                                                                    </MultiBinding>
+                                                                </AutomationProperties.Name>
+                                                            </CheckBox>
                                                             <controls:RangeCell Grid.Column="1" Margin="0,0,4,0"
+                                                                                InputHeight="{Binding DataContext.RangeInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                                 LowerText="{Binding CurLo}" UpperText="{Binding CurHi}"
                                                                                 IsEnabled="{Binding IsRowEditable}"
                                                                                 IsMuted="{Binding JudgesCurrent, Converter={StaticResource InverseBoolConverter}}"
@@ -1064,15 +1178,24 @@
                                                             </Grid.ColumnDefinitions>
                                                             <CheckBox Grid.Column="0" IsChecked="{Binding JudgesFlow}"
                                                                       IsEnabled="{Binding IsRowEditable}"
+                                                                      Tag="{DynamicResource LblFlowCol}"
                                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
                                                                       controls:ToolTipAssistant.Title="{Binding DataContext.FlowColumnHeader, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
+                                                                      controls:ToolTipAssistant.Detail="{Binding FlowJudgeTooltip}">
+                                                                <AutomationProperties.Name>
+                                                                    <MultiBinding StringFormat="{}{0} · {1}">
+                                                                        <Binding Path="Label" />
+                                                                        <Binding Path="Tag" RelativeSource="{RelativeSource Self}" />
+                                                                    </MultiBinding>
+                                                                </AutomationProperties.Name>
+                                                            </CheckBox>
                                                             <controls:RangeCell Grid.Column="1" Margin="0,0,4,0"
+                                                                                InputHeight="{Binding DataContext.RangeInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                                 LowerText="{Binding QLo}" UpperText="{Binding QHi}"
                                                                                 IsEnabled="{Binding IsRowEditable}"
                                                                                 IsMuted="{Binding JudgesFlow, Converter={StaticResource InverseBoolConverter}}"
                                                                                 controls:ToolTipAssistant.Title="{Binding DataContext.FlowColumnHeader, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                                controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
+                                                                                controls:ToolTipAssistant.Detail="{Binding FlowJudgeTooltip}" />
                                                         </Grid>
 
                                                         <Grid Grid.Column="7">
@@ -1082,10 +1205,19 @@
                                                             </Grid.ColumnDefinitions>
                                                             <CheckBox Grid.Column="0" IsChecked="{Binding JudgesVacuum}"
                                                                       IsEnabled="{Binding IsRowEditable}"
+                                                                      Tag="{DynamicResource LblVacuumCol}"
                                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
                                                                       controls:ToolTipAssistant.Title="{DynamicResource LblVacuumCol}"
-                                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
+                                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}">
+                                                                <AutomationProperties.Name>
+                                                                    <MultiBinding StringFormat="{}{0} · {1}">
+                                                                        <Binding Path="Label" />
+                                                                        <Binding Path="Tag" RelativeSource="{RelativeSource Self}" />
+                                                                    </MultiBinding>
+                                                                </AutomationProperties.Name>
+                                                            </CheckBox>
                                                             <controls:RangeCell Grid.Column="1" Margin="0,0,4,0"
+                                                                                InputHeight="{Binding DataContext.RangeInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                                 LowerText="{Binding VacLo}" UpperText="{Binding VacHi}"
                                                                                 IsEnabled="{Binding IsRowEditable}"
                                                                                 IsMuted="{Binding JudgesVacuum, Converter={StaticResource InverseBoolConverter}}"
@@ -1100,10 +1232,19 @@
                                                             </Grid.ColumnDefinitions>
                                                             <CheckBox Grid.Column="0" IsChecked="{Binding JudgesInletPower}"
                                                                       IsEnabled="{Binding IsRowEditable}"
+                                                                      Tag="{DynamicResource LblInletPowerCol}"
                                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
                                                                       controls:ToolTipAssistant.Title="{DynamicResource LblInletPowerCol}"
-                                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
+                                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}">
+                                                                <AutomationProperties.Name>
+                                                                    <MultiBinding StringFormat="{}{0} · {1}">
+                                                                        <Binding Path="Label" />
+                                                                        <Binding Path="Tag" RelativeSource="{RelativeSource Self}" />
+                                                                    </MultiBinding>
+                                                                </AutomationProperties.Name>
+                                                            </CheckBox>
                                                             <controls:RangeCell Grid.Column="1" Margin="0,0,4,0"
+                                                                                InputHeight="{Binding DataContext.RangeInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                                 LowerText="{Binding P2Lo}" UpperText="{Binding P2Hi}"
                                                                                 IsEnabled="{Binding IsRowEditable}"
                                                                                 IsMuted="{Binding JudgesInletPower, Converter={StaticResource InverseBoolConverter}}"
@@ -1118,10 +1259,19 @@
                                                             </Grid.ColumnDefinitions>
                                                             <CheckBox Grid.Column="0" IsChecked="{Binding JudgesEfficiency}"
                                                                       IsEnabled="{Binding IsRowEditable}"
+                                                                      Tag="{DynamicResource LblInletEfficiencyCol}"
                                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
                                                                       controls:ToolTipAssistant.Title="{DynamicResource LblInletEfficiencyCol}"
-                                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
+                                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}">
+                                                                <AutomationProperties.Name>
+                                                                    <MultiBinding StringFormat="{}{0} · {1}">
+                                                                        <Binding Path="Label" />
+                                                                        <Binding Path="Tag" RelativeSource="{RelativeSource Self}" />
+                                                                    </MultiBinding>
+                                                                </AutomationProperties.Name>
+                                                            </CheckBox>
                                                             <controls:RangeCell Grid.Column="1" Margin="0,0,4,0"
+                                                                                InputHeight="{Binding DataContext.RangeInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                                 LowerText="{Binding EfficLo}" UpperText="{Binding EfficHi}"
                                                                                 IsEnabled="{Binding IsRowEditable}"
                                                                                 IsMuted="{Binding JudgesEfficiency, Converter={StaticResource InverseBoolConverter}}"
@@ -1135,6 +1285,17 @@
                                     </ItemsControl>
                                 </StackPanel>
                             </ScrollViewer>
+                            <!-- 右侧滚动阴影：只在确实还有横向内容时出现，提示“右边还有列”。 -->
+                            <Border x:Name="StepTableScrollShadow" Width="16" HorizontalAlignment="Right"
+                                    IsHitTestVisible="False" Visibility="Collapsed">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#00000000" Offset="0" />
+                                        <GradientStop Color="#22000000" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                            </Grid>
                         </StackPanel>
                     </Border>
 

@@ -1713,8 +1713,14 @@
     <sys:String x:Key="MsgCompareSummary">{0} Unterschied(e); links ist die Basis, rechts der Vergleich.</sys:String>
     <sys:String x:Key="MsgCompareNoDifference">Zwischen den gewählten Rezepturen gibt es keine Unterschiede.</sys:String>
     <sys:String x:Key="MsgCompareNeedsTwoRecipes">Für den Vergleich sind mindestens zwei Rezepturen erforderlich.</sys:String>
-    <sys:String x:Key="MsgValidationIssuesSummary">{0} Punkt(e) zu korrigieren</sys:String>
+    <sys:String x:Key="MsgValidationIssuesSummary">{0} Punkt(e) zu prüfen</sys:String>
     <sys:String x:Key="TipValidationIssue">Klicken, um zum betroffenen Einstellungsbereich zu springen.</sys:String>
+    <sys:String x:Key="LblRowDisabled">Aus</sys:String>
+    <sys:String x:Key="ModelStepLimitsGridHint">Jede Zelle zeigt oben den unteren Grenzwert (L) und unten den oberen (H); Prüfposition nur mit Häkchen in der Spalte bewerten. Einfügen aus Excel wird unterstützt; Enter/↓ nach unten, ↑ nach oben.</sys:String>
+    <sys:String x:Key="ValStepZeroLimits">Schritt '{0}': Grenzwerte für '{1}' sind 0/0. Bitte prüfen, ob beabsichtigt oder noch nicht ausgefüllt.</sys:String>
+    <sys:String x:Key="TipJudgeFlowVac">Der Durchfluss bei ganz geschlossen ist normalerweise 0 und wird standardmäßig nicht bewertet; zum Bewerten anhaken.</sys:String>
+    <sys:String x:Key="LblComfortableDensity">Komfortdichte</sys:String>
+    <sys:String x:Key="TipComfortableDensity">Erhöht Zeilenhöhe und Eingabefelder für Touchscreens; deaktiviert für kompaktere Darstellung.</sys:String>
     <sys:String x:Key="BtnMoreActions">Mehr</sys:String>
     <sys:String x:Key="TipMoreActions">Löschen, Legacy-Import, Einzelrezeptur-Import/-Export und Arbeitskarte.</sys:String>
     <sys:String x:Key="BtnExportRecipe">Rezeptur exportieren</sys:String>

@@ -3,44 +3,97 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls"
              x:Name="Root">
-    <!-- 上下两行：上 = 下限，下 = 上限（列头第二行标明顺序）。
-         横向「下限 ~ 上限」在 1360 窗口下要把 6 列压到每格约 33px 才排得下，
-         堆叠后每格约 58px 宽，6 列在默认窗口可一屏看全。 -->
-    <Grid VerticalAlignment="Center">
-        <Grid.Style>
-            <Style TargetType="Grid">
-                <Setter Property="Opacity" Value="1" />
-                <Style.Triggers>
-                    <!-- 只测不判的项：整格弱化但仍可编辑，提醒这里填的值不参与 OK/NG -->
-                    <DataTrigger Binding="{Binding IsMuted, ElementName=Root}" Value="True">
-                        <Setter Property="Opacity" Value="0.42" />
-                    </DataTrigger>
-                </Style.Triggers>
-            </Style>
-        </Grid.Style>
-        <StackPanel VerticalAlignment="Center">
-            <TextBox x:Name="LowerBox" Height="24" VerticalContentAlignment="Center" TextAlignment="Right"
-                     FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.Caption}"
-                     Padding="3,0">
-                <TextBox.Text>
-                    <Binding Path="LowerEdit" ElementName="Root" UpdateSourceTrigger="PropertyChanged">
-                        <Binding.ValidationRules>
-                            <controls:NumericValidationRule ValidationStep="RawProposedValue" />
-                        </Binding.ValidationRules>
-                    </Binding>
-                </TextBox.Text>
-            </TextBox>
-            <TextBox x:Name="UpperBox" Height="24" Margin="0,2,0,0" VerticalContentAlignment="Center" TextAlignment="Right"
-                     FontFamily="{DynamicResource FontFamily.Numeric}" FontSize="{DynamicResource FontSize.Caption}"
-                     Padding="3,0">
-                <TextBox.Text>
-                    <Binding Path="UpperEdit" ElementName="Root" UpdateSourceTrigger="PropertyChanged">
-                        <Binding.ValidationRules>
-                            <controls:NumericValidationRule ValidationStep="RawProposedValue" />
-                        </Binding.ValidationRules>
-                    </Binding>
-                </TextBox.Text>
-            </TextBox>
-        </StackPanel>
+    <!-- 上下两行：上 = 下限（L），下 = 上限（H）。
+         单元格内自带 L/H 前缀，表头不再逐列重复"下限/上限"，列头高度更紧凑。 -->
+    <Grid>
+        <Grid x:Name="ContentGrid" VerticalAlignment="Center">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Opacity" Value="1" />
+                    <Style.Triggers>
+                        <!-- 只测不判的项：整格弱化但仍可编辑，提醒这里填的值不参与 OK/NG -->
+                        <DataTrigger Binding="{Binding IsMuted, ElementName=Root}" Value="True">
+                            <Setter Property="Opacity" Value="0.42" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <StackPanel VerticalAlignment="Center">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="L" FontSize="8" VerticalAlignment="Center" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource Brush.TextDisabled}" />
+                    <TextBox Grid.Column="1" x:Name="LowerBox" Height="{Binding InputHeight, ElementName=Root}"
+                             VerticalContentAlignment="Center" TextAlignment="Right"
+                             FontFamily="{DynamicResource FontFamily.Numeric}"
+                             FontSize="{DynamicResource FontSize.Caption}"
+                             Padding="3,0">
+                        <TextBox.Text>
+                            <Binding Path="LowerEdit" ElementName="Root" UpdateSourceTrigger="PropertyChanged">
+                                <Binding.ValidationRules>
+                                    <controls:NumericValidationRule ValidationStep="RawProposedValue" />
+                                </Binding.ValidationRules>
+                            </Binding>
+                        </TextBox.Text>
+                    </TextBox>
+                </Grid>
+                <Grid Margin="0,2,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="H" FontSize="8" VerticalAlignment="Center" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource Brush.TextDisabled}" />
+                    <TextBox Grid.Column="1" x:Name="UpperBox" Height="{Binding InputHeight, ElementName=Root}"
+                             VerticalContentAlignment="Center" TextAlignment="Right"
+                             FontFamily="{DynamicResource FontFamily.Numeric}"
+                             FontSize="{DynamicResource FontSize.Caption}"
+                             Padding="3,0">
+                        <TextBox.Text>
+                            <Binding Path="UpperEdit" ElementName="Root" UpdateSourceTrigger="PropertyChanged">
+                                <Binding.ValidationRules>
+                                    <controls:NumericValidationRule ValidationStep="RawProposedValue" />
+                                </Binding.ValidationRules>
+                            </Binding>
+                        </TextBox.Text>
+                    </TextBox>
+                </Grid>
+            </StackPanel>
+        </Grid>
+
+        <!-- 只测不判：灰色虚线框。颜色比 0.42 透明度的文字更明确，且不会被弱化掉。 -->
+        <Rectangle Margin="1" RadiusX="3" RadiusY="3"
+                   Stroke="{DynamicResource Brush.OutlineStrong}" StrokeThickness="1"
+                   StrokeDashArray="2 2" Opacity="0.7" IsHitTestVisible="False">
+            <Rectangle.Style>
+                <Style TargetType="Rectangle">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsMuted, ElementName=Root}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Rectangle.Style>
+        </Rectangle>
+
+        <!-- 判定中但上下限都是 0：黄色虚线框，提示"待确认"，不阻断保存。 -->
+        <Rectangle Margin="1" RadiusX="3" RadiusY="3"
+                   Stroke="{DynamicResource Brush.Warning}" StrokeThickness="1.5"
+                   StrokeDashArray="1 2" IsHitTestVisible="False">
+            <Rectangle.Style>
+                <Style TargetType="Rectangle">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsZeroRange, ElementName=Root}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Rectangle.Style>
+        </Rectangle>
     </Grid>
 </UserControl>

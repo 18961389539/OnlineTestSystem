@@ -1720,8 +1720,14 @@
     <sys:String x:Key="MsgCompareSummary">共 {0} 项差异；左侧为基准，右侧为对比。</sys:String>
     <sys:String x:Key="MsgCompareNoDifference">所选配方之间没有差异。</sys:String>
     <sys:String x:Key="MsgCompareNeedsTwoRecipes">至少需要两款配方才能对比。</sys:String>
-    <sys:String x:Key="MsgValidationIssuesSummary">待修正项（{0}）</sys:String>
+    <sys:String x:Key="MsgValidationIssuesSummary">待处理项（{0}）</sys:String>
     <sys:String x:Key="TipValidationIssue">点击定位到对应设置分区。</sys:String>
+    <sys:String x:Key="LblRowDisabled">停用</sys:String>
+    <sys:String x:Key="ModelStepLimitsGridHint">每格上为下限（L），下为上限（H）；勾选列首复选框表示该指标参与 OK/NG 判定，不勾选则只测量不判定。支持从 Excel 粘贴；Enter/↓ 下一行，↑ 上一行。</sys:String>
+    <sys:String x:Key="ValStepZeroLimits">步骤「{0}」的「{1}」上下限都是 0，请确认是真实要求还是尚未填写。</sys:String>
+    <sys:String x:Key="TipJudgeFlowVac">全闭步骤风量通常恒为 0，默认不参与判定；需要判定时再勾选。</sys:String>
+    <sys:String x:Key="LblComfortableDensity">舒适密度</sys:String>
+    <sys:String x:Key="TipComfortableDensity">增大行高与输入框，适合工控触摸屏；关闭则更紧凑。</sys:String>
     <sys:String x:Key="BtnMoreActions">更多</sys:String>
     <sys:String x:Key="TipMoreActions">删除、导入旧版、单配方导入导出与工艺卡。</sys:String>
     <sys:String x:Key="BtnExportRecipe">导出配方</sys:String>

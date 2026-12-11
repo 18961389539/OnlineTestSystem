@@ -50,6 +50,10 @@ public partial class RangeCell : UserControl
     public static readonly DependencyProperty IsMutedProperty = DependencyProperty.Register(
         nameof(IsMuted), typeof(bool), typeof(RangeCell), new PropertyMetadata(false, OnIsMutedChanged));
 
+    /// <summary>上下限输入框高度，供配方页在紧凑/舒适密度之间切换。</summary>
+    public static readonly DependencyProperty InputHeightProperty = DependencyProperty.Register(
+        nameof(InputHeight), typeof(double), typeof(RangeCell), new PropertyMetadata(24d));
+
     /// <summary>下限输入框的本地编辑态，只由本控件维护，不对外承载语义。</summary>
     public static readonly DependencyProperty LowerEditProperty = DependencyProperty.Register(
         nameof(LowerEdit), typeof(string), typeof(RangeCell),
@@ -69,6 +73,15 @@ public partial class RangeCell : UserControl
         nameof(RangeErrorText), typeof(string), typeof(RangeCell), new PropertyMetadata(string.Empty));
 
     public static readonly DependencyProperty RangeErrorTextProperty = RangeErrorTextPropertyKey.DependencyProperty;
+
+    /// <summary>
+    /// 判定中但上下限都是 0：很可能是「没填」而不是「真的要求恒为 0」。
+    /// 只做黄色虚线提示，不参与 HasRangeError，也不阻断保存。
+    /// </summary>
+    private static readonly DependencyPropertyKey IsZeroRangePropertyKey = DependencyProperty.RegisterReadOnly(
+        nameof(IsZeroRange), typeof(bool), typeof(RangeCell), new PropertyMetadata(false));
+
+    public static readonly DependencyProperty IsZeroRangeProperty = IsZeroRangePropertyKey.DependencyProperty;
 
     /// <summary>外部回写与用户输入会互相触发，用它阻断同步回环。</summary>
     private bool _syncing;
@@ -96,6 +109,12 @@ public partial class RangeCell : UserControl
         set => SetValue(IsMutedProperty, value);
     }
 
+    public double InputHeight
+    {
+        get => (double)GetValue(InputHeightProperty);
+        set => SetValue(InputHeightProperty, value);
+    }
+
     public string LowerEdit
     {
         get => (string)GetValue(LowerEditProperty);
@@ -112,6 +131,9 @@ public partial class RangeCell : UserControl
     public bool HasRangeError => (bool)GetValue(HasRangeErrorProperty);
 
     public string RangeErrorText => (string)GetValue(RangeErrorTextProperty);
+
+    /// <summary>参与判定且上下限均为 0，界面用黄色虚线框提示确认。</summary>
+    public bool IsZeroRange => (bool)GetValue(IsZeroRangeProperty);
 
     private static void OnLowerTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -195,6 +217,8 @@ public partial class RangeCell : UserControl
     /// </summary>
     private void UpdateRangeState()
     {
+        SetValue(IsZeroRangePropertyKey, false);
+
         // 只测不判的格：数值不参与判定，倒挂也不该阻断保存，更不该亮红框。
         // 这里和 ViewModel 的 HasInvalidRange() 保持同一口径：没勾判定就不设约束。
         if (IsMuted)
@@ -218,6 +242,7 @@ public partial class RangeCell : UserControl
             return;
         }
 
+        SetValue(IsZeroRangePropertyKey, lo == 0 && hi == 0);
         ApplyRangeError(lo > hi, Loc.T("ValRangeOrder", "Lower limit cannot exceed upper limit."));
     }
 

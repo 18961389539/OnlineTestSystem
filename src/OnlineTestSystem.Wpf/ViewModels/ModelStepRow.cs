@@ -102,6 +102,9 @@ public partial class ModelStepRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(JudgeCount))]
     private bool _judgesEfficiency;
 
+    /// <summary>风量判定复选框的提示：全闭默认不判风量，需要单独说明。</summary>
+    [ObservableProperty] private string _flowJudgeTooltip = string.Empty;
+
     public int JudgeCount
         => (JudgesPower ? 1 : 0) + (JudgesCurrent ? 1 : 0) + (JudgesFlow ? 1 : 0)
          + (JudgesVacuum ? 1 : 0) + (JudgesInletPower ? 1 : 0) + (JudgesEfficiency ? 1 : 0);

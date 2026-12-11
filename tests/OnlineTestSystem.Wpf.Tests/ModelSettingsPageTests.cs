@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
@@ -1737,6 +1738,306 @@ public class ModelSettingsPageTests : IDisposable
             };
 
             foreach (var window in windows) window.Close();
+        });
+
+    /// <summary>
+    /// 单元格内的 L/H 前缀、未判定虚线框、0/0 黄色提示都要真的出现在视觉树里；
+    /// 这些只是提示层，不能影响 HasRangeError 的保存口径。
+    /// </summary>
+    [Fact]
+    public Task RangeCell_ShowsLowerUpperLabelsAndZeroRangeWarning()
+        => _ui.RunAsync(async () =>
+        {
+            await Task.CompletedTask;
+
+            var row = new ModelStepRow(TestSteps.Open);
+            row.PowerLo = 0;
+            row.PowerHi = 0;
+
+            var cell = new RangeCell();
+            cell.SetBinding(RangeCell.LowerTextProperty,
+                new Binding(nameof(ModelStepRow.PowerLo)) { Source = row, Mode = BindingMode.TwoWay });
+            cell.SetBinding(RangeCell.UpperTextProperty,
+                new Binding(nameof(ModelStepRow.PowerHi)) { Source = row, Mode = BindingMode.TwoWay });
+
+            cell.Measure(new Size(120, 60));
+            cell.Arrange(new Rect(0, 0, 120, 60));
+            cell.UpdateLayout();
+
+            var texts = VisualDescendants(cell).OfType<TextBlock>().Select(t => t.Text).ToList();
+            Assert.Contains("L", texts);
+            Assert.Contains("H", texts);
+            Assert.True(cell.IsZeroRange);
+            Assert.False(cell.HasRangeError);
+
+            row.PowerHi = 10;
+            Assert.False(cell.IsZeroRange);
+            Assert.False(cell.HasRangeError);
+
+            // 只测不判：0/0 提示让位给灰色虚线框，且不再有红框
+            cell.IsMuted = true;
+            Assert.False(cell.IsZeroRange);
+            Assert.False(cell.HasRangeError);
+            var rectangles = VisualDescendants(cell).OfType<System.Windows.Shapes.Rectangle>().ToList();
+            Assert.Contains(rectangles, r => r.Visibility == Visibility.Visible && r.StrokeThickness == 1);
+        });
+
+    /// <summary>停用行的序号徽标要一起变灰，并且有可见的「停用」徽标。</summary>
+    [Fact]
+    public Task Page_DisabledRow_GreysOrderBadgeAndShowsOffPill()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+            vm.CanEditModels = true;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var eta2 = vm.StepRows.Single(r => r.Step == TestSteps.Eta2);
+            Assert.False(eta2.IsRowEditable);
+
+            var badge = VisualDescendants(page).OfType<Border>()
+                .Where(b => ReferenceEquals(b.DataContext, eta2))
+                .First(b => Math.Abs(b.Width - 16) < 0.1 && Math.Abs(b.Height - 16) < 0.1);
+            Assert.Equal(
+                (Brush)Application.Current.FindResource("Brush.TextDisabled"),
+                badge.Background);
+
+            string offLabel = (string)Application.Current.FindResource("LblRowDisabled");
+            var offText = VisualDescendants(page).OfType<TextBlock>()
+                .SingleOrDefault(t => ReferenceEquals(t.DataContext, eta2) && t.Text == offLabel);
+            Assert.NotNull(offText);
+
+            var pill = FindBorderAncestor(offText);
+            Assert.NotNull(pill);
+            Assert.Equal(Visibility.Visible, pill!.Visibility);
+        });
+
+    /// <summary>
+    /// 判定项上下限都是 0 时只提示、不阻断保存；
+    /// 顶部校验条要能列出这条非阻断项，修好后自动消失。
+    /// </summary>
+    [Fact]
+    public Task Validation_ZeroZeroLimitsAreWarningOnly()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            Assert.True(open.JudgesPower);
+            open.PowerLo = 0;
+            open.PowerHi = 0;
+
+            var zero = Assert.Single(vm.CollectValidationIssues().Where(i => !i.IsBlocking));
+            Assert.Contains(open.Label, zero.Message);
+            Assert.True(vm.ValidateModelFields(out _));
+            Assert.True(vm.HasValidationIssues);
+
+            open.PowerHi = 800;
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => !i.IsBlocking);
+            Assert.False(vm.HasValidationIssues);
+        });
+
+    /// <summary>表头不再重复「下限/上限」，改为单元格内的 L/H 前缀。</summary>
+    [Fact]
+    public Task Page_StepHeaderUsesUnitsInsteadOfRepeatedLowerUpper()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            string lowerUpper = (string)Application.Current.FindResource("ColLowerUpper");
+            Assert.DoesNotContain(
+                VisualDescendants(page).OfType<TextBlock>(),
+                t => t.Text == lowerUpper);
+
+            Assert.Contains(
+                VisualDescendants(page).OfType<TextBlock>(),
+                t => t.Text == vm.FlowUnitLabel);
+        });
+
+    private static Border? FindBorderAncestor(DependencyObject? node)
+    {
+        while (node != null)
+        {
+            if (node is Border border) return border;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return null;
+    }
+
+    /// <summary>斑马纹：相邻步骤行背景必须不同，10 列密集表格才不容易串行。</summary>
+    [Fact]
+    public Task Page_StepRowsUseZebraBackground()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var rowBorders = vm.StepRows
+                .Select(row => VisualDescendants(page).OfType<Border>().First(b =>
+                    ReferenceEquals(b.DataContext, row)
+                    && b.BorderThickness == new Thickness(0, 0, 0, 1)))
+                .ToList();
+
+            Assert.Equal(vm.StepRows.Count, rowBorders.Count);
+            Assert.NotEqual(rowBorders[0].Background, rowBorders[1].Background);
+        });
+
+    /// <summary>启用但判定项为 0 时，行副标题「判 0 项」必须变红，而不是继续灰着。</summary>
+    [Fact]
+    public Task Page_JudgeCountZeroTurnsSubLabelRed()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+            vm.CanEditModels = true;
+
+            var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            open.JudgesPower = false;
+            open.JudgesCurrent = false;
+            open.JudgesFlow = false;
+            open.JudgesVacuum = false;
+            open.JudgesInletPower = false;
+            open.JudgesEfficiency = false;
+            Assert.Equal(0, open.JudgeCount);
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var subLabel = VisualDescendants(page).OfType<TextBlock>()
+                .Single(t => ReferenceEquals(t.DataContext, open) && t.Text == open.SubLabel);
+            Assert.Equal(
+                (Brush)Application.Current.FindResource("Brush.Danger"),
+                subLabel.Foreground);
+        });
+
+    /// <summary>全闭风量默认不判定，提示文案要说明「通常为 0、需要时再勾选」。</summary>
+    [Fact]
+    public Task VacFlowTooltip_ExplainsDefaultNotJudged()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var vac = vm.StepRows.Single(r => r.Step == TestSteps.Vac);
+            var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            Assert.Contains("0", vac.FlowJudgeTooltip);
+            Assert.NotEqual(open.FlowJudgeTooltip, vac.FlowJudgeTooltip);
+            Assert.Contains(
+                "Excel",
+                (string)Application.Current.FindResource("ModelStepLimitsGridHint"));
+
+            await Task.CompletedTask;
+        });
+
+    /// <summary>舒适密度：行高 54→62、普通输入 26→28、限值输入 24→26。</summary>
+    [Fact]
+    public Task Page_ComfortableDensityGrowsRowsAndInputs()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+            vm.CanEditModels = true;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            var rowGrid = VisualDescendants(page).OfType<Grid>()
+                .First(g => ReferenceEquals(g.DataContext, open) && Math.Abs(g.Height - 54) < 0.1);
+            var timeBox = VisualDescendants(page).OfType<TextBox>().Single(b =>
+                ReferenceEquals(b.DataContext, open)
+                && BindingOperations.GetBinding(b, TextBox.TextProperty)?.Path.Path == "Time");
+
+            Assert.Equal(54d, rowGrid.Height);
+            Assert.Equal(26d, timeBox.Height);
+
+            vm.IsComfortableDensity = true;
+            page.UpdateLayout();
+
+            Assert.Equal(62d, rowGrid.Height);
+            Assert.Equal(28d, timeBox.Height);
+
+            var rangeCell = VisualDescendants(page).OfType<RangeCell>()
+                .First(c => ReferenceEquals(c.DataContext, open));
+            var rangeBox = VisualDescendants(rangeCell).OfType<TextBox>().First();
+            Assert.Equal(26d, rangeBox.Height);
+        });
+
+    /// <summary>判定复选框要有可读的自动化名称：步骤名 + 指标名。</summary>
+    [Fact]
+    public Task Page_JudgeCheckboxesExposeAccessibleNames()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+            vm.CanEditModels = true;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            var powerBox = VisualDescendants(page).OfType<CheckBox>().First(c =>
+                ReferenceEquals(c.DataContext, open)
+                && BindingOperations.GetBinding(c, CheckBox.IsCheckedProperty)?.Path.Path == "JudgesPower");
+
+            string name = AutomationProperties.GetName(powerBox);
+            Assert.Contains(open.Label, name);
+            Assert.Contains((string)Application.Current.FindResource("LblPowerCol"), name);
+        });
+
+    /// <summary>横向溢出时出现右侧滚动阴影，不溢出时收起。</summary>
+    [Fact]
+    public Task Page_TableScrollShadowAppearsOnlyWhenOverflowing()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1250, 900));
+            page.Arrange(new Rect(0, 0, 1250, 900));
+            page.UpdateLayout();
+
+            var shadow = VisualDescendants(page).OfType<Border>()
+                .Single(b => b.Name == "StepTableScrollShadow");
+            Assert.Equal(Visibility.Collapsed, shadow.Visibility);
+
+            page.Measure(new Size(700, 900));
+            page.Arrange(new Rect(0, 0, 700, 900));
+            page.UpdateLayout();
+
+            Assert.Equal(Visibility.Visible, shadow.Visibility);
         });
 
     /// <summary>逻辑树递归：DataTemplate 里的控件也在其中，够用来断言控件已实例化。</summary>

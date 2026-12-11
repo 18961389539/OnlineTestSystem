@@ -46,6 +46,7 @@ public partial class ModelSettingsViewModel
         // 每次重排还会白跑 10 次整机字段同步。
         if (e.PropertyName is nameof(ModelStepRow.Label)
             or nameof(ModelStepRow.SubLabel)
+            or nameof(ModelStepRow.FlowJudgeTooltip)
             or nameof(ModelStepRow.OrderNo)
             or nameof(ModelStepRow.IsLastInFlow)
             or nameof(ModelStepRow.CanMoveUp)
@@ -326,6 +327,13 @@ public partial class ModelSettingsViewModel
             row.SubLabel = row.HasHole && row.Hole > 0
                 ? $"Ø{row.Hole:0.##} · {judge}"
                 : judge;
+
+            // 全闭风量默认恒为 0、不参与判定；勾选后仍可判，只是需要额外说明。
+            row.FlowJudgeTooltip = row.Step == TestSteps.Vac
+                ? Loc.T("TipJudgeFlowVac",
+                    "Full-closed flow is normally 0 and not judged by default; tick to include it in OK/NG.")
+                : Loc.T("TipJudgeToggle",
+                    "Tick to judge this item; clear to measure only.");
         }
     }
 }

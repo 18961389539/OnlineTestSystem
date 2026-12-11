@@ -3,8 +3,15 @@ using OnlineTestSystem.Wpf.Services;
 
 namespace OnlineTestSystem.Wpf.ViewModels;
 
-/// <summary>一条业务校验问题：文案 + 可定位的分区（可选步骤）。</summary>
-public sealed record ValidationIssue(string Message, string SectionKey, string? Step = null);
+/// <summary>
+/// 一条业务校验问题：文案 + 可定位的分区（可选步骤）。
+/// <see cref="IsBlocking"/> 为 false 时只提示、不阻断保存（例如判定项上下限都是 0）。
+/// </summary>
+public sealed record ValidationIssue(
+    string Message,
+    string SectionKey,
+    string? Step = null,
+    bool IsBlocking = true);
 
 /// <summary>
 /// ModelSettingsViewModel 的实时校验部分（partial 拆分）。
@@ -64,6 +71,17 @@ public partial class ModelSettingsViewModel
                         row.Label),
                     SectionKeys.ModelSteps, row.Step);
             }
+
+            // 0/0 很可能是「没填」而不是「真的要求恒为 0」：只提示、不阻断保存。
+            foreach (var range in JudgedRanges(row))
+            {
+                if (range.Lo != 0 || range.Hi != 0) continue;
+                Add(issues, Loc.F("ValStepZeroLimits",
+                        "Step '{0}': '{1}' limits are 0/0. Confirm or fill them before production.",
+                        row.Label,
+                        range.Label),
+                    SectionKeys.ModelSteps, row.Step, isBlocking: false);
+            }
         }
 
         if (NgTime < 0)
@@ -110,6 +128,27 @@ public partial class ModelSettingsViewModel
         OnPropertyChanged(nameof(ValidationIssuesSummary));
     }
 
-    private static void Add(List<ValidationIssue> issues, string message, string sectionKey, string? step = null)
-        => issues.Add(new ValidationIssue(message, sectionKey, step));
+    private static IEnumerable<(string Label, double Lo, double Hi)> JudgedRanges(ModelStepRow row)
+    {
+        if (row.JudgesPower)
+            yield return (Loc.T("LblPowerCol", "Power"), row.PowerLo, row.PowerHi);
+        if (row.JudgesCurrent)
+            yield return (Loc.T("LblCurrentCol", "Current"), row.CurLo, row.CurHi);
+        if (row.JudgesFlow)
+            yield return (Loc.T("LblFlowCol", "Air flow"), row.QLo, row.QHi);
+        if (row.JudgesVacuum)
+            yield return (Loc.T("LblVacuumCol", "Vacuum"), row.VacLo, row.VacHi);
+        if (row.JudgesInletPower)
+            yield return (Loc.T("LblInletPowerCol", "Inlet power"), row.P2Lo, row.P2Hi);
+        if (row.JudgesEfficiency)
+            yield return (Loc.T("LblInletEfficiencyCol", "Inlet efficiency"), row.EfficLo, row.EfficHi);
+    }
+
+    private static void Add(
+        List<ValidationIssue> issues,
+        string message,
+        string sectionKey,
+        string? step = null,
+        bool isBlocking = true)
+        => issues.Add(new ValidationIssue(message, sectionKey, step, isBlocking));
 }
