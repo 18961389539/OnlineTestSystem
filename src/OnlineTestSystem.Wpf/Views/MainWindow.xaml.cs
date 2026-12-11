@@ -745,17 +745,10 @@ public partial class MainWindow : Window
             }
             catch (HardwareSafetyException ex)
             {
-                Log.Warning(ex, "Outputs could not be confirmed OFF when switching to {Page}", target);
-                var proceed = UiNotifier.ShowDialog(
-                    this,
-                    Loc.F("MsgUnsafeOutputsNavBody",
-                        "Outputs could not be confirmed OFF:\n{0}\n\nThe bench will stay powered down and monitoring will remain paused. Continue anyway?",
-                        ex.Message),
-                    Loc.T("TitleHardwareSafety", "Hardware Safety"),
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning,
-                    MessageBoxResult.No) == MessageBoxResult.Yes;
-                if (!proceed) return;
+                // 输出状态无法确认时不再弹「是否仍进入该页面」：监控本来就会保持暂停并断开硬件，
+                // 这个确认框只会打断操作。这里只记录日志并标记「恢复监控需确认」，
+                // 离开页面时仍会提示检查测试台后再恢复监控。
+                Log.Warning(ex, "Outputs could not be confirmed OFF when switching to {Page}; monitoring stays paused", target);
                 _navResumeBlockedBySafety = true;
             }
             _monitoringPausedByNav = true;

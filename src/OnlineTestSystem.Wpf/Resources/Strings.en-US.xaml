@@ -577,7 +577,6 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
 {0}</sys:String>
     <sys:String x:Key="MsgForceExitUnsafeOutputs">Outputs could not be confirmed OFF:&#10;{0}&#10;&#10;Keep the test bench powered off. Close the application anyway?</sys:String>
     <sys:String x:Key="TitleHardwareSafety">Hardware Safety</sys:String>
-    <sys:String x:Key="MsgUnsafeOutputsNavBody">Outputs could not be confirmed OFF:&#10;{0}&#10;&#10;Monitoring will stay paused and hardware will be disconnected. Keep the test bench powered off. Continue anyway?</sys:String>
     <sys:String x:Key="MsgResumeUnsafeOutputs">Outputs were not confirmed OFF when monitoring was paused. Check the bench and power it on only when it is safe. Resume monitoring now?</sys:String>
     <sys:String x:Key="MsgConfirmDeleteModel">Confirm delete model '{0}'? Records and their spec snapshots are kept. If it is the active model, the test bench pauses until another model is activated.</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">At least one test model must remain configured.</sys:String>

@@ -570,7 +570,6 @@
     <sys:String x:Key="MsgSaveSnFailed">Seriennummer konnte nicht gespeichert werden. Die Anwendung bleibt geöffnet.&#10;{0}</sys:String>
     <sys:String x:Key="MsgForceExitUnsafeOutputs">Ausgänge konnten nicht sicher als AUS bestätigt werden:&#10;{0}&#10;&#10;Prüfstand ausgeschaltet lassen. Anwendung trotzdem schließen?</sys:String>
     <sys:String x:Key="TitleHardwareSafety">Hardwaresicherheit</sys:String>
-    <sys:String x:Key="MsgUnsafeOutputsNavBody">Ausgänge konnten nicht sicher als AUS bestätigt werden:&#10;{0}&#10;&#10;Die Überwachung bleibt angehalten und die Hardware wird getrennt. Prüfstand ausgeschaltet lassen. Trotzdem fortfahren?</sys:String>
     <sys:String x:Key="MsgResumeUnsafeOutputs">Beim Anhalten der Überwachung konnten die Ausgänge nicht als AUS bestätigt werden. Prüfen Sie den Prüfstand und schalten Sie ihn erst bei Sicherheit wieder ein. Überwachung jetzt fortsetzen?</sys:String>
     <sys:String x:Key="MsgConfirmDeleteModel">Modell „{0}“ löschen? Datensätze und Spezifikations-Schnappschüsse bleiben erhalten. Ist es das aktive Modell, pausiert der Prüfplatz, bis ein anderes Modell aktiviert wird.</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">Mindestens ein Prüfmodell muss konfiguriert bleiben.</sys:String>

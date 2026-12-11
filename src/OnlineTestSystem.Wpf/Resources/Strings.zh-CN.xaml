@@ -577,7 +577,6 @@
 {0}</sys:String>
     <sys:String x:Key="MsgForceExitUnsafeOutputs">无法确认全部输出已复位关闭：&#10;{0}&#10;&#10;请保持测试台断电。是否仍强制关闭程序？</sys:String>
     <sys:String x:Key="TitleHardwareSafety">硬件安全</sys:String>
-    <sys:String x:Key="MsgUnsafeOutputsNavBody">无法确认全部输出已关闭：&#10;{0}&#10;&#10;监控将保持暂停并断开硬件，请保持测试台断电。是否仍进入该页面？</sys:String>
     <sys:String x:Key="MsgResumeUnsafeOutputs">此前暂停监控时未能确认输出全部关闭。请先检查测试台，仅在确认安全后上电。是否现在恢复监控？</sys:String>
     <sys:String x:Key="MsgConfirmDeleteModel">确认删除机种“{0}”？历史记录与规格快照保留；若它是当前生产机种，删除后主测试台会暂停，需先启用其他机种。</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">至少必须保留一个已配置的测试机种。</sys:String>
