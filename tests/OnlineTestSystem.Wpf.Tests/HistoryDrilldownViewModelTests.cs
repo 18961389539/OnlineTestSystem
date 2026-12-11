@@ -1,8 +1,10 @@
 using System.IO;
+using System.Windows.Controls;
 using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Wpf.ViewModels;
 
 namespace OnlineTestSystem.Wpf.Tests;
@@ -111,6 +113,20 @@ public sealed class HistoryDrilldownViewModelTests : IDisposable
                 TestOpenCurrent = 2,
                 SpecSnapshotJson = snapshot
             };
+        });
+
+    [Theory]
+    [InlineData(815, 93, "89.8%")]
+    [InlineData(2, 1, "66.7%")]
+    [InlineData(1, 0, "100.0%")]
+    [InlineData(0, 0, "—")]
+    public Task HistoryTrendChart_RateUsesOneDecimalPlace(int ok, int ng, string expected)
+        => _ui.RunAsync(() =>
+        {
+            var chart = new HistoryTrendChart { OkCount = ok, NgCount = ng };
+            var label = (TextBlock)chart.FindName("TxtRate")!;
+            Assert.Equal(expected, label.Text);
+            return Task.CompletedTask;
         });
 
     public void Dispose()

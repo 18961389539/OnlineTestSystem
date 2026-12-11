@@ -130,6 +130,12 @@ public class UsersAuditPageTests(WpfDispatcherFixture ui)
             Assert.Equal(4, viewModel.Users.Count);
             Assert.NotEmpty(viewModel.Entries);
 
+            var userGrid = Descendants<DataGrid>(page).First();
+            Assert.True(
+                userGrid.Columns.Last().ActualWidth >= 300,
+                $"最近登录列宽 {userGrid.Columns.Last().ActualWidth:0.0}；表宽 {userGrid.ActualWidth:0.0}；" +
+                $"各列 {string.Join(",", userGrid.Columns.Select(c => $"{c.ActualWidth:0.0}/{c.Width}"))}");
+
             // 切换标签后页头操作应随之切换
             viewModel.SelectedTabIndex = 1;
             Assert.False(viewModel.ShowAccountsActions);

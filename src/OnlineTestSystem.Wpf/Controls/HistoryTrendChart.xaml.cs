@@ -63,9 +63,12 @@ public partial class HistoryTrendChart : UserControl
         TxtNoData.Visibility = Visibility.Collapsed;
         ColOk.Width = new GridLength(ok, GridUnitType.Star);
         ColNg.Width = new GridLength(ng, GridUnitType.Star);
-        TxtRate.Text = $"{ok * 100.0 / total:0.1}%";
+        // 注意：这里必须是 0.0 而不是 0.1。
+        // 自定义数字格式里 1 是字面量，不是小数位；0.1 会把 89.8 显示为 901。
+        double rate = ok * 100.0 / total;
+        TxtRate.Text = $"{rate:0.0}%";
         TxtRate.Foreground = ThemeBrush.Get(
-            ok * 100.0 / total >= 95 ? "Brush.Pass" : ok * 100.0 / total >= 80 ? "Brush.WarningStrong" : "Brush.Fail",
+            rate >= 95 ? "Brush.Pass" : rate >= 80 ? "Brush.WarningStrong" : "Brush.Fail",
             0xFF009E73);
         TxtRate.ToolTip = Loc.T("TipHistoryStats", "OK / NG share of the visible records");
     }

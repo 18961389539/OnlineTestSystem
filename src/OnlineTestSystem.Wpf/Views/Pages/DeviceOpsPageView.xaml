@@ -403,7 +403,8 @@
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColEventKind]}" Width="120"
                                                             Binding="{Binding Kind, Converter={StaticResource DeviceEventKindConverter}}"
                                                             ElementStyle="{StaticResource OpsCell}" />
-                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColEventMessage]}" Width="*"
+                                        <!-- 不用 Width="*"：本主题下星号列会塌到 20px，事件文案会被压成竖线 -->
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColEventMessage]}" Width="420"
                                                             Binding="{Binding Message, Converter={StaticResource DeviceEventMessageConverter}}"
                                                             ElementStyle="{StaticResource OpsCell}" />
                                     </DataGrid.Columns>

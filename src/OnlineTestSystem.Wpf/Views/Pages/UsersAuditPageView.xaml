@@ -116,7 +116,7 @@
                      Visibility="{Binding IsAccountsTabVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <!-- 用户：与审计标签同为整页宽度，切换标签时内容不会左右跳动；
-                         高度贴合内容，避免少量账号时出现整块空白卡片 -->
+                         高度贴合内容，避免少量账号时出现整块空白卡片。 -->
                     <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,12,0,0" VerticalAlignment="Top">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
@@ -185,7 +185,9 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColLastLogin]}" Width="*"
+                                    <!-- 不用 Width="*"：本页的 ScrollViewer 布局下 WPF DataGrid 会把星号列压到 20px，
+                                         表头和内容都被截断；固定宽度 + 表格横向滚动更可预期。 -->
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColLastLogin]}" Width="320"
                                                         Binding="{Binding LastLoginText}" ElementStyle="{StaticResource UaCellMuted}" />
                                 </DataGrid.Columns>
                             </DataGrid>
@@ -388,7 +390,7 @@
                                                         Binding="{Binding TargetText}" ElementStyle="{StaticResource UaCell}" />
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColResult]}" Width="66"
                                                         Binding="{Binding SuccessText}" ElementStyle="{StaticResource UaCell}" />
-                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColSummary]}" Width="*"
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColSummary]}" Width="420"
                                                         Binding="{Binding SummaryText}" ElementStyle="{StaticResource UaCell}" />
                                 </DataGrid.Columns>
                             </DataGrid>
@@ -451,9 +453,9 @@
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColField]}" Width="180"
                                                                 Binding="{Binding Key}" ElementStyle="{StaticResource UaCell}" />
-                                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColBefore]}" Width="*"
+                                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColBefore]}" Width="260"
                                                                 Binding="{Binding Before}" ElementStyle="{StaticResource UaCellMuted}" />
-                                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColAfter]}" Width="*"
+                                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[UaColAfter]}" Width="260"
                                                                 Binding="{Binding After}" ElementStyle="{StaticResource UaCell}" />
                                         </DataGrid.Columns>
                                     </DataGrid>

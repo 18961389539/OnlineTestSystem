@@ -1040,7 +1040,7 @@
                                                 Binding="{Binding ModelName}" ElementStyle="{StaticResource QaCell}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAlertColItem]}" Width="110"
                                                 Binding="{Binding ItemLabel}" ElementStyle="{StaticResource QaCell}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAlertColRule]}" Width="*"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAlertColRule]}" Width="360"
                                                 Binding="{Binding RuleText}" ElementStyle="{StaticResource QaCell}">
                                 <DataGridTextColumn.CellStyle>
                                     <Style TargetType="DataGridCell">

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -9,6 +10,8 @@ using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
+using OnlineTestSystem.Wpf.Controls;
+using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
 using OnlineTestSystem.Wpf.Views;
 using OnlineTestSystem.Wpf.Views.Pages;
@@ -135,8 +138,119 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             Render(page, Path.Combine(outDir, "07-calibration-preview-changed.png"), measureHeight: 1200);
         }
 
+        // ── 5. 历史记录页（演示数据已在库） ─────────────────────────
+        {
+            var vm = new HistoryQueryViewModel(
+                new OnlineTestRepository(factory), new ExcelReportExporter());
+            // 演示数据条码以 DEMO- 开头：用关键字命中即可，避免纠结日期范围开关
+            vm.Keyword = "DEMO";
+            await vm.QueryCommand.ExecuteAsync(null);
+
+            var page = new HistoryPageView { DataContext = vm };
+            Render(page, Path.Combine(outDir, "11-history-list.png"), measureHeight: 900);
+
+            // 页头良率数字很小：用同一组数值单独放大，确认小数点和百分号没有被裁掉
+            var rateZoom = new HistoryTrendChart
+            {
+                Width = 400,
+                OkCount = vm.QueryOkCount,
+                NgCount = vm.QueryNgCount
+            };
+            RenderZoom(rateZoom, Path.Combine(outDir, "11-history-rate-zoom.png"), scale: 4);
+        }
+
+        // ── 6. 系统设置页 ─────────────────────────────────────────
+        {
+            var vm = new SystemSettingsViewModel(new OnlineTestRepository(factory));
+            await vm.LoadAsync();
+            var page = new SystemSettingsPageView { DataContext = vm };
+            Render(page, Path.Combine(outDir, "12-system-settings.png"), measureHeight: 900);
+        }
+
+        // ── 7. 设备运维页（真实设备服务 + Mock 硬件） ────────────────
+        {
+            await using var hw = new HardwareManager();
+            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+            var repo = new OnlineTestRepository(factory);
+            await using var monitor = new DeviceHealthMonitor(hw, engine, repo);
+            var backup = new DatabaseBackupService(factory);
+            var config = new ConfigPackageService(factory);
+            var diagnostics = new DiagnosticsExporter(repo, config, backup);
+
+            using var vm = new DeviceOpsViewModel(repo, hw, engine, monitor, backup, diagnostics);
+            var page = new DeviceOpsPageView();
+            page.Bind(vm);
+            await vm.ActivateAsync();
+            Render(page, Path.Combine(outDir, "13-device-ops.png"), measureHeight: 1200);
+            vm.PausePolling();
+        }
+
+        // ── 8. 用户与审计页（管理员视图） ───────────────────────────
+        {
+            var audit = new AuditService(factory);
+            var accounts = new UserAccountService(factory, audit);
+            var session = new SessionService();
+            var logger = new AuditLogger(audit, session);
+
+            var login = await accounts.LoginAsync("admin", "123456");
+            if (login.Success) session.SignIn(login.User!);
+            await audit.LogAsync("admin", "Administrator", AuditActions.Login, "session", detail: "UI snapshot");
+            await accounts.CreateUserAsync("admin", "snapshot_operator", "Snapshot", UserRole.Operator, "Line#2026ok");
+            int createdId = (await accounts.ListUsersAsync())
+                .Single(x => x.UserName == "snapshot_operator").Id;
+            await accounts.UpdateUserAsync("admin", createdId, "Snapshot", UserRole.Inspector, isActive: true);
+
+            using var vm = new UsersAuditViewModel(
+                accounts, audit, session, logger,
+                new OnlineTestRepository(factory), new AuditIntegrityService(factory));
+            await vm.ActivateAsync();
+            var page = new UsersAuditPageView();
+            page.Bind(vm);
+            Render(page, Path.Combine(outDir, "14-users-audit.png"), measureHeight: 1200);
+
+            // 表格列头与“最近登录”文案较小：按页面布局放大裁剪，避免单独 Arrange 改变列宽
+            RenderCrop(page, Path.Combine(outDir, "14-users-table-zoom.png"),
+                new Rect(20, 120, 1320, 240), scale: 2, measureHeight: 1200);
+
+            // 审计日志页：同时覆盖摘要列与字段级前后值区域
+            vm.SelectedTabIndex = 1;
+            vm.SelectedEntry = vm.Entries.FirstOrDefault(x => x.Entry.Action == AuditActions.UpdateUser);
+            Render(page, Path.Combine(outDir, "15-users-audit-tab.png"), measureHeight: 1200);
+        }
+
         // 清理临时库；截图留在 Temp 供人工查看
         try { Directory.Delete(dbDir, recursive: true); } catch { /* 忽略 */ }
+    }
+
+    /// <summary>
+    /// 按页面原有布局高倍渲染后裁剪：星号列宽的元素不能单独 Arrange，否则比例会失真。
+    /// </summary>
+    private static void RenderCrop(
+        FrameworkElement element,
+        string path,
+        Rect logicalRect,
+        double scale,
+        double measureHeight = Height)
+    {
+        element.Measure(new Size(Width, measureHeight));
+        element.Arrange(new Rect(0, 0, Width, measureHeight));
+        element.UpdateLayout();
+
+        var bitmap = new RenderTargetBitmap(
+            (int)Math.Ceiling(Width * scale), (int)Math.Ceiling(measureHeight * scale),
+            96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        bitmap.Render(element);
+
+        var crop = new CroppedBitmap(bitmap, new Int32Rect(
+            (int)Math.Ceiling(logicalRect.X * scale),
+            (int)Math.Ceiling(logicalRect.Y * scale),
+            (int)Math.Ceiling(logicalRect.Width * scale),
+            (int)Math.Ceiling(logicalRect.Height * scale)));
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(crop));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
     }
 
     /// <summary>
@@ -144,6 +258,12 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
     /// </summary>
     private static void RenderZoom(FrameworkElement element, string path, double scale = 3)
     {
+        // 独立构造的控件还没进可视化树，需要先量一次，否则 ActualWidth/Height 都是 0。
+        if (element.ActualWidth <= 0 || element.ActualHeight <= 0)
+        {
+            element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            element.Arrange(new Rect(0, 0, element.DesiredSize.Width, element.DesiredSize.Height));
+        }
         element.UpdateLayout();
         double w = element.ActualWidth > 0 ? element.ActualWidth : element.DesiredSize.Width;
         double h = element.ActualHeight > 0 ? element.ActualHeight : element.DesiredSize.Height;
