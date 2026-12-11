@@ -193,6 +193,12 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _singleBucketNgText = string.Empty;
 
     [ObservableProperty] private string _taktAverageText = "—";
+
+    /// <summary>
+    /// KPI 卡片用的紧凑写法（5:52 / 1:05:20）。卡片只有 186px，"
+    /// 5 min 52 s" 放不下，换行又会把单位挤成孤字。
+    /// </summary>
+    [ObservableProperty] private string _taktAverageCompactText = "—";
     [ObservableProperty] private string _taktMedianText = "—";
     [ObservableProperty] private string _taktP95Text = "—";
     [ObservableProperty] private string _unitsPerHourText = "—";

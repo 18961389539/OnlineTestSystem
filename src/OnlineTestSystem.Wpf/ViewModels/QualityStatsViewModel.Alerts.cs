@@ -167,6 +167,26 @@ public sealed partial class QualityStatsViewModel
     private static string FormatIndex(double? value)
         => value.HasValue ? value.Value.ToString("0.00", CultureInfo.InvariantCulture) : "—";
 
+    /// <summary>
+    /// 紧凑写法：mm:ss，超过一小时用 h:mm:ss。给窄卡片用，
+    /// 与 <see cref="FormatSeconds"/> 的"5 min 52 s"并存——后者给 Tooltip 与副行用。
+    /// </summary>
+    private static string FormatSecondsCompact(double seconds)
+    {
+        if (seconds <= 0) return "—";
+
+        int total = (int)Math.Round(seconds);
+        if (total < 60) return total.ToString(CultureInfo.InvariantCulture) + " s";
+
+        int hours = total / 3600;
+        int minutes = (total % 3600) / 60;
+        int rest = total % 60;
+
+        return hours > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{hours}:{minutes:00}:{rest:00}")
+            : string.Create(CultureInfo.InvariantCulture, $"{minutes}:{rest:00}");
+    }
+
     private static string FormatSeconds(double seconds)
     {
         if (seconds <= 0) return "0.0 s";

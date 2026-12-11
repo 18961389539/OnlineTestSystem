@@ -356,7 +356,10 @@
                 <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,10,0">
                     <StackPanel>
                         <TextBlock Text="{DynamicResource QaKpiTakt}" Style="{StaticResource QaKpiLabel}" />
-                        <TextBlock Text="{Binding TaktAverageText}" Style="{StaticResource QaKpiValue}" />
+                        <!-- 节拍写成「5 min 52 s」在 186px 卡片里放不下：截断会吃掉秒，换行会把单位挤成孤字。
+                             卡片用紧凑写法（5:52），完整文案放 Tooltip。 -->
+                        <TextBlock Text="{Binding TaktAverageCompactText}" Style="{StaticResource QaKpiValue}"
+                                   ToolTip="{Binding TaktAverageText}" />
                         <TextBlock Text="{Binding TaktMedianText}" Style="{StaticResource QaKpiSub}" />
                     </StackPanel>
                 </Border>

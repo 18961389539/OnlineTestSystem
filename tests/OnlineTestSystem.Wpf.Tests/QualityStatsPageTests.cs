@@ -334,6 +334,33 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
             Assert.True(request.ToExclusive > alert.WindowEnd);
         });
 
+    /// <summary>
+    /// KPI 卡片的节拍必须用紧凑写法：卡片只有 186px，"5 min 52 s" 会被省略号吃掉秒
+    /// （UI 走查里实际出现过 "5 min 5…"）。完整文案仍保留在 Tooltip 用的长格式里。
+    /// </summary>
+    [Theory]
+    [InlineData(352, "5:52")]
+    [InlineData(45, "45 s")]
+    [InlineData(3920, "1:05:20")]
+    [InlineData(0, "—")]
+    public Task TaktKpi_UsesCompactFormat(double averageSeconds, string expected)
+        => ui.RunAsync(() =>
+        {
+            var factory = new InMemoryDbFactory();
+            var repo = new OnlineTestRepository(factory);
+            var service = new QualityStatisticsService(factory);
+            using var viewModel = new QualityStatsViewModel(repo, service);
+
+            var sample = SampleSummary();
+            viewModel.ApplySummary(sample with
+            {
+                Takt = new TaktStats(9, averageSeconds, averageSeconds, averageSeconds, 0, 0, 120)
+            });
+
+            Assert.Equal(expected, viewModel.TaktAverageCompactText);
+            return Task.CompletedTask;
+        });
+
     private static QualitySummary SampleSummary()
     {
         var start = new DateTime(2026, 12, 4, 8, 0, 0);

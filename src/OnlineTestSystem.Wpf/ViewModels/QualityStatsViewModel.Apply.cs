@@ -71,6 +71,7 @@ public sealed partial class QualityStatsViewModel
         if (takt.SampleCount == 0)
         {
             TaktAverageText = "—";
+            TaktAverageCompactText = "—";
             // 没有节拍数据时副文本留空，避免主副两行都挂一个「—」
             TaktMedianText = string.Empty;
             TaktP95Text = string.Empty;
@@ -80,6 +81,7 @@ public sealed partial class QualityStatsViewModel
         }
 
         TaktAverageText = FormatSeconds(takt.AverageSeconds);
+        TaktAverageCompactText = FormatSecondsCompact(takt.AverageSeconds);
         TaktP95Text = FormatSeconds(takt.P95Seconds);
         TaktMedianText = Loc.F("QaTaktMedianP95", "Median {0} · P95 {1}",
             FormatSeconds(takt.MedianSeconds), TaktP95Text);
