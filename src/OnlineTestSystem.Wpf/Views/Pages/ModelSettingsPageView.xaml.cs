@@ -830,7 +830,13 @@ public partial class ModelSettingsPageView : UserControl
     private static string? DescribeRangeCell(RangeCell cell)
     {
         string item = ToolTipAssistant.GetTitle(cell) ?? string.Empty;
-        string step = (cell.DataContext as ModelStepRow)?.Label ?? string.Empty;
+        // 表格视图的 DataContext 是行；指标矩阵的 DataContext 是单元格代理，步骤名要从 StepLabel 取。
+        string step = cell.DataContext switch
+        {
+            ModelStepRow row => row.Label,
+            ModelStepMatrixCell matrixCell => matrixCell.StepLabel,
+            _ => string.Empty
+        };
         if (string.IsNullOrWhiteSpace(item)) return string.IsNullOrWhiteSpace(step) ? null : step;
         return string.IsNullOrWhiteSpace(step) ? item : $"{step} · {item}";
     }

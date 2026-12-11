@@ -614,6 +614,12 @@
                                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.InfoTextAlt}" />
                                 </Border>
+                                <!-- 只保留一个视图开关：勾选看指标矩阵，取消回到表格（批量录入仍走表格）。 -->
+                                <CheckBox DockPanel.Dock="Right" Content="{DynamicResource LblMatrixView}"
+                                          IsChecked="{Binding IsMatrixView}"
+                                          VerticalAlignment="Center" Margin="0,0,10,0"
+                                          controls:ToolTipAssistant.Title="{DynamicResource LblMatrixView}"
+                                          controls:ToolTipAssistant.Detail="{DynamicResource TipMatrixView}" />
                                 <TextBlock Text="{DynamicResource GrpStepLimits}" Style="{StaticResource CardTitle}"
                                            Margin="0" VerticalAlignment="Center" />
                             </DockPanel>
@@ -857,18 +863,19 @@
                                           IsChecked="{Binding IsComfortableDensity}"
                                           controls:ToolTipAssistant.Title="{DynamicResource LblComfortableDensity}"
                                           controls:ToolTipAssistant.Detail="{DynamicResource TipComfortableDensity}" />
-                                <TextBlock Text="{DynamicResource ModelStepLimitsGridHint}" TextWrapping="Wrap"
+                                <TextBlock Text="{Binding StepGridHintText}" TextWrapping="Wrap"
                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
                                            Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" />
                             </DockPanel>
 
-                            <Grid>
+                            <Grid x:Name="StepTableView"
+                                  Visibility="{Binding IsTableView, Converter={StaticResource BoolToVisibilityConverter}}">
                             <ScrollViewer x:Name="StepTableScroll"
                                           HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                                           ScrollChanged="OnStepTableScrollChanged">
                                 <!-- 只读时禁用表格内容，但 ScrollViewer 本身保持可用：
                                      滚动条属于查看交互，不能被 CanEditModels 一起关掉。 -->
-                                <StackPanel MinWidth="742" IsEnabled="{Binding CanEditModels}">
+                                <StackPanel MinWidth="768" IsEnabled="{Binding CanEditModels}">
                                     <!-- 表头加 2px 底边，和数据区拉开层级，横向滚动时更容易定位列。 -->
                                     <Border Background="{DynamicResource Brush.SurfaceMuted}"
                                             BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,2"
@@ -876,7 +883,7 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="40" />
-                                            <ColumnDefinition Width="130" />
+                                            <ColumnDefinition Width="156" />
                                             <ColumnDefinition Width="58" />
                                             <ColumnDefinition Width="58" />
                                             <ColumnDefinition Width="76" />
@@ -887,20 +894,28 @@
                                             <ColumnDefinition Width="76" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{DynamicResource ColEnabled}"
-                                                   Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
+                                                   Style="{StaticResource StepHeader}" HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="1" Text="{DynamicResource ColTestItem}"
-                                                   Style="{StaticResource StepHeader}" HorizontalAlignment="Left" Margin="26,0,0,0" />
-                                        <TextBlock Grid.Column="2" Text="{DynamicResource ColTestDuration}"
-                                                   Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" Text="{DynamicResource ColHoleSize}"
-                                                   Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
+                                                   Style="{StaticResource StepHeader}" HorizontalAlignment="Left"
+                                                   VerticalAlignment="Center" Margin="26,0,0,0" />
+                                        <StackPanel Grid.Column="2" Margin="2,0">
+                                            <TextBlock Text="{DynamicResource ColTimeHeader}" Style="{StaticResource StepHeader}"
+                                                       TextAlignment="Center" />
+                                            <TextBlock Text="s" Style="{StaticResource StepSubHeader}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3" Margin="2,0">
+                                            <TextBlock Text="{DynamicResource ColHoleHeader}" Style="{StaticResource StepHeader}"
+                                                       TextAlignment="Center" />
+                                            <TextBlock Text="mm" Style="{StaticResource StepSubHeader}" />
+                                        </StackPanel>
                                         <StackPanel Grid.Column="4" Margin="2,0">
-                                            <TextBlock Text="{DynamicResource LblPowerCol}" Style="{StaticResource StepHeader}"
+                                            <TextBlock Text="{DynamicResource ColPowerHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="W" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="5" Margin="2,0">
-                                            <TextBlock Text="{DynamicResource LblCurrentCol}" Style="{StaticResource StepHeader}"
+                                            <TextBlock Text="{DynamicResource ColCurrentHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="A" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
@@ -910,17 +925,17 @@
                                             <TextBlock Text="{Binding FlowUnitLabel}" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="7" Margin="2,0">
-                                            <TextBlock Text="{DynamicResource LblVacuumCol}" Style="{StaticResource StepHeader}"
+                                            <TextBlock Text="{DynamicResource ColVacuumHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="kPa" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="8" Margin="2,0">
-                                            <TextBlock Text="{DynamicResource LblInletPowerCol}" Style="{StaticResource StepHeader}"
+                                            <TextBlock Text="{DynamicResource ColInletPowerHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="W" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="9" Margin="2,0">
-                                            <TextBlock Text="{DynamicResource LblInletEfficiencyCol}" Style="{StaticResource StepHeader}"
+                                            <TextBlock Text="{DynamicResource ColInletEfficiencyHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="%" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
@@ -960,7 +975,7 @@
                                                     <Grid Height="{Binding DataContext.StepRowHeight, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="40" />
-                                                            <ColumnDefinition Width="130" />
+                                                            <ColumnDefinition Width="156" />
                                                             <ColumnDefinition Width="58" />
                                                             <ColumnDefinition Width="58" />
                                                             <ColumnDefinition Width="76" />
@@ -985,7 +1000,7 @@
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="20" />
                                                                 <ColumnDefinition Width="*" />
-                                                                <ColumnDefinition Width="28" />
+                                                                <ColumnDefinition Width="26" />
                                                             </Grid.ColumnDefinitions>
                                                             <Border Grid.Column="0" Width="16" Height="16" CornerRadius="8"
                                                                     VerticalAlignment="Center" HorizontalAlignment="Left">
@@ -1018,7 +1033,7 @@
                                                                                FontWeight="SemiBold"
                                                                                Foreground="{DynamicResource Brush.TextPrimary}"
                                                                                TextTrimming="CharacterEllipsis" />
-                                                                    <Border Grid.Column="1" Margin="4,0,0,0" Padding="4,0"
+                                                                    <Border Grid.Column="1" Margin="3,0,0,0" Padding="3,0"
                                                                             VerticalAlignment="Center"
                                                                             Background="{DynamicResource Brush.SurfaceMuted}"
                                                                             BorderBrush="{DynamicResource Brush.Divider}"
@@ -1026,7 +1041,7 @@
                                                                             CornerRadius="{StaticResource Radius.Sm}"
                                                                             Visibility="{Binding IsRowEditable, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
                                                                         <TextBlock Text="{DynamicResource LblRowDisabled}"
-                                                                                   FontSize="9"
+                                                                                   FontSize="8"
                                                                                    Foreground="{DynamicResource Brush.TextMuted}" />
                                                                     </Border>
                                                                 </Grid>
@@ -1296,6 +1311,133 @@
                                 </Border.Background>
                             </Border>
                             </Grid>
+
+                            <!-- 指标优先矩阵：行 = 指标，列 = 步骤；与表格共用同一份 StepRows。
+                                 默认仍显示表格，这里只是可切换的对照视图。 -->
+                            <ScrollViewer x:Name="StepMatrixView"
+                                          Visibility="{Binding IsMatrixView, Converter={StaticResource BoolToVisibilityConverter}}"
+                                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                <StackPanel MinWidth="780" IsEnabled="{Binding CanEditModels}">
+                                    <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                                            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,2"
+                                            Margin="0,0,0,2">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="132" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{DynamicResource LblMetricVsStep}"
+                                                       Style="{StaticResource StepHeader}" HorizontalAlignment="Left"
+                                                       VerticalAlignment="Center" Margin="8,0" />
+                                            <ItemsControl Grid.Column="1" ItemsSource="{Binding StepRows}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <UniformGrid Rows="1" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border BorderBrush="{DynamicResource Brush.Divider}"
+                                                                BorderThickness="1,0,1,0" Padding="6,4">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsRowEditable}" Value="False">
+                                                                            <Setter Property="Opacity" Value="0.55" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <StackPanel>
+                                                                <DockPanel>
+                                                                    <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsEnabled}"
+                                                                              AutomationProperties.Name="{Binding Label}"
+                                                                              AutomationProperties.HelpText="{DynamicResource ColEnabled}"
+                                                                              VerticalAlignment="Center" Margin="0,0,5,0" />
+                                                                    <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}"
+                                                                               FontSize="{DynamicResource FontSize.Caption}"
+                                                                               FontWeight="SemiBold"
+                                                                               TextTrimming="CharacterEllipsis"
+                                                                               VerticalAlignment="Center" />
+                                                                </DockPanel>
+                                                                <TextBlock Text="{Binding SubLabel}" Margin="23,2,0,0"
+                                                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Grid>
+                                    </Border>
+
+                                    <ItemsControl ItemsSource="{Binding StepMatrixRows}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="132" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0" Margin="8,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Label}"
+                                                                       FontSize="{DynamicResource FontSize.Caption}"
+                                                                       FontWeight="SemiBold"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Unit}"
+                                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                                                        </StackPanel>
+                                                        <ItemsControl Grid.Column="1" ItemsSource="{Binding Cells}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <UniformGrid Rows="1" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Border BorderBrush="{DynamicResource Brush.Divider}"
+                                                                            BorderThickness="1,0,0,0" Padding="4,6">
+                                                                        <Border.Style>
+                                                                            <Style TargetType="Border">
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsRowEditable}" Value="False">
+                                                                                        <Setter Property="Opacity" Value="0.55" />
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </Border.Style>
+                                                                        <Grid>
+                                                                            <Grid.ColumnDefinitions>
+                                                                                <ColumnDefinition Width="*" />
+                                                                                <ColumnDefinition Width="Auto" />
+                                                                            </Grid.ColumnDefinitions>
+                                                                            <controls:RangeCell Grid.Column="0" Margin="0,0,4,0"
+                                                                                                InputHeight="{Binding DataContext.RangeInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                                                LowerText="{Binding Lo}" UpperText="{Binding Hi}"
+                                                                                                IsEnabled="{Binding IsRowEditable}"
+                                                                                                IsMuted="{Binding IsJudged, Converter={StaticResource InverseBoolConverter}}"
+                                                                                                controls:ToolTipAssistant.Title="{Binding MetricLabel}"
+                                                                                                controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
+                                                                            <CheckBox Grid.Column="1" IsChecked="{Binding IsJudged}"
+                                                                                      IsEnabled="{Binding IsRowEditable}"
+                                                                                      AutomationProperties.Name="{Binding MetricLabel}"
+                                                                                      AutomationProperties.HelpText="{Binding StepLabel}"
+                                                                                      VerticalAlignment="Center" />
+                                                                        </Grid>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
                         </StackPanel>
                     </Border>
 

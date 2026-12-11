@@ -66,8 +66,8 @@
 
         <!-- 只测不判：灰色虚线框。颜色比 0.42 透明度的文字更明确，且不会被弱化掉。 -->
         <Rectangle Margin="1" RadiusX="3" RadiusY="3"
-                   Stroke="{DynamicResource Brush.OutlineStrong}" StrokeThickness="1"
-                   StrokeDashArray="2 2" Opacity="0.7" IsHitTestVisible="False">
+                   Stroke="{DynamicResource Brush.Outline}" StrokeThickness="1"
+                   StrokeDashArray="2 3" Opacity="0.55" IsHitTestVisible="False">
             <Rectangle.Style>
                 <Style TargetType="Rectangle">
                     <Setter Property="Visibility" Value="Collapsed" />

@@ -252,6 +252,9 @@ public partial class ModelSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(FlowColumnHeader));
         OnPropertyChanged(nameof(FlowUnitConversionHintText));
         EvaluateFlowUnitConversion();
+
+        // 矩阵里风量行的单位要跟着配方单位走。
+        BuildStepMatrix();
     }
 
     // ── 测试口径（随配方）──────────────────────────────────────────────
@@ -430,6 +433,7 @@ public partial class ModelSettingsViewModel : ObservableObject
                 nameof(HasValidationIssues) or nameof(ValidationIssuesSummary) or
                 nameof(IsComfortableDensity) or nameof(StepRowHeight) or
                 nameof(TableInputHeight) or nameof(RangeInputHeight) or
+                nameof(IsMatrixView) or nameof(IsTableView) or nameof(StepGridHintText) or
                 nameof(IsDirty)))
             {
                 SetDirty(true);
@@ -607,10 +611,12 @@ public partial class ModelSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(ActivateToolTipDetail));
         OnPropertyChanged(nameof(EstimatedTestDurationText));
         OnPropertyChanged(nameof(PostSaveActivateHintText));
+        OnPropertyChanged(nameof(StepGridHintText));
         RefreshCalibrationOptionLabels();
         PopulateRecipeListOptions();
         PopulateRecipeTemplates();
         RefreshStepRowLabels();
+        BuildStepMatrix();
     }
 
     [ObservableProperty]

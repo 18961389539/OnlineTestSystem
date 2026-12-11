@@ -153,6 +153,9 @@ public partial class ModelSettingsViewModel
         OnPropertyChanged(nameof(FlowOrderText));
         OnPropertyChanged(nameof(HasCustomStepOrder));
         RefreshPlan();
+
+        // 矩阵的列顺序必须跟步骤顺序一致；重排后整表重建。
+        BuildStepMatrix();
     }
 
     /// <summary>与默认顺序一致时存空串，老库/老配置包的语义保持不变。</summary>

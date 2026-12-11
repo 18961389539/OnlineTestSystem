@@ -8,7 +8,7 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 /// </summary>
 public partial class ModelSettingsViewModel
 {
-    [ObservableProperty] private bool _isComfortableDensity;
+    [ObservableProperty] private bool _isComfortableDensity = true;
 
     partial void OnIsComfortableDensityChanged(bool value)
     {

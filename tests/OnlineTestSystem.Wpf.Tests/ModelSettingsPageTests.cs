@@ -435,6 +435,7 @@ public class ModelSettingsPageTests : IDisposable
             var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
             await vm.LoadAsync();
             vm.CanEditModels = true;
+            vm.IsMatrixView = false;
 
             var page = new ModelSettingsPageView { DataContext = vm };
             page.Measure(new Size(1400, 900));
@@ -696,6 +697,7 @@ public class ModelSettingsPageTests : IDisposable
             var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
             await vm.LoadAsync();
             vm.CanEditModels = true;
+            vm.IsMatrixView = false;
             vm.EnableEta2Test = false;
             vm.EtaTime2 = 0;
             vm.PHosize2 = 0;
@@ -821,6 +823,7 @@ public class ModelSettingsPageTests : IDisposable
             var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
             await vm.LoadAsync();
             vm.CanEditModels = true;
+            vm.IsMatrixView = false;
 
             vm.EnableOpenTest = true;
             vm.EnableEta1Test = true;
@@ -1007,6 +1010,7 @@ public class ModelSettingsPageTests : IDisposable
             var repo = new OnlineTestRepository(_factory);
             var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
             await vm.LoadAsync();
+            vm.IsMatrixView = false;
 
             var page = new ModelSettingsPageView { DataContext = vm };
             page.Measure(new Size(1250, 900));
@@ -1791,6 +1795,7 @@ public class ModelSettingsPageTests : IDisposable
             var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
             await vm.LoadAsync();
             vm.CanEditModels = true;
+            vm.IsMatrixView = false;
 
             var page = new ModelSettingsPageView { DataContext = vm };
             page.Measure(new Size(1400, 900));
@@ -1852,6 +1857,7 @@ public class ModelSettingsPageTests : IDisposable
             var repo = new OnlineTestRepository(_factory);
             var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
             await vm.LoadAsync();
+            vm.IsMatrixView = false;
 
             var page = new ModelSettingsPageView { DataContext = vm };
             page.Measure(new Size(1400, 900));
@@ -1886,6 +1892,7 @@ public class ModelSettingsPageTests : IDisposable
             var repo = new OnlineTestRepository(_factory);
             var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
             await vm.LoadAsync();
+            vm.IsMatrixView = false;
 
             var page = new ModelSettingsPageView { DataContext = vm };
             page.Measure(new Size(1400, 900));
@@ -1911,6 +1918,7 @@ public class ModelSettingsPageTests : IDisposable
             var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
             await vm.LoadAsync();
             vm.CanEditModels = true;
+            vm.IsMatrixView = false;
 
             var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
             open.JudgesPower = false;
@@ -1926,7 +1934,9 @@ public class ModelSettingsPageTests : IDisposable
             page.Arrange(new Rect(0, 0, 1400, 900));
             page.UpdateLayout();
 
-            var subLabel = VisualDescendants(page).OfType<TextBlock>()
+            var tableView = VisualDescendants(page).OfType<Grid>()
+                .Single(g => g.Name == "StepTableView");
+            var subLabel = VisualDescendants(tableView).OfType<TextBlock>()
                 .Single(t => ReferenceEquals(t.DataContext, open) && t.Text == open.SubLabel);
             Assert.Equal(
                 (Brush)Application.Current.FindResource("Brush.Danger"),
@@ -1963,6 +1973,10 @@ public class ModelSettingsPageTests : IDisposable
             await vm.LoadAsync();
             vm.CanEditModels = true;
 
+            // 默认是矩阵 + 舒适密度；这里切回表格并先测紧凑档。
+            vm.IsMatrixView = false;
+            vm.IsComfortableDensity = false;
+
             var page = new ModelSettingsPageView { DataContext = vm };
             page.Measure(new Size(1400, 900));
             page.Arrange(new Rect(0, 0, 1400, 900));
@@ -1974,19 +1988,19 @@ public class ModelSettingsPageTests : IDisposable
             var timeBox = VisualDescendants(page).OfType<TextBox>().Single(b =>
                 ReferenceEquals(b.DataContext, open)
                 && BindingOperations.GetBinding(b, TextBox.TextProperty)?.Path.Path == "Time");
+            var rangeCell = VisualDescendants(page).OfType<RangeCell>()
+                .First(c => ReferenceEquals(c.DataContext, open));
+            var rangeBox = VisualDescendants(rangeCell).OfType<TextBox>().First();
 
             Assert.Equal(54d, rowGrid.Height);
             Assert.Equal(26d, timeBox.Height);
+            Assert.Equal(24d, rangeBox.Height);
 
             vm.IsComfortableDensity = true;
             page.UpdateLayout();
 
             Assert.Equal(62d, rowGrid.Height);
             Assert.Equal(28d, timeBox.Height);
-
-            var rangeCell = VisualDescendants(page).OfType<RangeCell>()
-                .First(c => ReferenceEquals(c.DataContext, open));
-            var rangeBox = VisualDescendants(rangeCell).OfType<TextBox>().First();
             Assert.Equal(26d, rangeBox.Height);
         });
 
@@ -1999,6 +2013,7 @@ public class ModelSettingsPageTests : IDisposable
             var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
             await vm.LoadAsync();
             vm.CanEditModels = true;
+            vm.IsMatrixView = false;
 
             var page = new ModelSettingsPageView { DataContext = vm };
             page.Measure(new Size(1400, 900));
@@ -2023,6 +2038,7 @@ public class ModelSettingsPageTests : IDisposable
             var repo = new OnlineTestRepository(_factory);
             var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
             await vm.LoadAsync();
+            vm.IsMatrixView = false;
 
             var page = new ModelSettingsPageView { DataContext = vm };
             page.Measure(new Size(1250, 900));
@@ -2038,6 +2054,78 @@ public class ModelSettingsPageTests : IDisposable
             page.UpdateLayout();
 
             Assert.Equal(Visibility.Visible, shadow.Visibility);
+        });
+
+    /// <summary>指标矩阵：默认表格；切换后表格隐藏、矩阵显示，6 行 × 5 步。</summary>
+    [Fact]
+    public Task Page_MatrixView_TogglesAndMirrorsStepData()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var tableView = VisualDescendants(page).OfType<Grid>().Single(g => g.Name == "StepTableView");
+            var matrixView = VisualDescendants(page).OfType<ScrollViewer>().Single(s => s.Name == "StepMatrixView");
+
+            // 默认：指标矩阵 + 舒适密度都选中。
+            Assert.True(vm.IsMatrixView);
+            Assert.True(vm.IsComfortableDensity);
+            Assert.Equal(Visibility.Collapsed, tableView.Visibility);
+            Assert.Equal(Visibility.Visible, matrixView.Visibility);
+            Assert.Equal(6, vm.StepMatrixRows.Count);
+            Assert.All(vm.StepMatrixRows, row => Assert.Equal(vm.StepRows.Count, row.Cells.Count));
+            Assert.Equal(30, VisualDescendants(matrixView).OfType<RangeCell>().Count());
+            Assert.False(vm.IsDirty);
+            Assert.Contains("Excel", vm.StepGridHintText);
+
+            // 取消勾选回到表格。
+            vm.IsMatrixView = false;
+            page.UpdateLayout();
+            Assert.Equal(Visibility.Visible, tableView.Visibility);
+            Assert.Equal(Visibility.Collapsed, matrixView.Visibility);
+            Assert.True(vm.IsComfortableDensity);
+        });
+
+    /// <summary>矩阵单元格编辑必须直接写回分步行，并触发脏状态。</summary>
+    [Fact]
+    public Task MatrixCell_EditWritesThroughToStepRow()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var powerRow = vm.StepMatrixRows.Single(r => r.ItemKey == JudgeItemKeys.Power);
+            var openCell = powerRow.Cells.Single(c => c.Row.Step == TestSteps.Open);
+
+            openCell.Hi = 850;
+            Assert.Equal(850d, vm.StepRows.Single(r => r.Step == TestSteps.Open).PowerHi);
+            Assert.True(vm.IsDirty);
+
+            openCell.IsJudged = false;
+            Assert.False(vm.StepRows.Single(r => r.Step == TestSteps.Open).JudgesPower);
+        });
+
+    /// <summary>步骤重排后，矩阵列顺序要同步重建。</summary>
+    [Fact]
+    public Task Matrix_RebuildsWhenStepOrderChanges()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo, new LegacyImporter(_factory));
+            await vm.LoadAsync();
+
+            var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            vm.MoveStepDownCommand.Execute(open);
+
+            Assert.Equal(TestSteps.Eta1, vm.StepMatrixRows[0].Cells[0].Row.Step);
+            Assert.Equal(TestSteps.Open, vm.StepMatrixRows[0].Cells[1].Row.Step);
         });
 
     /// <summary>逻辑树递归：DataTemplate 里的控件也在其中，够用来断言控件已实例化。</summary>

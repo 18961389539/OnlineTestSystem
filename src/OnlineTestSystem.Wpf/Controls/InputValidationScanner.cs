@@ -77,7 +77,9 @@ internal static class InputValidationScanner
         for (int i = 0; i < count; i++)
         {
             var child = VisualTreeHelper.GetChild(root, i);
-            if (child is UIElement { IsEnabled: false }) continue;
+            // 禁用或整棵折叠的子树都不参与校验：配方页表格/矩阵切换后，
+            // 隐藏视图里的输入框不能抢走“首个错误”的焦点。
+            if (child is UIElement { IsEnabled: false } or UIElement { Visibility: Visibility.Collapsed }) continue;
             yield return child;
             foreach (var nested in EnabledVisualDescendants(child)) yield return nested;
         }
