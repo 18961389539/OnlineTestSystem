@@ -3,6 +3,17 @@ using OnlineTestSystem.Core.Models;
 
 namespace OnlineTestSystem.Hardware.Mock;
 
+/// <summary>四缸堵孔机型的气路状态：每个测量工况只留一个孔通气，全堵为全部气缸伸出。</summary>
+public enum MockAirflowState
+{
+    Unknown = 0,
+    Open,
+    Eta1,
+    Eta2,
+    Eta3,
+    Vacuum
+}
+
 public sealed class MockHardwareState
 {
     private readonly object _sync = new();
@@ -16,7 +27,7 @@ public sealed class MockHardwareState
 
     public bool CleanerPoweredOn { get; set; }
 
-    // ── IO 模块仿真状态（8 进 8 出）──
+    // ── IO 模块仿真状态（16 出 8 入）──
     /// <summary>当前通道映射：仿真按映射识别气缸/指示灯通道，跟随系统设置变化。</summary>
     public IoChannelMapping IoMap { get; set; } = IoChannelMapping.Default;
 
@@ -53,6 +64,22 @@ public sealed class MockHardwareState
     // 语义化访问（按当前映射取通道，供仿真读数与测试使用）
     public bool OpenCylinderOn { get => IsOutputOn(IoMap.OpenCylinder); set => SetOutput(IoMap.OpenCylinder, value); }
     public bool EtaCylinderOn { get => IsOutputOn(IoMap.EtaCylinder); set => SetOutput(IoMap.EtaCylinder, value); }
+    public bool EtaCylinder2On { get => IsOutputOn(IoMap.EtaCylinder2); set => SetOutput(IoMap.EtaCylinder2, value); }
+    public bool EtaCylinder3On { get => IsOutputOn(IoMap.EtaCylinder3); set => SetOutput(IoMap.EtaCylinder3, value); }
+
+    /// <summary>
+    /// 由四只堵孔缸的通断还原当前气路状态（true = 伸出 = 堵孔）：
+    /// 恰好三只堵、留一只通气分别对应全开/效率1/效率2/效率3；四只全堵对应真空（全闭）。
+    /// </summary>
+    public MockAirflowState AirflowState => (OpenCylinderOn, EtaCylinderOn, EtaCylinder2On, EtaCylinder3On) switch
+    {
+        (false, true, true, true) => MockAirflowState.Open,
+        (true, false, true, true) => MockAirflowState.Eta1,
+        (true, true, false, true) => MockAirflowState.Eta2,
+        (true, true, true, false) => MockAirflowState.Eta3,
+        (true, true, true, true) => MockAirflowState.Vacuum,
+        _ => MockAirflowState.Unknown
+    };
     public bool RedLightOn { get => IsOutputOn(IoMap.RedLight); set => SetOutput(IoMap.RedLight, value); }
     public bool GreenLightOn { get => IsOutputOn(IoMap.GreenLight); set => SetOutput(IoMap.GreenLight, value); }
 
@@ -198,7 +225,7 @@ public sealed class MockIOController : IIOController
 
     public Task<bool> SetBitmaskAsync(int bitmask, CancellationToken ct = default)
     {
-        if (bitmask is < 0 or > 0xFF) return Task.FromResult(false);
+        if (bitmask is < 0 or > 0xFFFF) return Task.FromResult(false);
         _state.SetOutputMask(bitmask);
         return Task.FromResult(true);
     }
@@ -212,7 +239,7 @@ public sealed class MockIOController : IIOController
     public Task<bool> SetChannelModeAsync(int channel, IoChannelMode mode, CancellationToken ct = default)
     {
         if (channel is < 1 or > IoChannelMapping.OutputChannelCount)
-            throw new ArgumentOutOfRangeException(nameof(channel), "Channel must be 1..8.");
+            throw new ArgumentOutOfRangeException(nameof(channel), "Channel must be 1..16.");
         if (!Enum.IsDefined(mode)) return Task.FromResult(false);
         _state.IoChannelModes[channel - 1] = mode;
         return Task.FromResult(true);
@@ -221,7 +248,7 @@ public sealed class MockIOController : IIOController
     public Task<IoChannelMode?> ReadChannelModeAsync(int channel, CancellationToken ct = default)
     {
         if (channel is < 1 or > IoChannelMapping.OutputChannelCount)
-            throw new ArgumentOutOfRangeException(nameof(channel), "Channel must be 1..8.");
+            throw new ArgumentOutOfRangeException(nameof(channel), "Channel must be 1..16.");
         return Task.FromResult<IoChannelMode?>(_state.IoChannelModes[channel - 1]);
     }
 
@@ -266,11 +293,13 @@ public sealed class MockPressureMeter : IPressureMeter
         _state.SyncPowerState();
         if (!_state.CleanerPoweredOn) return Task.FromResult<double?>(0.0);
 
-        double baseKpa = (_state.OpenCylinderOn, _state.EtaCylinderOn) switch
+        double baseKpa = _state.AirflowState switch
         {
-            (false, true) => 1.85,  // 全开
-            (true, false) => 11.20, // 效率1
-            (true, true) => 16.80,  // 全闭真空度
+            MockAirflowState.Open => 1.85,     // 全开
+            MockAirflowState.Eta1 => 11.20,    // 效率1
+            MockAirflowState.Eta2 => 13.40,    // 效率2（孔径更小，真空度更高）
+            MockAirflowState.Eta3 => 8.40,     // 效率3（孔径更大，真空度更低）
+            MockAirflowState.Vacuum => 16.80,  // 全闭真空度
             _ => 2.10
         };
         double noise = (Random.Shared.NextDouble() - 0.5) * 0.04;
@@ -315,11 +344,13 @@ public sealed class MockElectricMeter : IElectricMeter
             return Task.FromResult<ElectricReading?>(new ElectricReading(Math.Round(vol, 2), 0.00, 0.00, 50));
         }
 
-        var (cur, pow) = (_state.OpenCylinderOn, _state.EtaCylinderOn) switch
+        var (cur, pow) = _state.AirflowState switch
         {
-            (false, true) => (3.45, 690.0), // 全开
-            (true, false) => (3.08, 615.0), // 效率1
-            (true, true) => (2.45, 495.0),  // 全闭
+            MockAirflowState.Open => (3.45, 690.0),    // 全开
+            MockAirflowState.Eta1 => (3.08, 615.0),    // 效率1
+            MockAirflowState.Eta2 => (2.95, 590.0),    // 效率2
+            MockAirflowState.Eta3 => (3.20, 640.0),    // 效率3
+            MockAirflowState.Vacuum => (2.45, 495.0),  // 全闭
             _ => (3.40, 680.0)
         };
 

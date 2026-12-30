@@ -58,11 +58,6 @@ public sealed class ConfigPackageService
 
         var settings = await db.RuntimeSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new AppRuntimeSettings();
 
-        // v1 遗留字段（测试口径/条码/标签规格）取「当前激活配方」的值：
-        // 全局列只是新建配方的默认值来源，导出时多半已经过期。
-        var activeModel = models.FirstOrDefault(m =>
-            string.Equals(m.ModelName, settings.ActiveModelName, StringComparison.OrdinalIgnoreCase));
-
         return new ConfigPackage
         {
             AppVersion = appVersion,
@@ -71,7 +66,7 @@ public sealed class ConfigPackageService
             Note = note?.Trim() ?? string.Empty,
             Models = models,
             Calibrations = calibrations,
-            Settings = ConfigSettings.From(settings, activeModel)
+            Settings = ConfigSettings.From(settings)
         };
     }
 
@@ -142,7 +137,7 @@ public sealed class ConfigPackageService
         if (!string.Equals(package.Schema, ConfigPackageConstants.SchemaName, StringComparison.Ordinal))
             issues.Add(new ConfigValidationIssue(ConfigErrorCodes.Schema, package.Schema ?? string.Empty));
 
-        if (package.SchemaVersion is < 1 or > ConfigPackageConstants.CurrentSchemaVersion)
+        if (package.SchemaVersion != ConfigPackageConstants.CurrentSchemaVersion)
             issues.Add(new ConfigValidationIssue(ConfigErrorCodes.Version, package.SchemaVersion.ToString()));
 
         if (package.Models.Count == 0 && package.Calibrations.Count == 0)
@@ -165,9 +160,11 @@ public sealed class ConfigPackageService
                 continue;
             }
 
-            // v3：限值按步骤逐项校验。只校验该步骤实际参与判定的指标，
-            // 未判定的项（例如全闭的风量）不设约束，避免旧包里 0/0 被误判成非法。
-            bool limitsOk = model.StepLimits.All(s =>
+            // 限值按步骤逐项校验。只校验该步骤实际参与判定的指标，
+            // 未判定的项（例如全闭的风量）不设约束；每个步骤都必须有独立限值。
+            bool allStepsPresent = TestSteps.All.All(step => model.StepLimits.Any(
+                s => string.Equals(s.Step, step, StringComparison.OrdinalIgnoreCase)));
+            bool limitsOk = allStepsPresent && model.StepLimits.All(s =>
                 (!TestSteps.JudgesPower(s.Step) || s.PowerLo <= s.PowerHi)
                 && (!TestSteps.JudgesCurrent(s.Step) || s.CurLo <= s.CurHi)
                 && (!TestSteps.JudgesFlow(s.Step) || s.QLo <= s.QHi)
@@ -199,12 +196,28 @@ public sealed class ConfigPackageService
                 || ((model.RatedVoltageMin > 0 || model.RatedVoltageMax > 0) && !model.HasRatedVoltageRange))
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelVoltage, name));
 
-            // 标签尺寸与 DC 口径自 v2 起按机型存放，校验也必须逐机型做，不能再只看全局。
             if (model.LabelWidthMm is < 20 or > 150 || model.LabelHeightMm is < 15 or > 150)
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.LabelSize, name));
 
-            if (model.DcVoltageThreshold <= 0 || model.DcSeriesMultiplier < 1)
-                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.DcSettings, name));
+            // 环境允许范围随配方走：非法范围会让引擎无法区分「传感器故障」与「实际超限」，
+            // 导入阶段就拦截，避免现场以默认范围继续生产。
+            if (!model.EnvironmentRange.IsValid
+                || !Enum.IsDefined(model.EnvironmentRequirementMode))
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.EnvDefaults, name));
+
+            // 终态前置条件（v3.8）：仅测量模式不能与申报值判定并存；
+            // 非仅测量模式的每个启用步骤必须有判定项；申报值所需步骤必须启用。
+            if (model.MeasurementOnlyMode && model.DeclaredValuesParticipateInJudgement)
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelVerdict, name));
+            if (model.DeclaredValuesParticipateInJudgement
+                && ((model.DeclaredInputPowerW > 0 && !model.EnableOpenTest)
+                    || ((model.DeclaredSuctionPowerW > 0 || model.DeclaredEfficiencyPct > 0)
+                        && !(model.EnableEta1Test || model.EnableEta2Test || model.EnableEta3Test))))
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelVerdict, name));
+            if (!model.MeasurementOnlyMode
+                && model.EffectiveStepOrder.Where(model.IsStepEnabled)
+                    .Any(step => model.GetStepLimit(step).EffectiveItems.Count == 0))
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelVerdict, name));
 
             if (model.CalibrationProfileKey is not ("" or "Amend3a" or "Amend3b"))
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.CalibrationKey, model.CalibrationProfileKey ?? string.Empty));
@@ -225,7 +238,8 @@ public sealed class ConfigPackageService
 
         var s = package.Settings;
         if (s.DefaultTempC is < -20 or > 60 || s.DefaultHumidityRh is < 0 or > 100
-            || s.DefaultPressureKpa is < 80 or > 110)
+            || s.DefaultPressureKpa is < 80 or > 110
+            || !Enum.IsDefined(s.EnvironmentProcessingPolicy))
         {
             issues.Add(new ConfigValidationIssue(ConfigErrorCodes.EnvDefaults));
         }
@@ -399,20 +413,6 @@ public sealed class ConfigPackageService
         package.Models ??= new List<VacuumModelSetting>();
         package.Calibrations ??= new List<CalibrationProfile>();
         package.Settings ??= new ConfigSettings();
-
-        // v1 → v2：旧包把「测试项开关 / 真空口径 / DC 缩放 / 标签尺寸 / 条码」放在 Settings 上。
-        // v2 起这些参数随配方走，机型里没有值就用旧包的全局值补齐，
-        // 否则导入后所有机型会退化成实体默认值（例如 DC 阈值 0 导致串联系数失效）。
-        if (package.SchemaVersion < 2)
-        {
-            foreach (var model in package.Models)
-                package.Settings.ApplyLegacyTestSettingsTo(model);
-        }
-
-        // v2 → v3：旧包只有整机一套限值。给每个步骤复制一份，行为与升级前一致；
-        // 现场再按实际孔板逐档调整。幂等：包里已经带了分步限值的不受影响。
-        foreach (var model in package.Models)
-            model.EnsureStepLimits();
     }
 
     private static void CopyModel(VacuumModelSetting source, VacuumModelSetting target)

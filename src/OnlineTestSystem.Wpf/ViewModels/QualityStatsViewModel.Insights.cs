@@ -46,6 +46,20 @@ public sealed partial class QualityStatsViewModel
         }
     }
 
+    private async Task EnsureSpcAsync()
+    {
+        if (Spc == null) return;
+
+        try
+        {
+            await Spc.EnsureLoadedAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Quality SPC analysis load failed");
+        }
+    }
+
     partial void OnTargetYieldChanged(double value)
     {
         // 目标基准只影响展示，不需要重新查库

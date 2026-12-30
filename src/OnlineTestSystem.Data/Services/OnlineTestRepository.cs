@@ -29,8 +29,11 @@ public sealed record HistoryRecordQuery(
     string? ItemKey = null,
     bool ItemMustBeNg = false,
     string? SpecVersionKey = null,
-    bool LegacySpecOnly = false,
-    string? Standard = null);
+
+    string? Standard = null,
+
+    /// <summary>精确记录号（SPC 异常点下钻）；为空时不过滤。</summary>
+    string? RecId = null);
 
 /// <summary>一次历史分页查询的记录与全量计数。</summary>
 public sealed record HistoryRecordPage(
@@ -353,6 +356,7 @@ public sealed class OnlineTestRepository
         existing.DefaultTempC = settings.DefaultTempC;
         existing.DefaultHumidityRh = settings.DefaultHumidityRh;
         existing.DefaultPressureKpa = settings.DefaultPressureKpa;
+        existing.EnvironmentProcessingPolicy = settings.EnvironmentProcessingPolicy;
         existing.Language = settings.Language;
         existing.LabelPrinterName = settings.LabelPrinterName;
         existing.AutoReconnect = settings.AutoReconnect;
@@ -691,6 +695,11 @@ public sealed class OnlineTestRepository
             string standard = query.Standard.Trim();
             q = q.Where(x => x.Standard == standard);
         }
+        if (!string.IsNullOrWhiteSpace(query.RecId))
+        {
+            string recId = query.RecId.Trim();
+            q = q.Where(x => x.RecId == recId);
+        }
         return q;
     }
 
@@ -709,8 +718,7 @@ public sealed class OnlineTestRepository
 
     private static bool RequiresRecordAnalysis(HistoryRecordQuery query)
         => !string.IsNullOrWhiteSpace(query.ItemKey)
-           || !string.IsNullOrWhiteSpace(query.SpecVersionKey)
-           || query.LegacySpecOnly;
+           || !string.IsNullOrWhiteSpace(query.SpecVersionKey);
 
     private static async Task<List<TestRecord>> FilterAnalyzedRecordsAsync(
         AppDbContext db,
@@ -721,19 +729,12 @@ public sealed class OnlineTestRepository
         var records = await candidates.ToListAsync(ct);
         if (records.Count == 0) return records;
 
-        var models = await db.VacuumSettings.AsNoTracking()
-            .Include(x => x.StepLimits)
-            .ToListAsync(ct);
-        var modelByName = models
-            .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var builder = new TestReportDataBuilder();
 
         var filtered = new List<TestRecord>(records.Count);
         foreach (var record in records)
         {
             var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
-            if (query.LegacySpecOnly && snapshot != null) continue;
             if (!string.IsNullOrWhiteSpace(query.SpecVersionKey))
             {
                 if (snapshot == null
@@ -746,8 +747,7 @@ public sealed class OnlineTestRepository
 
             if (!string.IsNullOrWhiteSpace(query.ItemKey))
             {
-                modelByName.TryGetValue(record.ModelName ?? string.Empty, out var model);
-                var items = builder.BuildMeasuredItems(record, model);
+                var items = builder.BuildMeasuredItems(record);
                 if (string.Equals(
                         query.ItemKey,
                         QualityStatisticsKeys.UnknownReason,
@@ -786,5 +786,150 @@ public sealed class OnlineTestRepository
                 count++;
         }
         return count;
+    }
+
+    // ── 原始采样数据（TestRun / TestStepRecord / TestSample / TestEvent / 计算与设备快照）──
+
+    /// <summary>保存一次测试的原始运行数据。按 RecId 幂等：已存在则直接返回，不重复插入。</summary>
+    public async Task SaveTestRunAsync(TestRunData data, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (string.IsNullOrWhiteSpace(data.Run.RecId))
+            throw new ArgumentException("TestRun.RecId is required.", nameof(data));
+
+        using var statisticsWrite = await DatabaseWriteGate.EnterStatisticsAsync(ct);
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        if (await db.TestRuns.AsNoTracking().AnyAsync(x => x.RecId == data.Run.RecId, ct))
+            return;
+
+        data.Run.CreatedAt = data.Run.CreatedAt == default ? DateTime.Now : data.Run.CreatedAt;
+        data.Run.SampleCount = data.Samples.Count;
+        data.Run.AbnormalSampleCount = data.Samples.Count(x =>
+            !string.Equals(x.Quality, "Ok", StringComparison.OrdinalIgnoreCase));
+        data.Run.StepCount = data.Steps.Count;
+        db.TestRuns.Add(data.Run);
+
+        foreach (var step in data.Steps)
+        {
+            step.RunRecId = data.Run.RecId;
+            db.TestStepRecords.Add(step);
+        }
+        foreach (var sample in data.Samples)
+        {
+            sample.RunRecId = data.Run.RecId;
+            db.TestSamples.Add(sample);
+        }
+        foreach (var ev in data.Events)
+        {
+            ev.RunRecId = data.Run.RecId;
+            db.TestEvents.Add(ev);
+        }
+        if (data.Calculation != null)
+        {
+            data.Calculation.RunRecId = data.Run.RecId;
+            db.TestCalculationSnapshots.Add(data.Calculation);
+        }
+        if (data.Device != null)
+        {
+            data.Device.RunRecId = data.Run.RecId;
+            db.TestDeviceSnapshots.Add(data.Device);
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<TestRun?> GetTestRunAsync(string recId, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.TestRuns.AsNoTracking().FirstOrDefaultAsync(x => x.RecId == recId, ct);
+    }
+
+    public async Task<TestRunData?> GetTestRunDataAsync(string recId, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        var run = await db.TestRuns.AsNoTracking().FirstOrDefaultAsync(x => x.RecId == recId, ct);
+        if (run == null) return null;
+
+        var data = new TestRunData
+        {
+            Run = run,
+            Steps = await db.TestStepRecords.AsNoTracking()
+                .Where(x => x.RunRecId == recId).OrderBy(x => x.StepOrder).ThenBy(x => x.Id).ToListAsync(ct),
+            Samples = await db.TestSamples.AsNoTracking()
+                .Where(x => x.RunRecId == recId).OrderBy(x => x.ElapsedMs).ThenBy(x => x.Sequence).ToListAsync(ct),
+            Events = await db.TestEvents.AsNoTracking()
+                .Where(x => x.RunRecId == recId).OrderBy(x => x.ElapsedMs).ThenBy(x => x.Id).ToListAsync(ct),
+            Calculation = await db.TestCalculationSnapshots.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.RunRecId == recId, ct),
+            Device = await db.TestDeviceSnapshots.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.RunRecId == recId, ct)
+        };
+        // 数据质量报告落库在计算快照中（算法参数/方法/逐信号结果），读取时还原为结构化对象。
+        data.DataQuality = DataQualityReportJson.Deserialize(data.Calculation?.DataQualityJson);
+        return data;
+    }
+
+    public async Task<List<TestSample>> GetTestSamplesAsync(string recId, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.TestSamples.AsNoTracking()
+            .Where(x => x.RunRecId == recId).OrderBy(x => x.ElapsedMs).ThenBy(x => x.Sequence).ToListAsync(ct);
+    }
+
+    public async Task<List<TestStepRecord>> GetTestStepsAsync(string recId, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.TestStepRecords.AsNoTracking()
+            .Where(x => x.RunRecId == recId).OrderBy(x => x.StepOrder).ThenBy(x => x.Id).ToListAsync(ct);
+    }
+
+    public async Task<List<TestEvent>> GetTestEventsAsync(string recId, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.TestEvents.AsNoTracking()
+            .Where(x => x.RunRecId == recId).OrderBy(x => x.ElapsedMs).ThenBy(x => x.Id).ToListAsync(ct);
+    }
+
+    public async Task<long> GetTestRunArchiveBytesAsync(CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.TestRuns.AsNoTracking().SumAsync(x => (long?)x.ArchiveBytes, ct) ?? 0;
+    }
+
+    /// <summary>为对比功能挑选参考运行：优先同机型相反结果（OK ↔ NG），其次同 SN 最近一次。</summary>
+    public async Task<TestRun?> FindComparisonRunAsync(TestRecord record, CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        string opposite = string.Equals(record.TestValue, "OK", StringComparison.OrdinalIgnoreCase) ? "NG" : "OK";
+
+        var candidate = await db.TestRuns.AsNoTracking()
+            .Where(x => x.RecId != record.RecId && x.ModelName == record.ModelName
+                        && x.TestValue == opposite)
+            .OrderByDescending(x => x.StartedAt)
+            .FirstOrDefaultAsync(ct);
+        if (candidate != null) return candidate;
+
+        if (!string.IsNullOrWhiteSpace(record.Sn))
+        {
+            candidate = await db.TestRuns.AsNoTracking()
+                .Where(x => x.RecId != record.RecId && x.Sn == record.Sn)
+                .OrderByDescending(x => x.StartedAt)
+                .FirstOrDefaultAsync(ct);
+            if (candidate != null) return candidate;
+        }
+
+        return await db.TestRuns.AsNoTracking()
+            .Where(x => x.RecId != record.RecId && x.ModelName == record.ModelName)
+            .OrderByDescending(x => x.StartedAt)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    public async Task<TestRunComparison?> CompareTestRunsAsync(
+        string recIdA, string recIdB, CancellationToken ct = default)
+    {
+        var a = await GetTestRunDataAsync(recIdA, ct);
+        var b = await GetTestRunDataAsync(recIdB, ct);
+        return a == null || b == null ? null : TestRunComparer.Compare(a, b);
     }
 }

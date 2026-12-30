@@ -37,16 +37,18 @@ public class TestPlanTests
     }
 
     [Fact]
-    public void Channels_MatchLegacyEngineBitForBit()
+    public void Channels_AreCylinderOnlyAndNeverTouchReleaseLights()
     {
-        // 默认 8 进 8 出接线：Y3 全开气缸、Y4 效率气缸、Y6 绿灯、Y7 红灯。
-        // 旧版引擎 1/2/3/4 路的动作逐位映射到 3/4/7/6：
-        // Eta2 与 Open 同为 Y3 关 Y4 通；Eta3 会额外动到红灯关、绿灯通。
-        Assert.Equal([(3, false), (4, true)], TestSteps.Channels(TestSteps.Open));
-        Assert.Equal([(3, true), (4, false)], TestSteps.Channels(TestSteps.Eta1));
-        Assert.Equal([(3, false), (4, true)], TestSteps.Channels(TestSteps.Eta2));
-        Assert.Equal([(3, false), (4, false), (7, false), (6, true)], TestSteps.Channels(TestSteps.Eta3));
-        Assert.Equal([(3, true), (4, true)], TestSteps.Channels(TestSteps.Vac));
+        // 默认接线：Y3 全开气缸、Y4 效率1气缸、Y9 效率2气缸、Y10 效率3气缸、Y6 绿灯、Y7 红灯。
+        // 四只缸均为堵孔缸（true = 伸出 = 堵孔）：每个工况只留目标孔通气，其余三孔堵住；Vac 四只全堵。
+        Assert.Equal([(3, false), (4, true), (9, true), (10, true)], TestSteps.Channels(TestSteps.Open));
+        Assert.Equal([(3, true), (4, false), (9, true), (10, true)], TestSteps.Channels(TestSteps.Eta1));
+        Assert.Equal([(3, true), (4, true), (9, false), (10, true)], TestSteps.Channels(TestSteps.Eta2));
+        Assert.Equal([(3, true), (4, true), (9, true), (10, false)], TestSteps.Channels(TestSteps.Eta3));
+        Assert.Equal([(3, true), (4, true), (9, true), (10, true)], TestSteps.Channels(TestSteps.Vac));
+
+        foreach (string step in TestSteps.All)
+            Assert.DoesNotContain(TestSteps.Channels(step), c => c.Channel is 5 or 6 or 7);
     }
 
     [Fact]
@@ -60,10 +62,15 @@ public class TestPlanTests
             RedLight = 4
         };
 
-        Assert.Equal([(1, false), (2, true)], TestSteps.Channels(TestSteps.Open, map));
-        Assert.Equal([(1, true), (2, false)], TestSteps.Channels(TestSteps.Eta1, map));
-        Assert.Equal([(1, false), (2, false), (4, false), (3, true)], TestSteps.Channels(TestSteps.Eta3, map));
-        Assert.Equal([(1, true), (2, true)], TestSteps.Channels(TestSteps.Vac, map));
+        // 效率2/3 沿用默认 Y9/Y10
+        Assert.Equal([(1, false), (2, true), (9, true), (10, true)], TestSteps.Channels(TestSteps.Open, map));
+        Assert.Equal([(1, true), (2, false), (9, true), (10, true)], TestSteps.Channels(TestSteps.Eta1, map));
+        Assert.Equal([(1, true), (2, true), (9, false), (10, true)], TestSteps.Channels(TestSteps.Eta2, map));
+        Assert.Equal([(1, true), (2, true), (9, true), (10, false)], TestSteps.Channels(TestSteps.Eta3, map));
+        Assert.Equal([(1, true), (2, true), (9, true), (10, true)], TestSteps.Channels(TestSteps.Vac, map));
+
+        foreach (string step in TestSteps.All)
+            Assert.DoesNotContain(TestSteps.Channels(step, map), c => c.Channel is 3 or 4 or 5);
     }
 
     [Fact]

@@ -17,7 +17,7 @@ public class TestEngineShutdownTests
     {
         await using var hw = new HardwareManager();
         await using var io = new HangingIoController();
-        var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi)
+        var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource)
         {
             OutputShutdownTimeout = TimeSpan.FromMilliseconds(200)
         };
@@ -42,7 +42,7 @@ public class TestEngineShutdownTests
     {
         await using var hw = new HardwareManager();
         await using var io = new HangingIoController();
-        var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi)
+        var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource)
         {
             OutputShutdownTimeout = TimeSpan.FromSeconds(30)
         };

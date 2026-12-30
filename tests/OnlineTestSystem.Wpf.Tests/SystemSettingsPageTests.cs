@@ -114,7 +114,7 @@ public class SystemSettingsPageTests : IDisposable
             page.UpdateLayout();
             Assert.Equal(Visibility.Visible, realPanel.Visibility);
             Assert.Equal(Visibility.Collapsed, mockPanel.Visibility);
-            Assert.EndsWith("/ 3", vm.ReadyDevicesFractionText);
+            Assert.EndsWith("/ 5", vm.ReadyDevicesFractionText);
         });
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

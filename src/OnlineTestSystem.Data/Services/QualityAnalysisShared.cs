@@ -26,14 +26,6 @@ internal static class QualityAnalysisShared
 
     public static bool IsOk(TestRecord record) => IsOk(record.TestValue);
 
-    public static VacuumModelSetting? FindModel(
-        IReadOnlyDictionary<string, VacuumModelSetting> modelByName,
-        string? modelName)
-    {
-        if (string.IsNullOrWhiteSpace(modelName)) return null;
-        return modelByName.TryGetValue(modelName, out var model) ? model : null;
-    }
-
     /// <summary>测量项在界面/报表里的固定顺序；未知项排到最后。</summary>
     public static int ItemOrder(string key)
     {
@@ -41,15 +33,10 @@ internal static class QualityAnalysisShared
         return index < 0 ? int.MaxValue : index;
     }
 
-    /// <summary>把一条记录的实测值摊平成「指标键 → 测量项」，限值按所在机型的配方解析。</summary>
-    public static IReadOnlyDictionary<string, MeasuredItem> BuildItemMap(
-        TestRecord record,
-        IReadOnlyDictionary<string, VacuumModelSetting> models)
-    {
-        models.TryGetValue(record.ModelName ?? string.Empty, out var model);
-        return Builder.BuildMeasuredItems(record, model)
+    /// <summary>把一条记录的实测值摊平成「指标键 → 测量项」，限值取自记录冻结的规格快照。</summary>
+    public static IReadOnlyDictionary<string, MeasuredItem> BuildItemMap(TestRecord record)
+        => Builder.BuildMeasuredItems(record)
             .ToDictionary(item => item.Key, StringComparer.OrdinalIgnoreCase);
-    }
 
     /// <summary>
     /// 按机型 / 产线筛选记录。

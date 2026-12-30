@@ -174,9 +174,9 @@ public sealed partial class QualityStatsViewModel
             var item = new CapabilityItemView
             {
                 ModelName = row.ModelName,
-                SpecText = row.LimitsFromSnapshot && row.SpecFrom is { } specFrom
+                SpecText = row.SpecFrom is { } specFrom
                     ? Loc.F("QaSpecFrom", "From {0:MM-dd HH:mm}", specFrom)
-                    : Loc.T("QaSpecNoSnapshot", "No snapshot · current limits"),
+                    : string.Empty,
                 ItemKey = row.ItemKey,
                 ItemLabel = ItemLabel(row.ItemKey),
                 CountText = row.Count.ToString(CultureInfo.InvariantCulture),
@@ -193,8 +193,7 @@ public sealed partial class QualityStatsViewModel
                     ? string.Empty
                     : Loc.F("QaSampleWarn", "Only {0} samples; {1}+ recommended",
                         row.Count, QualityStatisticsService.RecommendedCapabilitySamples),
-                SpecVersionKey = row.SpecVersionKey,
-                LegacySpecOnly = row.LegacySpecOnly
+                SpecVersionKey = row.SpecVersionKey
             };
 
             if (index == null)

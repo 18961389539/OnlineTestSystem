@@ -104,11 +104,11 @@ public class CalibrationMathTests
             RawP2: 98.7654,
             RawEta: 21.6042,
             CorrectH: 12.3456,
-            UnitIsLiterPerSec: true);
+            FlowUnit: FlowUnit.LiterPerSecond);
 
         var applied = CalibrationMath.Apply(profile, sample);
 
-        Assert.Equal(CalibrationMath.ApplyFlow(profile, sample.Flow_Ls, sample.Flow_M3Min, true), applied.Flow);
+        Assert.Equal(CalibrationMath.ApplyFlow(profile, sample.Flow_Ls, sample.Flow_M3Min, FlowUnit.LiterPerSecond), applied.Flow);
         Assert.Equal(CalibrationMath.ApplyPower(profile, sample.Power), applied.Power);
         Assert.Equal(CalibrationMath.ApplyCurrent(profile, sample.Current), applied.Current);
         Assert.Equal(CalibrationMath.ApplyInletPower(profile, sample.RawP2), applied.InletPower);
@@ -121,7 +121,7 @@ public class CalibrationMathTests
     {
         // 全是 1.0 的档位只应做取整，不应改变数量级：这也是"默认不修正"的语义。
         var profile = Profile();
-        var sample = new CalibrationRawSample(10, 0.6, 100, 1, 50, 20, 30, true);
+        var sample = new CalibrationRawSample(10, 0.6, 100, 1, 50, 20, 30, FlowUnit.LiterPerSecond);
 
         var applied = CalibrationMath.Apply(profile, sample);
 

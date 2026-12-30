@@ -1,0 +1,92 @@
+using OnlineTestSystem.Core.Models;
+
+namespace OnlineTestSystem.Core.Services;
+
+/// <summary>全开步骤：孔板 OpenHosize，判六项（含吸入功率/效率）。</summary>
+public sealed class OpenFlowTestStep : ITestStep
+{
+    public string StepId => TestSteps.Open;
+
+    public async Task<StepResult> ExecuteAsync(TestContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var model = context.Model;
+        var calibration = context.Calibration;
+        var record = context.Record;
+
+        if (!await context.ApplyStepChannelsAsync(StepId, cancellationToken))
+            return StepResult.Failed(context.L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"));
+
+        if (!await context.WaitPhaseAsync(
+                context.L("StepFullOpen", "Full Open Test"),
+                TestSteps.Duration(model, StepId),
+                cancellationToken))
+            return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrPowerOff", "Power Off - Test Fail"));
+
+        var samples = await context.CollectSamplesAsync(
+            3, calibration.KShutH, applyShutH: false, cancellationToken);
+        if (samples == null)
+            return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrSample", "Sample Error - Test Fail"));
+
+        var avgElec = samples.Value.AvgElectric;
+        var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, model.LegacyDivideMaxHBy3);
+        var res = AirParaCalculator.ComputeIec(new IecComputeInput(
+            TestSteps.HoleSize(model, StepId),
+            avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
+            model.EffectiveTestVoltage, context.Environment.Temperature, context.Environment.Humidity,
+            context.Environment.AtmosphericPressure));
+
+        double rawEta = AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power);
+
+        // 系数作用点统一走 CalibrationMath：标定页的试算预览用的是同一份实现，
+        // 界面另写一遍必然与实际判定漂移。
+        double qVal = CalibrationMath.ApplyFlow(calibration, res.TestQ_Ls, res.TestQ_M3Min, model.FlowUnit);
+        double pVal = CalibrationMath.ApplyPower(calibration, avgElec.Power);
+        double curVal = CalibrationMath.ApplyCurrent(calibration, avgElec.Current);
+        double vacVal = CalibrationMath.ApplyVacuum(res.CorrectH, model.VacuumUnit);
+        // 全开阶段同样能算出吸入功率与效率（同一组压力/功率/孔径），以前只是没记录。
+        double openP2 = CalibrationMath.ApplyInletPower(calibration, res.TestP2);
+        double openEta = CalibrationMath.ApplyEfficiency(calibration, rawEta);
+
+        // 留存"系数生效前"的一组读数：标定页据此做 What-If，不改任何判定路径。
+        context.LastRawSample = new CalibrationRawSample(
+            Flow_Ls: res.TestQ_Ls,
+            Flow_M3Min: res.TestQ_M3Min,
+            Power: avgElec.Power,
+            Current: avgElec.Current,
+            RawP2: res.TestP2,
+            RawEta: rawEta,
+            CorrectH: res.CorrectH,
+            FlowUnit: model.FlowUnit);
+
+        var limits = model.GetStepLimit(StepId);
+        var qStatus = context.JudgeIf(limits, JudgeItemKeys.Flow, qVal, limits.QLo, limits.QHi);
+        var pStatus = context.JudgeIf(limits, JudgeItemKeys.Power, pVal, limits.PowerLo, limits.PowerHi);
+        var cStatus = context.JudgeIf(limits, JudgeItemKeys.Current, curVal, limits.CurLo, limits.CurHi);
+        context.JudgeIf(limits, JudgeItemKeys.Vacuum, vacVal, limits.VacLo, limits.VacHi);
+        context.JudgeIf(limits, JudgeItemKeys.InletPower, openP2, limits.P2Lo, limits.P2Hi);
+        context.JudgeIf(limits, JudgeItemKeys.InletEfficiency, openEta, limits.EfficLo, limits.EfficHi);
+
+        record.TestQ = Math.Round(qVal, 2);
+        record.TestOpenPower = Math.Round(pVal, 2);
+        record.TestOpenCurrent = Math.Round(curVal, 2);
+        record.TestOpenVac = vacVal;
+        record.TestOpenP2 = Math.Round(openP2, 2);
+        record.TestOpenEta = Math.Round(openEta, 2);
+
+        context.Publish(context.CurrentSnapshot with
+        {
+            ElapsedSeconds = (int)(DateTime.UtcNow - context.StartedAt).TotalSeconds,
+            StepMessage = context.L("StepFullOpenFinish", "Full Open Test Finish"),
+            StepIndex = context.StepIndex,
+            TotalSteps = context.TotalSteps,
+            StepProgress = 1,
+            StepRemainingSeconds = 0,
+            OpenFlow = MeasuredField.FromValue(qVal, qStatus),
+            OpenPower = MeasuredField.FromValue(pVal, pStatus),
+            OpenCurrent = MeasuredField.FromValue(curVal, cStatus),
+            StepJudgements = context.Judgements.ToArray()
+        });
+        return StepResult.Ok();
+    }
+}

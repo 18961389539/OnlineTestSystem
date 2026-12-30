@@ -2,7 +2,6 @@ namespace OnlineTestSystem.Core.Models;
 
 /// <summary>
 /// 配方适用的性能测试标准 / 市场。决定默认测试电压、频率、风量与真空度单位以及报表口径。
-/// 老配方与老记录缺省为 CN（国标），保持升级前行为不变。
 /// </summary>
 public enum TestStandard
 {
@@ -19,19 +18,6 @@ public enum FlowUnit
     LiterPerSecond = 0,
     CubicMeterPerMinute = 1,
     Cfm = 2
-}
-
-/// <summary>
-/// 测试供电方式：
-/// Auto = 已启用且已连接的程控电源优先，否则回退 IO 继电器；
-/// Programmable = 强制程控电源（未启用/未连接则拒绝开测，不静默回退）；
-/// Relay = 强制走 IO 继电器（Y1 直流 / Y2 交流）。
-/// </summary>
-public enum SupplyMode
-{
-    Auto = 0,
-    Programmable = 1,
-    Relay = 2
 }
 
 public sealed record TestStandardInfo(
@@ -67,7 +53,7 @@ public static class TestStandardCatalog
 
     public static string CodeOf(TestStandard standard) => Get(standard).Code;
 
-    /// <summary>解析标准代码；空串、未知值一律回退 CN（老数据/老配置包口径）。</summary>
+    /// <summary>解析标准代码；空串、未知值按 CN 处理。</summary>
     public static TestStandard Parse(string? code)
     {
         if (string.IsNullOrWhiteSpace(code)) return TestStandard.CN;
@@ -90,7 +76,6 @@ public static class TestStandardCatalog
     public static string VacuumUnitLabel(TestStandard standard)
         => VacuumUnit(standard) == PressureUnit.InH2O ? "inH2O" : "kPa";
 
-    /// <summary>老记录没有冻结标准字段时按 CN 解释，保证历史数据不丢、不重分组。</summary>
     public static string NormalizeCode(string? code) => Parse(code) switch
     {
         TestStandard.US => "US",

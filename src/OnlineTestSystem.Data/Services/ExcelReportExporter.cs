@@ -1,6 +1,7 @@
 using System.Globalization;
 using ClosedXML.Excel;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Core.Services;
 
 namespace OnlineTestSystem.Data.Services;
 
@@ -63,11 +64,11 @@ public sealed class ExcelReportExporter
             metricRecords, usRecords, reportDirectory, outputPath, rawSheetName, astmRawSheetName);
     }
 
-    /// <summary>记录实际适用的标准：优先取冻结快照，老记录回退到记录列（默认 CN）。</summary>
+    /// <summary>记录实际适用的标准：取自记录冻结的规格快照。</summary>
     public static TestStandard ResolveStandard(TestRecord record)
     {
         var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
-        return TestStandardCatalog.Parse(snapshot?.Standard ?? record.Standard);
+        return TestStandardCatalog.Parse(snapshot?.Standard);
     }
 
     /// <summary>
@@ -159,20 +160,22 @@ public sealed class ExcelReportExporter
         // 而这时模板已经复制成输出文件，用户会得到一个打不开的残留 xlsx + 一个报错。
         sheet1.Name = SanitizeSheetName(Path.GetFileNameWithoutExtension(outputPath));
 
+        var builder = new TestReportDataBuilder();
         for (int i = 0; i < records.Count; i++)
         {
             var r = records[i];
+            var m = builder.BuildMeasurements(r);
             int row = 3 + i;
             sheet1.Cell(row, 1).Value = r.RecId;
             sheet1.Cell(row, 2).Value = r.Sn;
             sheet1.Cell(row, 3).Value = r.ModelName;
             sheet1.Cell(row, 4).Value = r.LineNum;
-            sheet1.Cell(row, 5).Value = r.TestOpenPower;
-            sheet1.Cell(row, 6).Value = r.TestOpenCurrent;
-            sheet1.Cell(row, 7).Value = $"{r.TestQ}{r.Unit}";
-            sheet1.Cell(row, 8).Value = r.TestP2;
-            sheet1.Cell(row, 9).Value = r.TestEta;
-            sheet1.Cell(row, 10).Value = r.TestVacuum;
+            WriteMeasurement(sheet1, row, 5, Measurement(m, "OpenPower"));
+            WriteMeasurement(sheet1, row, 6, Measurement(m, "OpenCurrent"));
+            WriteMeasurementWithUnit(sheet1, row, 7, Measurement(m, "Q"), "0.###");
+            WriteMeasurement(sheet1, row, 8, Measurement(m, "TestP2"));
+            WriteMeasurement(sheet1, row, 9, Measurement(m, "TestEta"));
+            WriteMeasurement(sheet1, row, 10, Measurement(m, "Vacuum"));
             sheet1.Cell(row, 11).Value = r.TestValue;
             sheet1.Cell(row, 12).Value = r.AddTime.ToString("yyyy-MM-dd HH:mm:ss");
         }
@@ -204,34 +207,34 @@ public sealed class ExcelReportExporter
             for (int i = 0; i < records.Count; i++)
             {
                 var r = records[i];
+                var m = builder.BuildMeasurements(r);
                 int row = 3 + i;
                 sheet2.Cell(row, 1).Value = r.RecId;
                 sheet2.Cell(row, 2).Value = r.Sn;
                 sheet2.Cell(row, 3).Value = r.ModelName;
                 sheet2.Cell(row, 4).Value = r.LineNum;
-                sheet2.Cell(row, 5).Value = r.TestOpenPower;
-                sheet2.Cell(row, 6).Value = r.TestOpenCurrent;
-                sheet2.Cell(row, 7).Value = $"{r.TestQ}{r.Unit}";
-                sheet2.Cell(row, 8).Value = r.TestP2;
-                sheet2.Cell(row, 9).Value = r.TestEta;
-                sheet2.Cell(row, 10).Value = r.TestCur1;
-                sheet2.Cell(row, 11).Value = r.TestPow1;
-                sheet2.Cell(row, 12).Value = $"{r.TestQ1}{r.Unit}";
-                sheet2.Cell(row, 13).Value = r.TestVacuum1;
-                sheet2.Cell(row, 14).Value = r.TestVacuum;
+                WriteMeasurement(sheet2, row, 5, Measurement(m, "OpenPower"));
+                WriteMeasurement(sheet2, row, 6, Measurement(m, "OpenCurrent"));
+                WriteMeasurementWithUnit(sheet2, row, 7, Measurement(m, "Q"), "0.###");
+                WriteMeasurement(sheet2, row, 8, Measurement(m, "TestP2"));
+                WriteMeasurement(sheet2, row, 9, Measurement(m, "TestEta"));
+                WriteMeasurement(sheet2, row, 10, Measurement(m, "Eta1Current"));
+                WriteMeasurement(sheet2, row, 11, Measurement(m, "Eta1Power"));
+                WriteMeasurementWithUnit(sheet2, row, 12, Measurement(m, "Eta1Flow"), "0.###");
+                WriteMeasurement(sheet2, row, 13, Measurement(m, "Eta1Vacuum"));
+                WriteMeasurement(sheet2, row, 14, Measurement(m, "Vacuum"));
                 sheet2.Cell(row, 15).Value = r.TestValue;
                 sheet2.Cell(row, 16).Value = r.AddTime.ToString("yyyy-MM-dd HH:mm:ss");
-                // 0 表示该记录没有这一项（老记录或当时未启用），留空更诚实
-                SetOrBlank(sheet2, row, 17, r.TestOpenVac);
-                SetOrBlank(sheet2, row, 18, r.TestOpenP2);
-                SetOrBlank(sheet2, row, 19, r.TestOpenEta);
-                SetOrBlank(sheet2, row, 20, r.TestVacPower);
-                SetOrBlank(sheet2, row, 21, r.TestVacCurrent);
-                SetOrBlank(sheet2, row, 22, r.TestVacQ);
-                SetOrBlank(sheet2, row, 23, r.TestVacP2);
-                SetOrBlank(sheet2, row, 24, r.TestVacEta);
+                WriteMeasurement(sheet2, row, 17, Measurement(m, "OpenVacuum"));
+                WriteMeasurement(sheet2, row, 18, Measurement(m, "OpenP2"));
+                WriteMeasurement(sheet2, row, 19, Measurement(m, "OpenEta"));
+                WriteMeasurement(sheet2, row, 20, Measurement(m, "VacPower"));
+                WriteMeasurement(sheet2, row, 21, Measurement(m, "VacCurrent"));
+                WriteMeasurement(sheet2, row, 22, Measurement(m, "VacQ"));
+                WriteMeasurement(sheet2, row, 23, Measurement(m, "VacP2"));
+                WriteMeasurement(sheet2, row, 24, Measurement(m, "VacEta"));
                 sheet2.Cell(row, 25).Value = r.Standard;
-                SetOrBlank(sheet2, row, 26, r.ExportAirWatts);
+                WriteMeasurement(sheet2, row, 26, Measurement(m, "AirWatts"));
             }
         }
     }
@@ -253,23 +256,26 @@ public sealed class ExcelReportExporter
             raw.Name = DistinctSheetName(SanitizeSheetName(rawSheetName), summary.Name);
         }
 
+        var builder = new TestReportDataBuilder();
         for (int i = 0; i < records.Count; i++)
         {
             var r = records[i];
+            var m = builder.BuildMeasurements(r);
             int row = 3 + i;
+            var exportPower = ResolveExportPower(m);
 
             // 汇总页：Air Flow(CFM) / Suction Power(W) / Efficiency(%) / Max Vacuum(inH2O) / Air Watts(AW)
             summary.Cell(row, 1).Value = r.RecId;
             summary.Cell(row, 2).Value = r.Sn;
             summary.Cell(row, 3).Value = r.ModelName;
             summary.Cell(row, 4).Value = r.LineNum;
-            summary.Cell(row, 5).Value = r.TestOpenPower;
-            summary.Cell(row, 6).Value = r.TestOpenCurrent;
-            summary.Cell(row, 7).Value = r.TestQ;
-            summary.Cell(row, 8).Value = r.ExportP > 0 ? r.ExportP : r.TestP2;
-            summary.Cell(row, 9).Value = ExportEfficiency(r);
-            summary.Cell(row, 10).Value = r.TestVacuum;
-            SetOrBlank(summary, row, 11, r.ExportAirWatts);
+            WriteMeasurement(summary, row, 5, Measurement(m, "OpenPower"));
+            WriteMeasurement(summary, row, 6, Measurement(m, "OpenCurrent"));
+            WriteMeasurement(summary, row, 7, Measurement(m, "Q"));
+            WriteMeasurement(summary, row, 8, exportPower);
+            WriteMeasurement(summary, row, 9, Measurement(m, "Eta"));
+            WriteMeasurement(summary, row, 10, Measurement(m, "Vacuum"));
+            WriteMeasurement(summary, row, 11, Measurement(m, "AirWatts"));
             summary.Cell(row, 12).Value = TestStandardCatalog.CodeOf(ResolveStandard(r));
             summary.Cell(row, 13).Value = r.TestValue;
             summary.Cell(row, 14).Value = r.AddTime.ToString("yyyy-MM-dd HH:mm:ss");
@@ -281,44 +287,59 @@ public sealed class ExcelReportExporter
             raw.Cell(row, 2).Value = r.Sn;
             raw.Cell(row, 3).Value = r.ModelName;
             raw.Cell(row, 4).Value = r.LineNum;
-            raw.Cell(row, 5).Value = r.TestOpenPower;
-            raw.Cell(row, 6).Value = r.TestOpenCurrent;
-            raw.Cell(row, 7).Value = r.TestQ;
-            raw.Cell(row, 8).Value = r.ExportP > 0 ? r.ExportP : r.TestP2;
-            raw.Cell(row, 9).Value = ExportEfficiency(r);
-            raw.Cell(row, 10).Value = r.TestCur1;
-            raw.Cell(row, 11).Value = r.TestPow1;
-            raw.Cell(row, 12).Value = r.TestQ1;
-            raw.Cell(row, 13).Value = r.TestVacuum1;
-            raw.Cell(row, 14).Value = r.TestVacuum;
+            WriteMeasurement(raw, row, 5, Measurement(m, "OpenPower"));
+            WriteMeasurement(raw, row, 6, Measurement(m, "OpenCurrent"));
+            WriteMeasurement(raw, row, 7, Measurement(m, "Q"));
+            WriteMeasurement(raw, row, 8, exportPower);
+            WriteMeasurement(raw, row, 9, Measurement(m, "Eta"));
+            WriteMeasurement(raw, row, 10, Measurement(m, "Eta1Current"));
+            WriteMeasurement(raw, row, 11, Measurement(m, "Eta1Power"));
+            WriteMeasurement(raw, row, 12, Measurement(m, "Eta1Flow"));
+            WriteMeasurement(raw, row, 13, Measurement(m, "Eta1Vacuum"));
+            WriteMeasurement(raw, row, 14, Measurement(m, "Vacuum"));
             raw.Cell(row, 15).Value = r.TestValue;
             raw.Cell(row, 16).Value = r.AddTime.ToString("yyyy-MM-dd HH:mm:ss");
-            SetOrBlank(raw, row, 17, r.TestOpenVac);
-            SetOrBlank(raw, row, 18, r.TestOpenP2);
-            SetOrBlank(raw, row, 19, r.TestOpenEta);
-            SetOrBlank(raw, row, 20, r.TestVacPower);
-            SetOrBlank(raw, row, 21, r.TestVacCurrent);
-            SetOrBlank(raw, row, 22, r.TestVacQ);
-            SetOrBlank(raw, row, 23, r.TestVacP2);
-            SetOrBlank(raw, row, 24, r.TestVacEta);
-            SetOrBlank(raw, row, 25, r.ExportAirWatts);
+            WriteMeasurement(raw, row, 17, Measurement(m, "OpenVacuum"));
+            WriteMeasurement(raw, row, 18, Measurement(m, "OpenP2"));
+            WriteMeasurement(raw, row, 19, Measurement(m, "OpenEta"));
+            WriteMeasurement(raw, row, 20, Measurement(m, "VacPower"));
+            WriteMeasurement(raw, row, 21, Measurement(m, "VacCurrent"));
+            WriteMeasurement(raw, row, 22, Measurement(m, "VacQ"));
+            WriteMeasurement(raw, row, 23, Measurement(m, "VacP2"));
+            WriteMeasurement(raw, row, 24, Measurement(m, "VacEta"));
+            WriteMeasurement(raw, row, 25, Measurement(m, "AirWatts"));
             raw.Cell(row, 26).Value = TestStandardCatalog.CodeOf(ResolveStandard(r));
         }
     }
 
-    private static double ExportEfficiency(TestRecord record)
+    private static ReportMeasurement? Measurement(
+        IReadOnlyDictionary<string, ReportMeasurement> map, string key)
+        => map.TryGetValue(key, out var measurement) ? measurement : null;
+
+    private static ReportMeasurement? ResolveExportPower(IReadOnlyDictionary<string, ReportMeasurement> map)
     {
-        double eta = ParseOrZero(record.ExportEta);
-        return eta > 0 ? eta : record.TestEta;
+        var exportP = Measurement(map, "ExportP");
+        if (exportP is { IsMeasured: true }) return exportP;
+        // 老记录 ExportP 为 0 且未记录测量元数据时，沿用旧版回退到 TestP2 的兼容行为。
+        var testP2 = Measurement(map, "TestP2");
+        return exportP?.Status == MeasurementStatus.Untested && testP2 is { IsMeasured: true }
+            ? testP2
+            : exportP;
     }
 
-    private static double ParseOrZero(string? text)
-        => double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out double value) ? value : 0;
-
-    private static void SetOrBlank(IXLWorksheet sheet, int row, int column, double value)
+    /// <summary>实测值（含 0）写入数值单元格；未测试/无效/跳过/仪器异常留空。</summary>
+    private static void WriteMeasurement(
+        IXLWorksheet sheet, int row, int column, ReportMeasurement? measurement)
     {
-        if (value == 0) return;
-        sheet.Cell(row, column).Value = value;
+        if (measurement is not { IsMeasured: true }) return;
+        sheet.Cell(row, column).Value = measurement.Value!.Value;
+    }
+
+    private static void WriteMeasurementWithUnit(
+        IXLWorksheet sheet, int row, int column, ReportMeasurement? measurement, string format)
+    {
+        if (measurement is not { IsMeasured: true }) return;
+        sheet.Cell(row, column).Value = measurement.Display(format) + measurement.Unit;
     }
 
     /// <summary>Excel Sheet 名上限。</summary>

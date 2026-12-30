@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Wpf;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
@@ -21,6 +22,8 @@ public enum DebugChannelState
 public partial class DeviceDebugViewModel : ObservableObject
 {
     private readonly HardwareManager _hw;
+    private AppRuntimeSettings _settings = new();
+    private VacuumModelSetting _model = new();
 
     [ObservableProperty] private bool _isKpaUnit = true;
     [ObservableProperty] private bool _isInH2OUnit;
@@ -82,6 +85,38 @@ public partial class DeviceDebugViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsChannel8On))]
     private DebugChannelState _channel8State = DebugChannelState.Unknown;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChannel9On))]
+    private DebugChannelState _channel9State = DebugChannelState.Unknown;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChannel10On))]
+    private DebugChannelState _channel10State = DebugChannelState.Unknown;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChannel11On))]
+    private DebugChannelState _channel11State = DebugChannelState.Unknown;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChannel12On))]
+    private DebugChannelState _channel12State = DebugChannelState.Unknown;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChannel13On))]
+    private DebugChannelState _channel13State = DebugChannelState.Unknown;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChannel14On))]
+    private DebugChannelState _channel14State = DebugChannelState.Unknown;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChannel15On))]
+    private DebugChannelState _channel15State = DebugChannelState.Unknown;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChannel16On))]
+    private DebugChannelState _channel16State = DebugChannelState.Unknown;
+
     [ObservableProperty] private DebugChannelState _input1State = DebugChannelState.Unknown;
     [ObservableProperty] private DebugChannelState _input2State = DebugChannelState.Unknown;
     [ObservableProperty] private DebugChannelState _input3State = DebugChannelState.Unknown;
@@ -91,7 +126,7 @@ public partial class DeviceDebugViewModel : ObservableObject
     [ObservableProperty] private DebugChannelState _input7State = DebugChannelState.Unknown;
     [ObservableProperty] private DebugChannelState _input8State = DebugChannelState.Unknown;
 
-    // 通道标签按当前 IO 通道映射生成（Y1..Y8 / X1..X8 + 功能名）
+    // 通道标签按当前 IO 通道映射生成（Y1..Y16 / X1..X8 + 功能名）
     [ObservableProperty] private string _channel1Label = "Y1";
     [ObservableProperty] private string _channel2Label = "Y2";
     [ObservableProperty] private string _channel3Label = "Y3";
@@ -100,6 +135,14 @@ public partial class DeviceDebugViewModel : ObservableObject
     [ObservableProperty] private string _channel6Label = "Y6";
     [ObservableProperty] private string _channel7Label = "Y7";
     [ObservableProperty] private string _channel8Label = "Y8";
+    [ObservableProperty] private string _channel9Label = "Y9";
+    [ObservableProperty] private string _channel10Label = "Y10";
+    [ObservableProperty] private string _channel11Label = "Y11";
+    [ObservableProperty] private string _channel12Label = "Y12";
+    [ObservableProperty] private string _channel13Label = "Y13";
+    [ObservableProperty] private string _channel14Label = "Y14";
+    [ObservableProperty] private string _channel15Label = "Y15";
+    [ObservableProperty] private string _channel16Label = "Y16";
     [ObservableProperty] private string _input1Label = "X1";
     [ObservableProperty] private string _input2Label = "X2";
     [ObservableProperty] private string _input3Label = "X3";
@@ -121,6 +164,12 @@ public partial class DeviceDebugViewModel : ObservableObject
     [ObservableProperty] private string _supplyCurrentLimit = "5";
     [ObservableProperty] private string _powerSupplyReadout = "—";
     [ObservableProperty] private string _acPowerSourceReadout = "—";
+
+    /// <summary>
+    /// 当前配方将要使用的供电方案。与主界面、测试引擎、报告取自同一份解析结果，
+    /// 现场据此确认「哪一路电源在给产品上电」，不必再靠口头交接。
+    /// </summary>
+    [ObservableProperty] private string _supplyPlanText = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSupplyOutputOn))]
@@ -144,6 +193,14 @@ public partial class DeviceDebugViewModel : ObservableObject
     public bool IsChannel6On => Channel6State == DebugChannelState.On;
     public bool IsChannel7On => Channel7State == DebugChannelState.On;
     public bool IsChannel8On => Channel8State == DebugChannelState.On;
+    public bool IsChannel9On => Channel9State == DebugChannelState.On;
+    public bool IsChannel10On => Channel10State == DebugChannelState.On;
+    public bool IsChannel11On => Channel11State == DebugChannelState.On;
+    public bool IsChannel12On => Channel12State == DebugChannelState.On;
+    public bool IsChannel13On => Channel13State == DebugChannelState.On;
+    public bool IsChannel14On => Channel14State == DebugChannelState.On;
+    public bool IsChannel15On => Channel15State == DebugChannelState.On;
+    public bool IsChannel16On => Channel16State == DebugChannelState.On;
 
     /// <summary>执行通道动作前的确认钩子；由视图层弹出确认框。未注入时不阻断。</summary>
     public Func<int, bool, Task<bool>>? ConfirmChannelChangeHandler { get; set; }
@@ -167,6 +224,8 @@ public partial class DeviceDebugViewModel : ObservableObject
         var settings = await _repo.GetRuntimeSettingsAsync();
         ApplyIoMapping(IoChannelMapping.FromJson(settings.IoChannelMapJson));
         var model = await _repo.GetActiveModelAsync();
+        _settings = settings;
+        _model = model;
         var errors = await _hw.ApplySettingsAsync(settings, model.RotateVol, connectTempHumiEvenIfDisabled: true);
         RefreshStatus();
         ResetChannelStates();
@@ -214,6 +273,46 @@ public partial class DeviceDebugViewModel : ObservableObject
         IsIoConnected = _hw.IO.IsConnected;
         IoStatus = Loc.T(_hw.IO.IsConnected ? (_hw.UseMock ? "IoMockConnected" : "IoConnected") : "IoDisconnected", _hw.IO.IsConnected ? (_hw.UseMock ? "Mock Connected" : "Connected") : "Disconnected");
         RefreshDeviceConnectionStatuses();
+        RefreshSupplyPlan();
+    }
+
+    /// <summary>
+    /// 刷新「当前配方用哪一路供电」的显示。走的是与引擎、报告同一个解析服务，
+    /// 现场看到的设备与状态就是测试时真正会用的那一个。
+    /// </summary>
+    private void RefreshSupplyPlan()
+    {
+        var availability = HardwareAvailability.FromSettings(
+            _settings,
+            _hw.AcPowerSource.IsConnected,
+            _hw.PowerSupply.IsConnected);
+
+        var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(_model, availability);
+
+        string device = plan.Device switch
+        {
+            SupplyDeviceKind.AcPowerSource => Loc.T("SupplyPlanDeviceAc", "PA63000 (AC)"),
+            SupplyDeviceKind.DcPowerSupply => Loc.T("SupplyPlanDeviceDc", "PSU (DC)"),
+            // 继电器直供时本工位不用程控电源，但面板仍要写明真实供电方式，
+            // 否则这里留空会让人以为「还没解析出来」。
+            _ => Loc.T("SupplyPlanRelay", "Relay direct supply")
+        };
+
+        string status = plan.IsAvailable
+            ? Loc.T("SupplyPlanReady", "ready")
+            : Loc.T("SupplyPlanNotReady", "not ready");
+
+        string text = Loc.F("DebugSupplyPlanText", "Recipe supply plan: {0} · {1}", device, status);
+
+        if (plan.HasConfigurationConflict)
+        {
+            text += " · " + Loc.F(
+                "SupplyPlanConflictDetail",
+                "The recipe supply type ({0}) conflicts with the battery-product flag; this test runs on the DC supply. Fix the recipe.",
+                plan.ConfiguredSupplyType == PowerSupplyType.Ac ? "AC" : "DC");
+        }
+
+        SupplyPlanText = text;
     }
 
     private void RefreshDeviceConnectionStatuses()
@@ -391,6 +490,14 @@ public partial class DeviceDebugViewModel : ObservableObject
         Channel6State = DebugChannelState.Unknown;
         Channel7State = DebugChannelState.Unknown;
         Channel8State = DebugChannelState.Unknown;
+        Channel9State = DebugChannelState.Unknown;
+        Channel10State = DebugChannelState.Unknown;
+        Channel11State = DebugChannelState.Unknown;
+        Channel12State = DebugChannelState.Unknown;
+        Channel13State = DebugChannelState.Unknown;
+        Channel14State = DebugChannelState.Unknown;
+        Channel15State = DebugChannelState.Unknown;
+        Channel16State = DebugChannelState.Unknown;
         Input1State = DebugChannelState.Unknown;
         Input2State = DebugChannelState.Unknown;
         Input3State = DebugChannelState.Unknown;
@@ -401,7 +508,7 @@ public partial class DeviceDebugViewModel : ObservableObject
         Input8State = DebugChannelState.Unknown;
     }
 
-    /// <summary>按 FC01/FC02 回读 8 路输出（Y1~Y8）与 8 路输入（X1~X8）的实际状态。</summary>
+    /// <summary>按 FC01/FC02 回读 16 路输出（Y1~Y16）与 8 路输入（X1~X8）的实际状态。</summary>
     [RelayCommand]
     private async Task ReadIoStateAsync()
     {
@@ -442,6 +549,14 @@ public partial class DeviceDebugViewModel : ObservableObject
             Channel6State = ToDebugState(outputs, 5);
             Channel7State = ToDebugState(outputs, 6);
             Channel8State = ToDebugState(outputs, 7);
+            Channel9State = ToDebugState(outputs, 8);
+            Channel10State = ToDebugState(outputs, 9);
+            Channel11State = ToDebugState(outputs, 10);
+            Channel12State = ToDebugState(outputs, 11);
+            Channel13State = ToDebugState(outputs, 12);
+            Channel14State = ToDebugState(outputs, 13);
+            Channel15State = ToDebugState(outputs, 14);
+            Channel16State = ToDebugState(outputs, 15);
             DebugNotice = Loc.T("MsgIoStateRead", "IO state read.");
         }
         catch (Exception ex)
@@ -470,10 +585,18 @@ public partial class DeviceDebugViewModel : ObservableObject
             case 6: Channel6State = state; break;
             case 7: Channel7State = state; break;
             case 8: Channel8State = state; break;
+            case 9: Channel9State = state; break;
+            case 10: Channel10State = state; break;
+            case 11: Channel11State = state; break;
+            case 12: Channel12State = state; break;
+            case 13: Channel13State = state; break;
+            case 14: Channel14State = state; break;
+            case 15: Channel15State = state; break;
+            case 16: Channel16State = state; break;
         }
     }
 
-    /// <summary>按通道映射刷新 Y1~Y8 / X1~X8 的显示标签（未分配功能的通道显示「备用」）。</summary>
+    /// <summary>按通道映射刷新 Y1~Y16 / X1~X8 的显示标签（未分配功能的通道显示「备用」）。</summary>
     public void ApplyIoMapping(IoChannelMapping map)
     {
         _ioMap = map;
@@ -494,10 +617,10 @@ public partial class DeviceDebugViewModel : ObservableObject
                 inLabels[channel - 1] = $"X{channel} {Loc.T(key, fallback)}";
         }
 
-        SetOut(map.DcPower, "IoFuncDcPower", "DC power");
-        SetOut(map.AcPower, "IoFuncAcPower", "AC power");
         SetOut(map.OpenCylinder, "IoFuncOpenCylinder", "Open cylinder");
         SetOut(map.EtaCylinder, "IoFuncEtaCylinder", "Efficiency cylinder");
+        SetOut(map.EtaCylinder2, "IoFuncEtaCylinder2", "Efficiency cylinder 2");
+        SetOut(map.EtaCylinder3, "IoFuncEtaCylinder3", "Efficiency cylinder 3");
         SetOut(map.YellowLight, "IoFuncYellowLight", "Yellow light");
         SetOut(map.GreenLight, "IoFuncGreenLight", "Green light");
         SetOut(map.RedLight, "IoFuncRedLight", "Red light");
@@ -515,6 +638,14 @@ public partial class DeviceDebugViewModel : ObservableObject
         Channel6Label = outLabels[5];
         Channel7Label = outLabels[6];
         Channel8Label = outLabels[7];
+        Channel9Label = outLabels[8];
+        Channel10Label = outLabels[9];
+        Channel11Label = outLabels[10];
+        Channel12Label = outLabels[11];
+        Channel13Label = outLabels[12];
+        Channel14Label = outLabels[13];
+        Channel15Label = outLabels[14];
+        Channel16Label = outLabels[15];
         Input1Label = inLabels[0];
         Input2Label = inLabels[1];
         Input3Label = inLabels[2];
@@ -535,19 +666,29 @@ public partial class DeviceDebugViewModel : ObservableObject
         6 => Channel6Label,
         7 => Channel7Label,
         8 => Channel8Label,
+        9 => Channel9Label,
+        10 => Channel10Label,
+        11 => Channel11Label,
+        12 => Channel12Label,
+        13 => Channel13Label,
+        14 => Channel14Label,
+        15 => Channel15Label,
+        16 => Channel16Label,
         _ => $"Y{channel}"
     };
 
-    /// <summary>按当前映射判断两个气缸通道（全开气缸 / 效率气缸）是否有任一路仍处于开启状态。</summary>
+    /// <summary>按当前映射判断四只堵孔气缸（全开 / 效率1 / 效率2 / 效率3）是否有任一路仍处于开启（堵孔）状态。</summary>
     public bool IsCylinderChannelOn()
     {
         var states = new[]
         {
             Channel1State, Channel2State, Channel3State, Channel4State,
-            Channel5State, Channel6State, Channel7State, Channel8State
+            Channel5State, Channel6State, Channel7State, Channel8State,
+            Channel9State, Channel10State, Channel11State, Channel12State,
+            Channel13State, Channel14State, Channel15State, Channel16State
         };
         bool On(int channel) => channel >= 1 && channel <= states.Length && states[channel - 1] == DebugChannelState.On;
-        return On(_ioMap.OpenCylinder) || On(_ioMap.EtaCylinder);
+        return On(_ioMap.OpenCylinder) || On(_ioMap.EtaCylinder) || On(_ioMap.EtaCylinder2) || On(_ioMap.EtaCylinder3);
     }
 
     private async Task<bool> ConfirmChannelChangeAsync(int channel, bool on)
@@ -718,6 +859,14 @@ public partial class DeviceDebugViewModel : ObservableObject
         6 => IsChannel6On,
         7 => IsChannel7On,
         8 => IsChannel8On,
+        9 => IsChannel9On,
+        10 => IsChannel10On,
+        11 => IsChannel11On,
+        12 => IsChannel12On,
+        13 => IsChannel13On,
+        14 => IsChannel14On,
+        15 => IsChannel15On,
+        16 => IsChannel16On,
         _ => false
     };
 
@@ -737,18 +886,6 @@ public partial class DeviceDebugViewModel : ObservableObject
             RefreshStatus();
             DebugNotice = Loc.T("MsgLinkCardFirst", "Please link 4I4D card first.");
             return;
-        }
-
-        // 直流供电与交流供电互锁：另一路仍开启时不允许直接打开，必须先关闭另一路
-        if (on && _ioMap.IsSupplyChannel(ch))
-        {
-            int other = ch == _ioMap.DcPower ? _ioMap.AcPower : _ioMap.DcPower;
-            if (IsChannelOnState(other))
-            {
-                DebugNotice = Loc.T("MsgSupplyInterlock",
-                    "DC supply and AC supply are interlocked — turn off the other supply first.");
-                return;
-            }
         }
 
         if (!await ConfirmChannelChangeAsync(ch, on)) return;

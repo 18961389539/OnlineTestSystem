@@ -110,6 +110,8 @@ public partial class App : Application
         services.AddSingleton<ExcelReportExporter>();
         services.AddSingleton<TestReportDataBuilder>();
         services.AddSingleton<PdfReportGenerator>();
+        services.AddSingleton<ProfessionalReportService>();
+        services.AddSingleton<ProfessionalPdfReportGenerator>();
         services.AddSingleton<LabelPrintService>();
         services.AddSingleton<ConfigPackageService>();
         services.AddSingleton<DatabaseBackupService>();
@@ -117,7 +119,23 @@ public partial class App : Application
             sp.GetRequiredService<DatabaseBackupService>(),
             sp.GetRequiredService<OnlineTestRepository>()));
         services.AddSingleton<DatabaseRestoreService>();
-        services.AddSingleton<PendingTestRecordStore>();
+        services.AddSingleton<PendingResultStore>();
+        // 兼容旧入口：容器内两者指向同一个实例，避免两套待补存目录/两个重放器。
+        services.AddSingleton<PendingTestRecordStore>(sp => sp.GetRequiredService<PendingResultStore>());
+        services.AddSingleton<TestRunJournal>();
+        services.AddSingleton<ResultRecoveryService>();
+        services.AddSingleton(sp => new DiskSpaceGuard(
+            sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+            sp.GetRequiredService<PendingResultStore>(),
+            ReadMinimumFreeDiskSpaceBytes(config)));
+        services.AddSingleton<StartupRecoveryService>();
+        services.AddSingleton(sp => new DatabaseArchiveService(
+            sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+            sp.GetRequiredService<DatabaseBackupService>(),
+            Path.Combine(ExportDirectory, "Archive")));
+        services.AddSingleton<DatabaseIntegrityService>();
+        services.AddSingleton(_ => new MaintenanceStateStore(
+            Path.Combine(ExportDirectory, "MaintenanceState.json")));
         services.AddSingleton<DiagnosticsExporter>();
         services.AddSingleton<DeviceHealthMonitor>();
         services.AddSingleton<QualityStatisticsService>();
@@ -126,6 +144,7 @@ public partial class App : Application
         services.AddSingleton<QualityInsightService>();
         services.AddSingleton<QualityAlertService>();
         services.AddSingleton<QualityAdvancedAnalysisService>();
+        services.AddSingleton<QualitySpcService>();
         services.AddSingleton(new AuditAnchorStore(Path.Combine(ExportDirectory, "AuditAnchors", "audit-anchor.json")));
         services.AddSingleton<AuditService>();
         services.AddSingleton<AuditIntegrityService>();
@@ -150,10 +169,18 @@ public partial class App : Application
             {
                 // Core 不引用 WPF 资源；按 key 动态查当前语言字典，切换语言后立即生效。
                 Localize = key => Current?.TryFindResource(key) as string,
-                BeginTestScope = async ct => (IDisposable?)await hw.BeginTestScopeAsync(ct)
+                BeginTestScope = async ct => (IDisposable?)await hw.BeginTestScopeAsync(ct),
+                // 断电恢复：运行中写 Running、测量完成写 ResultPending，确认保存后删除。
+                Journal = sp.GetRequiredService<TestRunJournal>(),
+                ReleasePolicy = sp.GetRequiredService<IProductReleasePolicy>(),
+                AllowExpiredCalibration = bool.TryParse(
+                    config["Release:AllowExpiredCalibration"], out bool allowExpired) && allowExpired,
+                PlcReleaseSignal = sp.GetService<IPlcReleaseSignal>(),
+                MesQualifiedUpload = sp.GetService<IMesQualifiedUpload>()
             };
         });
 
+        services.AddSingleton<IProductReleasePolicy, ProductReleasePolicy>();
         services.AddSingleton<TestRuntimeCoordinator>();
         services.AddSingleton<TestResultCoordinator>();
         services.AddSingleton<MainViewModel>();
@@ -164,6 +191,7 @@ public partial class App : Application
         services.AddTransient<HistoryQueryViewModel>();
         services.AddTransient<DeviceDebugViewModel>();
         services.AddSingleton<DeviceOpsViewModel>();
+        services.AddSingleton<DatabaseMaintenanceViewModel>();
         services.AddSingleton<QualityStatsViewModel>();
         services.AddSingleton<UsersAuditViewModel>();
 
@@ -616,6 +644,16 @@ public partial class App : Application
         if (Path.IsPathRooted(target)) return target;
         if (baseWritable) return Path.Combine(AppContext.BaseDirectory, target);
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OnlineTestSystem", target);
+    }
+
+    /// <summary>
+    /// 生产磁盘安全阈值：低于该值时禁止开测。默认 1 GB；配置为 0 可关闭拦截（不建议）。
+    /// </summary>
+    private static long ReadMinimumFreeDiskSpaceBytes(IConfiguration config)
+    {
+        if (long.TryParse(config["Storage:MinFreeDiskSpaceMb"], out long megabytes) && megabytes >= 0)
+            return megabytes * 1024L * 1024;
+        return DiskSpaceGuard.DefaultMinimumFreeBytes;
     }
 
     protected override void OnExit(ExitEventArgs e)

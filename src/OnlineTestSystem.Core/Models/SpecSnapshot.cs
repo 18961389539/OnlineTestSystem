@@ -11,8 +11,7 @@ public sealed class SpecSnapshot
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
-        // 口径三项用「缺字段」表示「该记录没记过」，不能写成 0：
-        // DcVoltageThreshold = 0 与「阈值就是 0」在 JSON 里无法区分，会让统计把两种口径混在一起。
+        // 未配置的申报值 / 电压范围保持 null，与「配置为 0」区分。
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         WriteIndented = false
     };
@@ -22,18 +21,28 @@ public sealed class SpecSnapshot
     /// <summary>使用的标定档："Amend3a" / "Amend3b"。</summary>
     public string CalibrationProfile { get; set; } = string.Empty;
 
+    /// <summary>
+    /// 标定档选择依据（选择原因、参考电压、稳定后实测电压、版本指纹）。
+    /// 与 <see cref="CalibrationProfile"/> 并存：旧报告仍读档名，新报告可追溯为什么选这套系数。
+    /// </summary>
+    public CalibrationSelection? CalibrationSelection { get; set; }
+
     /// <summary>本次启用的测试步骤，逗号分隔：Open,Eta1,Eta2,Eta3,Vac。</summary>
     public string Steps { get; set; } = string.Empty;
 
-    /// <summary>
-    /// 本次实际执行的步骤顺序（逗号分隔，只含启用步骤）。null/空 = v3.4 之前的记录，
-    /// 当时固定按 全开 → 效率1 → 效率2 → 效率3 → 全闭 跑。
-    /// 顺序可配之后必须冻结：否则改配方后无法解释「为什么这条记录先测的全闭」。
-    /// 比较请用 <see cref="StepOrderKey"/>，它会把老记录投影成等价的默认顺序。
-    /// </summary>
-    public string? StepOrder { get; set; }
+    /// <summary>实际执行完成的步骤（逗号分隔）；老快照为空表示未记录，按启用步骤处理。</summary>
+    public string ExecutedSteps { get; set; } = string.Empty;
 
-    /// <summary>环境数据来源：Sensor / Default / Mock。空串表示旧记录没有该字段。</summary>
+    /// <summary>实际测量并写入记录的指标键（逗号分隔），用于区分实测 0 与未测试/跳过。</summary>
+    public string MeasuredItems { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 本次实际执行的步骤顺序（逗号分隔，只含启用步骤）。
+    /// 顺序可配之后必须冻结：否则改配方后无法解释「为什么这条记录先测的全闭」。
+    /// </summary>
+    public string StepOrder { get; set; } = string.Empty;
+
+    /// <summary>环境数据来源：Sensor / Default / Mock。</summary>
     public string EnvironmentSource { get; set; } = string.Empty;
 
     /// <summary>环境数据质量：Measured / Mock / Mixed / Default / Invalid。</summary>
@@ -41,6 +50,67 @@ public sealed class SpecSnapshot
 
     /// <summary>使用默认值替代的环境字段，逗号分隔。</summary>
     public string EnvironmentFallbackFields { get; set; } = string.Empty;
+
+    // ── 环境数据处理明细（v3.7）────────────────────────────────────────
+    // 原始值、替代原因、传感器编号与采集时间随记录冻结：报告可自证
+    // 「默认参数参与了计算」，审计可追溯是传感器故障还是实际环境超限。
+
+    /// <summary>替代原因码，见 <see cref="EnvironmentReasonCodes"/>。</summary>
+    public string EnvironmentReasonCode { get; set; } = string.Empty;
+
+    /// <summary>传感器编号/串口名。</summary>
+    public string EnvironmentSensorId { get; set; } = string.Empty;
+
+    /// <summary>环境数据采集时间。</summary>
+    public DateTimeOffset? EnvironmentSampledAt { get; set; }
+
+    /// <summary>温度原始测量值（°C）；传感器无数据时为 null。</summary>
+    public double? EnvironmentRawTempC { get; set; }
+    /// <summary>湿度原始测量值（%RH）；传感器无数据时为 null。</summary>
+    public double? EnvironmentRawHumidityRh { get; set; }
+    /// <summary>大气压原始测量值（kPa）；传感器无数据时为 null。</summary>
+    public double? EnvironmentRawPressureKpa { get; set; }
+
+    /// <summary>实际参与计算的环境温度（°C）。</summary>
+    public double EnvironmentUsedTempC { get; set; }
+    /// <summary>实际参与计算的环境湿度（%RH）。</summary>
+    public double EnvironmentUsedHumidityRh { get; set; }
+    /// <summary>实际参与计算的大气压力（kPa）。</summary>
+    public double EnvironmentUsedPressureKpa { get; set; }
+
+    /// <summary>实际生效的环境处理策略：Strict / Production / Engineering / Simulation。</summary>
+    public string EnvironmentPolicy { get; set; } = string.Empty;
+
+    /// <summary>测试时配方的环境要求：AllowFallback / RequireMeasured / RequireInRange。</summary>
+    public string EnvironmentRequirement { get; set; } = string.Empty;
+
+    /// <summary>环境数据是否满足配方要求；null = 未校验。</summary>
+    public bool? EnvironmentMeetsRequirement { get; set; }
+
+    /// <summary>测试时配方允许的环境范围（报告据此解释「为什么用默认值」）。</summary>
+    public double EnvironmentTempMinC { get; set; }
+    public double EnvironmentTempMaxC { get; set; }
+    public double EnvironmentHumidityMinRh { get; set; }
+    public double EnvironmentHumidityMaxRh { get; set; }
+    public double EnvironmentPressureMinKpa { get; set; }
+    public double EnvironmentPressureMaxKpa { get; set; }
+
+    // ── 测试终态与判定覆盖度（v3.8）────────────────────────────────────
+    /// <summary>测试时是否处于仅测量模式。</summary>
+    public bool MeasurementOnlyMode { get; set; }
+
+    /// <summary>测量终态：NotTested/Passed/Failed/Invalid/Incomplete/EquipmentError。</summary>
+    public string TestVerdict { get; set; } = string.Empty;
+
+    /// <summary>终态原因码（见 <see cref="TestVerdictReasonCodes"/>）。</summary>
+    public string TestVerdictReasonCode { get; set; } = string.Empty;
+
+    public int PlannedStepCount { get; set; }
+    public int CompletedStepCount { get; set; }
+    public int RequiredJudgementCount { get; set; }
+    public int ActualJudgementCount { get; set; }
+    public int InvalidMeasurementCount { get; set; }
+    public int MissingJudgementCount { get; set; }
 
     public double QLo { get; set; }
     public double QHi { get; set; }
@@ -56,134 +126,98 @@ public sealed class SpecSnapshot
     public double VacuumHi { get; set; }
 
     /// <summary>
-    /// 各步骤的限值快照（v3 起）。
-    /// null 或空表示这条记录生成时还是「整机一套限值」，消费者必须回退到上面的
-    /// P2Lo/P2Hi 等字段，不能当成「所有分步限值都是 0」—— 那会把历史数据全判成 NG。
-    /// 只冻结当时启用的步骤：未启用的步骤没有实测值，冻结了也无法复算。
+    /// 各步骤的限值快照。只冻结当时启用的步骤：未启用的步骤没有实测值，冻结了也无法复算。
     /// </summary>
-    public List<SpecStepLimit>? StepLimits { get; set; }
+    public List<SpecStepLimit> StepLimits { get; set; } = new();
 
     [JsonIgnore]
     public bool HasStepLimits => StepLimits is { Count: > 0 };
 
-    /// <summary>取某步骤的冻结限值；没有则返回 null，由调用方决定回退策略。</summary>
+    /// <summary>取某步骤的冻结限值；未启用该步骤时返回 null。</summary>
     public SpecStepLimit? StepLimit(string step)
         => StepLimits?.FirstOrDefault(x => string.Equals(x.Step, step, StringComparison.OrdinalIgnoreCase));
 
     // ── 影响数值口径的算法参数（随配方走，必须冻结）──────────────────
-    // 这三项不参与判限，但直接改变算出来的 Q / 功率 / 电流 / 真空值：
-    //   · LegacyDivideMaxHBy3：真空聚合是 max/3 还是 max；
-    //   · DcVoltageThreshold / DcSeriesMultiplier：低压机型是否乘串联系数。
-    // 若只冻结限值，改动配方口径后历史记录虽有限值也无法复算出原值。
-    //
-    // 三项都是可空类型：null = 「这条记录生成时还没有这个字段」（v2 之前的老记录），
-    // 与「口径值本身就是 0」不是一回事。消费者必须区分两者，否则会把老记录
-    // 当成「DC 阈值 0」而误判串联系数失效，或把不同口径的数据算进同一个 Cpk。
+    // 不参与判限，但直接改变算出来的 Q / 功率 / 电流 / 真空值，因此随记录冻结。
+    public bool LegacyDivideMaxHBy3 { get; set; }
+    public double LabelWidthMm { get; set; }
+    public double LabelHeightMm { get; set; }
+    public bool AutoPrintLabel { get; set; }
 
-    public bool? LegacyDivideMaxHBy3 { get; set; }
-    public double? DcVoltageThreshold { get; set; }
-    public double? DcSeriesMultiplier { get; set; }
-    public double? LabelWidthMm { get; set; }
-    public double? LabelHeightMm { get; set; }
-    public bool? AutoPrintLabel { get; set; }
+    // ── 适用标准与试验电源条件 ──────────────────────────────────────────
+    /// <summary>适用标准代码：CN / EU / US。</summary>
+    public string Standard { get; set; } = "CN";
 
-    // ── 适用标准与试验电源条件（v3.5）──────────────────────────────────
-    // 全部可空：null = 升级前的老记录，按 CN / L/s / kPa 解释，不拆散历史统计分组。
+    /// <summary>风量单位：L/s / m³/min / CFM。</summary>
+    public string FlowUnit { get; set; } = "L/s";
 
-    /// <summary>适用标准代码：CN / EU / US。null = 老记录（按 CN）。</summary>
-    public string? Standard { get; set; }
+    public double RatedFrequencyHz { get; set; } = 50;
+    public double VoltageTolerancePct { get; set; } = 1.0;
+    public double FrequencyTolerancePct { get; set; } = 1.0;
 
-    /// <summary>风量单位：L/s / m³/min / CFM。null = 老记录（按记录 Unit）。</summary>
-    public string? FlowUnit { get; set; }
-
-    public double? RatedFrequencyHz { get; set; }
-    public double? VoltageTolerancePct { get; set; }
-    public double? FrequencyTolerancePct { get; set; }
-
-    /// <summary>欧标申报值核查参数；null = 未配置/老记录。</summary>
+    /// <summary>欧标申报值核查参数；null = 未配置。</summary>
     public double? DeclaredInputPowerW { get; set; }
     public double? DeclaredSuctionPowerW { get; set; }
     public double? DeclaredEfficiencyPct { get; set; }
     public double? DeclaredVerificationTolerancePct { get; set; }
 
-    // ── 电池产品 / 额定电压范围 / 申报值判定（v3.6）──────────────────────
-    /// <summary>是否电池产品；null = 老记录（按 false 解释）。</summary>
-    public bool? IsBatteryProduct { get; set; }
+    // ── 电池产品 / 额定电压范围 / 申报值判定 ─────────────────────────────
+    public bool IsBatteryProduct { get; set; }
 
-    /// <summary>额定电压范围；null = 未配置范围或老记录。</summary>
+    /// <summary>额定电压范围；null = 未配置范围。</summary>
     public double? RatedVoltageMin { get; set; }
     public double? RatedVoltageMax { get; set; }
 
-    /// <summary>本次试验电压（范围中值或单值额定电压）；null = 老记录。</summary>
-    public double? TestVoltage { get; set; }
+    /// <summary>本次试验电压（范围中值或单值额定电压）。</summary>
+    public double TestVoltage { get; set; }
 
-    /// <summary>申报值是否参与 OK/NG 判定；null = 老记录（按 false 解释）。</summary>
-    public bool? DeclaredValuesParticipateInJudgement { get; set; }
+    /// <summary>申报值是否参与 OK/NG 判定。</summary>
+    public bool DeclaredValuesParticipateInJudgement { get; set; }
 
-    /// <summary>测试供电方式与闭环监控结果；null = 老记录或未接入程控电源。</summary>
-    public SupplySnapshot? Supply { get; set; }
+    /// <summary>测试供电方式与闭环监控结果。</summary>
+    public SupplySnapshot Supply { get; set; } = new();
+
+    /// <summary>自适应稳定判断配置（随记录冻结，报告可解释是否启用及参数）。</summary>
+    public AdaptiveStabilitySnapshot? AdaptiveStability { get; set; }
+
+    /// <summary>各步骤稳定判断结果：固定等待 / 自适应稳定 / 超时不稳定。</summary>
+    public List<StepStabilityResult> StabilityResults { get; set; } = new();
 
     [JsonIgnore]
     public string StandardKey => TestStandardCatalog.NormalizeCode(Standard);
 
-    /// <summary>L/s 是历史默认单位，返回空串以保持老记录与默认单位记录同组。</summary>
     [JsonIgnore]
-    public string FlowUnitKey
-        => string.IsNullOrWhiteSpace(FlowUnit) || string.Equals(FlowUnit, "L/s", StringComparison.OrdinalIgnoreCase)
-            ? string.Empty
-            : FlowUnit;
+    public string FlowUnitKey => FlowUnit;
 
     [JsonIgnore]
     public PressureUnit VacuumUnit => TestStandardCatalog.VacuumUnit(TestStandardCatalog.Parse(Standard));
 
-    /// <summary>是否记录了算法口径三项；老记录为 false，只能按当前配方解释。</summary>
+    /// <summary>口径的稳定比较键。统计分组与变更对比都走这里。</summary>
     [JsonIgnore]
-    public bool HasAlgorithmCaliber
-        => LegacyDivideMaxHBy3.HasValue
-           && DcVoltageThreshold.HasValue
-           && DcSeriesMultiplier.HasValue;
+    public string AlgorithmCaliberKey => LegacyDivideMaxHBy3.ToString();
 
-    /// <summary>
-    /// 口径的稳定比较键：老记录（无口径）统一成 "?"，避免把「缺字段」和「值恰好等于默认值」混为一谈。
-    /// 统计分组与变更对比都走这里，两边口径不一致的数据不会被算进同一个 Cpk。
-    /// </summary>
+    /// <summary>执行顺序的稳定比较键。统计分组与变更对比都走这里。</summary>
     [JsonIgnore]
-    public string AlgorithmCaliberKey
-        => string.Join('|',
-            LegacyDivideMaxHBy3?.ToString() ?? "?",
-            DcVoltageThreshold?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "?",
-            DcSeriesMultiplier?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "?");
-
-    /// <summary>
-    /// 执行顺序的稳定比较键。统计分组与变更对比都走这里。
-    ///
-    /// v3.4 之前的记录没有 <see cref="StepOrder"/>（null），但它们当时跑的就是默认顺序；
-    /// 直接拿 null 参与比较会把「升级前」和「升级后同样的默认顺序」拆成两个规格版本，
-    /// 历史 Cpk 被硬生生截成两段。所以缺字段时按「启用步骤 × 默认顺序」投影还原。
-    /// </summary>
-    [JsonIgnore]
-    public string StepOrderKey
-    {
-        get
-        {
-            if (!string.IsNullOrWhiteSpace(StepOrder))
-                return StepOrder;
-
-            var enabled = Steps.Split(
-                ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            return string.Join(',', TestSteps.All.Where(
-                step => enabled.Contains(step, StringComparer.OrdinalIgnoreCase)));
-        }
-    }
-
+    public string StepOrderKey => StepOrder;
 
     public bool HasStep(string step)
         => Steps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Any(x => string.Equals(x, step, StringComparison.OrdinalIgnoreCase));
 
+    public bool HasExecutedStep(string step)
+        => ExecutedSteps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(x => string.Equals(x, step, StringComparison.OrdinalIgnoreCase));
+
+    public bool HasMeasuredItem(string key)
+        => MeasuredItems.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(x => string.Equals(x, key, StringComparison.OrdinalIgnoreCase));
+
+    public bool HasExecutionMetadata
+        => !string.IsNullOrWhiteSpace(ExecutedSteps) || !string.IsNullOrWhiteSpace(MeasuredItems);
+
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
 
-    /// <summary>解析历史记录里的快照；字段缺失或 JSON 损坏时返回 null，由调用方回退到当前机型。</summary>
+    /// <summary>解析记录里的快照；JSON 缺失或损坏时返回 null。</summary>
     public static SpecSnapshot? TryParse(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
@@ -200,7 +234,8 @@ public sealed class SpecSnapshot
     public static SpecSnapshot From(
         VacuumModelSetting model,
         CalibrationProfile calibration,
-        string environmentSource = "")
+        string environmentSource = "",
+        CalibrationSelection? calibrationSelection = null)
     {
         var quality = string.IsNullOrWhiteSpace(environmentSource)
             ? string.Empty
@@ -214,7 +249,7 @@ public sealed class SpecSnapshot
                             ? nameof(EnvironmentDataQuality.Invalid)
                             : nameof(EnvironmentDataQuality.Measured);
 
-        var snapshot = From(model, calibration, new EnvironmentReading(0, 0, 0, environmentSource));
+        var snapshot = From(model, calibration, new EnvironmentReading(0, 0, 0, environmentSource), calibrationSelection);
         snapshot.EnvironmentQuality = quality;
         return snapshot;
     }
@@ -222,10 +257,9 @@ public sealed class SpecSnapshot
     public static SpecSnapshot From(
         VacuumModelSetting model,
         CalibrationProfile calibration,
-        EnvironmentReading environment)
+        EnvironmentReading environment,
+        CalibrationSelection? calibrationSelection = null)
     {
-        // 启用步骤、限值、算法口径全部来自配方（VacuumModelSetting）。
-        // 早期实现从全局 AppRuntimeSettings 取步骤，导致「同一记录用另一机型的开关复算」的错误。
         var steps = new List<string>(5);
         if (model.EnableOpenTest) steps.Add("Open");
         if (model.EnableEta1Test) steps.Add("Eta1");
@@ -236,7 +270,8 @@ public sealed class SpecSnapshot
         return new SpecSnapshot
         {
             ModelName = model.ModelName,
-            CalibrationProfile = calibration.ProfileKey,
+            CalibrationProfile = calibrationSelection?.ProfileKey ?? calibration.ProfileKey,
+            CalibrationSelection = calibrationSelection,
             Steps = string.Join(',', steps),
             // 只冻结「启用步骤」的执行顺序：没跑的步骤位置没有意义，写进来反而会让
             // 「挪动一个停用步骤」也改掉快照，把同一流程的数据拆成两个规格版本。
@@ -244,6 +279,25 @@ public sealed class SpecSnapshot
             EnvironmentSource = environment.Source,
             EnvironmentQuality = environment.Quality.ToString(),
             EnvironmentFallbackFields = environment.FallbackFields,
+            EnvironmentReasonCode = environment.FallbackReason,
+            EnvironmentSensorId = environment.SensorId,
+            EnvironmentSampledAt = environment.SampledAt,
+            EnvironmentRawTempC = double.IsFinite(environment.RawTemperature) ? environment.RawTemperature : null,
+            EnvironmentRawHumidityRh = double.IsFinite(environment.RawHumidity) ? environment.RawHumidity : null,
+            EnvironmentRawPressureKpa = double.IsFinite(environment.RawPressureKpa) ? environment.RawPressureKpa : null,
+            EnvironmentUsedTempC = environment.Temperature,
+            EnvironmentUsedHumidityRh = environment.Humidity,
+            EnvironmentUsedPressureKpa = environment.AtmosphericPressure,
+            EnvironmentPolicy = environment.Policy,
+            EnvironmentRequirement = model.EnvironmentRequirementMode.ToString(),
+            EnvironmentMeetsRequirement = environment.MeetsRequirement,
+            EnvironmentTempMinC = model.EnvTempMinC,
+            EnvironmentTempMaxC = model.EnvTempMaxC,
+            EnvironmentHumidityMinRh = model.EnvHumidityMinRh,
+            EnvironmentHumidityMaxRh = model.EnvHumidityMaxRh,
+            EnvironmentPressureMinKpa = model.EnvPressureMinKpa,
+            EnvironmentPressureMaxKpa = model.EnvPressureMaxKpa,
+            MeasurementOnlyMode = model.MeasurementOnlyMode,
             QLo = model.QLo,
             QHi = model.QHi,
             OpenPowerLo = model.OpenPowerLo,
@@ -263,7 +317,6 @@ public sealed class SpecSnapshot
                     return new SpecStepLimit
                     {
                         Step = step,
-                        // 默认判定集不写进 JSON：v2 老记录没有这个字段，语义就是「按步骤默认」
                         JudgedItems = string.IsNullOrWhiteSpace(limit.JudgedItems) ? null : limit.JudgedItems,
                         PowerLo = limit.PowerLo,
                         PowerHi = limit.PowerHi,
@@ -281,8 +334,6 @@ public sealed class SpecSnapshot
                 })
                 .ToList(),
             LegacyDivideMaxHBy3 = model.LegacyDivideMaxHBy3,
-            DcVoltageThreshold = model.DcVoltageThreshold,
-            DcSeriesMultiplier = model.DcSeriesMultiplier,
             LabelWidthMm = model.LabelWidthMm,
             LabelHeightMm = model.LabelHeightMm,
             AutoPrintLabel = model.AutoPrintLabel,
@@ -301,7 +352,8 @@ public sealed class SpecSnapshot
             RatedVoltageMin = model.HasRatedVoltageRange ? model.RatedVoltageMin : null,
             RatedVoltageMax = model.HasRatedVoltageRange ? model.RatedVoltageMax : null,
             TestVoltage = model.EffectiveTestVoltage,
-            DeclaredValuesParticipateInJudgement = model.DeclaredValuesParticipateInJudgement
+            DeclaredValuesParticipateInJudgement = model.DeclaredValuesParticipateInJudgement,
+            AdaptiveStability = AdaptiveStabilitySnapshot.From(model)
         };
     }
 }
@@ -311,10 +363,13 @@ public sealed class SpecSnapshot
 /// </summary>
 public sealed class SupplySnapshot
 {
-    /// <summary>供电方式：Programmable / Relay。</summary>
+    /// <summary>供电方式：Programmable / Relay / Automatic。</summary>
     public string Mode { get; set; } = string.Empty;
 
-    /// <summary>实际使用的设备：PA63000 / PSU / IO。</summary>
+    /// <summary>生效供电类型：Ac / Dc（电池产品恒为 Dc）。</summary>
+    public string SupplyType { get; set; } = string.Empty;
+
+    /// <summary>实际使用的设备：PA63000 / PSU。</summary>
     public string Device { get; set; } = string.Empty;
 
     public double SetVoltage { get; set; }
@@ -326,10 +381,10 @@ public sealed class SupplySnapshot
     public double? MaxVoltageDeviationPct { get; set; }
     public double? MaxFrequencyDeviationPct { get; set; }
 
-    /// <summary>全程是否都在容差内；null = 继电器模式（无闭环数据）。</summary>
+    /// <summary>全程是否都在容差内。</summary>
     public bool? WithinTolerance { get; set; }
 
-    /// <summary>电池产品用程控直流电源（PSU）替代电池测试时为 true（v3.6）。</summary>
+    /// <summary>电池产品用程控直流电源（PSU）替代电池测试时为 true。</summary>
     public bool BatterySubstitute { get; set; }
 
     public string SerialNumber { get; set; } = string.Empty;
@@ -343,10 +398,7 @@ public sealed class SpecStepLimit
 {
     public string Step { get; set; } = string.Empty;
 
-    /// <summary>
-    /// 该步骤实际参与判定的指标（逗号分隔）。null = 用步骤默认能力，
-    /// 与 v2 老记录「按步骤类型固定判定」的行为一致。
-    /// </summary>
+    /// <summary>该步骤实际参与判定的指标（逗号分隔）。null = 用步骤默认能力。</summary>
     public string? JudgedItems { get; set; }
 
     public double PowerLo { get; set; }

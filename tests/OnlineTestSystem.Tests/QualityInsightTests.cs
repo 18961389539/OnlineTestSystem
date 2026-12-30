@@ -44,7 +44,7 @@ public class QualityInsightTests : IDisposable
                     EfficHi = 90,
                     VacuumLo = 0,
                     VacuumHi = 50,
-                    UnitIsLiterPerSec = true
+                    FlowUnit = FlowUnit.LiterPerSecond
                 },
                 new VacuumModelSetting
                 {
@@ -62,7 +62,7 @@ public class QualityInsightTests : IDisposable
                     EfficHi = 90,
                     VacuumLo = 0,
                     VacuumHi = 50,
-                    UnitIsLiterPerSec = false
+                    FlowUnit = FlowUnit.CubicMeterPerMinute
                 });
             db.SaveChanges();
         }
@@ -72,13 +72,21 @@ public class QualityInsightTests : IDisposable
 
     // ── 夹具 ───────────────────────────────────────────────────────────────
 
-    private static string SnapshotJson(string profile = "Amend3a", bool eta = false)
+    private static string SnapshotJson(
+        string profile = "Amend3a",
+        bool eta = false,
+        string modelName = ModelName,
+        FlowUnit flowUnit = FlowUnit.LiterPerSecond,
+        double qLo = 40,
+        double qHi = 60,
+        string environmentSource = "Sensor",
+        EnvironmentDataQuality environmentQuality = EnvironmentDataQuality.Measured)
     {
         var model = new VacuumModelSetting
         {
-            ModelName = ModelName,
-            QLo = 40,
-            QHi = 60,
+            ModelName = modelName,
+            QLo = qLo,
+            QHi = qHi,
             OpenPowerLo = 0,
             OpenPowerHi = 800,
             OpenCurLo = 0,
@@ -89,12 +97,16 @@ public class QualityInsightTests : IDisposable
             EfficHi = 90,
             VacuumLo = 0,
             VacuumHi = 50,
+            FlowUnit = flowUnit,
             EnableOpenTest = true,
             EnableEta1Test = eta,
             EnableVacTest = true
         };
 
-        return SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = profile }).ToJson();
+        return SpecSnapshot.From(
+            model,
+            new CalibrationProfile { ProfileKey = profile },
+            new EnvironmentReading(20, 60, 101.3, environmentSource, environmentQuality)).ToJson();
     }
 
     private static TestRecord Record(
@@ -257,8 +269,11 @@ public class QualityInsightTests : IDisposable
         }
 
         // 默认环境值：不参与相关性计算
-        records.Add(Record("R12", "SN-12", t.AddMinutes(12), ok: true, q: 50, temp: 20.0, humidity: 60, pressure: 101.3));
-        records.Add(Record("R13", "SN-13", t.AddMinutes(13), ok: true, q: 50, temp: 20.0, humidity: 60, pressure: 101.3));
+        string defaultEnvSnap = SnapshotJson(
+            environmentSource: "Default",
+            environmentQuality: EnvironmentDataQuality.Default);
+        records.Add(Record("R12", "SN-12", t.AddMinutes(12), ok: true, q: 50, temp: 20.0, humidity: 60, pressure: 101.3, snapshot: defaultEnvSnap));
+        records.Add(Record("R13", "SN-13", t.AddMinutes(13), ok: true, q: 50, temp: 20.0, humidity: 60, pressure: 101.3, snapshot: defaultEnvSnap));
 
         await SeedAsync(records.ToArray());
 
@@ -289,7 +304,8 @@ public class QualityInsightTests : IDisposable
             records.Add(Record(
                 $"B{i}", $"SN-B-{i}", t.AddMinutes(i + 20), ok: true,
                 q: 4 + i * 0.1, temp: 21.0 + i * 0.1, humidity: 55, pressure: 100.8,
-                snapshot: string.Empty, model: Model2, unit: "m³/min"));
+                snapshot: SnapshotJson(modelName: Model2, flowUnit: FlowUnit.CubicMeterPerMinute, qLo: 4, qHi: 6),
+                model: Model2, unit: "m³/min"));
         }
 
         await SeedAsync(records.ToArray());
@@ -361,19 +377,15 @@ public class QualityInsightTests : IDisposable
     }
 
     [Fact]
-    public async Task Margin_MarksFallbackWhenSnapshotIsMissing()
+    public async Task Margin_SkipsRecordsWithoutSnapshot()
     {
         var t = new DateTime(2026, 12, 4, 9, 0, 0);
         await SeedAsync(Record("R1", "SN-1", t, ok: true, q: 50, snapshot: ""));
 
         var summary = await _service.BuildAsync(Query(t.Date, t.Date));
-        var flow = Assert.Single(summary.Margins, x => x.ItemKey == QualityStatisticsKeys.ItemFlow);
 
         Assert.Equal(1, summary.MissingSnapshotRecords);
-        Assert.Equal(1, flow.Count);
-        Assert.Equal(50.0, flow.MeanMarginPercent);
-        Assert.Equal(1, flow.MissingSnapshotCount);
-        Assert.True(flow.HasCurrentLimitFallback);
+        Assert.Empty(summary.Margins);
     }
 
     [Fact]

@@ -38,9 +38,7 @@ public class QualityStatisticsTests : IDisposable
         double powerHi = 800,
         bool open = true,
         bool vac = true,
-        bool legacyDivideMaxHBy3 = true,
-        double dcThreshold = 60,
-        double dcMultiplier = 2)
+        bool legacyDivideMaxHBy3 = true)
     {
         var model = new VacuumModelSetting
         {
@@ -62,9 +60,7 @@ public class QualityStatisticsTests : IDisposable
             EnableEta2Test = false,
             EnableEta3Test = false,
             EnableVacTest = vac,
-            LegacyDivideMaxHBy3 = legacyDivideMaxHBy3,
-            DcVoltageThreshold = dcThreshold,
-            DcSeriesMultiplier = dcMultiplier
+            LegacyDivideMaxHBy3 = legacyDivideMaxHBy3
         };
 
         return SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = "Amend3a" }).ToJson();
@@ -389,7 +385,6 @@ public class QualityStatisticsTests : IDisposable
 
         var flow = Assert.Single(summary.Capability, x => x.ItemKey == QualityStatisticsKeys.ItemFlow);
         Assert.Equal(40, flow.Count);
-        Assert.True(flow.LimitsFromSnapshot);
         Assert.True(flow.EnoughSamples);
         Assert.Equal(40, flow.Lsl);
         Assert.Equal(60, flow.Usl);
@@ -412,50 +407,24 @@ public class QualityStatisticsTests : IDisposable
     }
 
     [Fact]
-    public async Task Capability_SplitsBySpecSnapshotAndMarksLegacyRecords()
+    public async Task Capability_SplitsBySpecSnapshot()
     {
         var time = new DateTime(2026, 12, 4, 8, 0, 0);
         string oldSpec = SnapshotJson(qLo: 40, qHi: 60);
         string newSpec = SnapshotJson(qLo: 50, qHi: 70);
 
-        await using (var db = await _factory.CreateDbContextAsync())
-        {
-            db.VacuumSettings.Add(new VacuumModelSetting
-            {
-                ModelName = ModelName,
-                QLo = 40,
-                QHi = 60,
-                OpenPowerLo = 0,
-                OpenPowerHi = 800,
-                OpenCurLo = 0,
-                OpenCurHi = 10,
-                P2Lo = 0,
-                P2Hi = 900,
-                EfficLo = 0,
-                EfficHi = 90,
-                VacuumLo = 0,
-                VacuumHi = 50
-            });
-            await db.SaveChangesAsync();
-        }
-
         await SeedAsync(
             Record("V1", time, ok: true, q: 50, snapshot: oldSpec),
             Record("V2", time.AddMinutes(1), ok: true, q: 51, snapshot: oldSpec),
             Record("V3", time.AddHours(1), ok: true, q: 60, snapshot: newSpec),
-            Record("V4", time.AddHours(1).AddMinutes(1), ok: true, q: 61, snapshot: newSpec),
-            // 旧记录没有快照：单独一组，回退当前机型限值
-            Record("L1", time.AddHours(2), ok: true, q: 50, snapshot: string.Empty),
-            Record("L2", time.AddHours(2).AddMinutes(1), ok: true, q: 52, snapshot: string.Empty));
+            Record("V4", time.AddHours(1).AddMinutes(1), ok: true, q: 61, snapshot: newSpec));
 
         var summary = await _service.BuildAsync(Query(time.Date, time.Date));
 
         var snapshotRows = summary.Capability
-            .Where(x => x.ItemKey == QualityStatisticsKeys.ItemFlow && x.LimitsFromSnapshot)
+            .Where(x => x.ItemKey == QualityStatisticsKeys.ItemFlow)
             .OrderBy(x => x.SpecFrom)
             .ToList();
-        var legacyRow = Assert.Single(summary.Capability,
-            x => x.ItemKey == QualityStatisticsKeys.ItemFlow && !x.LimitsFromSnapshot);
 
         Assert.Equal(2, snapshotRows.Count);
         Assert.Equal(2, snapshotRows[0].Count);
@@ -467,11 +436,6 @@ public class QualityStatisticsTests : IDisposable
         Assert.Equal(50, snapshotRows[1].Lsl);
         Assert.Equal(70, snapshotRows[1].Usl);
         Assert.Equal(time.AddHours(1), snapshotRows[1].SpecFrom);
-
-        Assert.Equal(2, legacyRow.Count);
-        Assert.Null(legacyRow.SpecFrom);
-        Assert.Equal(40, legacyRow.Lsl);
-        Assert.Equal(60, legacyRow.Usl);
     }
 
     [Fact]
@@ -492,7 +456,7 @@ public class QualityStatisticsTests : IDisposable
         var summary = await _service.BuildAsync(Query(time.Date, time.Date));
 
         var flowRows = summary.Capability
-            .Where(x => x.ItemKey == QualityStatisticsKeys.ItemFlow && x.LimitsFromSnapshot)
+            .Where(x => x.ItemKey == QualityStatisticsKeys.ItemFlow)
             .OrderBy(x => x.SpecFrom)
             .ToList();
 
@@ -503,45 +467,26 @@ public class QualityStatisticsTests : IDisposable
     }
 
     [Fact]
-    public async Task Capability_FlagsSmallSampleAndUsesCurrentModelWhenNoSnapshot()
+    public async Task Capability_FlagsSmallSample_AndSkipsRecordsWithoutSnapshot()
     {
         var time = new DateTime(2026, 12, 4, 8, 0, 0);
 
-        await using (var db = await _factory.CreateDbContextAsync())
-        {
-            db.VacuumSettings.Add(new VacuumModelSetting
-            {
-                ModelName = ModelName,
-                QLo = 40,
-                QHi = 60,
-                OpenPowerLo = 0,
-                OpenPowerHi = 800,
-                OpenCurLo = 0,
-                OpenCurHi = 10,
-                P2Lo = 0,
-                P2Hi = 900,
-                EfficLo = 0,
-                EfficHi = 90,
-                VacuumLo = 0,
-                VacuumHi = 50
-            });
-            await db.SaveChangesAsync();
-        }
-
         await SeedAsync(
-            Record("L1", time, ok: true, q: 50, snapshot: string.Empty),
-            Record("L2", time.AddMinutes(1), ok: true, q: 51, snapshot: string.Empty),
-            Record("L3", time.AddMinutes(2), ok: true, q: 49, snapshot: string.Empty));
+            Record("L1", time, ok: true, q: 50),
+            Record("L2", time.AddMinutes(1), ok: true, q: 51),
+            Record("L3", time.AddMinutes(2), ok: true, q: 49),
+            Record("X1", time.AddMinutes(3), ok: true, q: 50, snapshot: string.Empty),
+            Record("X2", time.AddMinutes(4), ok: true, q: 52, snapshot: string.Empty));
 
         var summary = await _service.BuildAsync(Query(time.Date, time.Date));
 
         var flow = Assert.Single(summary.Capability, x => x.ItemKey == QualityStatisticsKeys.ItemFlow);
-        Assert.False(flow.LimitsFromSnapshot);
         Assert.False(flow.EnoughSamples);
         Assert.Equal(3, flow.Count);
         Assert.Equal(40, flow.Lsl);
         Assert.Equal(60, flow.Usl);
         Assert.NotNull(flow.Cpk);
+        Assert.Equal(2, summary.DataHealth.MissingSnapshotRecords);
     }
 
     // ── 节拍与趋势 ─────────────────────────────────────────────────────────

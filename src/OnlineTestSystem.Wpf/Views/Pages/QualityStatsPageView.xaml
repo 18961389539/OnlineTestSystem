@@ -1337,6 +1337,12 @@
                          controls:ToolTipAssistant.Detail="{DynamicResource TipQaTabAdvancedDetail}">
                     <insights:QualityAdvancedView DataContext="{Binding Advanced}" />
                 </TabItem>
+
+                <TabItem Header="{DynamicResource QaTabSpc}"
+                         controls:ToolTipAssistant.Title="{DynamicResource QaTabSpc}"
+                         controls:ToolTipAssistant.Detail="{DynamicResource TipQaTabSpcDetail}">
+                    <insights:QualitySpcView DataContext="{Binding Spc}" />
+                </TabItem>
             </TabControl>
         </Grid>
 </UserControl>

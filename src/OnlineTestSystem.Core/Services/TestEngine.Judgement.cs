@@ -15,7 +15,7 @@ public sealed partial class TestEngine
     /// 并写库、判 OK/NG —— 属于静默错数据。驱动层已能返回 false，这里必须接住。
     /// </summary>
     /// <summary>判定一项并记入明细；返回状态供界面行直接复用，避免二次计算。</summary>
-    private static JudgementStatus Judge(
+    internal static JudgementStatus Judge(
         List<StepJudgement> list, string step, string itemKey, double value, double lo, double hi)
     {
         var status = AirParaCalculator.JudgeRange(value, lo, hi);
@@ -27,13 +27,13 @@ public sealed partial class TestEngine
     /// 按配方开关决定是否判定。关掉的指标照常测量、照常落库与进报告，
     /// 只是不参与 OK/NG 汇总，所以这里返回 NotTested 而不是 Ok。
     /// </summary>
-    private static JudgementStatus JudgeIf(
+    internal static JudgementStatus JudgeIf(
         List<StepJudgement> list, ModelStepLimit limits, string itemKey, double value, double lo, double hi)
         => limits.IsJudged(itemKey)
             ? Judge(list, limits.Step, itemKey, value, lo, hi)
             : JudgementStatus.NotTested;
 
-    private static JudgementStatus FlagIf(ModelStepLimit limits, string itemKey, double value, double lo, double hi)
+    internal static JudgementStatus FlagIf(ModelStepLimit limits, string itemKey, double value, double lo, double hi)
         => limits.IsJudged(itemKey)
             ? AirParaCalculator.JudgeRange(value, lo, hi)
             : JudgementStatus.NotTested;

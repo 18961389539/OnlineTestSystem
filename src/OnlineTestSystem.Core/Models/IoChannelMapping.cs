@@ -3,21 +3,23 @@ using System.Text.Json;
 namespace OnlineTestSystem.Core.Models;
 
 /// <summary>
-/// IO 卡通道映射：功能 → 通道号（1..8）。默认按现场 8 进 8 出接线：
-/// 输出 Y1 直流供电、Y2 交流供电、Y3 全开气缸、Y4 效率气缸、Y5 黄灯、Y6 绿灯、Y7 红灯、Y8 蜂鸣器；
+/// IO 卡通道映射：功能 → 通道号（输出 1..16、输入 1..8）。默认按四缸堵孔机接线：
+/// 输出 Y3 全开气缸、Y4 效率1气缸、Y9 效率2气缸、Y10 效率3气缸、Y5 黄灯、Y6 绿灯、Y7 红灯、Y8 蜂鸣器；
 /// 输入 X1 急停、X2 左手启动、X3 右手启动。
+/// 四只气缸均为堵孔缸：伸出（true）= 堵住对应孔位，缩回（false）= 该孔通气；
+/// 两孔位机型只用 Y3/Y4 两只缸，Y9/Y10 空闲。
 /// 以 JSON 存在 runtime_settings.IoChannelMapJson，可在系统设置页修改。
 /// </summary>
 public sealed class IoChannelMapping
 {
-    public const int OutputChannelCount = 8;
+    public const int OutputChannelCount = 16;
     public const int InputChannelCount = 8;
 
-    // 输出功能 → 通道号（1..8，对应 Y1..Y8）
-    public int DcPower { get; set; } = 1;
-    public int AcPower { get; set; } = 2;
+    // 输出功能 → 通道号（1..16，对应 Y1..Y16）
     public int OpenCylinder { get; set; } = 3;
     public int EtaCylinder { get; set; } = 4;
+    public int EtaCylinder2 { get; set; } = 9;
+    public int EtaCylinder3 { get; set; } = 10;
     public int YellowLight { get; set; } = 5;
     public int GreenLight { get; set; } = 6;
     public int RedLight { get; set; } = 7;
@@ -55,16 +57,7 @@ public sealed class IoChannelMapping
     public static bool IsOutputChannel(int channel) => channel is >= 1 and <= OutputChannelCount;
     public static bool IsInputChannel(int channel) => channel is >= 1 and <= InputChannelCount;
 
-    /// <summary>供电类型对应的输出通道号（交流 → AcPower，直流 → DcPower）。</summary>
-    public int SupplyChannel(PowerSupplyType type) => type == PowerSupplyType.Dc ? DcPower : AcPower;
-
-    /// <summary>与给定供电类型互锁的另一路输出通道号。</summary>
-    public int OppositeSupplyChannel(PowerSupplyType type) => type == PowerSupplyType.Dc ? AcPower : DcPower;
-
-    /// <summary>该输出通道是否为供电通道（直流供电或交流供电）。</summary>
-    public bool IsSupplyChannel(int channel) => channel == DcPower || channel == AcPower;
-
-    /// <summary>所有输出通道在 1..8 内且互不重复；输入通道同理。</summary>
+    /// <summary>所有输出通道在 1..16 内且互不重复；输入通道在 1..8 内且互不重复。</summary>
     public bool IsValid()
         => OutputChannels().All(IsOutputChannel)
            && OutputChannels().Distinct().Count() == OutputChannels().Length
@@ -79,7 +72,8 @@ public sealed class IoChannelMapping
 
     private int[] OutputChannels() => new[]
     {
-        DcPower, AcPower, OpenCylinder, EtaCylinder, YellowLight, GreenLight, RedLight, Buzzer
+        OpenCylinder, EtaCylinder, EtaCylinder2, EtaCylinder3,
+        YellowLight, GreenLight, RedLight, Buzzer
     };
 
     private int[] InputChannels() => new[] { EmergencyStop, LeftStart, RightStart };

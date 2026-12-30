@@ -46,7 +46,7 @@ public class QualityAdvancedAnalysisTests : IDisposable
                 EfficHi = 90,
                 VacuumLo = 0,
                 VacuumHi = 50,
-                UnitIsLiterPerSec = true
+                FlowUnit = FlowUnit.LiterPerSecond
             });
             db.SaveChanges();
         }
@@ -98,10 +98,8 @@ public class QualityAdvancedAnalysisTests : IDisposable
         return SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = profile }).ToJson();
     }
 
-    /// <summary>
-    /// 构造指定执行顺序的快照。传 null 模拟 v3.4 之前的记录（JSON 里根本没有 StepOrder 字段）。
-    /// </summary>
-    private static string SnapshotJsonWithOrder(string? stepOrder)
+    /// <summary>构造指定执行顺序的快照。</summary>
+    private static string SnapshotJsonWithOrder(string stepOrder)
     {
         var snap = SpecSnapshot.TryParse(SnapshotJson())!;
         snap.StepOrder = stepOrder;
@@ -220,26 +218,6 @@ public class QualityAdvancedAnalysisTests : IDisposable
         Assert.Contains(QualityChangeKeys.StepOrder, change.ChangedKeys);
         Assert.DoesNotContain(QualityChangeKeys.Steps, change.ChangedKeys);
         Assert.DoesNotContain(QualityStatisticsKeys.ItemFlow, change.ChangedKeys);
-    }
-
-    [Fact]
-    public async Task Changes_DoesNotSplitLegacyRecords_WhenOrderMatchesDefault()
-    {
-        // 老记录没有 StepOrder 字段，升级后同样的配方会显式写入默认顺序。
-        // 如果比较时直接拿 null 当值，这两批数据会被判成「流程变了」，
-        // 历史 Cpk 在升级那一天被硬生生截断——这是必须挡住的一次性误报。
-        var day1 = new DateTime(2026, 12, 1, 9, 0, 0);
-        var day2 = new DateTime(2026, 12, 3, 9, 0, 0);
-
-        await SeedAsync(
-            Record("B1", "SN-B1", day1, ok: true, q: 50, snapshot: SnapshotJsonWithOrder(null)),
-            Record("B2", "SN-B2", day1.AddMinutes(5), ok: true, q: 50, snapshot: SnapshotJsonWithOrder(null)),
-            Record("A1", "SN-A1", day2, ok: true, q: 50, snapshot: SnapshotJsonWithOrder("Open,Vac")),
-            Record("A2", "SN-A2", day2.AddMinutes(5), ok: true, q: 50, snapshot: SnapshotJsonWithOrder("Open,Vac")));
-
-        var summary = await _service.BuildAsync(Query(day1.Date, day2.Date));
-
-        Assert.Empty(summary.ChangeComparisons);
     }
 
     // ── 缺陷指纹 ─────────────────────────────────────────────────────────

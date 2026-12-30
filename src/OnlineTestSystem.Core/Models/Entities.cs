@@ -39,54 +39,54 @@ public class VacuumModelSetting
     public int EtaTime3 { get; set; } = 10;
     public int VacTime { get; set; } = 5;
 
+    // ── 自适应稳定判断（v3.8）──────────────────────────────────────────
+    // 默认关闭：标准规定固定测试时长的步骤保持原等待；只有显式启用并允许的步骤
+    // 才使用滑动窗口提前结束稳定等待。超时仍未稳定时标记不稳定后继续正式采样。
+    /// <summary>是否启用自适应稳定判断（默认关闭，避免缩短标准规定的固定时长）。</summary>
+    public bool AdaptiveStabilityEnabled { get; set; }
+
+    /// <summary>允许使用自适应判断的步骤（逗号分隔，见 TestSteps）；空串表示启用时作用于全部启用步骤。</summary>
+    public string AdaptiveStabilitySteps { get; set; } = string.Empty;
+
+    /// <summary>自适应稳定判断最小等待时间（ms）。</summary>
+    public int AdaptiveMinWaitMs { get; set; } = 1000;
+
+    /// <summary>自适应稳定判断最大等待时间（ms）。</summary>
+    public int AdaptiveMaxWaitMs { get; set; } = 10000;
+
+    /// <summary>滑动窗口样本数。</summary>
+    public int AdaptiveWindowSize { get; set; } = 10;
+
+    /// <summary>连续稳定窗口数。</summary>
+    public int AdaptiveStableWindows { get; set; } = 3;
+
+    /// <summary>输入功率变异系数阈值（%）。</summary>
+    public double AdaptivePowerFluctuationPct { get; set; } = 1.0;
+
+    /// <summary>真空度峰峰值/标准差阈值（%）。</summary>
+    public double AdaptiveVacuumFluctuationPct { get; set; } = 0.5;
+
+    /// <summary>稳定判断采样间隔（ms），推荐 100～200ms。</summary>
+    public int AdaptiveSamplingIntervalMs { get; set; } = 150;
+
+    /// <summary>该步骤是否允许使用自适应稳定判断。</summary>
+    public bool IsAdaptiveStabilityEnabledFor(string step)
+    {
+        if (!AdaptiveStabilityEnabled) return false;
+        if (string.IsNullOrWhiteSpace(AdaptiveStabilitySteps)) return true;
+        return TestSteps.ParseItems(AdaptiveStabilitySteps)
+            .Contains(step, StringComparer.OrdinalIgnoreCase);
+    }
+
     public double RotateVol { get; set; } = 220;
 
-    // 风量单位用两个持久化布尔列表示，保证老配置包/老库（只有 UnitIsLiterPerSec）
-    // 与新配置包（UnitIsCfm）都能无损往返；枚举 FlowUnit 只是计算视图，不进 JSON。
-    private bool _unitIsLiterPerSec = true;
-    private bool _unitIsCfm;
-
-    /// <summary>兼容旧字段：true = L/s；false = m³/min（若同时 UnitIsCfm=true 则为 CFM）。</summary>
-    public bool UnitIsLiterPerSec
-    {
-        get => _unitIsLiterPerSec && !_unitIsCfm;
-        set
-        {
-            _unitIsLiterPerSec = value;
-            if (value) _unitIsCfm = false;
-        }
-    }
-
-    /// <summary>美标 CFM 风量单位（v3.5）。</summary>
-    public bool UnitIsCfm
-    {
-        get => _unitIsCfm;
-        set
-        {
-            _unitIsCfm = value;
-            if (value) _unitIsLiterPerSec = false;
-        }
-    }
-
     /// <summary>风量单位：L/s、m³/min 或 CFM（美标）。</summary>
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    [System.Text.Json.Serialization.JsonIgnore]
-    public FlowUnit FlowUnit
-    {
-        get => _unitIsCfm
-            ? FlowUnit.Cfm
-            : (_unitIsLiterPerSec ? FlowUnit.LiterPerSecond : FlowUnit.CubicMeterPerMinute);
-        set
-        {
-            _unitIsCfm = value == FlowUnit.Cfm;
-            _unitIsLiterPerSec = value == FlowUnit.LiterPerSecond;
-        }
-    }
+    public FlowUnit FlowUnit { get; set; } = FlowUnit.LiterPerSecond;
 
     public int NgTime { get; set; } = 2;
 
-    // ── 适用标准与试验电源参数（v3.5）──────────────────────────────────
-    /// <summary>适用标准/市场：决定默认电压/频率/单位与报表口径；老配方默认 CN。</summary>
+    // ── 适用标准与试验电源参数 ─────────────────────────────────────────
+    /// <summary>适用标准/市场：决定默认电压/频率/单位与报表口径。</summary>
     public TestStandard Standard { get; set; } = TestStandard.CN;
 
     /// <summary>额定频率（Hz）：50 国标/欧标，60 美标。</summary>
@@ -101,10 +101,7 @@ public class VacuumModelSetting
     /// <summary>程控电源限流（A）；0 = 自动按供电类型取默认上限。</summary>
     public double CurrentLimitA { get; set; }
 
-    /// <summary>测试供电方式：Auto 优先程控电源，未启用/未连接回退 IO 继电器。</summary>
-    public SupplyMode SupplyMode { get; set; } = SupplyMode.Auto;
-
-    // ── 欧标生态设计申报值核查（v3.5，0 = 未配置）────────────────────────
+    // ── 欧标生态设计申报值核查（0 = 未配置）────────────────────────────
     /// <summary>申报输入功率（W）；&gt;0 时按核查容差比对全开输入功率。</summary>
     public double DeclaredInputPowerW { get; set; }
 
@@ -130,6 +127,38 @@ public class VacuumModelSetting
     /// <summary>申报值核查是否参与 OK/NG 总判定（默认 false：仅报告核查）。</summary>
     public bool DeclaredValuesParticipateInJudgement { get; set; }
 
+    // ── 环境数据要求（v3.7）──────────────────────────────────────────────
+    // 环境范围随配方保存：不同测试方法/客户标准对温湿度、气压的允许范围不同，
+    // 不能再用一份全局硬编码范围把「实际环境超限」误判成「传感器故障」。
+
+    /// <summary>生产模式下环境数据不满足要求时是否必须中止（或允许默认值继续并标记）。</summary>
+    public EnvironmentRequirement EnvironmentRequirementMode { get; set; } = EnvironmentRequirement.AllowFallback;
+
+    /// <summary>
+    /// 仅测量模式（v3.8）：所有指标照常采集并记录，但不产生 OK/NG 判定。
+    /// 该模式下终态固定为 NotTested（界面显示“仅测量”），任何入口都不得输出 OK。
+    /// </summary>
+    public bool MeasurementOnlyMode { get; set; }
+
+    /// <summary>环境温度允许下限（°C）。</summary>
+    public double EnvTempMinC { get; set; } = 5;
+    /// <summary>环境温度允许上限（°C）。</summary>
+    public double EnvTempMaxC { get; set; } = 35;
+    /// <summary>环境湿度允许下限（%RH）。</summary>
+    public double EnvHumidityMinRh { get; set; } = 10;
+    /// <summary>环境湿度允许上限（%RH）。</summary>
+    public double EnvHumidityMaxRh { get; set; } = 80;
+    /// <summary>大气压力允许下限（kPa）。</summary>
+    public double EnvPressureMinKpa { get; set; } = 95;
+    /// <summary>大气压力允许上限（kPa）。</summary>
+    public double EnvPressureMaxKpa { get; set; } = 107;
+
+    /// <summary>配方环境范围；零值/非法值时回退到历史默认范围。</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public EnvironmentRange EnvironmentRange
+        => new(EnvTempMinC, EnvTempMaxC, EnvHumidityMinRh, EnvHumidityMaxRh, EnvPressureMinKpa, EnvPressureMaxKpa);
+
     /// <summary>是否配置了有效的额定电压范围（上下限都大于 0 且下限不大于上限）。</summary>
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [System.Text.Json.Serialization.JsonIgnore]
@@ -152,7 +181,7 @@ public class VacuumModelSetting
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [System.Text.Json.Serialization.JsonIgnore]
     public PowerSupplyType EffectivePowerSupplyType
-        => IsBatteryProduct ? PowerSupplyType.Dc : PowerSupplyType;
+        => SupplyTypeRules.EffectiveSupplyType(IsBatteryProduct, PowerSupplyType);
 
     /// <summary>配置了额定电压范围时，按范围中值回填试验电压（RotateVol）。</summary>
     public void SyncTestVoltageFromRange()
@@ -168,14 +197,18 @@ public class VacuumModelSetting
 
     public string VacuumUnitLabel => TestStandardCatalog.VacuumUnitLabel(Standard);
 
-    /// <summary>生效的限流值：配方未填时按供电类型取设备安全上限。</summary>
+    /// <summary>生效的限流值：配方未填时按生效供电类型取设备安全上限。</summary>
+    /// <remarks>
+    /// 必须按「生效」供电类型取：电池产品的原始供电类型仍可能是交流，
+    /// 按原始字段取会把限流放到 30 A，而实际走的是 20 A 的直流电源。
+    /// </remarks>
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public double EffectiveCurrentLimitA
     {
         get
         {
             if (double.IsFinite(CurrentLimitA) && CurrentLimitA > 0) return CurrentLimitA;
-            return PowerSupplyType == PowerSupplyType.Dc ? 20 : 30;
+            return SupplyTypeRules.DefaultCurrentLimitA(EffectivePowerSupplyType);
         }
     }
 
@@ -189,21 +222,26 @@ public class VacuumModelSetting
     public bool EnableEta3Test { get; set; }
     public bool EnableVacTest { get; set; } = true;
 
-    /// <summary>真空汇总是否沿用英文版 VB6 的「最大值 ÷3」口径。</summary>
+    /// <summary>真空汇总是否沿用「最大值 ÷3」口径。</summary>
     public bool LegacyDivideMaxHBy3 { get; set; } = true;
 
-    /// <summary>低于该电压视为直流/低压回路，按 <see cref="DcSeriesMultiplier"/> 换算。</summary>
-    public double DcVoltageThreshold { get; set; } = 60.0;
-    public double DcSeriesMultiplier { get; set; } = 2.0;
-
     /// <summary>
-    /// 产品供电类型（交流/直流）：测试开始时按此接通对应的供电输出（Y2 交流 / Y1 直流），
-    /// 另一路互锁断开；测试结束、中止或停止输出时两路同时断开。
+    /// 产品供电类型（交流/直流）：交流走 PA63000 变频电源，直流走数控直流电源。
     /// </summary>
     public PowerSupplyType PowerSupplyType { get; set; } = PowerSupplyType.Ac;
 
     /// <summary>该机型是否启用条码；影响 SN 写入与重测判重。</summary>
     public bool UseBarcode { get; set; }
+
+    // ── 启动/复位判据（随机型配置，不再写死在引擎里）──────────────────────
+    /// <summary>断电复位电流阈值（A）：上一件产品电流低于该值并稳定后才允许下一台测试。</summary>
+    public double PowerOffResetCurrentA { get; set; } = 0.05;
+
+    /// <summary>启动/复位电流连续有效时间（ms），用于抑制短时电流尖峰与抖动。</summary>
+    public int StartCurrentHoldMs { get; set; } = 250;
+
+    /// <summary>条码校验正则表达式；空串表示仅要求非空。</summary>
+    public string BarcodePattern { get; set; } = string.Empty;
 
     // ── 随配方保存的标签设置 ─────────────────────────────────────────────
     // 打印机队列仍属于工位级配置，只有标签尺寸/自动打印跟产品走。
@@ -213,8 +251,9 @@ public class VacuumModelSetting
     public bool AutoPrintLabel { get; set; }
 
     /// <summary>
-    /// 标定档绑定：空串表示按实测电压自动选择 Amend3a/Amend3b；
-    /// 非空则固定使用指定标定档，适合不同产品需要不同夹具修正的产线。
+    /// 标定档绑定：空串表示自动选择（程控供电按配方试验电压选档并在稳定后校验实测电压；
+    /// 外部供电按稳定后的有效实测电压选档）；非空则固定使用指定标定档，
+    /// 适合不同产品需要不同夹具修正的产线。
     /// </summary>
     public string CalibrationProfileKey { get; set; } = string.Empty;
 
@@ -330,41 +369,62 @@ public class VacuumModelSetting
         EtaTime2 = source.EtaTime2;
         EtaTime3 = source.EtaTime3;
         VacTime = source.VacTime;
+
+        // 自适应稳定判断参数
+        AdaptiveStabilityEnabled = source.AdaptiveStabilityEnabled;
+        AdaptiveStabilitySteps = source.AdaptiveStabilitySteps?.Trim() ?? string.Empty;
+        AdaptiveMinWaitMs = source.AdaptiveMinWaitMs;
+        AdaptiveMaxWaitMs = source.AdaptiveMaxWaitMs;
+        AdaptiveWindowSize = source.AdaptiveWindowSize;
+        AdaptiveStableWindows = source.AdaptiveStableWindows;
+        AdaptivePowerFluctuationPct = source.AdaptivePowerFluctuationPct;
+        AdaptiveVacuumFluctuationPct = source.AdaptiveVacuumFluctuationPct;
+        AdaptiveSamplingIntervalMs = source.AdaptiveSamplingIntervalMs;
         RotateVol = source.RotateVol;
         FlowUnit = source.FlowUnit;
         NgTime = source.NgTime;
 
-        // v3.5 适用标准与试验电源参数
+        // 适用标准与试验电源参数
         Standard = source.Standard;
         RatedFrequencyHz = source.RatedFrequencyHz;
         VoltageTolerancePct = source.VoltageTolerancePct;
         FrequencyTolerancePct = source.FrequencyTolerancePct;
         CurrentLimitA = source.CurrentLimitA;
-        SupplyMode = source.SupplyMode;
         DeclaredInputPowerW = source.DeclaredInputPowerW;
         DeclaredSuctionPowerW = source.DeclaredSuctionPowerW;
         DeclaredEfficiencyPct = source.DeclaredEfficiencyPct;
         DeclaredVerificationTolerancePct = source.DeclaredVerificationTolerancePct;
 
-        // v3.6 电池产品 / 额定电压范围 / 申报值判定
+        // 电池产品 / 额定电压范围 / 申报值判定
         IsBatteryProduct = source.IsBatteryProduct;
         RatedVoltageMin = source.RatedVoltageMin;
         RatedVoltageMax = source.RatedVoltageMax;
         DeclaredValuesParticipateInJudgement = source.DeclaredValuesParticipateInJudgement;
+
+        // 环境数据要求（v3.7）
+        EnvironmentRequirementMode = source.EnvironmentRequirementMode;
+        MeasurementOnlyMode = source.MeasurementOnlyMode;
+        EnvTempMinC = source.EnvTempMinC;
+        EnvTempMaxC = source.EnvTempMaxC;
+        EnvHumidityMinRh = source.EnvHumidityMinRh;
+        EnvHumidityMaxRh = source.EnvHumidityMaxRh;
+        EnvPressureMinKpa = source.EnvPressureMinKpa;
+        EnvPressureMaxKpa = source.EnvPressureMaxKpa;
         // 配置了电压范围时按中值回填试验电压，避免配置包里范围与单值不一致
         SyncTestVoltageFromRange();
 
-        // v2 起随配方走的测试口径与标签规格
+        // 随配方走的测试口径与标签规格
         EnableOpenTest = source.EnableOpenTest;
         EnableEta1Test = source.EnableEta1Test;
         EnableEta2Test = source.EnableEta2Test;
         EnableEta3Test = source.EnableEta3Test;
         EnableVacTest = source.EnableVacTest;
         LegacyDivideMaxHBy3 = source.LegacyDivideMaxHBy3;
-        DcVoltageThreshold = source.DcVoltageThreshold;
-        DcSeriesMultiplier = source.DcSeriesMultiplier;
         PowerSupplyType = source.PowerSupplyType;
         UseBarcode = source.UseBarcode;
+        PowerOffResetCurrentA = source.PowerOffResetCurrentA;
+        StartCurrentHoldMs = source.StartCurrentHoldMs;
+        BarcodePattern = source.BarcodePattern?.Trim() ?? string.Empty;
         LabelWidthMm = source.LabelWidthMm;
         LabelHeightMm = source.LabelHeightMm;
         AutoPrintLabel = source.AutoPrintLabel;
@@ -446,9 +506,24 @@ public class TestRecord
     public double TestP3 { get; set; }
     public double TestEta3 { get; set; }
     public double ExportP { get; set; }
+    /// <summary>缺省效率字符串列（历史兼容）；新代码一律读 <see cref="ExportEfficiencyPct"/>。</summary>
     public string ExportEta { get; set; } = "0";
+    /// <summary>
+    /// 效率数值（%），随机型/区域无关存储。计算、判定、报告与导出均以本字段为准；
+    /// 老记录该列为 null 时按 <see cref="Services.EfficiencyValue"/> 严格兼容解析。
+    /// </summary>
+    public double? ExportEfficiencyPct { get; set; }
 
     public string TestValue { get; set; } = "NG";
+    /// <summary>
+    /// 测量终态（v3.8）：NotTested / Passed / Failed / Invalid / Incomplete / EquipmentError。
+    /// 老记录为空串，按 TestValue 兼容解释。仅 TestValue=OK 且终态为 Passed 才允许正式放行。
+    /// </summary>
+    public string TestVerdict { get; set; } = string.Empty;
+
+    /// <summary>测量终态原因码（见 <see cref="TestVerdictReasonCodes"/>）。</summary>
+    public string VerdictReasonCode { get; set; } = string.Empty;
+
     public DateTime AddTime { get; set; } = DateTime.Now;
 
     public double TestPow1 { get; set; }
@@ -464,10 +539,10 @@ public class TestRecord
     public double TestVacuum2 { get; set; }
     public double TestVacuum3 { get; set; }
 
-    // ── 全开 / 全闭阶段的派生量（v3.3）─────────────────────────────────
+    // ── 全开 / 全闭阶段的派生量 ─────────────────────────────────────────
     // 六项判定全部可配之后，全开也会判真空度与吸入功率/效率、全闭也会判功率/电流/风量，
-    // 这些值以前只在内存里算过、从不落库：报告看不到，事后也无法复算。
-    // 0 一律视为「该记录没有这一项」（老记录或当时未启用），报告据此跳过，不伪造 NG 行。
+    // 这些值随记录落库：报告可见，事后可复算。
+    // 0 视为「该记录没有这一项」（当时未启用该项判定），报告据此跳过，不伪造 NG 行。
     public double TestOpenVac { get; set; }
     public double TestOpenP2 { get; set; }
     public double TestOpenEta { get; set; }
@@ -479,22 +554,42 @@ public class TestRecord
 
     public string Unit { get; set; } = "L/s";
 
-    /// <summary>适用标准代码（CN/EU/US）；老记录默认 CN。</summary>
+    /// <summary>适用标准代码（CN/EU/US）。</summary>
     public string Standard { get; set; } = "CN";
 
-    /// <summary>美标空气瓦特最大值（ASTM F558：CFM × inH₂O ÷ 8.5）；0 表示老记录或未计算。</summary>
+    /// <summary>美标空气瓦特最大值（ASTM F558：CFM × inH₂O ÷ 8.5）；0 表示未计算。</summary>
     public double ExportAirWatts { get; set; }
 
     // ── 报告与追溯所需的现场快照 ────────────────────────────────────────
-    // IEC 计算依赖温湿度与大气压，但此前只用于实时计算、从未落库；
-    // 事后既无法复算也无法在报告里说明测试条件。以下四项随记录冻结。
+    // IEC 计算依赖温湿度与大气压，以下三项随记录冻结。
 
     public double EnvTempC { get; set; }
     public double EnvHumiRh { get; set; }
     public double EnvPressureKpa { get; set; }
 
-    /// <summary>测试当时的上下限 / 启用步骤 / 标定档快照（JSON）。空串表示旧数据无快照。</summary>
+    /// <summary>测试当时的上下限 / 启用步骤 / 标定档快照（JSON）。</summary>
     public string SpecSnapshotJson { get; set; } = string.Empty;
+
+    // ── 专业报告追溯字段 ────────────────────────────────────────────────
+    // 操作员在测试开始时冻结（而不是打印报告时取当前登录人），
+    // 否则换班后补打报告会把别人的名字写在原始记录上。
+    public string OperatorUserName { get; set; } = string.Empty;
+    public string OperatorDisplayName { get; set; } = string.Empty;
+
+    /// <summary>首次生成专业报告时分配的报告编号；未生成过为空。</summary>
+    public string ReportNo { get; set; } = string.Empty;
+
+    public ReportTemplateKind ReportTemplateKind { get; set; } = ReportTemplateKind.SingleUnitInspection;
+    public string ReportTemplateVersion { get; set; } = string.Empty;
+
+    /// <summary>总判定 NG 时的首要原因码（见 <see cref="ReportReasonCodes"/>）。</summary>
+    public string ReasonCode { get; set; } = string.Empty;
+
+    /// <summary>步骤采样点（JSON），用于报告原始曲线与事后追溯。</summary>
+    public string SamplePointsJson { get; set; } = string.Empty;
+
+    public DateTime? TestStartedAt { get; set; }
+    public DateTime? TestEndedAt { get; set; }
 }
 
 public class CalibrationProfile
@@ -510,6 +605,15 @@ public class CalibrationProfile
     public double KShutH { get; set; } = 1.0;
     public double KRpm { get; set; } = 1.0;
     public double StandardVoltage { get; set; } = 220;
+
+    // ── 标定证书与标准器信息（专业标定报告需要）──────────────────────
+    public string CertificateNo { get; set; } = string.Empty;
+    public DateTime? CalibratedAt { get; set; }
+    public DateTime? ValidUntil { get; set; }
+    public string Laboratory { get; set; } = string.Empty;
+    public string StandardDeviceModel { get; set; } = string.Empty;
+    public string StandardDeviceSerialNumber { get; set; } = string.Empty;
+    public double? UncertaintyPct { get; set; }
 }
 
 public class ShiftStatistics
@@ -526,41 +630,8 @@ public class ShiftStatistics
 
 public class AppRuntimeSettings
 {
-    /// <summary>
-    /// 已迁移字段的弃用提示。挂到属性上是为了让新增读取点在编译期以 CS0618 暴露，
-    /// 避免这些全局列重新被当作真源。
-    /// </summary>
-    internal const string LegacyGlobalFieldMessage =
-        "自 v2 起随配方（VacuumModelSetting 同名字段）维护，此处未映射数据库，仅供旧调用兼容；" +
-        "测试判定、报告、打印链路请读 VacuumModelSetting。";
-
     public int Id { get; set; }
     public string ActiveModelName { get; set; } = "C3003-B3";
-
-    // ── 已迁移到配方（VacuumModelSetting）的字段 ────────────────────────
-    // 自 v2 起，测试项组合 / 真空口径 / DC 缩放 / 条码开关 / 标签规格都随配方走：
-    // 同一工位切换机型即可切换这些口径；旧属性不再映射数据库，仅避免旧调用立即断编译。
-    // 运行时链路（TestEngine / 报告 / 打印）禁止再读这里——否则又会变成双真源。
-    // 标记 Obsolete 是为了让新增的读取点在编译期暴露（CS0618），
-    // 只有下面几处合法用途才允许 pragma 抑制：
-    //   · ConfigPackage 导出为「旧包兼容字段」
-    //   · 旧版本测试代码构造 AppRuntimeSettings
-
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    [Obsolete(LegacyGlobalFieldMessage, error: false)]
-    public bool EnableOpenTest { get; set; } = true;
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    [Obsolete(LegacyGlobalFieldMessage, error: false)]
-    public bool EnableEta1Test { get; set; } = false;
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    [Obsolete(LegacyGlobalFieldMessage, error: false)]
-    public bool EnableEta2Test { get; set; } = false;
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    [Obsolete(LegacyGlobalFieldMessage, error: false)]
-    public bool EnableEta3Test { get; set; } = false;
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    [Obsolete(LegacyGlobalFieldMessage, error: false)]
-    public bool EnableVacTest { get; set; } = true;
 
     public string Com4I4D { get; set; } = "COM1";
     public string Com218A { get; set; } = "COM3";
@@ -569,19 +640,19 @@ public class AppRuntimeSettings
     public string ComPowerSupply { get; set; } = "COM5";
     public string ComAcPowerSource { get; set; } = "COM6";
 
-    /// <summary>数控型直流电源是否启用；默认关闭，老工位不接电源时不受影响。</summary>
-    public bool EnablePowerSupply { get; set; }
+    /// <summary>数控型直流电源是否启用。</summary>
+    public bool EnablePowerSupply { get; set; } = true;
     public PowerSupplyProtocol PowerSupplyProtocol { get; set; } = PowerSupplyProtocol.ModbusRtu;
 
-    /// <summary>PA63000 系列变频电源是否启用；默认关闭。</summary>
-    public bool EnableAcPowerSource { get; set; }
+    /// <summary>PA63000 系列变频电源是否启用。</summary>
+    public bool EnableAcPowerSource { get; set; } = true;
 
     /// <summary>IO 卡通道映射 JSON（功能 → Y/X 通道号）；空串表示默认映射，见 <see cref="IoChannelMapping"/>。</summary>
     public string IoChannelMapJson { get; set; } = string.Empty;
 
     /// <summary>
-    /// 是否使用 Mock 仿真硬件。默认 false —— VB6 原程序直接打开真实串口，无模拟模式；
-    /// 若默认开启，产线部署忘记关闭就会「测」出假数据。需要台架演示时在参数设置页手动勾选。
+    /// 是否使用 Mock 仿真硬件。默认 false —— 若默认开启，产线部署忘记关闭就会「测」出假数据。
+    /// 需要台架演示时在参数设置页手动勾选。
     /// </summary>
     public bool UseMockHardware { get; set; } = false;
     public bool EnableTempHumiSensor { get; set; } = false;
@@ -590,34 +661,17 @@ public class AppRuntimeSettings
     public double DefaultPressureKpa { get; set; } = 101.3;
 
     /// <summary>
-    /// 兼容旧版英文版 GetAverageTestHPow 中 GetMaxValue/3 的行为。
-    /// 英文版 VB6 是无条件 /3（frmMain.frm:2999-3001、3028-3031），故默认 true；
-    /// 置 false 则取最大值本身（德语版口径），仅在明确需要时切换。
+    /// 环境数据处理策略（v3.7）：严格/生产/工程。Mock 硬件自动按模拟模式处理。
+    /// 默认生产模式，保持升级前「环境异常用默认值继续」的行为。
     /// </summary>
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    [Obsolete(LegacyGlobalFieldMessage, error: false)]
-    public bool LegacyDivideMaxHBy3 { get; set; } = true;
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    [Obsolete(LegacyGlobalFieldMessage, error: false)]
-    public double DcVoltageThreshold { get; set; } = 60.0;
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    [Obsolete(LegacyGlobalFieldMessage, error: false)]
-    public double DcSeriesMultiplier { get; set; } = 2.0;
+    public EnvironmentPolicy EnvironmentProcessingPolicy { get; set; } = EnvironmentPolicy.Production;
+
     public string Language { get; set; } = "zh-CN";
 
     // ── 报告与标签 ──────────────────────────────────────────────────────
 
     /// <summary>标签打印机名称（Windows 队列名）。空串表示打印时再选择。</summary>
     public string LabelPrinterName { get; set; } = string.Empty;
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    [Obsolete(LegacyGlobalFieldMessage, error: false)]
-    public double LabelWidthMm { get; set; } = 60;
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    [Obsolete(LegacyGlobalFieldMessage, error: false)]
-    public double LabelHeightMm { get; set; } = 40;
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    [Obsolete(LegacyGlobalFieldMessage, error: false)]
-    public bool AutoPrintLabel { get; set; }
 
     // ── 设备运维 ────────────────────────────────────────────────────────
 

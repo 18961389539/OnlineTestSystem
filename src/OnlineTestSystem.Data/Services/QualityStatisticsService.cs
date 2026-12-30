@@ -14,8 +14,8 @@ namespace OnlineTestSystem.Data.Services;
 /// 口径说明（界面上也会标注，避免现场误读）：
 /// · 良率 = OK 台数 / 总台数；判定直接取记录里的 TestValue，不重算。
 /// · NG 原因按「超差项」统计：一台机器多项超差计多次，因此 Pareto 各项占比之和为 100%。
-///   旧记录既没有规格快照、当前机型也已被删除时无法定位超差项，归入 Unknown。
-/// · 过程能力的限值取该机型区间内最新一条带快照记录的规格；都没有快照时回退当前机型设置。
+///   记录缺少有效规格快照时无法定位超差项，归入 Unknown。
+/// · 过程能力按每条记录自己的规格快照分组计算，每组用该组冻结的限值；
 ///   Cpk 用移动极差估计组内标准差，Ppk 用整体标准差。
 /// · 节拍只统计相邻两台的正常间隔，超过阈值（默认 10 分钟）视为停线单独计，不拉低平均节拍。
 /// </summary>
@@ -52,28 +52,18 @@ public sealed class QualityStatisticsService
             .OrderBy(x => x.AddTime)
             .ToListAsync(ct);
 
-        // 必须 Include 分步限值：v3 起判定用的是 GetStepLimit(step)，
-        // 漏加载时它会静默回退到型号全局限值，统计出来的合格率与现场判定对不上。
-        var models = await db.VacuumSettings.AsNoTracking()
-            .Include(x => x.StepLimits)
-            .ToListAsync(ct);
-        var modelByName = models
-            .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-
         int ok = CountOk(records);
         int ng = records.Count - ok;
 
         var buckets = BuildBuckets(records, query.GroupBy, shiftStartHour, shiftLengthHours);
-        var (reasons, occurrences, withoutReason) = BuildNgReasons(records, modelByName);
-        var capability = BuildCapability(records, modelByName);
+        var (reasons, occurrences, withoutReason) = BuildNgReasons(records);
+        var capability = BuildCapability(records);
         var takt = BuildTakt(records, idleThresholdSeconds);
         var dataHealth = BuildDataHealth(records, withoutReason, capability);
         var comparisons = await BuildComparisonsAsync(
             db,
             query,
             records,
-            modelByName,
             capability,
             takt,
             idleThresholdSeconds,
@@ -177,7 +167,6 @@ public sealed class QualityStatisticsService
         AppDbContext db,
         QualityQuery query,
         IReadOnlyList<TestRecord> currentRecords,
-        IReadOnlyDictionary<string, VacuumModelSetting> modelByName,
         IReadOnlyList<CapabilityRow> currentCapability,
         TaktStats currentTakt,
         double idleThresholdSeconds,
@@ -213,13 +202,11 @@ public sealed class QualityStatisticsService
             previousFrom,
             previousToExclusive,
             previousRecords,
-            modelByName,
             idleThresholdSeconds);
         var yearAgo = BuildComparisonPeriod(
             yearAgoFrom,
             yearAgoToExclusive,
             yearAgoRecords,
-            modelByName,
             idleThresholdSeconds);
 
         return new QualityComparisonSummary(current, previous, yearAgo);
@@ -229,10 +216,9 @@ public sealed class QualityStatisticsService
         DateTime from,
         DateTime toExclusive,
         IReadOnlyList<TestRecord> records,
-        IReadOnlyDictionary<string, VacuumModelSetting> modelByName,
         double idleThresholdSeconds)
     {
-        var capability = BuildCapability(records, modelByName);
+        var capability = BuildCapability(records);
         var takt = BuildTakt(records, idleThresholdSeconds);
         return BuildPeriodMetrics(
             from,
@@ -371,8 +357,7 @@ public sealed class QualityStatisticsService
     // ── NG 原因 Pareto ─────────────────────────────────────────────────────
 
     private (List<NgReasonItem> Items, int Occurrences, int WithoutReason) BuildNgReasons(
-        IReadOnlyList<TestRecord> records,
-        IReadOnlyDictionary<string, VacuumModelSetting> modelByName)
+        IReadOnlyList<TestRecord> records)
     {
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         int occurrences = 0;
@@ -382,7 +367,7 @@ public sealed class QualityStatisticsService
         {
             if (IsOk(record)) continue;
 
-            var items = _builder.BuildMeasuredItems(record, FindModel(modelByName, record.ModelName));
+            var items = _builder.BuildMeasuredItems(record);
             var failed = items
                 .Where(x => x.Status == JudgementStatus.Ng)
                 .Select(x => x.Key)
@@ -391,7 +376,7 @@ public sealed class QualityStatisticsService
 
             if (failed.Count == 0)
             {
-                // NG 但定位不到超差项：既没有快照，当前机型也已被删/改名
+                // NG 但定位不到超差项：记录缺少有效规格快照
                 withoutReason++;
                 counts[QualityStatisticsKeys.UnknownReason] =
                     counts.GetValueOrDefault(QualityStatisticsKeys.UnknownReason) + 1;
@@ -428,17 +413,18 @@ public sealed class QualityStatisticsService
 
     // ── 过程能力 ───────────────────────────────────────────────────────────
 
-    private List<CapabilityRow> BuildCapability(
-        IReadOnlyList<TestRecord> records,
-        IReadOnlyDictionary<string, VacuumModelSetting> modelByName)
+    private List<CapabilityRow> BuildCapability(IReadOnlyList<TestRecord> records)
     {
         var rows = new List<CapabilityRow>();
 
-        foreach (var group in records.GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
-                                     .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+        // 正式过程能力只使用正式过程数据：模拟/演示数据（Mock/Simulation、SIM-/DEMO- 前缀）、
+        // 设备异常（EquipmentError）与无效/未完成测量不得混入 Cpk/Ppk。
+        foreach (var group in records
+                     .Where(QualityRecordData.IsFormalProcessData)
+                     .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
+                     .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
             var ordered = group.OrderBy(x => x.AddTime).ToList();
-            var fallback = FindModel(modelByName, group.Key);
 
             // 同机型可能在同一统计区间内改过限值：按每条记录自己的规格快照分组，
             // 每组用该组的限值单独算 Cpk/Ppk，不能用最新一套规格解释全部历史数据。
@@ -454,19 +440,7 @@ public sealed class QualityStatisticsService
                 var versionRecords = version.Select(x => x.Record).OrderBy(x => x.AddTime).ToList();
                 var snapshot = version.First().Snapshot!;
                 AppendCapabilityRows(
-                    rows, group.Key, versionRecords, snapshot, fallback, limitsFromSnapshot: true,
-                    specFrom: versionRecords[0].AddTime);
-            }
-
-            // 没有快照的旧记录无法还原当时限值，单独成组并明确标记，不能混进任一快照版本。
-            var legacy = ordered
-                .Where(x => SpecSnapshot.TryParse(x.SpecSnapshotJson) == null)
-                .ToList();
-            if (legacy.Count > 0 && fallback != null)
-            {
-                AppendCapabilityRows(
-                    rows, group.Key, legacy, snapshot: null, fallback, limitsFromSnapshot: false,
-                    specFrom: null);
+                    rows, group.Key, versionRecords, snapshot, specFrom: versionRecords[0].AddTime);
             }
         }
 
@@ -477,15 +451,13 @@ public sealed class QualityStatisticsService
         List<CapabilityRow> rows,
         string modelName,
         IReadOnlyList<TestRecord> records,
-        SpecSnapshot? snapshot,
-        VacuumModelSetting? fallback,
-        bool limitsFromSnapshot,
+        SpecSnapshot snapshot,
         DateTime? specFrom)
     {
         var values = new Dictionary<string, List<double>>(StringComparer.Ordinal);
         foreach (var record in records)
         {
-            foreach (var item in _builder.BuildMeasuredItems(record, fallback))
+            foreach (var item in _builder.BuildMeasuredItems(record))
             {
                 if (!values.TryGetValue(item.Key, out var list))
                 {
@@ -499,15 +471,16 @@ public sealed class QualityStatisticsService
         foreach (var key in QualityStatisticsKeys.ItemOrder)
         {
             if (!values.TryGetValue(key, out var list) || list.Count < 2) continue;
-            if (!TryGetLimits(key, snapshot, fallback, out double lsl, out double usl)) continue;
+            if (!TryGetLimits(key, snapshot, out double lsl, out double usl)) continue;
 
             string unit = key switch
             {
-                QualityStatisticsKeys.ItemFlow => fallback != null ? FlowUnitConverter.Label(fallback.FlowUnit) : "L/s",
+                QualityStatisticsKeys.ItemFlow => snapshot.FlowUnit,
                 QualityStatisticsKeys.ItemPower or QualityStatisticsKeys.ItemP2 => "W",
                 QualityStatisticsKeys.ItemCurrent => "A",
                 QualityStatisticsKeys.ItemEfficiency => "%",
-                QualityStatisticsKeys.ItemVacuum => fallback?.VacuumUnitLabel ?? "kPa",
+                QualityStatisticsKeys.ItemVacuum => TestStandardCatalog.VacuumUnitLabel(
+                    TestStandardCatalog.Parse(snapshot.Standard)),
                 _ => string.Empty
             };
             rows.Add(ComputeCapability(
@@ -516,11 +489,9 @@ public sealed class QualityStatisticsService
                 list,
                 lsl,
                 usl,
-                limitsFromSnapshot,
                 specFrom,
                 unit,
-                snapshot != null ? SnapshotKey(snapshot) : null,
-                legacySpecOnly: snapshot == null));
+                SnapshotKey(snapshot)));
         }
     }
 
@@ -556,11 +527,9 @@ public sealed class QualityStatisticsService
         IReadOnlyList<double> values,
         double lsl,
         double usl,
-        bool limitsFromSnapshot,
         DateTime? specFrom,
         string unit,
-        string? specVersionKey,
-        bool legacySpecOnly)
+        string specVersionKey)
     {
         int n = values.Count;
         double mean = values.Average();
@@ -606,45 +575,30 @@ public sealed class QualityStatisticsService
             Cpk: cpk,
             Pp: pp,
             Ppk: ppk,
-            LimitsFromSnapshot: limitsFromSnapshot,
             EnoughSamples: n >= RecommendedCapabilitySamples,
             Unit: unit,
             SpecFrom: specFrom,
-            SpecVersionKey: specVersionKey,
-            LegacySpecOnly: legacySpecOnly);
+            SpecVersionKey: specVersionKey);
     }
 
     private static bool TryGetLimits(
         string itemKey,
-        SpecSnapshot? snapshot,
-        VacuumModelSetting? model,
+        SpecSnapshot snapshot,
         out double lsl,
         out double usl)
     {
         (lsl, usl) = itemKey switch
         {
-            QualityStatisticsKeys.ItemFlow => snapshot != null
-                ? (snapshot.QLo, snapshot.QHi)
-                : model != null ? (model.QLo, model.QHi) : (0, 0),
-            QualityStatisticsKeys.ItemPower => snapshot != null
-                ? (snapshot.OpenPowerLo, snapshot.OpenPowerHi)
-                : model != null ? (model.OpenPowerLo, model.OpenPowerHi) : (0, 0),
-            QualityStatisticsKeys.ItemCurrent => snapshot != null
-                ? (snapshot.OpenCurrentLo, snapshot.OpenCurrentHi)
-                : model != null ? (model.OpenCurLo, model.OpenCurHi) : (0, 0),
-            QualityStatisticsKeys.ItemP2 => snapshot != null
-                ? (snapshot.P2Lo, snapshot.P2Hi)
-                : model != null ? (model.P2Lo, model.P2Hi) : (0, 0),
-            QualityStatisticsKeys.ItemEfficiency => snapshot != null
-                ? (snapshot.EtaLo, snapshot.EtaHi)
-                : model != null ? (model.EfficLo, model.EfficHi) : (0, 0),
-            QualityStatisticsKeys.ItemVacuum => snapshot != null
-                ? (snapshot.VacuumLo, snapshot.VacuumHi)
-                : model != null ? (model.VacuumLo, model.VacuumHi) : (0, 0),
+            QualityStatisticsKeys.ItemFlow => (snapshot.QLo, snapshot.QHi),
+            QualityStatisticsKeys.ItemPower => (snapshot.OpenPowerLo, snapshot.OpenPowerHi),
+            QualityStatisticsKeys.ItemCurrent => (snapshot.OpenCurrentLo, snapshot.OpenCurrentHi),
+            QualityStatisticsKeys.ItemP2 => (snapshot.P2Lo, snapshot.P2Hi),
+            QualityStatisticsKeys.ItemEfficiency => (snapshot.EtaLo, snapshot.EtaHi),
+            QualityStatisticsKeys.ItemVacuum => (snapshot.VacuumLo, snapshot.VacuumHi),
             _ => (0, 0)
         };
 
-        return snapshot != null || model != null;
+        return true;
     }
 
     // ── 节拍 ───────────────────────────────────────────────────────────────

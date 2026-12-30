@@ -1,0 +1,193 @@
+using System.Text.RegularExpressions;
+using OnlineTestSystem.Core.Models;
+
+namespace OnlineTestSystem.Core.Services;
+
+/// <summary>禁止启动原因码；与界面资源键一一对应，便于日志与本地化。</summary>
+public static class StartBlockCodes
+{
+    public const string None = "";
+    public const string Testing = "StartBlockedTesting";
+    public const string UnsafeOutputs = "StartBlockedUnsafeOutputs";
+    public const string ConfigurationBlocked = "StartBlockedConfiguration";
+    public const string PhaseNotReady = "StartBlockedPhaseNotReady";
+    public const string DevicesDisconnected = "StartBlockedDevicesDisconnected";
+    public const string ElectricUnavailable = "StartBlockedElectricUnavailable";
+    public const string SupplyNotReady = "StartBlockedSupplyNotReady";
+    public const string RecipeInvalid = "StartBlockedRecipeInvalid";
+    public const string CalibrationInvalid = "StartBlockedCalibrationInvalid";
+    public const string SaveFailurePending = "StartBlockedSaveFailurePending";
+    public const string PreviousUnitNotCleared = "StartBlockedPreviousUnitNotCleared";
+    public const string BarcodeInvalid = "StartBlockedBarcodeInvalid";
+}
+
+public sealed record StartCheckResult(bool Allowed, string ReasonCode = StartBlockCodes.None, string Message = "")
+{
+    public static StartCheckResult Pass { get; } = new(true);
+
+    public static StartCheckResult Deny(string reasonCode, string message) => new(false, reasonCode, message);
+}
+
+/// <summary>
+/// 启动入口（手动按钮/快捷键）共用的判定输入。
+/// 由宿主/引擎填充现场状态，守卫只做纯判定，不直接访问硬件或界面。
+/// </summary>
+public sealed record TestStartContext
+{
+    public required TestPhase Phase { get; init; }
+    public bool IsTesting { get; init; }
+    public bool ConfigurationBlocked { get; init; }
+    public bool DevicesConnected { get; init; }
+    public bool IsLiveElectricAvailable { get; init; } = true;
+    /// <summary>
+    /// 工位供电模式（见 <see cref="SupplyMode"/>）：只有继电器直供才不依赖程控电源就绪。
+    /// </summary>
+    public SupplyMode SupplyMode { get; init; } = SupplyMode.Programmable;
+    public bool SupplyReady { get; init; }
+    public VacuumModelSetting? Model { get; init; }
+    public CalibrationProfile? Amend3a { get; init; }
+    public CalibrationProfile? Amend3b { get; init; }
+    public bool PreviousUnitCleared { get; init; } = true;
+    public bool OutputsSafe { get; init; } = true;
+    public bool HasPendingSaveFailure { get; init; }
+    public string Barcode { get; init; } = string.Empty;
+    public bool BarcodeRequired { get; init; }
+}
+
+/// <summary>
+/// 统一的启动条件裁决服务。所有启动入口必须共用这一处判断，
+/// 不允许某个入口绕开检查直接调用测试序列。
+/// </summary>
+public interface ITestStartGuard
+{
+    StartCheckResult Evaluate(TestStartContext context);
+}
+
+/// <summary>
+/// 默认启动守卫：按固定优先级检查状态、设备、供电、配方、标定档、
+/// 上一件产品复位、输出安全、保存失败与条码，返回首个失败原因。
+/// </summary>
+public sealed class TestStartGuard : ITestStartGuard
+{
+    private readonly Func<string, string?>? _localize;
+
+    public TestStartGuard(Func<string, string?>? localize = null) => _localize = localize;
+
+    private string L(string key, string fallback) => _localize?.Invoke(key) ?? fallback;
+
+    public StartCheckResult Evaluate(TestStartContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        if (context.IsTesting)
+            return Deny(StartBlockCodes.Testing, "A test is already running.");
+
+        if (context.Phase == TestPhase.Unsafe || !context.OutputsSafe)
+            return Deny(StartBlockCodes.UnsafeOutputs,
+                "Outputs could not be confirmed safe. Keep the bench powered off and contact maintenance.");
+
+        if (context.ConfigurationBlocked)
+            return Deny(StartBlockCodes.ConfigurationBlocked,
+                "The active recipe is invalid. Production is paused until the configuration is fixed.");
+
+        // 上一件产品尚未断电复位时，即使界面还停留在 Completed/Failed 提示，
+        // 也应给出比「状态不允许」更具体、可行动的原因。
+        if (!context.PreviousUnitCleared)
+            return Deny(StartBlockCodes.PreviousUnitNotCleared,
+                "The previous unit has not met the power-off reset condition.");
+
+        if (context.Phase != TestPhase.WaitingStart)
+            return Deny(StartBlockCodes.PhaseNotReady,
+                $"The bench is not ready to start a test (phase: {context.Phase}).");
+
+        if (!context.DevicesConnected)
+            return Deny(StartBlockCodes.DevicesDisconnected,
+                "A required device is disconnected. Check the connected equipment.");
+
+        if (!context.IsLiveElectricAvailable)
+            return Deny(StartBlockCodes.ElectricUnavailable,
+                "The electric meter is unavailable. Check the meter connection.");
+
+        // 继电器直供不占用程控电源：此时「程控电源未就绪」不是拒绝启动的理由。
+        if (context.SupplyMode != SupplyMode.Relay && !context.SupplyReady)
+            return Deny(StartBlockCodes.SupplyNotReady,
+                "The programmable supply required by the recipe is not ready or not connected.");
+
+        var model = context.Model;
+        if (model == null || string.IsNullOrWhiteSpace(model.ModelName)
+            || !model.EffectiveStepOrder.Any(model.IsStepEnabled)
+            || !double.IsFinite(model.EffectiveTestVoltage) || model.EffectiveTestVoltage <= 0)
+            return Deny(StartBlockCodes.RecipeInvalid,
+                "The active recipe is invalid. Check the recipe settings.");
+
+        if (!IsCalibrationValid(context))
+            return Deny(StartBlockCodes.CalibrationInvalid,
+                "The calibration profile required by the recipe is missing or invalid.");
+
+        if (context.HasPendingSaveFailure)
+            return Deny(StartBlockCodes.SaveFailurePending,
+                "One or more test results have not been saved. Retry saving before starting the next test.");
+
+        if (context.BarcodeRequired && !IsBarcodeValid(context.Barcode, model.BarcodePattern))
+            return Deny(StartBlockCodes.BarcodeInvalid,
+                "Scan a valid barcode before starting the test.");
+
+        return StartCheckResult.Pass;
+    }
+
+    private StartCheckResult Deny(string code, string fallback) => StartCheckResult.Deny(code, L(code, fallback));
+
+    private static bool IsCalibrationValid(TestStartContext c)
+    {
+        var key = c.Model?.CalibrationProfileKey?.Trim() ?? string.Empty;
+        CalibrationProfile? profile;
+
+        if (!string.IsNullOrEmpty(key))
+        {
+            profile = string.Equals(c.Amend3a?.ProfileKey, key, StringComparison.OrdinalIgnoreCase)
+                ? c.Amend3a
+                : string.Equals(c.Amend3b?.ProfileKey, key, StringComparison.OrdinalIgnoreCase)
+                    ? c.Amend3b
+                    : null;
+        }
+        else
+        {
+            profile = c.Model!.EffectiveTestVoltage > 150 ? c.Amend3a : c.Amend3b;
+        }
+
+        return profile != null && HasValidCoefficients(profile);
+    }
+
+    private static bool HasValidCoefficients(CalibrationProfile p) =>
+        double.IsFinite(p.KP2) && p.KP2 > 0
+        && double.IsFinite(p.KEta) && p.KEta > 0
+        && double.IsFinite(p.KOpenQ) && p.KOpenQ > 0
+        && double.IsFinite(p.KOpenCur) && p.KOpenCur > 0
+        && double.IsFinite(p.KOpenPow) && p.KOpenPow > 0
+        && double.IsFinite(p.KShutH) && p.KShutH > 0
+        && double.IsFinite(p.KRpm) && p.KRpm > 0
+        && double.IsFinite(p.StandardVoltage) && p.StandardVoltage > 0;
+
+    private static bool IsBarcodeValid(string? barcode, string? pattern)
+    {
+        var value = barcode?.Trim() ?? string.Empty;
+        if (value.Length == 0 || value.Length > 64 || value.Any(char.IsControl))
+            return false;
+
+        if (string.IsNullOrWhiteSpace(pattern))
+            return true;
+
+        try
+        {
+            return Regex.IsMatch(value, pattern, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
+}

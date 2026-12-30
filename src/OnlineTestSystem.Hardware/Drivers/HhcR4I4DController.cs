@@ -7,16 +7,17 @@ using OnlineTestSystem.Hardware.Serial;
 namespace OnlineTestSystem.Hardware.Drivers;
 
 /// <summary>
-/// 8 进 8 出 Modbus RTU IO 模块（协议按《数字量输入输出系列使用手册（RS485/RS232 版）V3.0》）：
+/// Modbus RTU IO 模块（协议按《数字量输入输出系列使用手册（RS485/RS232 版）V3.0》）：
 /// 默认通讯参数 地址 1、38400, N, 8, 1（S/X 钣金外壳型号默认 9600，自动探测会覆盖）。
-/// 线圈寄存器 0x0000 起对应输出 Y1~Y8；离散输入寄存器 0x0000 起对应输入 X1~X8。
+/// 线圈寄存器 0x0000 起对应输出 Y1~Y16（四缸机型在 Y9/Y10 接效率2/3气缸）；离散输入寄存器 0x0000 起对应输入 X1~X8。
+/// 注意：8 出型号（R4I4D）只有 Y1~Y8 线圈，驱动到 Y9~Y16 需配 16 出模块。
 /// </summary>
 public sealed class HhcR4I4DController : IIOController
 {
     public const byte DefaultSlaveAddress = 0x01;
     public const int DefaultBaudRate = 38400;
 
-    public const int OutputChannelCount = 8;
+    public const int OutputChannelCount = 16;
     public const int InputChannelCount = 8;
 
     // 线圈寄存器：通道 1 = 0x0000 … 通道 72 = 0x0047（手册 2.2 表 2.1）
@@ -68,7 +69,7 @@ public sealed class HhcR4I4DController : IIOController
     public async Task<bool> SetChannelAsync(int channel, bool on, CancellationToken ct = default)
     {
         if (channel is < 1 or > OutputChannelCount)
-            throw new ArgumentOutOfRangeException(nameof(channel), "Channel must be 1..8.");
+            throw new ArgumentOutOfRangeException(nameof(channel), "Channel must be 1..16.");
         if (!IsConnected) return false;
 
         var frame = BuildWriteSingleCoilRequest(SlaveAddress, (ushort)(CoilStartAddress + (channel - 1)), on);
@@ -82,9 +83,10 @@ public sealed class HhcR4I4DController : IIOController
     {
         if (!IsConnected) return false;
 
-        // FC0F 写 8 路线圈（Y1~Y8）：全开数据字节 0xFF，全关 0x00
+        // FC0F 写 16 路线圈（Y1~Y16）：全开数据字节 0xFF 0xFF，全关 0x00 0x00
+        byte fill = on ? (byte)0xFF : (byte)0x00;
         var frame = BuildWriteMultipleCoilsRequest(
-            SlaveAddress, CoilStartAddress, OutputChannelCount, new[] { on ? (byte)0xFF : (byte)0x00 });
+            SlaveAddress, CoilStartAddress, OutputChannelCount, new[] { fill, fill });
         var resp = await _channel.SendAndReceiveBytesAsync(frame, 8, 50, 500, ct);
 
         var expectedEcho = Crc16Helper.AppendModbusCrc(new byte[]
@@ -98,7 +100,7 @@ public sealed class HhcR4I4DController : IIOController
         // 写应答只代表命令被接受，再用 FC01 读线圈状态做真正的确认
         var status = await _channel.SendAndReceiveBytesAsync(
             BuildReadCoilsRequest(SlaveAddress, CoilStartAddress, OutputChannelCount), 6, 50, 600, ct);
-        int expectedMask = on ? 0xFF : 0x00;
+        int expectedMask = on ? 0xFFFF : 0x0000;
         bool confirmed = status != null
                          && TryParseBitsResponse(status, SlaveAddress, 0x01, OutputChannelCount, out int mask)
                          && mask == expectedMask;
@@ -108,14 +110,14 @@ public sealed class HhcR4I4DController : IIOController
 
     public Task<bool> SetBitmaskAsync(int bitmask, CancellationToken ct = default)
     {
-        // 保持寄存器 0x0035：最低位通道 1，最高位通道 16；8 出模块用低 8 位（Y1~Y8）
-        if (bitmask is < 0 or > 0xFF) return Task.FromResult(false);
+        // 保持寄存器 0x0035：最低位通道 1，最高位通道 16（Y1~Y16）
+        if (bitmask is < 0 or > 0xFFFF) return Task.FromResult(false);
         return WriteHoldingRegisterAsync(RegBitwiseControl, (ushort)bitmask, ct);
     }
 
     // ── 状态读取 ───────────────────────────────────────────────────────
 
-    /// <summary>读 8 路线圈（输出 Y1~Y8）实际状态（FC01，线圈寄存器 0x0000 起）。</summary>
+    /// <summary>读 16 路线圈（输出 Y1~Y16）实际状态（FC01，线圈寄存器 0x0000 起）。</summary>
     public Task<bool[]?> ReadOutputsAsync(CancellationToken ct = default)
         => SerialRetry.RetryAsync(() => ReadBitsAsync(0x01, CoilStartAddress, OutputChannelCount, ct), ct);
 
@@ -166,7 +168,7 @@ public sealed class HhcR4I4DController : IIOController
     public Task<bool> SetChannelModeAsync(int channel, IoChannelMode mode, CancellationToken ct = default)
     {
         if (channel is < 1 or > OutputChannelCount)
-            throw new ArgumentOutOfRangeException(nameof(channel), "Channel must be 1..8.");
+            throw new ArgumentOutOfRangeException(nameof(channel), "Channel must be 1..16.");
         if (!Enum.IsDefined(mode)) return Task.FromResult(false);
 
         // 手册：设置第一通道为联动模式 → 01 06 00 96 00 01 A8 26
@@ -176,7 +178,7 @@ public sealed class HhcR4I4DController : IIOController
     public async Task<IoChannelMode?> ReadChannelModeAsync(int channel, CancellationToken ct = default)
     {
         if (channel is < 1 or > OutputChannelCount)
-            throw new ArgumentOutOfRangeException(nameof(channel), "Channel must be 1..8.");
+            throw new ArgumentOutOfRangeException(nameof(channel), "Channel must be 1..16.");
 
         var registers = await ReadHoldingRegistersAsync((ushort)(RegChannelModeStart + (channel - 1)), 1, ct);
         if (registers == null || registers.Length < 1) return null;
@@ -337,7 +339,7 @@ public sealed class HhcR4I4DController : IIOController
     }
 
     /// <summary>
-    /// 解析 FC01 读线圈响应（01 01 01 00 ... CRC）。只有 Y1~Y8 八路都为 0 才算确认关闭。
+    /// 解析 FC01 读线圈响应（01 01 02 00 00 ... CRC）。只有 Y1~Y16 十六路都为 0 才算确认关闭。
     /// 公开供协议回归测试直接验证解析规则，不依赖真实串口。
     /// </summary>
     public static bool IsAllOffStatusResponse(ReadOnlySpan<byte> response)

@@ -19,19 +19,20 @@ public class ProtocolAndCrcTests
     }
 
     [Fact]
-    public void HhcR4I4DAllOffStatus_RequiresAllEightCoilsOff()
+    public void HhcR4I4DAllOffStatus_RequiresAllSixteenCoilsOff()
     {
-        // 设备手册回读示例：01 01 01 00 51 88（八路线圈都释放）
-        Assert.True(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("010101005188")));
+        // FC01 读 16 路线圈回读：01 01 02 00 00 + CRC（Y1~Y16 全部释放）
+        Assert.True(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("0101020000B9FC")));
 
-        // 任一路仍闭合都不能确认安全：bit0=Y1、bit4=Y5
-        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("010101019048")));
-        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("010101105044")));
+        // 任一路仍闭合都不能确认安全：低字节 Y1、高字节 Y9
+        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("0101020100B86C")));
+        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("0101020001783C")));
 
-        // CRC 错误 / 功能码错误 / 截断帧一律不认
-        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("010101005189")));
-        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("01020100A188")));
-        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("01010100")));
+        // CRC 错误 / 功能码错误 / 截断帧 / 旧 8 路单字节帧一律不认
+        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("0101020000B9FD")));
+        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("0102020000B9B8")));
+        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("01010200")));
+        Assert.False(HhcR4I4DController.IsAllOffStatusResponse(Crc16Helper.HexToBytes("010101005188")));
     }
 
     [Fact]

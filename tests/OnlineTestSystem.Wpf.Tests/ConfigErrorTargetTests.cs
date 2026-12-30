@@ -64,12 +64,10 @@ public class ConfigErrorTargetTests
     }
 
     [Theory]
-    [InlineData("DcVoltageThreshold")]
-    [InlineData("DcSeriesMultiplier")]
     [InlineData("LegacyDivideMaxHBy3")]
     public void CompatibilitySwitches_GoToOutputCard(string field)
     {
-        // 这三项是"默认请勿修改"的兼容口径，跳错卡片会让用户去基础区翻半天。
+        // 兼容口径默认请勿修改，跳错卡片会让用户去基础区翻半天。
         var target = ConfigErrorTarget.Resolve(FieldError(field));
 
         Assert.NotNull(target);

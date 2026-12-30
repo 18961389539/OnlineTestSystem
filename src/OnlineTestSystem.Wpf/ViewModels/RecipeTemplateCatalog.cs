@@ -112,8 +112,6 @@ public static class RecipeTemplateCatalog
                 VacTime = 5,
                 PHosize = 19,
                 PHosize2 = 16,
-                DcVoltageThreshold = 60,
-                DcSeriesMultiplier = 2,
                 CalibrationProfileKey = string.Empty
             }),
         new RecipeTemplate(

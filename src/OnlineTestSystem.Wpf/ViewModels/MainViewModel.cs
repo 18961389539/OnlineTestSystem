@@ -22,6 +22,7 @@ public enum WorkbenchPage
     CalibrationDebug,
     SystemSettings,
     DeviceOps,
+    DatabaseMaintenance,
     Quality,
     UsersAudit
 }
@@ -59,10 +60,22 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _temperatureText = "20.0";
     [ObservableProperty] private string _humidityText = "60.0";
     [ObservableProperty] private string _pressureText = "101.3";
+    [ObservableProperty] private bool _isEnvironmentFallback;
+    [ObservableProperty] private string _environmentQualityHint = string.Empty;
     [ObservableProperty] private string _modelNameText = "C3003-B3";
     [ObservableProperty] private string _testTimeText = "0";
     [ObservableProperty] private string _flowUnitText = "L/s";
     [ObservableProperty] private string _vacuumUnitText = "kPa";
+
+    // ── 供电方案（与测试引擎、报告同源）─────────────────────────────────
+    /// <summary>供电方案摘要：设备 + 供电类型 + 设定值 + 就绪状态。</summary>
+    [ObservableProperty] private string _supplyPlanText = string.Empty;
+    /// <summary>供电方案明细（悬浮提示）：冲突说明或不可用原因。</summary>
+    [ObservableProperty] private string _supplyPlanDetail = string.Empty;
+    /// <summary>供电方案是否可用；不可用时界面要给出警示。</summary>
+    [ObservableProperty] private bool _supplyPlanAvailable = true;
+    /// <summary>配方供电类型与电池产品标记冲突（需要人工改配方）。</summary>
+    [ObservableProperty] private bool _supplyPlanConflict;
 
     // 上下限标签
     [ObservableProperty] private string _qUp = "100";
@@ -96,6 +109,10 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(OverallVerdictText))]
     private string _overallDisplay = "—";
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverallVerdictText))]
+    private TestVerdict _currentTestVerdict = TestVerdict.NotTested;
+
     private DateTimeOffset? _lastMeterUpdatedAt;
     private TestPhase _lastSnapshotPhase = TestPhase.Idle;
     private string? _activeShiftSerialNumber;
@@ -103,6 +120,17 @@ public partial class MainViewModel : ObservableObject
 
     private readonly DeviceHealthMonitor? _healthMonitor;
     private readonly PendingTestRecordStore? _pendingStore;
+    private readonly StartupRecoveryService? _startupRecovery;
+    private readonly DiskSpaceGuard? _diskGuard;
+
+    // ── 启动恢复提示（只展示事实，不触发任何设备动作）───────────────────
+    [ObservableProperty] private bool _hasIncompleteTests;
+    [ObservableProperty] private string _incompleteTestsText = string.Empty;
+    [ObservableProperty] private string _startupRecoveryWarning = string.Empty;
+    public bool HasStartupRecoveryWarning => !string.IsNullOrWhiteSpace(StartupRecoveryWarning);
+
+    partial void OnStartupRecoveryWarningChanged(string value)
+        => OnPropertyChanged(nameof(HasStartupRecoveryWarning));
 
     /// <summary>配方被校验拒绝 → 生产暂停中。为 true 时顶部告警条由配置错误占用。</summary>
     private bool _configurationBlocked;
@@ -135,10 +163,25 @@ public partial class MainViewModel : ObservableObject
     /// <summary>待机时不显示破折号，改为“待测”状态文案；硬件安全锁存时明确提示异常。</summary>
     public string OverallVerdictText => _isUnsafeState
         ? Loc.T("TxtVerdictUnsafe", "UNSAFE")
-        : OverallStatus == JudgementStatus.NotTested
-            ? Loc.T("TxtVerdictPending", "PENDING")
-            : OverallDisplay;
+        : CurrentPhase is TestPhase.Finalizing or TestPhase.Completed && CurrentTestVerdict != TestVerdict.NotTested
+            ? CurrentTestVerdict switch
+            {
+                TestVerdict.Passed => "OK",
+                TestVerdict.Failed => "NG",
+                TestVerdict.Invalid => Loc.T("TxtVerdictInvalid", "数据无效"),
+                TestVerdict.Incomplete => Loc.T("TxtVerdictIncomplete", "未完成"),
+                TestVerdict.EquipmentError => Loc.T("TxtVerdictEquipmentError", "设备错误"),
+                _ => OverallDisplay
+            }
+            : CurrentPhase is TestPhase.Finalizing or TestPhase.Completed && OverallStatus == JudgementStatus.NotTested
+                ? Loc.T("TxtVerdictMeasurementOnly", "仅测量")
+                : OverallStatus == JudgementStatus.NotTested
+                    ? Loc.T("TxtVerdictPending", "PENDING")
+                    : OverallDisplay;
     [ObservableProperty] private string _stepMessage = Loc.T("TxtStepWaiting", "Waiting for test…");
+    /// <summary>最近一次启动被统一守卫拒绝的明确原因，直接展示给操作员。</summary>
+    [ObservableProperty] private string _startBlockReason = string.Empty;
+    [ObservableProperty] private string _startBlockReasonCode = string.Empty;
     [ObservableProperty] private string _ngReasonText = string.Empty;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasRecordSaveError))]
@@ -150,7 +193,9 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private int _stepIndex;
     [ObservableProperty] private int _totalSteps;
     [ObservableProperty] private int _stepRemainingSeconds;
-    [ObservableProperty] private TestPhase _currentPhase = TestPhase.Idle;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverallVerdictText))]
+    private TestPhase _currentPhase = TestPhase.Idle;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProgressPercentText))]
     private double _overallProgress;
@@ -189,32 +234,40 @@ public partial class MainViewModel : ObservableObject
                 return "Active";
             if (CurrentPhase == TestPhase.Completed)
             {
-                if (OverallStatus == JudgementStatus.Ng || ResultPersistenceStatus is ResultSaveState.Failed or ResultSaveState.Mock)
-                    return "Warning";
-                return "Success";
+                if (OverallStatus == JudgementStatus.Ok)
+                    return IsProductReleased ? "Success" : "Warning";
+                return "Warning";
             }
             return HasBarcode || !UseBarcode ? "Ready" : "Info";
         }
     }
 
-    /// <summary>
-    /// 当前配方是否会由程控电源供电：产品在开测前不带电，不能靠电流自动触发，
-    /// 需要操作员按 F9 / 点击开始请求启动。
-    /// </summary>
-    public bool IsProgrammableSupplyActive
+    /// <summary>请求引擎启动一次测试（产品开测前不带电，由操作员显式启动）。</summary>
+    public void RequestStart()
     {
-        get
+        // 磁盘不足时禁止开测：结果既写不进库、也可能写不进待补存队列，
+        // 继续生产只会产出无法追溯的数据。必须明确报警，而不是静默降级。
+        if (_diskGuard != null)
         {
-            if (ActiveModel.SupplyMode == SupplyMode.Relay) return false;
-            bool available = ActiveModel.PowerSupplyType == PowerSupplyType.Dc
-                ? RuntimeSettings.EnablePowerSupply && _hw.PowerSupply.IsConnected
-                : RuntimeSettings.EnableAcPowerSource && _hw.AcPowerSource.IsConnected;
-            return ActiveModel.SupplyMode == SupplyMode.Programmable || available;
+            var assessment = _diskGuard.Assess();
+            if (!assessment.CanStartTest)
+            {
+                var detail = assessment.BlockingDetail ?? string.Empty;
+                var message = Loc.F(
+                    "MsgDiskSpaceBlocked",
+                    "Cannot start a test: free disk space is below the safety threshold ({0}). Free space or contact maintenance.",
+                    detail);
+                StartupRecoveryWarning = message;
+                UiNotifier.Error(message);
+                return;
+            }
         }
-    }
 
-    /// <summary>请求引擎启动一次测试（仅程控供电模式生效）。</summary>
-    public void RequestStart() => _engine.RequestStart();
+        // 操作员随记录冻结；补打报告不能把当前登录人当成当时的操作员。
+        _engine.CurrentOperatorUserName = _session?.UserName ?? string.Empty;
+        _engine.CurrentOperatorDisplayName = _session?.DisplayName ?? string.Empty;
+        _engine.RequestStart();
+    }
 
     public string OperatorActionStateText
     {
@@ -232,9 +285,7 @@ public partial class MainViewModel : ObservableObject
                     : Loc.T("ActionStateCompleteNg", "Test NG");
             if (UseBarcode && !HasBarcode)
                 return Loc.T("ActionStateScan", "Scan barcode");
-            if (IsProgrammableSupplyActive)
-                return Loc.T("ActionStateReadyStart", "Ready to start");
-            return Loc.T("ActionStatePowerOn", "Ready to power on");
+            return Loc.T("ActionStateReadyStart", "Ready to start");
         }
     }
 
@@ -253,15 +304,15 @@ public partial class MainViewModel : ObservableObject
             if (CurrentPhase == TestPhase.Completed)
             {
                 if (OverallStatus == JudgementStatus.Ok)
-                    return Loc.T("ActionTitleResultOk", "Test passed");
+                    return IsProductReleased
+                        ? Loc.T("ActionTitleReleasedOk", "测量合格，允许放行")
+                        : Loc.T("ActionTitleReleaseHeld", "测量合格，禁止放行");
                 if (OverallStatus == JudgementStatus.Ng)
                     return Loc.T("ActionTitleResultNg", "Test did not pass");
             }
             if (UseBarcode && !HasBarcode)
                 return Loc.T("ActionTitleScan", "Scan the product barcode");
-            if (IsProgrammableSupplyActive)
-                return Loc.T("ActionTitleStart", "Start the test (F9)");
-            return Loc.T("ActionTitlePowerOn", "Power on the product");
+            return Loc.T("ActionTitleStart", "Start the test (F9)");
         }
     }
 
@@ -269,6 +320,8 @@ public partial class MainViewModel : ObservableObject
     {
         get
         {
+            if (!string.IsNullOrWhiteSpace(StartBlockReason))
+                return StartBlockReason;
             if (_configurationBlocked || _isUnsafeState || HasHardwareWarning)
                 return string.IsNullOrWhiteSpace(HardwareWarning)
                     ? StepMessage
@@ -300,6 +353,9 @@ public partial class MainViewModel : ObservableObject
                     return Loc.T("ActionDetailMockResult", "This is a mock result and was not written to production records.");
                 if (ResultPersistenceStatus == ResultSaveState.Pending)
                     return Loc.T("ActionDetailSaving", "The measurement is complete. Saving the result...");
+                if (OverallStatus == JudgementStatus.Ok && !IsProductReleased
+                    && !string.IsNullOrWhiteSpace(ReleaseReasonText))
+                    return ReleaseReasonText;
                 return Loc.T("ActionDetailComplete",
                     "The result was saved. Power off the unit, then prepare the next product.");
             }
@@ -307,18 +363,11 @@ public partial class MainViewModel : ObservableObject
                 return Loc.T("ActionDetailScan",
                     "Scan or type the barcode. It will be locked automatically when the test starts.");
             if (UseBarcode)
-                return IsProgrammableSupplyActive
-                    ? Loc.F("ActionDetailProgrammableStartBarcode",
-                        "Barcode {0} is ready. Press F9 to start; the programmable supply will apply the rated voltage/frequency.",
-                        BarcodeInput.Trim())
-                    : Loc.F("ActionDetailBarcodeReady",
-                        "Barcode {0} is ready. Power on the unit to start automatically; do not scan another product.",
-                        BarcodeInput.Trim());
-            return IsProgrammableSupplyActive
-                ? Loc.T("ActionDetailProgrammableStart",
-                    "Programmable supply mode: press F9 to start; the system applies the rated voltage/frequency and powers the unit.")
-                : Loc.T("ActionDetailNoBarcode",
-                    "This recipe does not require a barcode. Power on the unit to start automatically.");
+                return Loc.F("ActionDetailProgrammableStartBarcode",
+                    "Barcode {0} is ready. Press F9 to start; the programmable supply will apply the rated voltage/frequency.",
+                    BarcodeInput.Trim());
+            return Loc.T("ActionDetailProgrammableStart",
+                "Press F9 to start; the system applies the rated voltage/frequency and powers the unit.");
         }
     }
 
@@ -340,9 +389,7 @@ public partial class MainViewModel : ObservableObject
                 return Loc.T("ActionMetricWaitingBarcode", "Barcode not scanned");
             if (UseBarcode)
                 return Loc.T("ActionMetricBarcodeReady", "Barcode ready");
-            if (IsProgrammableSupplyActive)
-                return Loc.T("ActionMetricReadyStart", "Waiting for start (F9)");
-            return Loc.T("ActionMetricWaitingPower", "Waiting for power");
+            return Loc.T("ActionMetricReadyStart", "Waiting for start (F9)");
         }
     }
 
@@ -411,6 +458,7 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsCalibrationDebugPage))]
     [NotifyPropertyChangedFor(nameof(IsSystemSettingsPage))]
     [NotifyPropertyChangedFor(nameof(IsDeviceOpsPage))]
+    [NotifyPropertyChangedFor(nameof(IsDatabaseMaintenancePage))]
     [NotifyPropertyChangedFor(nameof(IsQualityPage))]
     [NotifyPropertyChangedFor(nameof(IsUsersAuditPage))]
     private WorkbenchPage _currentPage = WorkbenchPage.TestBench;
@@ -421,6 +469,7 @@ public partial class MainViewModel : ObservableObject
     public bool IsCalibrationDebugPage => CurrentPage == WorkbenchPage.CalibrationDebug;
     public bool IsSystemSettingsPage => CurrentPage == WorkbenchPage.SystemSettings;
     public bool IsDeviceOpsPage => CurrentPage == WorkbenchPage.DeviceOps;
+    public bool IsDatabaseMaintenancePage => CurrentPage == WorkbenchPage.DatabaseMaintenance;
     public bool IsQualityPage => CurrentPage == WorkbenchPage.Quality;
     public bool IsUsersAuditPage => CurrentPage == WorkbenchPage.UsersAudit;
 
@@ -430,6 +479,7 @@ public partial class MainViewModel : ObservableObject
     public bool CanAccessCalibrationDebugPage => HasRolePermission(AppPermission.EditCalibration);
     public bool CanAccessSystemSettingsPage => HasRolePermission(AppPermission.EditSystemSettings);
     public bool CanAccessDeviceOpsPage => HasRolePermission(AppPermission.Maintenance);
+    public bool CanAccessDatabaseMaintenancePage => HasRolePermission(AppPermission.Maintenance);
     public bool CanAccessQualityPage => HasRolePermission(AppPermission.ViewQuality);
     public bool CanAccessUsersAuditPage => _session == null
         || RolePermissions.HasAny(_session.Role, AppPermission.ManageUsers | AppPermission.ViewAudit);
@@ -444,6 +494,7 @@ public partial class MainViewModel : ObservableObject
         WorkbenchPage.CalibrationDebug => CanAccessCalibrationDebugPage,
         WorkbenchPage.SystemSettings => CanAccessSystemSettingsPage,
         WorkbenchPage.DeviceOps => CanAccessDeviceOpsPage,
+        WorkbenchPage.DatabaseMaintenance => CanAccessDatabaseMaintenancePage,
         WorkbenchPage.Quality => CanAccessQualityPage,
         WorkbenchPage.UsersAudit => CanAccessUsersAuditPage,
         _ => false
@@ -483,7 +534,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _hardwareConnectionDetails = string.Empty;
     [ObservableProperty] private string _lastMeterUpdateText = string.Empty;
 
-    public Func<double, Task<bool>>? ConfirmVoltageMismatchHandler { get; set; }
     public Func<Task<string?>>? RequestBarcodeHandler { get; set; }
     public Func<Task<bool>>? ConfirmResetHandler { get; set; }
 
@@ -498,7 +548,9 @@ public partial class MainViewModel : ObservableObject
         PendingTestRecordStore? pendingStore = null,
         QualityAlertService? alertService = null,
         TestRuntimeCoordinator? runtime = null,
-        TestResultCoordinator? results = null)
+        TestResultCoordinator? results = null,
+        StartupRecoveryService? startupRecovery = null,
+        DiskSpaceGuard? diskGuard = null)
     {
         _repo = repo;
         _hw = hw;
@@ -507,6 +559,8 @@ public partial class MainViewModel : ObservableObject
         _audit = audit;
         _runtime = runtime ?? new TestRuntimeCoordinator(repo, hw, engine, healthMonitor);
         _results = results ?? new TestResultCoordinator(repo, pendingStore, labelPrinter, alertService);
+        _startupRecovery = startupRecovery;
+        _diskGuard = diskGuard;
 
         // 就绪灯只读既有状态，所以这里只留引用，不上报、不新增轮询。
         _healthMonitor = healthMonitor;
@@ -526,11 +580,24 @@ public partial class MainViewModel : ObservableObject
         _engine.SnapshotUpdated += OnSnapshotUpdated;
         _engine.GetCurrentBarcode = () => BarcodeInput;
         _engine.IsUseBarcodeEnabled = () => UseBarcode;
-        _engine.ConfirmVoltageMismatchAsync += diff =>
-            ConfirmVoltageMismatchHandler != null ? ConfirmVoltageMismatchHandler(diff) : Task.FromResult(true);
+        _engine.AugmentStartContext = ctx => ctx with
+        {
+            ConfigurationBlocked = _configurationBlocked,
+            HasPendingSaveFailure = ResultPersistenceStatus == ResultSaveState.Failed
+                                    || HasRecordSaveError
+                                    || (_pendingStore?.Count() ?? 0) > 0,
+            BarcodeRequired = UseBarcode,
+            Barcode = BarcodeInput
+        };
         _engine.RequestBarcodeAsync += () =>
             RequestBarcodeHandler != null ? RequestBarcodeHandler() : Task.FromResult<string?>(null);
         _engine.TestCompletedAsync += OnTestCompletedAsync;
+        _engine.TestRunCompletedAsync += OnTestRunCompletedAsync;
+        // 统一放行所需的宿主事实：模拟模式、条码确认、真实落库结果。引擎在收尾后据此调用 IProductReleasePolicy。
+        _engine.IsSimulationMode = () => IsMockMode || Training.IsActive || RuntimeSettings.UseMockHardware;
+        _engine.IsBarcodeConfirmed = () => IsBarcodeConfirmed;
+        _engine.GetRecordSaveStatus = record =>
+            _recordSaveResults.TryGetValue(record.RecId, out var status) ? status : null;
     }
 
     /// <param name="report">启动进度回调（阶段文案, 0~1），供 SplashWindow 显示真实进度。</param>
@@ -547,8 +614,17 @@ public partial class MainViewModel : ObservableObject
         bool configured = await TryReloadConfigurationAsync();
 
         // 上次运行期间数据库写不进去的测试记录在这里补存；失败则保留队列，等下次启动/保存再试。
+        // 启动恢复只读磁盘与数据库，绝不调用硬件，避免断电后自动复位设备。
         report?.Invoke(Loc.T("SplashRetryingPending", "Retrying unsaved test results..."), 0.45);
-        await ReplayPendingRecordsAsync();
+        if (_startupRecovery != null)
+        {
+            var recovery = await _startupRecovery.RunAsync();
+            ApplyStartupRecovery(recovery);
+        }
+        else
+        {
+            await ReplayPendingRecordsAsync();
+        }
 
         if (configured)
         {
@@ -561,6 +637,63 @@ public partial class MainViewModel : ObservableObject
         IsLiveElectricAvailable = null;
         LastMeterUpdateText = Loc.T("TxtMeterWaiting", "Waiting for meter data");
         report?.Invoke(Loc.T("SplashReady", "Ready"), 1.0);
+    }
+
+    /// <summary>把启动恢复结果翻译成界面提示；不触发任何设备动作。</summary>
+    private void ApplyStartupRecovery(StartupRecoveryReport report)
+    {
+        var result = report.Results;
+
+        if (result.IncompleteTests.Count > 0)
+        {
+            HasIncompleteTests = true;
+            var latest = result.IncompleteTests[^1];
+            IncompleteTestsText = Loc.F(
+                "MsgIncompleteTestsFound",
+                "{0} unfinished test(s) found from the previous session. Latest: barcode {1}, model {2}, started {3:yyyy-MM-dd HH:mm}. Confirm the bench state before starting a new test.",
+                result.IncompleteTests.Count,
+                string.IsNullOrWhiteSpace(latest.Sn) ? "-" : latest.Sn,
+                string.IsNullOrWhiteSpace(latest.ModelName) ? "-" : latest.ModelName,
+                latest.StartedAt);
+
+            foreach (var run in result.IncompleteTests)
+            {
+                Log.Warning(
+                    "Unfinished test run found: RecId={RecId}, Model={Model}, Sn={Sn}, StartedAt={StartedAt}, Step={Step}/{Total}",
+                    run.RecId, run.ModelName, run.Sn, run.StartedAt, run.StepIndex, run.TotalSteps);
+            }
+        }
+
+        RefreshPendingCount();
+        RefreshReadiness();
+
+        if (result.PendingRemaining > 0)
+        {
+            RecordSaveError = Loc.F(
+                "MsgRecordQueuePending",
+                "{0} test result(s) are waiting to be saved. They will be retried automatically.",
+                result.PendingRemaining);
+        }
+
+        if (!report.DiskSpace.CanStartTest)
+        {
+            var lowest = report.DiskSpace.LowestAvailable;
+            StartupRecoveryWarning = Loc.F(
+                "MsgDiskSpaceLowBody",
+                "Low disk space: {0:0.00} GB free at {1}. Production is blocked until space is freed.",
+                lowest?.AvailableGb ?? 0,
+                lowest?.Path ?? "-");
+            Log.Error(
+                "Disk space below safety threshold: {Path}, available={AvailableBytes}, minimum={MinimumBytes}",
+                lowest?.Path, lowest?.AvailableBytes, lowest?.MinimumBytes);
+        }
+
+        if (result.PendingSaved > 0 || result.JournalRecordsRecovered > 0)
+        {
+            Log.Information(
+                "Startup recovery completed: pending saved={Saved}, journal recovered={Journal}, already persisted={Already}",
+                result.PendingSaved, result.JournalRecordsRecovered, result.JournalAlreadyPersisted);
+        }
     }
 
     public async Task ReloadConfigurationAsync()
@@ -707,8 +840,67 @@ public partial class MainViewModel : ObservableObject
         VacLo = vacLimit.VacLo.ToString("0.##");
         CurrentLanguageLabel = LanguageLabel(RuntimeSettings.Language);
         IsDarkTheme = App.IsDarkTheme;
+        RefreshSupplyPlan();
         NotifyOperatorStateChanged();
     }
+
+    /// <summary>
+    /// 刷新供电方案显示。主界面显示的供电口径必须与引擎、报告完全一致，
+    /// 所以这里调用的是同一个解析服务，而不是自己拼一段文字。
+    /// </summary>
+    private void RefreshSupplyPlan()
+    {
+        var availability = HardwareAvailability.FromSettings(
+            RuntimeSettings,
+            _hw.AcPowerSource.IsConnected,
+            _hw.PowerSupply.IsConnected);
+
+        var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ActiveModel, availability);
+
+        string device = plan.Device switch
+        {
+            SupplyDeviceKind.AcPowerSource => Loc.T("SupplyPlanDeviceAc", "PA63000 (AC)"),
+            SupplyDeviceKind.DcPowerSupply => Loc.T("SupplyPlanDeviceDc", "PSU (DC)"),
+            _ => Loc.T("SupplyPlanRelay", "Relay direct supply")
+        };
+
+        string frequency = plan.SupplyType == PowerSupplyType.Dc
+            ? string.Empty
+            : $" / {plan.RatedFrequencyHz:0.##} Hz";
+
+        string setpoints = plan.RequiresProgrammableDevice
+            ? $"{plan.TestVoltage:0.##} V{frequency} / {plan.CurrentLimitA:0.##} A"
+            : Loc.T("SupplyPlanExternalVoltage", "Voltage supplied externally");
+
+        string status = plan.IsAvailable
+            ? Loc.T("SupplyPlanReady", "ready")
+            : Loc.T("SupplyPlanNotReady", "not ready");
+
+        SupplyPlanText = Loc.F("SupplyPlanSummary", "{0} · {1} · {2}", device, setpoints, status);
+        SupplyPlanAvailable = plan.IsAvailable;
+        SupplyPlanConflict = plan.HasConfigurationConflict;
+
+        SupplyPlanDetail = plan.HasConfigurationConflict
+            ? Loc.F(
+                "SupplyPlanConflictDetail",
+                "The recipe supply type ({0}) conflicts with the battery-product flag; testing runs on the DC supply.",
+                plan.ConfiguredSupplyType == PowerSupplyType.Ac ? "AC" : "DC")
+            : plan.ReasonCode == SupplyPlanReasonCodes.None
+                ? string.Empty
+                : Loc.F("SupplyPlanReasonDetail", "Supply unavailable: {0}", DescribeSupplyReason(plan.ReasonCode));
+    }
+
+    /// <summary>供电方案原因码 → 可读文案。</summary>
+    private string DescribeSupplyReason(string reasonCode) => reasonCode switch
+    {
+        SupplyPlanReasonCodes.AcSourceDisabled => Loc.T("ErrSupplyAcSourceDisabled", "AC power source is disabled"),
+        SupplyPlanReasonCodes.AcSourceOffline => Loc.T("ErrSupplyAcSourceOffline", "AC power source is not connected"),
+        SupplyPlanReasonCodes.DcSupplyDisabled => Loc.T("ErrSupplyDcSupplyDisabled", "DC power supply is disabled"),
+        SupplyPlanReasonCodes.DcSupplyOffline => Loc.T("ErrSupplyDcSupplyOffline", "DC power supply is not connected"),
+        SupplyPlanReasonCodes.InvalidConfiguration => Loc.T("ErrSupplyInvalidConfiguration", "Supply settings are invalid"),
+        SupplyPlanReasonCodes.RelayDirectSupply => Loc.T("ErrSupplyRelayMode", "Relay direct supply is not wired to the test engine"),
+        _ => reasonCode
+    };
 
     /// <summary>
     /// 吸入功率 / 吸入效率的上下限跟随「产生当前显示值的那一档」。
@@ -744,6 +936,19 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(LastTestRecord));
         OnPropertyChanged(nameof(CanPrintLastLabel));
         OnPropertyChanged(nameof(CanViewLastDetail));
+    }
+
+    private async Task OnTestRunCompletedAsync(TestRunData data)
+    {
+        if (IsMockMode) return;
+        try
+        {
+            await _repo.SaveTestRunAsync(data);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Failed to persist raw test run data for {RecId}", data.Run.RecId);
+        }
     }
 
     public async Task PauseMonitoringAsync()
@@ -859,6 +1064,9 @@ public partial class MainViewModel : ObservableObject
         HardwareConnectionDetails = string.Join(
             Environment.NewLine,
             ports.Select(port => $"{port.Name}: {Mark(port.Connected, port.Enabled)}"));
+
+        // 串口状态变了，供电方案的就绪状态也跟着变。
+        RefreshSupplyPlan();
     }
 
     private void ApplyStats(ShiftStatistics stats)

@@ -51,7 +51,6 @@ public class ModelCaliberSectionTests(WpfDispatcherFixture ui) : IDisposable
 
         Assert.False(vm.HasCustomCaliber);
         Assert.False(vm.HasCustomLegacyVacuum);
-        Assert.False(vm.HasCustomDcSettings);
         Assert.False(vm.IsCaliberExpanded);
     });
 
@@ -63,10 +62,9 @@ public class ModelCaliberSectionTests(WpfDispatcherFixture ui) : IDisposable
         vm.NewBlankRecipe();
         Assert.False(vm.IsCaliberExpanded);
 
-        // 只改直流倍率：从默认 2.0 改成 2.5
-        vm.DcSeriesMultiplier = 2.5;
+        vm.LegacyDivideMaxHBy3 = false;
 
-        Assert.True(vm.HasCustomDcSettings);
+        Assert.True(vm.HasCustomLegacyVacuum);
         Assert.True(vm.HasCustomCaliber);
         Assert.True(vm.IsCaliberExpanded); // 否则用户看不到自己改过的口径
     });
@@ -92,7 +90,7 @@ public class ModelCaliberSectionTests(WpfDispatcherFixture ui) : IDisposable
         await Task.CompletedTask;
         var (vm, _) = Build();
         vm.NewBlankRecipe();
-        vm.DcVoltageThreshold = 45;
+        vm.LegacyDivideMaxHBy3 = false;
         Assert.True(vm.IsCaliberExpanded);
 
         // 用户自己收起：不要跟他抢
@@ -138,7 +136,7 @@ public class ModelCaliberSectionTests(WpfDispatcherFixture ui) : IDisposable
         Assert.False(vm.IsDirty);
 
         // 反过来，真正改口径仍然要标脏，否则改了不提示保存
-        vm.DcSeriesMultiplier = 2.5;
+        vm.LegacyDivideMaxHBy3 = false;
         Assert.True(vm.IsDirty);
     });
 
@@ -172,14 +170,13 @@ public class ModelCaliberSectionTests(WpfDispatcherFixture ui) : IDisposable
             OpenHosize = 12,
             PHosize = 12,
             RotateVol = 24,
-            DcVoltageThreshold = 30,
-            DcSeriesMultiplier = 3.5
+            LegacyDivideMaxHBy3 = false
         };
 
         vm.ApplyModelToFields(customized);
 
         // 切换机种时要强制展开：这是用户第一次看到这份配方
-        Assert.True(vm.HasCustomDcSettings);
+        Assert.True(vm.HasCustomLegacyVacuum);
         Assert.True(vm.IsCaliberExpanded);
     });
 
@@ -191,20 +188,20 @@ public class ModelCaliberSectionTests(WpfDispatcherFixture ui) : IDisposable
         vm.NewBlankRecipe();
         page.UpdateLayout();
 
-        // 折叠时口径输入框不该出现在界面上（Visibility=Collapsed），否则"折叠"只是视觉错觉
+        // 折叠时口径开关不该出现在界面上（Visibility=Collapsed），否则"折叠"只是视觉错觉
         Assert.True(vm.IsCaliberExpanded == false);
-        var dcBoxes = VisualDescendants(page)
-            .OfType<System.Windows.Controls.TextBox>()
-            .Where(box => box.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.ParentBinding.Path.Path
-                          is nameof(ModelSettingsViewModel.DcVoltageThreshold) or nameof(ModelSettingsViewModel.DcSeriesMultiplier))
+        var caliberToggles = VisualDescendants(page)
+            .OfType<System.Windows.Controls.Primitives.ToggleButton>()
+            .Where(toggle => toggle.GetBindingExpression(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty)
+                ?.ParentBinding.Path.Path == nameof(ModelSettingsViewModel.LegacyDivideMaxHBy3))
             .ToArray();
 
-        Assert.NotEmpty(dcBoxes);
-        Assert.All(dcBoxes, box => Assert.False(IsEffectivelyVisible(box, page)));
+        Assert.NotEmpty(caliberToggles);
+        Assert.All(caliberToggles, box => Assert.False(IsEffectivelyVisible(box, page)));
 
         vm.ToggleCaliberCommand.Execute(null);
         page.UpdateLayout();
-        Assert.All(dcBoxes, box => Assert.True(IsEffectivelyVisible(box, page)));
+        Assert.All(caliberToggles, box => Assert.True(IsEffectivelyVisible(box, page)));
     });
 
     /// <summary>

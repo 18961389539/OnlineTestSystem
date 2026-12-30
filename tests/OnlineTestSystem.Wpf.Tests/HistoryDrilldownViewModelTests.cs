@@ -232,7 +232,16 @@ public sealed class HistoryDrilldownViewModelTests : IDisposable
                     ExportEta = "32.5",
                     ExportAirWatts = 48.2,
                     TestValue = "OK",
-                    AddTime = today.AddHours(9)
+                    AddTime = today.AddHours(9),
+                    SpecSnapshotJson = SpecSnapshot.From(
+                        new VacuumModelSetting
+                        {
+                            Standard = TestStandard.US,
+                            FlowUnit = FlowUnit.Cfm,
+                            RotateVol = 120,
+                            RatedFrequencyHz = 60
+                        },
+                        new CalibrationProfile()).ToJson()
                 });
                 await db.SaveChangesAsync();
             }

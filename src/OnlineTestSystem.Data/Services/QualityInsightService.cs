@@ -11,14 +11,13 @@ namespace OnlineTestSystem.Data.Services;
 /// 质量深入分析：一次通过率/复测、环境相关性、标定档对比与性能余量。
 ///
 /// 所有结果都由区间内的测试记录现算，不新增表，也不改变现有判定口径。
-/// 限值优先取记录内规格快照，旧记录无快照时回退当前机型，并在结果中标记。
+/// 限值取自记录内冻结的规格快照。
 /// </summary>
 public class QualityInsightService
 {
     private const int MaxRecordsForFastAnalysis = 50_000;
 
     private readonly IDbContextFactory<AppDbContext> _factory;
-    private readonly TestReportDataBuilder _builder = new();
 
     public QualityInsightService(IDbContextFactory<AppDbContext> factory)
     {
@@ -29,15 +28,6 @@ public class QualityInsightService
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
 
-        // 洞察页要按步骤限值判断越界与规格对比，漏 Include 会退化成全局限值。
-        var models = await db.VacuumSettings.AsNoTracking()
-            .Include(x => x.StepLimits)
-            .ToListAsync(ct);
-        var modelByName = models
-            .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-
-        // 以前这里只有 ModelName，没有 LineNum：按产线筛选时洞察页会把全厂数据算进去。
         var records = await FilterRecordsInRange(db.TestRecords.AsNoTracking(), query)
             .OrderBy(x => x.AddTime)
             .ThenBy(x => x.RecId)
@@ -47,7 +37,7 @@ public class QualityInsightService
             return QualityInsightSummary.Empty(query.From, query.To, query.ModelName);
 
         var rows = records
-            .Select(record => new RecordWithItems(record, BuildItemMap(record, modelByName)))
+            .Select(record => new RecordWithItems(record, BuildItemMap(record)))
             .ToList();
 
         var (environment, excludedEnvironment) = BuildEnvironment(rows);

@@ -12,6 +12,7 @@
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <PackageReference Include="QuestPDF" />
+    <PackageReference Include="Serilog" />
   </ItemGroup>
 
   <PropertyGroup>

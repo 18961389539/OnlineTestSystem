@@ -293,6 +293,24 @@ public partial class HistoryPageView : UserControl
         }
     }
 
+    /// <summary>打开专业报告中心。批量/点检/重复性/标定/FAT/SAT 模板都可以从这里选择数据范围。</summary>
+    private void OnReportCenterClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not HistoryQueryViewModel vm) return;
+
+        var services = GetServices();
+        var window = new ReportCenterWindow(
+            services.GetRequiredService<ProfessionalReportService>(),
+            services.GetRequiredService<ProfessionalPdfReportGenerator>(),
+            services.GetRequiredService<SessionService>(),
+            services.GetService<AuditLogger>(),
+            vm.SelectedRecord)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        window.ShowDialog();
+    }
+
     private void OnPrintReportClick(object sender, RoutedEventArgs e)
         => AsyncHandler.Run(PrintReportAsync, Loc.T("BtnPrintReport", "Print Report"));
 
@@ -307,23 +325,35 @@ public partial class HistoryPageView : UserControl
 
         try
         {
-            // 文案与版本在 UI 线程解析，PDF 生成放到后台，避免大表格时界面卡顿
+            // 文案与版本在 UI 线程解析，数据装配与 PDF 生成放到后台，避免界面卡顿。
             var texts = ReportTextsProvider.Create();
-            string version = ReportTextsProvider.SoftwareVersion;
-            var data = await vm.BuildReportAsync(record, texts, version);
+            var labels = ProfessionalReportLabelsProvider.Create();
+            var services = GetServices();
+            var reportService = services.GetRequiredService<ProfessionalReportService>();
+            var data = await reportService.BuildAsync(
+                new ReportRequest(
+                    ReportTemplateKind.SingleUnitInspection,
+                    record.AddTime,
+                    record.AddTime,
+                    RecordId: record.RecId),
+                texts,
+                services.GetRequiredService<SessionService>().DisplayName);
 
             string exportRoot = string.IsNullOrWhiteSpace(App.ExportDirectory)
                 ? Path.Combine(AppContext.BaseDirectory, "Exports")
                 : App.ExportDirectory;
             string dir = Path.Combine(exportRoot, "Reports");
-            string path = Path.Combine(dir, $"{record.RecId}_{SafeFileName(record.Sn)}.pdf");
+            string path = Path.Combine(dir, $"{data.ReportNo}.pdf");
 
-            await Task.Run(() => GetServices().GetRequiredService<PdfReportGenerator>().Generate(data, texts, path));
+            await Task.Run(() => services.GetRequiredService<ProfessionalPdfReportGenerator>()
+                .Generate(data, texts, labels, path));
+            string hash = ProfessionalReportService.ComputeFileHash(path);
+            await reportService.IssueAsync(data, path, hash);
 
-            var logger = GetServices().GetService<AuditLogger>();
+            var logger = services.GetService<AuditLogger>();
             if (logger != null)
                 await logger.LogAsync(AuditActions.PrintReport, record.RecId,
-                    detail: $"{record.Sn} · {record.ModelName} · {record.TestValue}");
+                    detail: $"{data.ReportNo} · {record.Sn} · {record.ModelName} · {record.TestValue}");
 
             var open = UiNotifier.ShowDialog(
                 Window.GetWindow(this),
@@ -363,10 +393,10 @@ public partial class HistoryPageView : UserControl
             var model = await vm.GetModelByNameAsync(record.ModelName);
             var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
             double width = snapshot?.LabelWidthMm is > 0
-                ? snapshot.LabelWidthMm.Value
+                ? snapshot.LabelWidthMm
                 : model?.LabelWidthMm ?? 60;
             double height = snapshot?.LabelHeightMm is > 0
-                ? snapshot.LabelHeightMm.Value
+                ? snapshot.LabelHeightMm
                 : model?.LabelHeightMm ?? 40;
             var options = LabelOptions.From(settings.LabelPrinterName, width, height);
             var printer = GetServices().GetRequiredService<LabelPrintService>();

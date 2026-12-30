@@ -31,7 +31,6 @@ public static class TestConfigurationValidator
         ValidatePositive(model.OpenHosize, nameof(model.OpenHosize), model.ModelName);
         ValidatePositive(model.PHosize, nameof(model.PHosize), model.ModelName);
         ValidatePositive(model.EffectiveTestVoltage, nameof(model.RotateVol), model.ModelName);
-        ValidatePositive(model.DcVoltageThreshold, nameof(model.DcVoltageThreshold), model.ModelName);
         ValidatePositive(model.RatedFrequencyHz, nameof(model.RatedFrequencyHz), model.ModelName);
         if (!double.IsFinite(model.RatedVoltageMin) || !double.IsFinite(model.RatedVoltageMax)
             || model.RatedVoltageMin < 0 || model.RatedVoltageMax < 0
@@ -52,8 +51,12 @@ public static class TestConfigurationValidator
                 $"Model '{model.ModelName}' has an invalid current limit.",
                 model.ModelName, nameof(model.CurrentLimitA));
 
-        // 步骤专属参数只在该步骤启用时才有意义：旧版配置或历史配方可能保留
-        // Eta2/Eta3 的 0 值。未启用时这是合法占位；启用时必须由页面或配置导入提供有效值。
+        ValidateStartGuardParameters(model);
+        ValidateAdaptiveStability(model);
+        ValidateVerdictPreconditions(model);
+
+        // 步骤专属参数只在该步骤启用时才有意义：未启用时 0 是合法占位；
+        // 启用时必须由页面或配置导入提供有效值。
         if (model.EnableEta2Test)
         {
             ValidatePositive(model.EtaTime2, nameof(model.EtaTime2), model.ModelName);
@@ -65,11 +68,6 @@ public static class TestConfigurationValidator
             ValidatePositive(model.PHosize3, nameof(model.PHosize3), model.ModelName);
         }
 
-        if (!double.IsFinite(model.DcSeriesMultiplier) || model.DcSeriesMultiplier < 1)
-            throw new TestConfigurationException(
-                ConfigErrorCodes.DcMultiplier,
-                $"Model '{model.ModelName}' has an invalid DC series multiplier.", model.ModelName);
-
         ValidateRange(model.OpenPowerLo, model.OpenPowerHi, nameof(model.OpenPowerHi), model.ModelName);
         ValidateRange(model.QLo, model.QHi, nameof(model.QHi), model.ModelName);
         ValidateRange(model.OpenCurLo, model.OpenCurHi, nameof(model.OpenCurHi), model.ModelName);
@@ -77,9 +75,8 @@ public static class TestConfigurationValidator
         ValidateRange(model.EfficLo, model.EfficHi, nameof(model.EfficHi), model.ModelName);
         ValidateRange(model.VacuumLo, model.VacuumHi, nameof(model.VacuumHi), model.ModelName);
 
-        // v3 起实际判定读 model.GetStepLimit(step)，上面这些全局字段只是旧版兼容 / 种子值来源。
-        // 不校验 StepLimits 等于「真正参与判定的那套限值完全不设防」：NaN、无限大、Lo>Hi 都能静默通过，
-        // 结果是所有产品判 NG 或全判 OK，而界面一句提示都没有。
+        // 实际判定读 model.GetStepLimit(step)。不校验 StepLimits 等于对真正参与判定的
+        // 那套限值完全不设防：NaN、无限大、Lo>Hi 都能静默通过。
         ValidateStepLimits(model);
 
         if (!string.IsNullOrWhiteSpace(model.CalibrationProfileKey)
@@ -91,6 +88,17 @@ public static class TestConfigurationValidator
                 $"Model '{model.ModelName}' refers to missing calibration profile '{model.CalibrationProfileKey}'.",
                 model.ModelName, model.CalibrationProfileKey);
         }
+
+        // 环境允许范围随配方配置。范围非法时引擎无法区分传感器故障与实际超限，
+        // 必须在开测前拒绝，不能静默回退到历史默认范围。
+        if (!model.EnvironmentRange.IsValid
+            || model.EnvHumidityMinRh < 0 || model.EnvHumidityMaxRh > 100
+            || model.EnvPressureMinKpa <= 0 || model.EnvPressureMaxKpa > 200
+            || !Enum.IsDefined(model.EnvironmentRequirementMode))
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                $"Model '{model.ModelName}' has an invalid environment range or requirement.",
+                model.ModelName, nameof(model.EnvTempMinC));
 
         ValidateCalibration(amend3a);
         ValidateCalibration(amend3b);
@@ -112,9 +120,102 @@ public static class TestConfigurationValidator
     }
 
     /// <summary>
+    /// 校验复位判据与条码校验正则：阈值与连续有效时间必须合法。
+    /// </summary>
+    private static void ValidateStartGuardParameters(VacuumModelSetting model)
+    {
+        if (!double.IsFinite(model.PowerOffResetCurrentA) || model.PowerOffResetCurrentA < 0
+            || model.StartCurrentHoldMs < 0 || model.StartCurrentHoldMs > 60_000)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                $"Model '{model.ModelName}' has invalid reset current parameters.",
+                model.ModelName, nameof(model.PowerOffResetCurrentA));
+
+        if (!string.IsNullOrWhiteSpace(model.BarcodePattern))
+        {
+            try
+            {
+                _ = new System.Text.RegularExpressions.Regex(
+                    model.BarcodePattern,
+                    System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+                    TimeSpan.FromMilliseconds(200));
+            }
+            catch (ArgumentException)
+            {
+                throw new TestConfigurationException(
+                    ConfigErrorCodes.InvalidField,
+                    $"Model '{model.ModelName}' has an invalid barcode pattern.",
+                    model.ModelName, nameof(model.BarcodePattern));
+            }
+        }
+    }
+
+    /// <summary>
+    /// 校验自适应稳定判断参数：等待区间、窗口/连续窗口数、波动率与采样间隔必须合法，
+    /// 避免 NaN/非法值进入稳定判断导致「永远稳定」或「永远不稳定」。
+    /// </summary>
+    private static void ValidateAdaptiveStability(VacuumModelSetting model)
+    {
+        if (model.AdaptiveMinWaitMs < 0
+            || model.AdaptiveMaxWaitMs <= 0
+            || model.AdaptiveMaxWaitMs < model.AdaptiveMinWaitMs
+            || model.AdaptiveMaxWaitMs > 600_000)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                $"Model '{model.ModelName}' has an invalid adaptive stability wait range.",
+                model.ModelName, nameof(model.AdaptiveMaxWaitMs));
+
+        if (model.AdaptiveWindowSize < 2 || model.AdaptiveWindowSize > 200)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                $"Model '{model.ModelName}' has an invalid adaptive stability window size.",
+                model.ModelName, nameof(model.AdaptiveWindowSize));
+
+        if (model.AdaptiveStableWindows < 1 || model.AdaptiveStableWindows > 100)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                $"Model '{model.ModelName}' has an invalid adaptive stability consecutive window count.",
+                model.ModelName, nameof(model.AdaptiveStableWindows));
+
+        if (!double.IsFinite(model.AdaptivePowerFluctuationPct)
+            || model.AdaptivePowerFluctuationPct <= 0
+            || model.AdaptivePowerFluctuationPct > 100)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                $"Model '{model.ModelName}' has an invalid adaptive stability power fluctuation threshold.",
+                model.ModelName, nameof(model.AdaptivePowerFluctuationPct));
+
+        if (!double.IsFinite(model.AdaptiveVacuumFluctuationPct)
+            || model.AdaptiveVacuumFluctuationPct <= 0
+            || model.AdaptiveVacuumFluctuationPct > 100)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                $"Model '{model.ModelName}' has an invalid adaptive stability vacuum fluctuation threshold.",
+                model.ModelName, nameof(model.AdaptiveVacuumFluctuationPct));
+
+        if (model.AdaptiveSamplingIntervalMs < 1 || model.AdaptiveSamplingIntervalMs > 5000)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                $"Model '{model.ModelName}' has an invalid adaptive stability sampling interval.",
+                model.ModelName, nameof(model.AdaptiveSamplingIntervalMs));
+
+        if (!string.IsNullOrWhiteSpace(model.AdaptiveStabilitySteps))
+        {
+            foreach (string step in TestSteps.ParseItems(model.AdaptiveStabilitySteps))
+            {
+                if (!TestSteps.All.Contains(step, StringComparer.OrdinalIgnoreCase))
+                    throw new TestConfigurationException(
+                        ConfigErrorCodes.InvalidField,
+                        $"Model '{model.ModelName}' has an unknown adaptive stability step '{step}'.",
+                        model.ModelName, nameof(model.AdaptiveStabilitySteps));
+            }
+        }
+    }
+
+    /// <summary>
     /// 校验分步限值。已启用步骤做完整校验（有限 + Lo&lt;=Hi + 标识可识别），
-    /// 未启用步骤只校验有限性：旧配方保留的 0 值占位是合法的，不该拦住产线启动，
-    /// 但 NaN/Infinity 必须拒绝——它会跟着 SpecSnapshot 一起写进 JSON 与数据库。
+    /// 未启用步骤只校验有限性：0 值占位合法，但 NaN/Infinity 必须拒绝——
+    /// 它会跟着 SpecSnapshot 一起写进 JSON 与数据库。
     /// </summary>
     private static void ValidateStepLimits(VacuumModelSetting model)
     {
@@ -196,6 +297,48 @@ public static class TestConfigurationValidator
         if (!double.IsFinite(value) || value <= 0)
             throw new TestConfigurationException(
                 ConfigErrorCodes.InvalidField, $"Model '{model}' has an invalid {field}.", model, field);
+    }
+
+    /// <summary>
+    /// 终态前置条件（v3.8）：仅测量模式与申报值判定互斥；
+    /// 申报值参与判定时，对应测量步骤必须启用，否则引擎无法完成申报值核查。
+    /// 非仅测量模式下，任何启用步骤必须有判定项，避免「这一步永远不会 NG」。
+    /// </summary>
+    private static void ValidateVerdictPreconditions(VacuumModelSetting model)
+    {
+        if (model.MeasurementOnlyMode && model.DeclaredValuesParticipateInJudgement)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                $"Model '{model.ModelName}' cannot combine measurement-only mode with declared-value judgement.",
+                model.ModelName, nameof(model.MeasurementOnlyMode));
+
+        if (model.DeclaredValuesParticipateInJudgement)
+        {
+            if (model.DeclaredInputPowerW > 0 && !model.EnableOpenTest)
+                throw new TestConfigurationException(
+                    ConfigErrorCodes.InvalidField,
+                    $"Model '{model.ModelName}' requires the Open step for declared input power verification.",
+                    model.ModelName, nameof(model.EnableOpenTest));
+
+            bool needsEfficiency = model.DeclaredSuctionPowerW > 0 || model.DeclaredEfficiencyPct > 0;
+            bool hasEfficiency = model.EnableEta1Test || model.EnableEta2Test || model.EnableEta3Test;
+            if (needsEfficiency && !hasEfficiency)
+                throw new TestConfigurationException(
+                    ConfigErrorCodes.InvalidField,
+                    $"Model '{model.ModelName}' requires an efficiency step for declared suction power/efficiency verification.",
+                    model.ModelName, nameof(model.EnableEta1Test));
+        }
+
+        if (model.MeasurementOnlyMode) return;
+
+        foreach (var step in model.EffectiveStepOrder.Where(model.IsStepEnabled))
+        {
+            if (model.GetStepLimit(step).EffectiveItems.Count == 0)
+                throw new TestConfigurationException(
+                    ConfigErrorCodes.InvalidField,
+                    $"Model '{model.ModelName}' step '{step}' has no judged items; use measurement-only mode if intended.",
+                    model.ModelName, step);
+        }
     }
 }
 

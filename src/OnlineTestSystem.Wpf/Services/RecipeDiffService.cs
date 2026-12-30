@@ -63,9 +63,6 @@ public static class RecipeDiffService
         AddIfChanged(changes, basic,
             Loc.T("LblCurrentLimit", "Current limit"),
             $"{N(before.CurrentLimitA)} A", $"{N(after.CurrentLimitA)} A");
-        AddIfChanged(changes, basic,
-            Loc.T("LblSupplyMode", "Supply mode"),
-            SupplyModeLabel(before.SupplyMode), SupplyModeLabel(after.SupplyMode));
         AddIfChanged(changes, basic, Loc.T("LblDeclaredInputPower", "Declared input power"),
             N(before.DeclaredInputPowerW), N(after.DeclaredInputPowerW));
         AddIfChanged(changes, basic, Loc.T("LblDeclaredSuctionPower", "Declared suction power"),
@@ -126,10 +123,6 @@ public static class RecipeDiffService
         // ── 高级口径 ────────────────────────────────────────────────────
         AddIfChanged(changes, caliber, Loc.T("ChkLegacyVacDiv3", "Legacy vacuum ÷3"),
             B(before.LegacyDivideMaxHBy3), B(after.LegacyDivideMaxHBy3));
-        AddIfChanged(changes, caliber, Loc.T("LblDcThreshold", "DC threshold"),
-            N(before.DcVoltageThreshold), N(after.DcVoltageThreshold));
-        AddIfChanged(changes, caliber, Loc.T("LblDcMultiplier", "DC series multiplier"),
-            N(before.DcSeriesMultiplier), N(after.DcSeriesMultiplier));
 
         // ── 输出 / 标签 ─────────────────────────────────────────────────
         AddIfChanged(changes, output, Loc.T("LblAlarmDuration", "Alarm duration"),
@@ -285,13 +278,6 @@ public static class RecipeDiffService
 
     private static string StandardLabel(TestStandard standard)
         => $"{TestStandardCatalog.CodeOf(standard)} · {TestStandardCatalog.Get(standard).MethodName}";
-
-    private static string SupplyModeLabel(SupplyMode mode) => mode switch
-    {
-        SupplyMode.Programmable => Loc.T("SupplyModeProgrammable", "Programmable supply"),
-        SupplyMode.Relay => Loc.T("SupplyModeRelay", "IO relay"),
-        _ => Loc.T("SupplyModeAuto", "Auto")
-    };
 
     private static string Calibration(string? key)
         => string.IsNullOrWhiteSpace(key)

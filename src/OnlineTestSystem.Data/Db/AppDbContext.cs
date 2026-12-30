@@ -20,6 +20,14 @@ public sealed class AppDbContext : DbContext
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<QualityAlert> QualityAlerts => Set<QualityAlert>();
+    public DbSet<ReportStationProfile> ReportStationProfiles => Set<ReportStationProfile>();
+    public DbSet<ReportIssuance> ReportIssuances => Set<ReportIssuance>();
+    public DbSet<TestRun> TestRuns => Set<TestRun>();
+    public DbSet<TestStepRecord> TestStepRecords => Set<TestStepRecord>();
+    public DbSet<TestSample> TestSamples => Set<TestSample>();
+    public DbSet<TestEvent> TestEvents => Set<TestEvent>();
+    public DbSet<TestCalculationSnapshot> TestCalculationSnapshots => Set<TestCalculationSnapshot>();
+    public DbSet<TestDeviceSnapshot> TestDeviceSnapshots => Set<TestDeviceSnapshot>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -68,9 +76,17 @@ public sealed class AppDbContext : DbContext
             // v3 起快照还要冻结 5 个步骤各 12 项限值，JSON 从约 450 字符涨到 1200+；
             // SQLite 对 TEXT 不强制长度，这里放宽只为让模型描述与实际内容一致。
             e.Property(x => x.SpecSnapshotJson).HasMaxLength(4000);
+            e.Property(x => x.OperatorUserName).HasMaxLength(40);
+            e.Property(x => x.OperatorDisplayName).HasMaxLength(60);
+            e.Property(x => x.ReportNo).HasMaxLength(40);
+            e.Property(x => x.ReportTemplateVersion).HasMaxLength(20);
+            e.Property(x => x.ReasonCode).HasMaxLength(40);
+            // 每步 3 个采样点 × 最多 5 步，单条记录通常 < 4KB；SQLite TEXT 不强制长度。
+            e.Property(x => x.SamplePointsJson).HasMaxLength(8000);
             e.HasIndex(x => x.Sn);
             e.HasIndex(x => x.ModelName);
             e.HasIndex(x => x.AddTime);
+            e.HasIndex(x => x.ReportNo);
         });
 
         modelBuilder.Entity<CalibrationProfile>(e =>
@@ -78,7 +94,55 @@ public sealed class AppDbContext : DbContext
             e.ToTable("calibration_profiles");
             e.HasKey(x => x.Id);
             e.Property(x => x.ProfileKey).HasMaxLength(20).IsRequired();
+            e.Property(x => x.CertificateNo).HasMaxLength(80);
+            e.Property(x => x.Laboratory).HasMaxLength(120);
+            e.Property(x => x.StandardDeviceModel).HasMaxLength(80);
+            e.Property(x => x.StandardDeviceSerialNumber).HasMaxLength(80);
             e.HasIndex(x => x.ProfileKey).IsUnique();
+        });
+
+        modelBuilder.Entity<ReportStationProfile>(e =>
+        {
+            e.ToTable("report_station_profile");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.CompanyName).HasMaxLength(120);
+            e.Property(x => x.CompanyAddress).HasMaxLength(240);
+            e.Property(x => x.CompanyContact).HasMaxLength(120);
+            e.Property(x => x.LogoPath).HasMaxLength(260);
+            e.Property(x => x.DeviceCode).HasMaxLength(60);
+            e.Property(x => x.StationCode).HasMaxLength(60);
+            e.Property(x => x.LineCode).HasMaxLength(60);
+            e.Property(x => x.IoModel).HasMaxLength(80);
+            e.Property(x => x.IoSerialNumber).HasMaxLength(80);
+            e.Property(x => x.PowerMeterModel).HasMaxLength(80);
+            e.Property(x => x.PowerMeterSerialNumber).HasMaxLength(80);
+            e.Property(x => x.PressureMeterModel).HasMaxLength(80);
+            e.Property(x => x.PressureMeterSerialNumber).HasMaxLength(80);
+            e.Property(x => x.TempHumiModel).HasMaxLength(80);
+            e.Property(x => x.TempHumiSerialNumber).HasMaxLength(80);
+            e.Property(x => x.StandardVersion).HasMaxLength(80);
+            e.Property(x => x.MethodNumber).HasMaxLength(80);
+            e.Property(x => x.ReportNoPrefix).HasMaxLength(20);
+            e.Property(x => x.TemplateVersion).HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<ReportIssuance>(e =>
+        {
+            e.ToTable("report_issuance");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ReportNo).HasMaxLength(40).IsRequired();
+            e.Property(x => x.TemplateVersion).HasMaxLength(20);
+            e.Property(x => x.RecordId).HasMaxLength(20);
+            e.Property(x => x.BatchKey).HasMaxLength(200);
+            e.Property(x => x.GeneratedBy).HasMaxLength(40);
+            e.Property(x => x.ReviewedBy).HasMaxLength(40);
+            e.Property(x => x.Status).HasMaxLength(20);
+            e.Property(x => x.FilePath).HasMaxLength(260);
+            e.Property(x => x.ContentHash).HasMaxLength(64);
+            e.Property(x => x.SnapshotJson).HasMaxLength(16000);
+            e.HasIndex(x => x.ReportNo).IsUnique();
+            e.HasIndex(x => x.GeneratedAt);
+            e.HasIndex(x => x.RecordId);
         });
 
         modelBuilder.Entity<ShiftStatistics>(e =>
@@ -86,6 +150,91 @@ public sealed class AppDbContext : DbContext
             e.ToTable("shift_statistics");
             e.HasKey(x => x.Id);
             e.Property(x => x.SerialNumber).HasMaxLength(45);
+        });
+
+        modelBuilder.Entity<TestRun>(e =>
+        {
+            e.ToTable("test_run");
+            e.HasKey(x => x.RecId);
+            e.Property(x => x.RecId).HasMaxLength(20);
+            e.Property(x => x.Sn).HasMaxLength(45);
+            e.Property(x => x.ModelName).HasMaxLength(50);
+            e.Property(x => x.TestValue).HasMaxLength(10);
+            e.Property(x => x.Standard).HasMaxLength(10);
+            e.Property(x => x.OperatorUserName).HasMaxLength(40);
+            e.Property(x => x.ArchivePath).HasMaxLength(260);
+            e.Property(x => x.ArchiveSha256).HasMaxLength(64);
+            e.Property(x => x.SummaryJson).HasMaxLength(8000);
+            e.HasIndex(x => x.Sn);
+            e.HasIndex(x => x.ModelName);
+            e.HasIndex(x => x.StartedAt);
+        });
+
+        modelBuilder.Entity<TestStepRecord>(e =>
+        {
+            e.ToTable("test_step_record");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.RunRecId).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Step).HasMaxLength(20).IsRequired();
+            e.Property(x => x.StabilityMode).HasMaxLength(40);
+            e.Property(x => x.SummaryJson).HasMaxLength(4000);
+            e.HasIndex(x => new { x.RunRecId, x.Step });
+        });
+
+        modelBuilder.Entity<TestSample>(e =>
+        {
+            e.ToTable("test_sample");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.RunRecId).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Step).HasMaxLength(20);
+            e.Property(x => x.Stage).HasMaxLength(20);
+            e.Property(x => x.Quality).HasMaxLength(20);
+            e.Property(x => x.QualityReason).HasMaxLength(200);
+            e.Property(x => x.DiscardReason).HasMaxLength(200);
+            e.Property(x => x.DataQualityFlags).HasMaxLength(200);
+            e.HasIndex(x => new { x.RunRecId, x.Step, x.Sequence });
+            e.HasIndex(x => x.RunRecId);
+        });
+
+        modelBuilder.Entity<TestEvent>(e =>
+        {
+            e.ToTable("test_event");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.RunRecId).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Step).HasMaxLength(20);
+            e.Property(x => x.Category).HasMaxLength(30);
+            e.Property(x => x.Action).HasMaxLength(80);
+            e.Property(x => x.Detail).HasMaxLength(500);
+            e.HasIndex(x => new { x.RunRecId, x.ElapsedMs });
+        });
+
+        modelBuilder.Entity<TestCalculationSnapshot>(e =>
+        {
+            e.ToTable("test_calculation_snapshot");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.RunRecId).HasMaxLength(20).IsRequired();
+            e.Property(x => x.CalibrationProfile).HasMaxLength(20);
+            e.Property(x => x.CalibrationVersion).HasMaxLength(40);
+            e.Property(x => x.FormulaVersion).HasMaxLength(40);
+            e.Property(x => x.EnvironmentJson).HasMaxLength(4000);
+            e.Property(x => x.RawSampleJson).HasMaxLength(4000);
+            e.Property(x => x.CalibratedResultJson).HasMaxLength(8000);
+            e.Property(x => x.DataQualityJson).HasMaxLength(32000);
+            e.HasIndex(x => x.RunRecId).IsUnique();
+        });
+
+        modelBuilder.Entity<TestDeviceSnapshot>(e =>
+        {
+            e.ToTable("test_device_snapshot");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.RunRecId).HasMaxLength(20).IsRequired();
+            e.Property(x => x.SupplyMode).HasMaxLength(30);
+            e.Property(x => x.SupplyDevice).HasMaxLength(30);
+            e.Property(x => x.SerialNumber).HasMaxLength(60);
+            e.Property(x => x.CalibrationProfile).HasMaxLength(20);
+            e.Property(x => x.IoChannelMapJson).HasMaxLength(1000);
+            e.Property(x => x.ExtraJson).HasMaxLength(4000);
+            e.HasIndex(x => x.RunRecId).IsUnique();
         });
 
         modelBuilder.Entity<AppRuntimeSettings>(e =>

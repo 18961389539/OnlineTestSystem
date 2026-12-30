@@ -17,7 +17,7 @@ public class TestEngineMockTests
         var settings = new AppRuntimeSettings { UseMockHardware = true };
         await hw.ApplySettingsAsync(settings, 220);
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(new VacuumModelSetting { RotateVol = 220 }, settings, new CalibrationProfile(), new CalibrationProfile());
 
         var snapshotReady = new TaskCompletionSource<TestSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -51,7 +51,7 @@ public class TestEngineMockTests
         var settings = new AppRuntimeSettings { UseMockHardware = true };
         await hw.ApplySettingsAsync(settings, 220);
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, new UnavailableElectricMeter(), hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, new UnavailableElectricMeter(), hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(new VacuumModelSetting { RotateVol = 220 }, settings, new CalibrationProfile(), new CalibrationProfile());
 
         var snapshotReady = new TaskCompletionSource<TestSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -81,7 +81,7 @@ public class TestEngineMockTests
         var settings = new AppRuntimeSettings { UseMockHardware = true };
         await hw.ApplySettingsAsync(settings, 220);
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, new ThrowingElectricMeter(), hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, new ThrowingElectricMeter(), hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(new VacuumModelSetting { RotateVol = 220 }, settings, new CalibrationProfile(), new CalibrationProfile());
 
         var snapshotReady = new TaskCompletionSource<TestSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -151,7 +151,7 @@ public class TestEngineMockTests
     }
 
     [Fact]
-    public async Task RunSingleTestSequenceAsync_WithMockHardware_CompletesOkAndLightsGreen()
+    public async Task RunSingleTestSequenceAsync_WithMockHardware_CompletesOkButNeverLightsGreen()
     {
         await using var hw = new HardwareManager();
         var settings = new AppRuntimeSettings
@@ -185,7 +185,7 @@ public class TestEngineMockTests
             OpenHosize = 50,
             PHosize = 19,
             RotateVol = 220,
-            UnitIsLiterPerSec = true,
+            FlowUnit = FlowUnit.LiterPerSecond,
             NgTime = 1
         };
 
@@ -215,7 +215,7 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(
             model,
             settings,
@@ -242,7 +242,13 @@ public class TestEngineMockTests
         // 锁定 VB6 口径：全闭真空度 Mock 原始值约 16.8 kPa，除 3 后应落在 5.2~6.1
         // 若误用原始最大值则会是 16.4~17.2，此断言可拦截口径回退
         Assert.InRange(record.TestVacuum, 5.2, 6.1);
-        Assert.True(hw.MockState.GreenLightOn);
+        // 模拟测试 + 无正式落库订阅：测量判定仍为 OK，但测试无效、未保存、禁止放行，绿灯绝不能亮。
+        Assert.Equal(JudgementStatus.Ok, engine.CurrentSnapshot.OverallStatus);
+        Assert.True(engine.CurrentOutcome.IsSimulation);
+        Assert.Equal(TestValidity.Invalid, engine.CurrentSnapshot.TestValidity);
+        Assert.Equal(DataSaveStatus.Pending, engine.CurrentSnapshot.SaveStatus);
+        Assert.Equal(ReleaseDecision.Forbidden, engine.CurrentSnapshot.ReleaseDecision);
+        Assert.False(hw.MockState.GreenLightOn);
         Assert.False(hw.MockState.RedLightOn);
     }
 
@@ -273,7 +279,7 @@ public class TestEngineMockTests
                 VacTime = 1,
                 OpenHosize = 50,
                 RotateVol = 220,
-                UnitIsLiterPerSec = true,
+                FlowUnit = FlowUnit.LiterPerSecond,
                 NgTime = 1
             };
             model.EnsureStepLimits();
@@ -291,7 +297,7 @@ public class TestEngineMockTests
 
         static TestEngine BuildEngine(HardwareManager hw, VacuumModelSetting model, AppRuntimeSettings settings)
         {
-            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
             engine.UpdateConfiguration(
                 model, settings,
                 new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 },
@@ -367,7 +373,7 @@ public class TestEngineMockTests
             VacTime = 1,
             OpenHosize = 50,
             RotateVol = 220,
-            UnitIsLiterPerSec = true,
+            FlowUnit = FlowUnit.LiterPerSecond,
             NgTime = 1,
             StepOrder = $"{TestSteps.Vac},{TestSteps.Open}"
         };
@@ -379,7 +385,7 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(
             model, settings,
             new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 },
@@ -421,7 +427,7 @@ public class TestEngineMockTests
         };
         await hw.ApplySettingsAsync(settings, 220);
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         var ex = Assert.Throws<TestConfigurationException>(
             () => engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile()));
 
@@ -484,16 +490,18 @@ public class TestEngineMockTests
 
     private sealed class ThrowDuringTestElectricMeter : IElectricMeter
     {
-        private int _reads;
+        public bool ThrowNext { get; set; }
         public bool IsConnected => true;
         public Task ConnectAsync(string portName, CancellationToken ct = default) => Task.CompletedTask;
         public Task DisconnectAsync() => Task.CompletedTask;
 
         public Task<ElectricReading?> ReadAsync(CancellationToken ct = default)
         {
-            int read = Interlocked.Increment(ref _reads);
-            if (read == 2)
+            if (ThrowNext)
+            {
+                ThrowNext = false;
                 return Task.FromException<ElectricReading?>(new IOException("serial disconnected during test"));
+            }
             return Task.FromResult<ElectricReading?>(
                 new ElectricReading(220, 3.45, 690, 50));
         }
@@ -537,7 +545,7 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
 
         var record = await engine.RunSingleTestSequenceAsync(
@@ -581,7 +589,7 @@ public class TestEngineMockTests
         hw.MockState.CleanerPoweredOn = true;
 
         const double kp2 = 1.5;
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(
             model,
             settings,
@@ -614,6 +622,8 @@ public class TestEngineMockTests
         var realErrors = await hw.ApplySettingsAsync(new AppRuntimeSettings
         {
             UseMockHardware = false,
+            EnablePowerSupply = false,
+            EnableAcPowerSource = false,
             Com4I4D = "COM250",
             Com218A = "COM251",
             Com871XC = "COM252"
@@ -634,10 +644,16 @@ public class TestEngineMockTests
         };
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
-        hw.MockState.CleanerPoweredOn = false;
+        hw.MockState.CleanerPoweredOn = true;
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
+        engine.SnapshotUpdated += snapshot =>
+        {
+            // 供电已启动后模拟产品中途掉电
+            if (snapshot.Phase == TestPhase.WaitingStabilize)
+                hw.MockState.CleanerPoweredOn = false;
+        };
 
         var record = await engine.RunSingleTestSequenceAsync(
             new ElectricReading(220, 3.45, 690, 50),
@@ -662,7 +678,7 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
         var stabilizing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         engine.SnapshotUpdated += snapshot =>
@@ -687,6 +703,8 @@ public class TestEngineMockTests
         Assert.Contains("cancel", engine.CurrentSnapshot.StepMessage, StringComparison.OrdinalIgnoreCase);
         Assert.True(hw.MockState.OpenCylinderOn);
         Assert.False(hw.MockState.EtaCylinderOn);
+        Assert.True(hw.MockState.EtaCylinder2On);
+        Assert.True(hw.MockState.EtaCylinder3On);
         Assert.False(hw.MockState.RedLightOn);
         Assert.False(hw.MockState.GreenLightOn);
     }
@@ -706,7 +724,7 @@ public class TestEngineMockTests
         hw.MockState.CleanerPoweredOn = true;
 
         bool saved = false;
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi)
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource)
         {
             IsUseBarcodeEnabled = () => true,
             GetCurrentBarcode = () => string.Empty
@@ -741,7 +759,7 @@ public class TestEngineMockTests
 
         string barcode = "ORIGINAL-SN";
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi)
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource)
         {
             IsUseBarcodeEnabled = () => true,
             GetCurrentBarcode = () => barcode
@@ -790,7 +808,7 @@ public class TestEngineMockTests
 
         bool saved = false;
         var logs = new List<string>();
-        var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.LogMessage += m => logs.Add(m);
         engine.TestCompletedAsync += _ => { saved = true; return Task.CompletedTask; };
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
@@ -826,7 +844,7 @@ public class TestEngineMockTests
         // 初始化就要置全开气缸 Y3=ON，让它失败 → 测试不得开始
         var io = new FailingIoController(hw.IO, failChannel: 3, failWhenOn: true);
 
-        var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
 
         var record = await engine.RunSingleTestSequenceAsync(
@@ -874,6 +892,8 @@ public class TestEngineMockTests
         Assert.True(engine.CurrentSnapshot.OutputsSafe);
         Assert.True(hw.MockState.OpenCylinderOn);
         Assert.False(hw.MockState.EtaCylinderOn);
+        Assert.True(hw.MockState.EtaCylinder2On);
+        Assert.True(hw.MockState.EtaCylinder3On);
     }
 
     [Fact]
@@ -894,7 +914,7 @@ public class TestEngineMockTests
 
         var commitStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
         engine.TestCompletedAsync += async _ =>
         {
@@ -935,14 +955,18 @@ public class TestEngineMockTests
         hw.MockState.CleanerPoweredOn = true;
 
         var meter = new ThrowDuringTestElectricMeter();
-        var engine = new TestEngine(hw.IO, hw.Pressure, meter, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, meter, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
         int starts = 0;
         var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         engine.SnapshotUpdated += snapshot =>
         {
             if (snapshot.Phase == TestPhase.StartingStep)
+            {
                 Interlocked.Increment(ref starts);
+                // 进入测试序列后让电表在下一次读取时抛异常
+                meter.ThrowNext = true;
+            }
             if (snapshot.Phase == TestPhase.Failed)
                 failed.TrySetResult();
         };
@@ -950,6 +974,8 @@ public class TestEngineMockTests
         engine.StartMonitor();
         try
         {
+            await Task.Delay(300);
+            engine.RequestStart();
             await failed.Task.WaitAsync(TimeSpan.FromSeconds(10));
             // 这里要证明的是「失败之后不会再起新一轮」，属于「确认某事没有发生」，
             // 没有可等待的条件事件，只能用时间窗口。取 3 个监控心跳（300ms × 3），
@@ -1001,14 +1027,21 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
 
         var waitingPowerOff = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var clearedPowerOff = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         bool sawWaiting = false;
+        bool simulatedExternalPower = false;
         engine.SnapshotUpdated += snapshot =>
         {
+            if (snapshot.Phase == TestPhase.Completed && !simulatedExternalPower)
+            {
+                // 测试结束供电已切断；只模拟一次「产品仍带外部电流」场景，验证等待断电提示
+                simulatedExternalPower = true;
+                hw.MockState.CleanerPoweredOn = true;
+            }
             if (snapshot.IsWaitingPowerOff)
             {
                 sawWaiting = true;
@@ -1023,6 +1056,8 @@ public class TestEngineMockTests
         engine.StartMonitor();
         try
         {
+            await Task.Delay(300);
+            engine.RequestStart();
             await waitingPowerOff.Task.WaitAsync(TimeSpan.FromSeconds(10));
             hw.MockState.CleanerPoweredOn = false;
             await clearedPowerOff.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -1090,7 +1125,7 @@ public class TestEngineMockTests
 
         bool saved = false;
         var logs = new List<string>();
-        var engine = new TestEngine(hw.IO, new FailingPressureMeter(hw.Pressure), hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, new FailingPressureMeter(hw.Pressure), hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.LogMessage += m => logs.Add(m);
         engine.TestCompletedAsync += _ => { saved = true; return Task.CompletedTask; };
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
@@ -1143,7 +1178,7 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(
             model, settings,
             new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 },
@@ -1182,7 +1217,7 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         var ex = Assert.Throws<TestConfigurationException>(() =>
             engine.UpdateConfiguration(
                 model, settings,
@@ -1208,7 +1243,7 @@ public class TestEngineMockTests
 
         // Fail cylinder channel Y3 ON so InitCylindersAsync fails and safety reset also cannot confirm outputs safe
         var io = new FailingIoController(hw.IO, failChannel: 3, failWhenOn: true);
-        var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
 
         var unsafeReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1221,6 +1256,8 @@ public class TestEngineMockTests
         engine.StartMonitor();
         try
         {
+            await Task.Delay(300);
+            engine.RequestStart();
             await unsafeReached.Task.WaitAsync(TimeSpan.FromSeconds(5));
             // Simulate powering off the unit; Unsafe must remain latched and not return to WaitingStart
             hw.MockState.CleanerPoweredOn = false;

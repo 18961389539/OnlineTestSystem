@@ -22,7 +22,30 @@ public enum QualityDrilldownSource
     Bucket = 0,
     NgReason = 1,
     Capability = 2,
-    Alert = 3
+    Alert = 3,
+
+    /// <summary>SPC 过程监控的异常点：按 RecId 精确打开原始测试记录。</summary>
+    Spc = 4
+}
+
+/// <summary>
+/// 记录能否进入正式过程能力 / 控制图计算的分类。
+/// 模拟数据（Mock/Simulation、DEMO-/SIM- 前缀）与设备异常、无效/未完成测量
+/// 都必须与正式过程数据分开，不能混入 Cpk 或控制限。
+/// </summary>
+public enum QualityFormalExclusion
+{
+    /// <summary>正式过程数据。</summary>
+    None = 0,
+
+    /// <summary>模拟/演示数据（Mock 硬件、Simulation 策略、DEMO-/SIM- 前缀）。</summary>
+    Simulation = 1,
+
+    /// <summary>设备异常导致测量不可信（TestVerdict=EquipmentError）。</summary>
+    EquipmentAnomaly = 2,
+
+    /// <summary>无效或未完成的测量（TestVerdict=Invalid/Incomplete）。</summary>
+    InvalidMeasurement = 3
 }
 
 /// <summary>
@@ -39,8 +62,10 @@ public sealed record QualityDrilldownRequest(
     string? ItemKey = null,
     bool ItemMustBeNg = false,
     string? SpecVersionKey = null,
-    bool LegacySpecOnly = false,
-    string? Standard = null);
+    string? Standard = null,
+
+    /// <summary>精确到单条测试记录（SPC 异常点下钻用）；为空时不过滤。</summary>
+    string? RecId = null);
 
 /// <summary>测试记录数据质量检查的共享口径。</summary>
 public static class QualityRecordData
@@ -58,26 +83,15 @@ public static class QualityRecordData
 
     /// <summary>
     /// 只有实测或可明确判为有效的环境条件才参与相关性/健康统计。
-    /// 旧记录没有来源标记时，保留原有规则：全 0 或配置默认三元组视为不可用。
     /// </summary>
     public static bool HasUsableEnvironment(
         TestRecord record,
         SpecSnapshot? snapshot = null)
     {
         snapshot ??= SpecSnapshot.TryParse(record.SpecSnapshotJson);
-        if (!string.IsNullOrWhiteSpace(snapshot?.EnvironmentSource))
-        {
-            return !IsUnusableEnvironmentValue(snapshot.EnvironmentSource)
-                   && !IsUnusableEnvironmentValue(snapshot.EnvironmentQuality);
-        }
-
-        bool allZero = record.EnvTempC == 0
-                       && record.EnvHumiRh == 0
-                       && record.EnvPressureKpa == 0;
-        bool defaults = Math.Abs(record.EnvTempC - 20.0) < 1e-9
-                        && Math.Abs(record.EnvHumiRh - 60.0) < 1e-9
-                        && Math.Abs(record.EnvPressureKpa - 101.3) < 1e-9;
-        return !allZero && !defaults;
+        if (snapshot == null || string.IsNullOrWhiteSpace(snapshot.EnvironmentSource)) return false;
+        return !IsUnusableEnvironmentValue(snapshot.EnvironmentSource)
+               && !IsUnusableEnvironmentValue(snapshot.EnvironmentQuality);
     }
 
     private static bool IsUnusableEnvironmentValue(string? value)
@@ -89,6 +103,57 @@ public static class QualityRecordData
            || string.Equals(value, nameof(EnvironmentDataQuality.Mock), StringComparison.OrdinalIgnoreCase)
            || string.Equals(value, nameof(EnvironmentDataQuality.Mixed), StringComparison.OrdinalIgnoreCase)
            || string.Equals(value, nameof(EnvironmentDataQuality.Invalid), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>模拟 / 演示数据使用的 SN 前缀（见 DataGen 与 DemoDataService）。</summary>
+    public static readonly string[] SimulationSnPrefixes = { "SIM-", "DEMO-" };
+
+    /// <summary>
+    /// 判断一条记录是否属于正式过程数据（过程能力、控制图、趋势预警的输入）。
+    /// 口径：
+    /// · 模拟：Mock 环境 / Simulation 策略，或 SN 以 SIM-/DEMO- 开头（大小写不敏感）；
+    /// · 设备异常：测试终态 EquipmentError；
+    /// · 无效测量：测试终态 Invalid / Incomplete。
+    /// 老记录（TestVerdict 为空）没有标记时按正式数据兼容处理，避免历史数据整体失效。
+    /// </summary>
+    public static QualityFormalExclusion ClassifyProcessData(TestRecord record, SpecSnapshot? snapshot = null)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        snapshot ??= SpecSnapshot.TryParse(record.SpecSnapshotJson);
+
+        string sn = (record.Sn ?? string.Empty).Trim();
+        foreach (string prefix in SimulationSnPrefixes)
+        {
+            if (sn.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return QualityFormalExclusion.Simulation;
+        }
+
+        if (snapshot != null)
+        {
+            if (string.Equals(snapshot.EnvironmentPolicy, nameof(EnvironmentPolicy.Simulation), StringComparison.OrdinalIgnoreCase)
+                || string.Equals(snapshot.EnvironmentQuality, nameof(EnvironmentDataQuality.Mock), StringComparison.OrdinalIgnoreCase)
+                || string.Equals(snapshot.EnvironmentSource, "Mock", StringComparison.OrdinalIgnoreCase))
+                return QualityFormalExclusion.Simulation;
+        }
+
+        string verdict = !string.IsNullOrWhiteSpace(record.TestVerdict)
+            ? record.TestVerdict
+            : snapshot?.TestVerdict ?? string.Empty;
+
+        if (string.Equals(verdict, nameof(TestVerdict.EquipmentError), StringComparison.OrdinalIgnoreCase)
+            || string.Equals(record.VerdictReasonCode, TestVerdictReasonCodes.EquipmentError, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(snapshot?.TestVerdictReasonCode, TestVerdictReasonCodes.EquipmentError, StringComparison.OrdinalIgnoreCase))
+            return QualityFormalExclusion.EquipmentAnomaly;
+
+        if (string.Equals(verdict, nameof(TestVerdict.Invalid), StringComparison.OrdinalIgnoreCase)
+            || string.Equals(verdict, nameof(TestVerdict.Incomplete), StringComparison.OrdinalIgnoreCase))
+            return QualityFormalExclusion.InvalidMeasurement;
+
+        return QualityFormalExclusion.None;
+    }
+
+    /// <summary>是否属于正式过程数据（未命中任何排除条件）。</summary>
+    public static bool IsFormalProcessData(TestRecord record)
+        => ClassifyProcessData(record) == QualityFormalExclusion.None;
 }
 
 /// <summary>
@@ -159,12 +224,10 @@ public sealed record CapabilityRow(
     double? Cpk,
     double? Pp,
     double? Ppk,
-    bool LimitsFromSnapshot,
     bool EnoughSamples,
     string Unit = "",
     DateTime? SpecFrom = null,
-    string? SpecVersionKey = null,
-    bool LegacySpecOnly = false)
+    string? SpecVersionKey = null)
 {
     public bool HasLimits => Lsl.HasValue && Usl.HasValue;
 }

@@ -17,7 +17,7 @@ public class DeviceOpsP0Tests(WpfDispatcherFixture ui)
         => ui.RunAsync(async () =>
         {
             await using var hardware = new HardwareManager();
-            var engine = new TestEngine(hardware.IO, hardware.Pressure, hardware.Electric, hardware.TempHumi);
+            var engine = new TestEngine(hardware.IO, hardware.Pressure, hardware.Electric, hardware.TempHumi, hardware.PowerSupply, hardware.AcPowerSource);
             var factory = new InMemoryDbFactory();
             var repo = new OnlineTestRepository(factory);
             var monitor = new DeviceHealthMonitor(hardware, engine, repo);
@@ -73,7 +73,7 @@ public class DeviceOpsP0Tests(WpfDispatcherFixture ui)
                 }
 
                 await using var hardware = new HardwareManager();
-                var engine = new TestEngine(hardware.IO, hardware.Pressure, hardware.Electric, hardware.TempHumi);
+                var engine = new TestEngine(hardware.IO, hardware.Pressure, hardware.Electric, hardware.TempHumi, hardware.PowerSupply, hardware.AcPowerSource);
                 var monitor = new DeviceHealthMonitor(hardware, engine, repo);
                 var backup = new DatabaseBackupService(factory);
                 var diagnostics = new DiagnosticsExporter(repo, new ConfigPackageService(factory), backup);

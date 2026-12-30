@@ -43,15 +43,12 @@ public static class AuditDetailText
         ["EtaTime3"] = "ColEtaTime",
         ["VacTime"] = "ColVacTime",
         ["RotateVol"] = "LblRatedVoltage",
-        ["UnitIsLiterPerSec"] = "LblFlowUnit",
-        ["UnitIsCfm"] = "LblFlowUnit",
         ["FlowUnit"] = "LblFlowUnit",
         ["Standard"] = "LblStandard",
         ["RatedFrequencyHz"] = "LblRatedFrequency",
         ["VoltageTolerancePct"] = "LblVoltageTolerance",
         ["FrequencyTolerancePct"] = "LblFrequencyTolerance",
         ["CurrentLimitA"] = "LblCurrentLimit",
-        ["SupplyMode"] = "LblSupplyMode",
         ["DeclaredInputPowerW"] = "LblDeclaredInputPower",
         ["DeclaredSuctionPowerW"] = "LblDeclaredSuctionPower",
         ["DeclaredEfficiencyPct"] = "LblDeclaredEfficiency",
@@ -86,8 +83,15 @@ public static class AuditDetailText
         ["DefaultTempC"] = "AuditFieldDefaultTemp",
         ["DefaultHumidityRh"] = "AuditFieldDefaultHumidity",
         ["DefaultPressureKpa"] = "AuditFieldDefaultPressure",
-        ["DcVoltageThreshold"] = "AuditFieldDcThreshold",
-        ["DcSeriesMultiplier"] = "AuditFieldDcMultiplier",
+        ["EnvironmentProcessingPolicy"] = "LblEnvPolicy",
+        ["EnvironmentRequirementMode"] = "LblEnvRequirement",
+        ["EnvTempMinC"] = "LblEnvTempRange",
+        ["EnvTempMaxC"] = "LblEnvTempRange",
+        ["EnvHumidityMinRh"] = "LblEnvHumidityRange",
+        ["EnvHumidityMaxRh"] = "LblEnvHumidityRange",
+        ["EnvPressureMinKpa"] = "LblEnvPressureRange",
+        ["EnvPressureMaxKpa"] = "LblEnvPressureRange",
+        ["MeasurementOnlyMode"] = "ChkMeasurementOnly",
         ["PowerSupplyType"] = "AuditFieldPowerSupplyType",
         ["UseBarcode"] = "AuditFieldUseBarcode",
         ["CalibrationProfileKey"] = "LblCalibrationProfile",
@@ -200,12 +204,6 @@ public static class AuditDetailText
             };
         }
 
-        if (field == "UnitIsLiterPerSec")
-            return IsTrue(value) ? "L/s" : "m³/min";
-
-        if (field == "UnitIsCfm")
-            return IsTrue(value) ? "CFM" : "—";
-
         if (field == "FlowUnit")
         {
             return value switch
@@ -225,16 +223,6 @@ public static class AuditDetailText
                 "1" or "EU" => "EU (EN 60312-1 / EN IEC 62885-2)",
                 "2" or "US" => "US (ASTM F558)",
                 _ => value
-            };
-        }
-
-        if (field == "SupplyMode")
-        {
-            return value switch
-            {
-                "1" or "Programmable" => Loc.T("SupplyModeProgrammable", "Programmable supply"),
-                "2" or "Relay" => Loc.T("SupplyModeRelay", "IO relay"),
-                _ => Loc.T("SupplyModeAuto", "Auto")
             };
         }
 

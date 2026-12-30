@@ -68,7 +68,7 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
         {
             var mainVm = new MainViewModel(
                 new OnlineTestRepository(factory), hw,
-                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi));
+                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource));
             await mainVm.ReloadConfigurationAsync();
 
             using var services = new ServiceCollection().BuildServiceProvider();
@@ -96,8 +96,7 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             var page = new ModelSettingsPageView { DataContext = vm };
             Render(page, Path.Combine(outDir, "03-models-default.png"), measureHeight: 1600);
 
-            vm.DcVoltageThreshold = 30;
-            vm.DcSeriesMultiplier = 3;
+            vm.LegacyDivideMaxHBy3 = false;
             page.UpdateLayout();
             Render(page, Path.Combine(outDir, "04-models-customized.png"), measureHeight: 1600);
 
@@ -126,7 +125,7 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             await vm.LoadAsync(220, 220);
             vm.SetRawSample(new CalibrationRawSample(
                 Flow_Ls: 12.345, Flow_M3Min: 0.7407, Power: 456.7891, Current: 2.3456,
-                RawP2: 98.7654, RawEta: 21.6042, CorrectH: 12.3456, UnitIsLiterPerSec: true));
+                RawP2: 98.7654, RawEta: 21.6042, CorrectH: 12.3456, FlowUnit: FlowUnit.LiterPerSecond));
 
             var page = new CalibrationDebugPageView();
             page.BindCalibrationForTests(vm);
@@ -170,7 +169,7 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
         // ── 7. 设备运维页（真实设备服务 + Mock 硬件） ────────────────
         {
             await using var hw = new HardwareManager();
-            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
             var repo = new OnlineTestRepository(factory);
             await using var monitor = new DeviceHealthMonitor(hw, engine, repo);
             var backup = new DatabaseBackupService(factory);

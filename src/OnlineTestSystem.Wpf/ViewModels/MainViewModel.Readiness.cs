@@ -59,7 +59,7 @@ public sealed partial class MainViewModel
             var settings = RuntimeSettings;
             var model = ActiveModel;
 
-            // 未启用的电源类设备不参与就绪判定：默认关闭，不能让未接电源的工位一直显示未就绪
+            // 未启用的电源类设备不参与就绪判定
             var devices = (_healthMonitor?.GetSnapshot() ?? Array.Empty<DeviceHealthSnapshot>())
                 .Where(d => d.Device switch
                 {

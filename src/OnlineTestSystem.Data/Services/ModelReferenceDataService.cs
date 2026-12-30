@@ -20,14 +20,13 @@ public sealed record ModelReferenceReport(
     int SampleCount,
     DateTime? Oldest,
     DateTime? Newest,
-    bool UnitIsLiterPerSec,
+    FlowUnit FlowUnit,
     IReadOnlyList<ReferenceStat> Stats,
-    FlowUnit? FlowUnit = null,
-    PressureUnit? VacuumUnit = null);
+    PressureUnit VacuumUnit = PressureUnit.KPa);
 
 /// <summary>
 /// 从最近 N 台实测记录里汇总各步骤/指标的 Min/Mean/Max/σ。
-/// 只做参考，不参与判定；0 一律视为「当时没有这一项」（老记录或未启用），跳过。
+/// 只做参考，不参与判定；0 视为「当时没有这一项」（未启用），跳过。
 /// </summary>
 public sealed class ModelReferenceDataService
 {
@@ -48,13 +47,15 @@ public sealed class ModelReferenceDataService
             .FirstOrDefaultAsync(x => x.ModelName == modelName, ct);
         var targetUnit = model?.FlowUnit ?? FlowUnit.LiterPerSecond;
         var targetVacuumUnit = model?.VacuumUnit ?? PressureUnit.KPa;
-        bool targetLiterPerSec = targetUnit == FlowUnit.LiterPerSecond;
 
         var records = await db.TestRecords.AsNoTracking()
             .Where(x => x.ModelName == modelName)
             .OrderByDescending(x => x.AddTime)
             .Take(Math.Clamp(sampleCount, 1, 500))
             .ToListAsync(ct);
+
+        // 只统计带有效规格快照的记录：单位换算依据冻结标准，不能依赖记录外的当前配置。
+        records = records.Where(r => SpecSnapshot.TryParse(r.SpecSnapshotJson) != null).ToList();
 
         var stats = new List<ReferenceStat>();
         foreach (string step in TestSteps.All)
@@ -87,17 +88,16 @@ public sealed class ModelReferenceDataService
             records.Count,
             records.Count == 0 ? null : records.Min(x => x.AddTime),
             records.Count == 0 ? null : records.Max(x => x.AddTime),
-            targetLiterPerSec,
-            stats,
             targetUnit,
+            stats,
             targetVacuumUnit);
     }
 
-    /// <summary>记录真空度的单位：优先取冻结快照的标准，老记录回退记录列（默认 CN → kPa）。</summary>
+    /// <summary>记录真空度的单位取自冻结快照的标准。</summary>
     private static PressureUnit RecordVacuumUnit(TestRecord record)
     {
         var standard = TestStandardCatalog.Parse(
-            SpecSnapshot.TryParse(record.SpecSnapshotJson)?.Standard ?? record.Standard);
+            SpecSnapshot.TryParse(record.SpecSnapshotJson)?.Standard);
         return TestStandardCatalog.VacuumUnit(standard);
     }
 

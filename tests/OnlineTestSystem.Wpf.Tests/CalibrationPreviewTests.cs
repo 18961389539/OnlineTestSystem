@@ -43,7 +43,7 @@ public class CalibrationPreviewTests(WpfDispatcherFixture ui) : IDisposable
         RawP2: 98.7654,
         RawEta: 21.6042,
         CorrectH: 12.3456,
-        UnitIsLiterPerSec: true);
+        FlowUnit: FlowUnit.LiterPerSecond);
 
     [Fact]
     public Task NoSample_ShowsNothingButTheReason() => _ui.RunAsync(async () =>
@@ -116,7 +116,7 @@ public class CalibrationPreviewTests(WpfDispatcherFixture ui) : IDisposable
         vm.SetRawSample(Sample());               // L/s
         string litresText = vm.PreviewLines.First().AfterText;
 
-        vm.SetRawSample(Sample() with { UnitIsLiterPerSec = false }); // m³/min
+        vm.SetRawSample(Sample() with { FlowUnit = FlowUnit.CubicMeterPerMinute }); // m³/min
         string cubicText = vm.PreviewLines.First().AfterText;
 
         Assert.EndsWith("L/s", litresText, StringComparison.Ordinal);

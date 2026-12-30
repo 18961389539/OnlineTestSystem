@@ -14,10 +14,10 @@ public class IoChannelMappingTests
     {
         var map = IoChannelMapping.Default;
 
-        Assert.Equal(1, map.DcPower);
-        Assert.Equal(2, map.AcPower);
         Assert.Equal(3, map.OpenCylinder);
         Assert.Equal(4, map.EtaCylinder);
+        Assert.Equal(9, map.EtaCylinder2);
+        Assert.Equal(10, map.EtaCylinder3);
         Assert.Equal(5, map.YellowLight);
         Assert.Equal(6, map.GreenLight);
         Assert.Equal(7, map.RedLight);
@@ -33,10 +33,10 @@ public class IoChannelMappingTests
     {
         var custom = new IoChannelMapping
         {
-            DcPower = 8,
-            AcPower = 7,
             OpenCylinder = 1,
             EtaCylinder = 2,
+            EtaCylinder2 = 7,
+            EtaCylinder3 = 8,
             YellowLight = 3,
             GreenLight = 4,
             RedLight = 5,
@@ -50,7 +50,9 @@ public class IoChannelMappingTests
 
         Assert.Equal(1, restored.OpenCylinder);
         Assert.Equal(2, restored.EtaCylinder);
-        Assert.Equal(8, restored.DcPower);
+        Assert.Equal(7, restored.EtaCylinder2);
+        Assert.Equal(8, restored.EtaCylinder3);
+        Assert.Equal(5, restored.RedLight);
         Assert.Equal(4, restored.EmergencyStop);
         Assert.Equal(6, restored.RightStart);
     }
@@ -62,6 +64,8 @@ public class IoChannelMappingTests
     [InlineData("{\"OpenCylinder\":0}")]   // 越界
     [InlineData("{\"OpenCylinder\":9}")]   // 越界
     [InlineData("{\"OpenCylinder\":4}")]   // 与 EtaCylinder 重复
+    [InlineData("{\"EtaCylinder2\":4}")]   // 与 EtaCylinder 重复
+    [InlineData("{\"EtaCylinder3\":17}")]  // 越界（输出上限 16）
     [InlineData("{\"EmergencyStop\":2}")]  // 与 LeftStart 重复
     public void FromJson_FallsBackToDefaultOnInvalidInput(string? json)
     {
@@ -69,6 +73,8 @@ public class IoChannelMappingTests
 
         Assert.Equal(3, map.OpenCylinder);
         Assert.Equal(4, map.EtaCylinder);
+        Assert.Equal(9, map.EtaCylinder2);
+        Assert.Equal(10, map.EtaCylinder3);
         Assert.Equal(1, map.EmergencyStop);
     }
 
@@ -91,14 +97,12 @@ public class IoChannelMappingTests
         await using var hw = new HardwareManager();
         var map = new IoChannelMapping
         {
-            DcPower = 5,
-            AcPower = 6,
             OpenCylinder = 1,
             EtaCylinder = 2,
-            YellowLight = 7,
-            GreenLight = 3,
-            RedLight = 4,
-            Buzzer = 8
+            YellowLight = 3,
+            GreenLight = 4,
+            RedLight = 5,
+            Buzzer = 6
         };
         var settings = new AppRuntimeSettings
         {
@@ -114,7 +118,7 @@ public class IoChannelMappingTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
         var record = await engine.RunSingleTestSequenceAsync(
             new ElectricReading(220, 3.45, 690, 50),
@@ -123,12 +127,13 @@ public class IoChannelMappingTests
 
         Assert.NotNull(record);
         Assert.Equal("OK", record.TestValue);
-        // 自定义映射：全开气缸 Y1、效率气缸 Y2、绿灯 Y3、红灯 Y4
-        // Open 步骤：Y1 关、Y2 通；OK 结束：绿灯 Y3 亮、红灯 Y4 灭
+        // 自定义映射：全开气缸 Y1、效率1气缸 Y2、效率2/3 沿用默认 Y9/Y10、绿灯 Y4、红灯 Y5
+        // Open 步骤：Y1 缩回通气、Y2/Y9/Y10 伸出堵孔；OK 结束：绿灯 Y4 亮、红灯 Y5 灭
         Assert.False(hw.MockState.IsOutputOn(1));
         Assert.True(hw.MockState.IsOutputOn(2));
-        Assert.True(hw.MockState.IsOutputOn(3));
-        Assert.False(hw.MockState.IsOutputOn(4));
+        Assert.True(hw.MockState.IsOutputOn(9));
+        Assert.True(hw.MockState.IsOutputOn(10));
+        Assert.False(hw.MockState.IsOutputOn(5));
         // 默认映射的绿灯 Y6 不应被驱动
         Assert.False(hw.MockState.IsOutputOn(6));
     }

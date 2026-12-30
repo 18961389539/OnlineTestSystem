@@ -1,0 +1,153 @@
+using OnlineTestSystem.Core.Models;
+
+namespace OnlineTestSystem.Core.Services;
+
+/// <summary>
+/// 效率档步骤（效率1/2/3）。三档的差异只有孔板、时长、通道组合和记录字段，
+/// 通过构造时传入的 <see cref="TestSteps.Eta1"/> / <see cref="TestSteps.Eta2"/> / <see cref="TestSteps.Eta3"/> 区分。
+/// </summary>
+public sealed class EfficiencyTestStep : ITestStep
+{
+    public EfficiencyTestStep(string stepId)
+    {
+        if (!TestSteps.IsEfficiency(stepId))
+            throw new ArgumentException($"'{stepId}' is not an efficiency test step.", nameof(stepId));
+        StepId = stepId;
+    }
+
+    public string StepId { get; }
+
+    public async Task<StepResult> ExecuteAsync(TestContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var model = context.Model;
+        var calibration = context.Calibration;
+        var record = context.Record;
+
+        if (!await context.ApplyStepChannelsAsync(StepId, cancellationToken))
+            return StepResult.Failed(context.L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"));
+
+        if (!await context.WaitPhaseAsync(
+                Label(context),
+                TestSteps.Duration(model, StepId),
+                cancellationToken))
+            return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrPowerOff", "Power Off - Test Fail"));
+
+        var samples = await context.CollectSamplesAsync(
+            3, calibration.KShutH, applyShutH: false, cancellationToken);
+        if (samples == null)
+            return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrSample", "Sample Error - Test Fail"));
+
+        var avgElec = samples.Value.AvgElectric;
+        var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, model.LegacyDivideMaxHBy3);
+        var res = AirParaCalculator.ComputeIec(new IecComputeInput(
+            TestSteps.HoleSize(model, StepId), avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
+            model.RotateVol, context.Environment.Temperature, context.Environment.Humidity,
+            context.Environment.AtmosphericPressure));
+
+        double p2 = CalibrationMath.ApplyInletPower(calibration, res.TestP2);
+        // 效率分子必须用未乘 KP2 的原始 TestP2（对应 VB6 ComputeEta 读 g_AirPara.TestP2）
+        double eta = CalibrationMath.ApplyEfficiency(
+            calibration, AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power));
+        double power = Math.Round(avgElec.Power, 2);
+        double current = Math.Round(avgElec.Current, 2);
+        // 效率档风量按配方单位（L/s / m³/min / CFM）换算；KOpenQ 是全开风量专属系数，不作用于效率档。
+        // 真空度按标准单位（国标/欧标 kPa，美标 inH₂O）换算后记录与判定。
+        double flow = Math.Round(FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, model.FlowUnit), 2);
+        double vacuum = Math.Round(FlowUnitConverter.VacuumFromKpa(avgH, model.VacuumUnit), 2);
+
+        // 美标 ASTM F558 空气瓦特 = CFM × inH₂O ÷ 8.5，取各效率档最大值
+        double airWatts = FlowUnitConverter.AirWatts(
+            FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, FlowUnit.Cfm),
+            FlowUnitConverter.VacuumFromKpa(avgH, PressureUnit.InH2O));
+        context.ExportAirWatts = Math.Max(context.ExportAirWatts, airWatts);
+
+        AssignEfficiencyRecord(record, StepId, p2, eta, power, current, flow, vacuum);
+
+        var limits = model.GetStepLimit(StepId);
+        context.JudgeIf(limits, JudgeItemKeys.InletPower, p2, limits.P2Lo, limits.P2Hi);
+        context.JudgeIf(limits, JudgeItemKeys.InletEfficiency, eta, limits.EfficLo, limits.EfficHi);
+        context.JudgeIf(limits, JudgeItemKeys.Power, power, limits.PowerLo, limits.PowerHi);
+        context.JudgeIf(limits, JudgeItemKeys.Current, current, limits.CurLo, limits.CurHi);
+        context.JudgeIf(limits, JudgeItemKeys.Flow, flow, limits.QLo, limits.QHi);
+        context.JudgeIf(limits, JudgeItemKeys.Vacuum, vacuum, limits.VacLo, limits.VacHi);
+
+        // 旧规则是「效率1 无条件赋值，2/3 只在更大时覆盖」，隐含了固定顺序。
+        // 顺序可配后改成「第一个执行到的效率档无条件赋值」，语义与默认顺序完全一致。
+        if (string.IsNullOrEmpty(context.ExportStep) || p2 > context.ExportP)
+        {
+            context.ExportP = p2;
+            context.ExportEta = eta;
+            context.ExportStep = StepId;
+        }
+
+        var exportLimits = model.GetStepLimit(context.ExportStep);
+        var p2Flag = context.FlagIf(
+            exportLimits, JudgeItemKeys.InletPower, context.ExportP, exportLimits.P2Lo, exportLimits.P2Hi);
+        var etaFlag = context.FlagIf(
+            exportLimits, JudgeItemKeys.InletEfficiency, context.ExportEta, exportLimits.EfficLo, exportLimits.EfficHi);
+
+        context.Publish(context.CurrentSnapshot with
+        {
+            ElapsedSeconds = (int)(DateTime.UtcNow - context.StartedAt).TotalSeconds,
+            StepMessage = FinishMessage(context),
+            StepIndex = context.StepIndex,
+            TotalSteps = context.TotalSteps,
+            StepProgress = 1,
+            StepRemainingSeconds = 0,
+            InletPower = MeasuredField.FromValue(context.ExportP, p2Flag),
+            InletEfficiency = MeasuredField.FromValue(context.ExportEta, etaFlag),
+            InletLimitStep = context.ExportStep,
+            StepJudgements = context.Judgements.ToArray()
+        });
+        return StepResult.Ok();
+    }
+
+    private string Label(TestContext context) => StepId switch
+    {
+        TestSteps.Eta1 => context.L("StepEfficiency1", "Efficiency 1 Test"),
+        TestSteps.Eta2 => context.L("StepEfficiency2", "Efficiency 2 Test"),
+        _ => context.L("StepEfficiency3", "Efficiency 3 Test")
+    };
+
+    private string FinishMessage(TestContext context) => StepId switch
+    {
+        TestSteps.Eta1 => context.L("StepEfficiencyFinish", "Efficiency Test Finish"),
+        TestSteps.Eta2 => context.L("StepEfficiency2Finish", "Efficiency 2 Test Finish"),
+        _ => context.L("StepEfficiency3Finish", "Efficiency 3 Test Finish")
+    };
+
+    /// <summary>三档效率各自写自己的记录字段，不能混用（报告与回算都按这些列取数）。</summary>
+    private static void AssignEfficiencyRecord(
+        TestRecord record, string step,
+        double p2, double eta, double power, double current, double flow, double vacuum)
+    {
+        switch (step)
+        {
+            case TestSteps.Eta1:
+                record.TestP2 = Math.Round(p2, 2);
+                record.TestEta = Math.Round(eta, 2);
+                record.TestPow1 = power;
+                record.TestCur1 = current;
+                record.TestQ1 = flow;
+                record.TestVacuum1 = vacuum;
+                break;
+            case TestSteps.Eta2:
+                record.TestP22 = Math.Round(p2, 2);
+                record.TestEta2 = Math.Round(eta, 2);
+                record.TestPow2 = power;
+                record.TestCur2 = current;
+                record.TestQ2 = flow;
+                record.TestVacuum2 = vacuum;
+                break;
+            case TestSteps.Eta3:
+                record.TestP3 = Math.Round(p2, 2);
+                record.TestEta3 = Math.Round(eta, 2);
+                record.TestPow3 = power;
+                record.TestCur3 = current;
+                record.TestQ3 = flow;
+                record.TestVacuum3 = vacuum;
+                break;
+        }
+    }
+}

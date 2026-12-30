@@ -1,6 +1,7 @@
 using System.IO;
 using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf;
@@ -58,7 +59,10 @@ public class HistoryDetailViewModelTests : IDisposable
             model.EnableOpenTest = true;
             model.EnableVacTest = true;
             db.SaveChanges();
-            _snapshot = SpecSnapshot.From(model, new CalibrationProfile { ProfileKey = "Amend3a" }).ToJson();
+            _snapshot = SpecSnapshot.From(
+                model,
+                new CalibrationProfile { ProfileKey = "Amend3a" },
+                new EnvironmentReading(21.0, 50, 101.0, "Sensor", EnvironmentDataQuality.Measured)).ToJson();
         }
 
         _repo = new OnlineTestRepository(_factory);
@@ -129,15 +133,13 @@ public class HistoryDetailViewModelTests : IDisposable
             await vm.LoadAsync(record);
 
             Assert.True(vm.HasDetail);
-            Assert.Equal(Loc.T("HdLimitCurrent", "Current model limits"), vm.LimitSourceText);
+            Assert.Equal(Loc.T("HdNotRecorded", "Not recorded"), vm.LimitSourceText);
             Assert.Equal(Loc.T("HdNotRecorded", "Not recorded"), vm.CalibrationText);
             Assert.Equal(Loc.T("HdNotRecorded", "Not recorded"), vm.StepsText);
             Assert.False(vm.HasSameSnRecords);
             Assert.True(vm.HasSameSnHint);
             Assert.False(string.IsNullOrWhiteSpace(vm.SameSnHint));
-
-            var flow = Assert.Single(vm.Measurements, x => x.ItemKey == QualityStatisticsKeys.ItemFlow);
-            Assert.Equal("50.0%", flow.MarginText);
+            Assert.Empty(vm.Measurements);
         });
 
     [Fact]
@@ -145,8 +147,12 @@ public class HistoryDetailViewModelTests : IDisposable
         => _ui.RunAsync(async () =>
         {
             var t = new DateTime(2026, 12, 4, 11, 0, 0);
+            string defaultEnvSnapshot = SpecSnapshot.From(
+                new VacuumModelSetting { ModelName = "M1" },
+                new CalibrationProfile { ProfileKey = "Amend3a" },
+                new EnvironmentReading(20.0, 60, 101.3, "Default", EnvironmentDataQuality.Default)).ToJson();
             var record = Record(
-                "R3", "R3", t, ok: true, q: 50, snapshot: string.Empty,
+                "R3", "R3", t, ok: true, q: 50, snapshot: defaultEnvSnapshot,
                 result: "ABORT", temp: 20.0, humidity: 60, pressure: 101.3);
 
             await using (var db = await _factory.CreateDbContextAsync())
@@ -161,11 +167,100 @@ public class HistoryDetailViewModelTests : IDisposable
             Assert.True(vm.HasDetail);
             Assert.False(vm.IsOk);
             Assert.False(vm.IsNg);
-            Assert.False(vm.HasEnvironment);
+            Assert.True(vm.HasEnvironment);
             Assert.True(vm.IsEnvironmentDefault);
-            Assert.Equal("—", vm.TemperatureText);
-            Assert.Equal("—", vm.HumidityText);
-            Assert.Equal("—", vm.PressureText);
+            Assert.Equal("20.0 °C", vm.TemperatureText);
+            Assert.Equal("60.0 %RH", vm.HumidityText);
+            Assert.Equal("101.3 kPa", vm.PressureText);
+        });
+
+    [Fact]
+    public Task Load_ShowsRawAndProcessedValuesWithAlgorithmParameters()
+        => _ui.RunAsync(async () =>
+        {
+            var t = new DateTime(2026, 12, 30, 10, 0, 0);
+            var options = DataQualityOptions.Default with
+            {
+                FormalMethod = DataQualityMethod.MadFilteredMean,
+                MadThreshold = 4.5
+            };
+            var quality = new DataQualityReport
+            {
+                FormalMethod = options.FormalMethod,
+                Options = options,
+                IsValidJudgement = true,
+                Alarms =
+                {
+                    new DataQualityAlarm("SensorFrozen", "Power", TestSteps.Open, "Formal",
+                        DataQualityCodes.SeverityCritical, "Sensor frozen: Power repeated 4 samples.", "maxIdenticalRun=4")
+                }
+            };
+            var runData = new TestRunData
+            {
+                Run = new TestRun
+                {
+                    RecId = "DQ-R1",
+                    Sn = "SN-DQ",
+                    ModelName = ModelName,
+                    LineNum = 1,
+                    TestValue = "OK",
+                    Standard = "CN",
+                    StartedAt = t,
+                    EndedAt = t.AddSeconds(3),
+                    DurationMs = 3000,
+                    StepCount = 1,
+                    SampleCount = 1
+                },
+                Steps = new List<TestStepRecord>
+                {
+                    new()
+                    {
+                        Step = TestSteps.Open, StepOrder = 1, StartedAt = t, EndedAt = t.AddSeconds(2),
+                        DurationMs = 2000, StabilityMode = StabilityModes.Fixed, SampleCount = 1
+                    }
+                },
+                Samples = new List<TestSample>
+                {
+                    new()
+                    {
+                        Step = TestSteps.Open, Stage = "Formal", Sequence = 2, ElapsedMs = 1500,
+                        VoltageV = 220, ProcessedVoltageV = 220,
+                        PowerW = 9999, ProcessedPowerW = 690,
+                        VacuumKpa = 10, ProcessedVacuumKpa = 10,
+                        Quality = "Rejected", QualityReason = "Spike;MadOutlier(z=40)",
+                        Discarded = true, DiscardReason = "Spike",
+                        DataQualityFlags = "Spike, MadOutlier", SampledAt = t
+                    }
+                },
+                Calculation = new TestCalculationSnapshot
+                {
+                    DataQualityJson = DataQualityReportJson.Serialize(quality)
+                }
+            };
+            await _repo.SaveTestRunAsync(runData);
+
+            var record = Record("DQ-R1", "SN-DQ", t, ok: true, q: 50);
+            await using (var db = await _factory.CreateDbContextAsync())
+            {
+                db.TestRecords.Add(record);
+                await db.SaveChangesAsync();
+            }
+
+            var vm = new HistoryDetailViewModel(_repo);
+            await vm.LoadAsync(record);
+
+            Assert.True(vm.HasDataQuality);
+            Assert.Single(vm.QualitySamples);
+            var row = vm.QualitySamples[0];
+            Assert.Equal("9999", row.RawPowerW);
+            Assert.Equal("690", row.ProcessedPowerW);
+            Assert.Contains("Spike", row.Reason);
+            Assert.True(row.IsAbnormal);
+            Assert.Contains("MadFilteredMean", vm.DataQualitySummaryText);
+            Assert.Contains("MAD=4.5", vm.DataQualityParamsText);
+            var alarm = Assert.Single(vm.QualityAlarms);
+            Assert.Equal("SensorFrozen", alarm.Code);
+            Assert.Contains("SensorFrozen", alarm.DisplayText);
         });
 
     private TestRecord Record(

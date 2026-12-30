@@ -41,9 +41,8 @@ public partial class ModelReferenceWindow : Window
         Title = Loc.F("TitleReference", "Measured reference - {0}", modelName);
         TxtTitle.Text = Title;
 
-        var flowUnit = report.FlowUnit
-            ?? (report.UnitIsLiterPerSec ? FlowUnit.LiterPerSecond : FlowUnit.CubicMeterPerMinute);
-        var vacuumUnit = report.VacuumUnit ?? PressureUnit.KPa;
+        var flowUnit = report.FlowUnit;
+        var vacuumUnit = report.VacuumUnit;
         string unit = FlowUnitConverter.Label(flowUnit);
         TxtSummary.Text = report.SampleCount == 0
             ? Loc.T("MsgReferenceNoData", "No test records found for this recipe yet.")

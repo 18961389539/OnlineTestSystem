@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using OnlineTestSystem.Core.Interfaces;
 using OnlineTestSystem.Core.Models;
 
@@ -17,6 +18,9 @@ public sealed partial class TestEngine
         await _sequenceGate.WaitAsync(ct);
         Interlocked.Exchange(ref _isExecuting, 1);
         IDisposable? testScope = null;
+        string? journalRecId = null;
+        bool journalCompleted = false;
+        bool journalResultPending = false;
         try
         {
             var scopeFactory = BeginTestScope;
@@ -25,11 +29,17 @@ public sealed partial class TestEngine
             string barcodeAtStart = GetCurrentBarcode()?.Trim() ?? string.Empty;
             var recId = TestRecordId.Create();
             var startedAt = DateTime.UtcNow;
+            _currentTestStartedUtc = startedAt;
+            _currentSamplePoints.Clear();
+            _currentStabilityResults.Clear();
+            _currentStepId = string.Empty;
             _lastSampleFailure = null;
             _stepIndex = 0;
             // 步数由「顺序表 ∩ 启用开关」算出来，与下面的执行循环同源。
             // 之前这里又手写了一遍五个开关，新增/调整步骤时极易与 IsStepEnabled 分叉。
             _totalSteps = _model.EffectiveStepOrder.Count(_model.IsStepEnabled);
+            int completedSteps = 0;
+            var executedSteps = new List<string>(_totalSteps);
 
             if (_totalSteps == 0)
             {
@@ -47,8 +57,61 @@ public sealed partial class TestEngine
                 return null;
             }
 
-            var calib = ResolveCalibrationProfile(initialElec.Voltage);
+            // 标定档选择统一走 CalibrationProfileResolver：程控供电按配方试验电压选档，
+            // 不能使用上电前可能为 0V 的实测电压；显式绑定则固定使用指定档。
+            // 供电方式由统一的供电方案给出（继电器直供走实测电压选档）。
+            var calibrationMode = CalibrationProfileResolver.SupplyModeOf(_supplyPlan);
+            var calibrationSelection = CalibrationProfileResolver.Resolve(
+                _model, calibrationMode, _amend3a, _amend3b);
+            var calib = CalibrationProfileResolver.ResolveProfile(
+                _model, calibrationSelection, _amend3a, _amend3b);
             _supply.ResetTelemetry();
+
+            // 环境处理策略（v3.7）：严格模式或配方要求不满足时禁止正式测试。
+            // 必须在气缸动作、产品上电之前拦截——无效环境数据参与计算后仍产出
+            // “正式合格”记录，是现场最难事后追责的一类数据问题。
+            var envAssessment = EnvironmentPolicyEvaluator.Evaluate(env, _model, _settings);
+            if (!envAssessment.AllowsFormalTest)
+            {
+                LogMessage?.Invoke(
+                    $"[Environment] Formal test blocked: {envAssessment.Message} (reason={envAssessment.ReasonCode})");
+                _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
+                Publish(CurrentSnapshot with
+                {
+                    Phase = TestPhase.Failed,
+                    OverallStatus = JudgementStatus.NotTested,
+                    StepMessage = L("ErrEnvironmentBlocked",
+                        "Environment data does not meet the test requirement - Test Aborted"),
+                    StepIndex = 0,
+                    TotalSteps = _totalSteps,
+                    StepProgress = 0,
+                    StepRemainingSeconds = 0
+                });
+                return null;
+            }
+
+            env = EnvironmentPolicyEvaluator.WithAssessment(env, envAssessment);
+            BeginTestRunData(recId, barcodeAtStart, startedAt, env);
+            BeginDataQualityRun();
+
+            // 真正要动硬件之前先落 Journal：强杀进程后，重启界面才能说清「上次有一台测到一半」。
+            // Journal 写失败只记日志，不阻断正式测试（正式结果仍有待补存文件兜底）。
+            if (Journal != null)
+            {
+                journalRecId = recId;
+                await SafeJournalAsync(
+                    () => Journal.BeginAsync(new TestRunJournalEntry
+                    {
+                        RecId = recId,
+                        ModelName = _model.ModelName,
+                        Sn = barcodeAtStart,
+                        StartedAt = DateTime.Now,
+                        TotalSteps = _totalSteps,
+                        StepIndex = 0,
+                        StepMessage = L("StepTesting", "Testing...")
+                    }, ct),
+                    "begin");
+            }
 
             var snap = new TestSnapshot
             {
@@ -61,7 +124,20 @@ public sealed partial class TestEngine
                 LiveElectric = initialElec,
                 Environment = env
             };
-            Publish(snap);
+            _currentOutcomeRecord = null;
+            _currentOutcome = new TestOutcome
+            {
+                Measurement = JudgementStatus.NotTested,
+                Validity = TestValidity.PendingReview,
+                SaveStatus = DataSaveStatus.Pending,
+                DeviceStatus = ReleaseDeviceStatus.Normal,
+                IsSimulation = ResolveIsSimulation(env),
+                BarcodeConfirmed = !useBarcode,
+                AllowExpiredCalibration = AllowExpiredCalibration
+            };
+            _currentReleaseDecision = ReleaseDecision.Forbidden;
+            _currentReleaseReasonCode = ReleaseReasonCodes.MeasurementNotJudged;
+            Publish(WithRelease(snap, _currentOutcome, ReleaseDecision.Forbidden, ReleaseReasonCodes.MeasurementNotJudged));
 
             if (!await InitCylindersAsync(ct))
             {
@@ -69,7 +145,16 @@ public sealed partial class TestEngine
                 return null;
             }
 
-            var spec = SpecSnapshot.From(_model, calib, env);
+            // 供电稳定后校验实测电压有效，并把实测电压补进标定档选择依据（随快照冻结）。
+            calibrationSelection = CalibrationProfileResolver.VerifyAfterStabilization(
+                calibrationSelection, _model, _supply.MeasuredVoltage);
+            calib = CalibrationProfileResolver.ResolveProfile(
+                _model, calibrationSelection, _amend3a, _amend3b);
+            _activeCalibration = calib;
+            _activeEnvironment = env;
+            CaptureTestDeviceSnapshot(calib, calibrationSelection);
+
+            var spec = SpecSnapshot.From(_model, calib, env, calibrationSelection);
             var record = new TestRecord
             {
                 RecId = recId,
@@ -82,123 +167,283 @@ public sealed partial class TestEngine
                 EnvTempC = env.Temperature,
                 EnvHumiRh = env.Humidity,
                 EnvPressureKpa = env.AtmosphericPressure,
-                SpecSnapshotJson = spec.ToJson()
+                SpecSnapshotJson = spec.ToJson(),
+                OperatorUserName = CurrentOperatorUserName,
+                OperatorDisplayName = CurrentOperatorDisplayName,
+                TestStartedAt = startedAt.ToLocalTime()
             };
 
             // 顺序可配（v3.4）：按配方的 EffectiveStepOrder 依次执行，未启用的步骤跳过。
-            // 每个步骤开头都会显式设置继电器通道，因此任意顺序都不会留下上一阶段的气路状态。
-            var state = new TestRunState
+            // 步骤实现通过 ITestStep 注册表分发，新增步骤不必修改引擎主流程。
+            var context = new TestContext
             {
-                Record = record,
+                Model = _model,
                 Calibration = calib,
                 Environment = env,
+                Record = record,
+                IoMap = _ioMap,
                 StartedAt = startedAt,
-                Snapshot = snap
+                TotalSteps = _totalSteps,
+                GetSnapshot = () => CurrentSnapshot,
+                PublishSnapshot = Publish,
+                SetChannelAsyncCore = TrySetChannelAsync,
+                WaitPhaseAsyncCore = WaitPhaseAsync,
+                CollectSamplesAsyncCore = CollectSamplesAsync,
+                LocalizeCore = L,
+                LogCore = message => LogMessage?.Invoke(message),
+                GetLastSampleFailureCore = () => _lastSampleFailure
             };
 
             foreach (var step in _model.EffectiveStepOrder)
             {
                 if (!_model.IsStepEnabled(step)) continue;
 
-                bool stepOk = step switch
+                if (!_steps.TryGetValue(step, out var implementation))
                 {
-                    TestSteps.Open => await RunOpenStepAsync(state, ct),
-                    TestSteps.Vac => await RunVacuumStepAsync(state, ct),
-                    _ => await RunEfficiencyStepAsync(state, step, ct)
-                };
-                if (!stepOk) return null;
+                    LogMessage?.Invoke($"[Step] No implementation registered for test step '{step}'");
+                    await AbortTestAsync(
+                        L("ErrStepNotRegistered", $"Test step '{step}' is not registered - Test Aborted"),
+                        ct);
+                    return null;
+                }
+
+                _stepIndex++;
+                context.StepIndex = _stepIndex;
+                context.CurrentStepId = step;
+                _currentStepId = step;
+                _stepQualityMonitor = new DataQualityStreamMonitor(DataQualityOptions, step, "Stability");
+
+                var stepStartedUtc = DateTime.UtcNow;
+                StepResult stepResult;
+                try
+                {
+                    stepResult = await implementation.ExecuteAsync(context, ct);
+                }
+                finally
+                {
+                    if (context.LastRawSample != null)
+                        LastRawSample = context.LastRawSample;
+                    RecordTestStep(
+                        step,
+                        _stepIndex,
+                        stepStartedUtc,
+                        DateTime.UtcNow,
+                        _currentStabilityResults.LastOrDefault(x =>
+                            string.Equals(x.Step, step, StringComparison.OrdinalIgnoreCase)));
+                }
+
+                if (!stepResult.Success)
+                {
+                    await AbortTestAsync(
+                        stepResult.ErrorMessage ?? _lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"),
+                        ct);
+                    return null;
+                }
+
+                completedSteps++;
+                executedSteps.Add(step);
             }
 
-            snap = state.Snapshot;
-            var judgements = state.Judgements;
-            double exportP = state.ExportP, exportEta = state.ExportEta;
-            string exportStep = state.ExportStep;
+            var judgements = context.Judgements;
+            double exportP = context.ExportP, exportEta = context.ExportEta;
+            string exportStep = context.ExportStep;
 
             // 总判定改为「任一判定项 NG 即 NG」：v3 起每个步骤按自己的限值判六项，
             // 只看六个汇总字段会漏掉效率 2 的功率超差这类情况。
             record.ExportP = Math.Round(exportP, 2);
-            record.ExportEta = Math.Round(exportEta, 2).ToString("0.##");
-            record.ExportAirWatts = Math.Round(state.ExportAirWatts, 2);
-            bool isNg = judgements.Any(j => j.IsNg);
+            // 效率全程保持数值：数值列是唯一真源，字符串列仅作历史兼容且始终 InvariantCulture。
+            record.ExportEfficiencyPct = double.IsFinite(exportEta) ? Math.Round(exportEta, 2) : null;
+            record.ExportEta = record.ExportEfficiencyPct.HasValue
+                ? EfficiencyValue.ToInvariantText(record.ExportEfficiencyPct.Value)
+                : string.Empty;
+            record.ExportAirWatts = Math.Round(context.ExportAirWatts, 2);
+
+            bool invalidEfficiency = false;
+            bool declaredFailure = false;
 
             // 欧标申报值核查：仅当配方开启「申报值参与判定」时纳入总判定；
             // 与报告核查共用 DeclaredValueVerifier，避免报告与记录结论不一致。
-            if (_model.DeclaredValuesParticipateInJudgement)
+            if (_model.DeclaredValuesParticipateInJudgement && !_model.MeasurementOnlyMode)
             {
-                double measuredEta = double.TryParse(
-                    record.ExportEta, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedEta)
-                    ? parsedEta
-                    : 0;
-                var declared = DeclaredValueVerifier.Verify(
-                    _model.DeclaredInputPowerW,
-                    _model.DeclaredSuctionPowerW,
-                    _model.DeclaredEfficiencyPct,
-                    _model.DeclaredVerificationTolerancePct,
-                    record.TestOpenPower,
-                    record.ExportP,
-                    measuredEta);
-                if (declared.Any(x => !x.Passed)) isNg = true;
+                double measuredEta = record.ExportEfficiencyPct ?? double.NaN;
+                if (!double.IsFinite(measuredEta))
+                {
+                    // 效率数据无效时禁止静默回退 0：标记为数据无效，按 NG 处理并给出明确原因码。
+                    invalidEfficiency = true;
+                }
+                else
+                {
+                    var declared = DeclaredValueVerifier.Verify(
+                        _model.DeclaredInputPowerW,
+                        _model.DeclaredSuctionPowerW,
+                        _model.DeclaredEfficiencyPct,
+                        _model.DeclaredVerificationTolerancePct,
+                        record.TestOpenPower,
+                        record.ExportP,
+                        measuredEta);
+                    declaredFailure = declared.Any(x => !x.Passed);
+                }
             }
 
-            var overall = isNg ? JudgementStatus.Ng : JudgementStatus.Ok;
-            record.TestValue = isNg ? "NG" : "OK";
+            // v3.8 终态裁决：不再用 judgements.Any(j => j.IsNg) 直接决定 OK。
+            // 计划步骤未完成、判定项缺失、NaN/Infinity、申报值所需步骤未执行、
+            // 所有判定项关闭等任一事实成立，都不得输出合格。
+            var plannedSteps = _model.EffectiveStepOrder.Where(_model.IsStepEnabled).ToList();
+            var verdictStatistics = new TestVerdictStatistics(
+                PlannedSteps: _totalSteps,
+                CompletedSteps: completedSteps,
+                RequiredJudgementCount: TestVerdictEvaluator.CountRequiredJudgements(_model, plannedSteps),
+                ActualJudgementCount: judgements.Count,
+                InvalidMeasurementCount: TestVerdictEvaluator.CountInvalidMeasurements(judgements)
+                                        + (invalidEfficiency ? 1 : 0),
+                MissingJudgementCount: TestVerdictEvaluator.CountMissingJudgements(_model, plannedSteps, judgements));
+            var verdict = TestVerdictEvaluator.Evaluate(new TestVerdictInput(
+                PlannedSteps: verdictStatistics.PlannedSteps,
+                CompletedSteps: verdictStatistics.CompletedSteps,
+                RequiredJudgementCount: verdictStatistics.RequiredJudgementCount,
+                ActualJudgementCount: verdictStatistics.ActualJudgementCount,
+                InvalidMeasurementCount: verdictStatistics.InvalidMeasurementCount,
+                MissingJudgementCount: verdictStatistics.MissingJudgementCount,
+                HasAnyFailure: judgements.Any(j => j.IsNg) || declaredFailure,
+                DeclaredValuesParticipateInJudgement: _model.DeclaredValuesParticipateInJudgement,
+                DeclaredMeasurementStepsExecuted: TestVerdictEvaluator.DeclaredMeasurementStepsExecuted(
+                    _model, executedSteps)));
 
-            if (isNg)
+            bool isNg = verdict.Verdict == TestVerdict.Failed;
+            bool isRejected = verdict.Verdict is
+                TestVerdict.Failed or TestVerdict.Invalid or TestVerdict.Incomplete or TestVerdict.EquipmentError;
+            var overall = verdict.Verdict switch
             {
-                _redLightCts?.Cancel();
-                _redLightCts?.Dispose();
+                TestVerdict.Passed => JudgementStatus.Ok,
+                TestVerdict.Failed => JudgementStatus.Ng,
+                _ => JudgementStatus.NotTested
+            };
+            record.TestValue = verdict.Verdict == TestVerdict.Passed ? "OK" : "NG";
+            record.TestVerdict = verdict.Verdict.ToString();
+            record.VerdictReasonCode = verdict.ReasonCode;
+            record.ReasonCode = verdict.Verdict == TestVerdict.Invalid
+                ? ReportReasonCodes.InvalidData
+                : isNg ? FirstReasonCode(judgements) : string.Empty;
+            record.TestEndedAt = DateTime.Now;
+            record.SamplePointsJson = JsonSerializer.Serialize(_currentSamplePoints);
+
+            string verdictStepMessage = verdict.Verdict switch
+            {
+                TestVerdict.Passed => L("StepTestFinish", "Test Finish"),
+                TestVerdict.Failed => L("StepTestNg", "Test NG,Please Retest"),
+                TestVerdict.NotTested => L("StepMeasurementOnly", "Measurement only - result is not judged"),
+                TestVerdict.Invalid => L("StepVerdictInvalid", "Invalid measurement data - result is not acceptable"),
+                TestVerdict.Incomplete => L("StepVerdictIncomplete", "Test incomplete - result is not acceptable"),
+                _ => L("StepVerdictEquipmentError", "Equipment error - result is not acceptable")
+            };
+
+            // 测量判定 ≠ 放行：判定结束先强制撤销上一台可能残留的绿灯与 PLC 放行信号。
+            // 绿灯只在条码确认、供电关闭确认、数据保存全部完成后，由 IProductReleasePolicy 决定点亮。
+            _redLightCts?.Cancel();
+            _redLightCts?.Dispose();
+            _redLightCts = null;
+            bool greenOffConfirmed = await TrySetChannelAsync(_ioMap.GreenLight, false, ct);
+            await DeassertReleaseAsync(ct);
+            if (isRejected)
+            {
                 _redLightCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                // 指示灯失败只记日志：此刻测量已完成、记录有效，不能因为灯没亮就丢弃结果
                 await TrySetChannelAsync(_ioMap.RedLight, true, ct);
-                await TrySetChannelAsync(_ioMap.GreenLight, false, ct);
                 _redLightTask = TurnOffRedLightAfterDelayAsync(_model.NgTime, _redLightCts.Token);
             }
-            else
-            {
-                await TrySetChannelAsync(_ioMap.RedLight, false, ct);
-                await TrySetChannelAsync(_ioMap.GreenLight, true, ct);
-            }
 
-            // 测试结束自动切断供电（程控电源输出 + 两路 IO 供电），等待产品电流回落
-            await TurnOffSupplyAsync(ct);
+            // 测试结束自动切断供电并回读确认；未确认关闭时保留测量记录，但设备状态记为「输出未知」并禁止放行。
+            bool supplyOffConfirmed = await TurnOffSupplyAsync(ct);
+            var releaseDeviceStatus = greenOffConfirmed && supplyOffConfirmed
+                ? ReleaseDeviceStatus.Normal
+                : ReleaseDeviceStatus.OutputUnknown;
             // 供电设定与闭环监控结果随规格快照冻结，报告可追溯试验供电条件
             spec.Supply = _supply.BuildSnapshot();
+            spec.StabilityResults = _currentStabilityResults.ToList();
+            spec.TestVerdict = verdict.Verdict.ToString();
+            spec.TestVerdictReasonCode = verdict.ReasonCode;
+            spec.PlannedStepCount = verdictStatistics.PlannedSteps;
+            spec.CompletedStepCount = verdictStatistics.CompletedSteps;
+            spec.RequiredJudgementCount = verdictStatistics.RequiredJudgementCount;
+            spec.ActualJudgementCount = verdictStatistics.ActualJudgementCount;
+            spec.InvalidMeasurementCount = verdictStatistics.InvalidMeasurementCount;
+            spec.MissingJudgementCount = verdictStatistics.MissingJudgementCount;
+            spec.ExecutedSteps = string.Join(',', _currentRunData.Steps
+                .Select(x => x.Step).Distinct(StringComparer.OrdinalIgnoreCase));
+            spec.MeasuredItems = string.Join(',', BuildMeasuredItemKeys(
+                _currentRunData.Steps.Select(x => x.Step)));
             record.SpecSnapshotJson = spec.ToJson();
 
+            bool isSimulation = ResolveIsSimulation(env);
             string sn = barcodeAtStart;
+            bool barcodeConfirmed = !useBarcode
+                || (!string.IsNullOrWhiteSpace(sn) && (IsBarcodeConfirmed?.Invoke() ?? true));
             if (useBarcode)
             {
-                while (string.IsNullOrEmpty(sn))
+                while (!barcodeConfirmed || string.IsNullOrEmpty(sn))
                 {
                     if (RequestBarcodeAsync == null)
                     {
-                        await AbortTestAsync(
-                            L("StepBarcodeRequired", "Barcode Required - Not Saved"),
-                            ct);
-                        return null;
+                        return await AbortBeforeReleaseAsync(
+                            record, overall, releaseDeviceStatus, isSimulation, calib,
+                            L("StepBarcodeRequired", "Barcode Required - Not Saved"), ct);
                     }
 
                     var prompted = await RequestBarcodeAsync();
-                    if (prompted == null)
+                    string candidate = prompted?.Trim() ?? string.Empty;
+                    if (candidate.Length == 0)
                     {
-                        await AbortTestAsync(
-                            L("StepBarcodeCancelled", "Barcode Cancelled - Not Saved"),
-                            ct);
-                        return null;
+                        // 条码确认取消：不产生保存，也绝不产生正式合格放行信号。
+                        return await AbortBeforeReleaseAsync(
+                            record, overall, releaseDeviceStatus, isSimulation, calib,
+                            L("StepBarcodeCancelled", "Barcode Cancelled - Not Saved"), ct);
                     }
-                    sn = prompted.Trim();
+                    sn = candidate;
+                    barcodeConfirmed = true;
                 }
             }
             record.Sn = useBarcode ? sn : recId;
 
-            Publish(CurrentSnapshot with
+            var outcomeAtFinalize = new TestOutcome
+            {
+                Measurement = overall,
+                Validity = isSimulation
+                    ? TestValidity.Invalid
+                    : releaseDeviceStatus == ReleaseDeviceStatus.Normal
+                        ? TestValidity.Valid
+                        : TestValidity.PendingReview,
+                SaveStatus = DataSaveStatus.Pending,
+                DeviceStatus = releaseDeviceStatus,
+                IsSimulation = isSimulation,
+                BarcodeConfirmed = !useBarcode || barcodeConfirmed,
+                BarcodeCancelled = false,
+                CalibrationExpired = ProductReleasePolicy.IsCalibrationExpired(calib),
+                AllowExpiredCalibration = AllowExpiredCalibration
+            };
+
+            // 进入收尾（条码已确认、正在落库）：统一先按当前待保存状态评估一次，绿灯保持熄灭。
+            var pendingApplied = await ApplyReleaseOutcomeAsync(outcomeAtFinalize, record, applyTowerLights: true, ct);
+            Publish(WithRelease(CurrentSnapshot with
             {
                 Phase = TestPhase.Finalizing,
                 OverallStatus = overall,
-                StepMessage = isNg
-                    ? L("StepTestNg", "Test NG,Please Retest")
-                    : L("StepTestFinish", "Test Finish")
-            });
+                TestVerdict = verdict.Verdict,
+                VerdictReasonCode = verdict.ReasonCode,
+                VerdictStatistics = verdictStatistics,
+                StepMessage = verdict.Verdict == TestVerdict.Passed
+                    ? L("StepSavingResult", "Measurement OK, saving result...")
+                    : verdictStepMessage
+            }, pendingApplied.Outcome, pendingApplied.Decision, pendingApplied.ReasonCode));
+
+            // 测量已经完成：先把完整记录冻结进 Journal，再去落库。
+            // 「数据库写不进去 + 进程随后崩溃」时，重启能从 Journal 快照重新入待补存队列。
+            if (journalRecId != null)
+            {
+                journalResultPending = true;
+                await SafeJournalAsync(() => Journal!.MarkResultPendingAsync(record, ct), "result-pending");
+            }
+
+            // 原始采样曲线、步骤稳定性、设备动作与计算/设备快照：写压缩归档并通知宿主落库索引。
+            await CompleteTestRunDataAsync(record, calib, calibrationSelection, env, startedAt, ct);
 
             string? persistFailure = null;
             if (TestCompletedAsync != null)
@@ -221,14 +466,42 @@ public sealed partial class TestEngine
                 }
             }
 
-            Publish(CurrentSnapshot with
+            DataSaveStatus? reportedSave = GetRecordSaveStatus?.Invoke(record);
+            DataSaveStatus saveStatus = reportedSave ?? (TestCompletedAsync == null
+                ? DataSaveStatus.Pending
+                : persistFailure == null ? DataSaveStatus.Saved : DataSaveStatus.Failed);
+
+            var finalApplied = await ApplyReleaseOutcomeAsync(
+                pendingApplied.Outcome with { SaveStatus = saveStatus }, record, applyTowerLights: true, ct);
+
+            // 只有确认落库成功（或模拟模式无需落库）才收口 Journal；保存失败保留 ResultPending 供恢复对账。
+            if (journalRecId != null && persistFailure == null && TestCompletedAsync != null
+                && (saveStatus == DataSaveStatus.Saved || isSimulation))
             {
-                Phase = TestPhase.Completed,
+                await SafeJournalAsync(() => Journal!.MarkCompletedAsync(journalRecId, ct), "complete");
+                journalCompleted = true;
+            }
+
+            bool finalOutputsSafe = finalApplied.Outcome.DeviceStatus == ReleaseDeviceStatus.Normal;
+            string finalMessage = !finalOutputsSafe
+                ? L("ErrOutputsUnsafe", "Outputs could not be reset. Keep the test bench powered off and contact maintenance.")
+                : saveStatus == DataSaveStatus.Failed || persistFailure != null
+                    ? L("ErrResultNotSaved", "Test finished but the record was NOT saved - notify maintenance")
+                    : isSimulation
+                        ? L("MsgMockNotSaved", "MOCK MODE - result NOT saved")
+                        : verdictStepMessage;
+
+            Publish(WithRelease(CurrentSnapshot with
+            {
+                Phase = finalOutputsSafe ? TestPhase.Completed : TestPhase.Unsafe,
                 IsWaitingPowerOff = false,
-                StepMessage = persistFailure == null
-                    ? CurrentSnapshot.StepMessage
-                    : L("ErrResultNotSaved", "Test finished but the record was NOT saved - notify maintenance")
-            });
+                OutputsSafe = finalOutputsSafe,
+                OverallStatus = overall,
+                TestVerdict = verdict.Verdict,
+                VerdictReasonCode = verdict.ReasonCode,
+                VerdictStatistics = verdictStatistics,
+                StepMessage = finalMessage
+            }, finalApplied.Outcome, finalApplied.Decision, finalApplied.ReasonCode));
             return record;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -262,344 +535,42 @@ public sealed partial class TestEngine
         }
         finally
         {
+            // 走到这里还没收口：测量中被打断或是异常路径。只对 Running 打 Aborted；
+            // ResultPending 必须原样保留，里面的结果快照是恢复的唯一依据。
+            if (journalRecId != null && !journalCompleted && !journalResultPending)
+            {
+                await SafeJournalAsync(
+                    () => Journal!.MarkAbortedAsync(journalRecId, "Test ended before a result was produced"),
+                    "abort");
+            }
+
             testScope?.Dispose();
             Interlocked.Exchange(ref _isExecuting, 0);
             _sequenceGate.Release();
         }
     }
 
-    /// <summary>
-    /// 一次测试序列的共享状态。步骤顺序可配之后，五个步骤不再是一段顺序代码，
-    /// 而是被分发器逐个调用，因此这些值必须有个共同载体。
-    /// </summary>
-    private sealed class TestRunState
+    /// <summary>Journal 是旁路可靠性设施：任何写入失败都不能改变测试与设备复位的主流程。</summary>
+    private async Task SafeJournalAsync(Func<Task> action, string phase)
     {
-        public required TestRecord Record { get; init; }
-        public required CalibrationProfile Calibration { get; init; }
-        public required EnvironmentReading Environment { get; init; }
-        public required DateTime StartedAt { get; init; }
-        public required TestSnapshot Snapshot { get; set; }
-
-        public List<StepJudgement> Judgements { get; } = new();
-
-        /// <summary>效率档中吸入功率最大的一次（界面「吸入功率/效率」显示的就是它）。</summary>
-        public double ExportP { get; set; }
-        public double ExportEta { get; set; }
-        public string ExportStep { get; set; } = string.Empty;
-
-        /// <summary>各效率档中空气瓦特的最大值（美标 ASTM F558）。</summary>
-        public double ExportAirWatts { get; set; }
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            LogMessage?.Invoke($"[Journal] {phase} failed: {ex.Message}");
+        }
     }
 
-    /// <summary>
-    /// 按步骤设置继电器通道。顺序可配之后这里必须显式穷举每一步的气路组合，
-    /// 不能依赖「上一步留下的状态」。
-    /// </summary>
-    private async Task<bool> ApplyStepChannelsAsync(string step, CancellationToken ct)
+    /// <summary>把首个 NG 判定转换为报告原因码；数值越上限/下限分开，便于统计与筛选。</summary>
+    private static string FirstReasonCode(IReadOnlyList<StepJudgement> judgements)
     {
-        // 与配方页「预演执行计划」共用同一份通道表：现场看到的次序/气路就是机器要跑的。
-        // foreach 里提前返回保留了原来的 && 短路语义（某路失败就不再继续设后面的路）。
-        foreach (var (channel, on) in TestSteps.Channels(step, _ioMap))
-        {
-            if (!await TrySetChannelAsync(channel, on, ct)) return false;
-        }
-        return true;
-    }
-
-    /// <summary>全开步骤：孔板 OpenHosize，判六项（含吸入功率/效率）。</summary>
-    private async Task<bool> RunOpenStepAsync(TestRunState ctx, CancellationToken ct)
-    {
-        _stepIndex++;
-        if (!await ApplyStepChannelsAsync(TestSteps.Open, ct))
-        {
-            await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
-            return false;
-        }
-
-        if (!await WaitPhaseAsync(L("StepFullOpen", "Full Open Test"),
-                TestSteps.Duration(_model, TestSteps.Open), ctx.StartedAt, ct))
-        {
-            await AbortTestAsync(_lastSampleFailure ?? L("ErrPowerOff", "Power Off - Test Fail"), ct);
-            return false;
-        }
-
-        var samples = await CollectSamplesAsync(3, ctx.Calibration.KShutH, applyShutH: false, ct);
-        if (samples == null)
-        {
-            await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct);
-            return false;
-        }
-
-        var avgElec = samples.Value.AvgElectric;
-        var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
-        var res = AirParaCalculator.ComputeIec(new IecComputeInput(
-            TestSteps.HoleSize(_model, TestSteps.Open),
-            avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
-            _model.EffectiveTestVoltage, ctx.Environment.Temperature, ctx.Environment.Humidity,
-            ctx.Environment.AtmosphericPressure));
-
-        double rawEta = AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power);
-
-        // 系数作用点统一走 CalibrationMath：标定页的试算预览用的是同一份实现，
-        // 界面另写一遍必然与实际判定漂移。
-        double qVal = CalibrationMath.ApplyFlow(ctx.Calibration, res.TestQ_Ls, res.TestQ_M3Min, _model.FlowUnit);
-        double pVal = CalibrationMath.ApplyPower(ctx.Calibration, avgElec.Power);
-        double curVal = CalibrationMath.ApplyCurrent(ctx.Calibration, avgElec.Current);
-        double vacVal = CalibrationMath.ApplyVacuum(res.CorrectH, _model.VacuumUnit);
-        // 全开阶段同样能算出吸入功率与效率（同一组压力/功率/孔径），以前只是没记录。
-        double openP2 = CalibrationMath.ApplyInletPower(ctx.Calibration, res.TestP2);
-        double openEta = CalibrationMath.ApplyEfficiency(ctx.Calibration, rawEta);
-
-        // 留存"系数生效前"的一组读数：标定页据此做 What-If，不改任何判定路径。
-        LastRawSample = new CalibrationRawSample(
-            Flow_Ls: res.TestQ_Ls,
-            Flow_M3Min: res.TestQ_M3Min,
-            Power: avgElec.Power,
-            Current: avgElec.Current,
-            RawP2: res.TestP2,
-            RawEta: rawEta,
-            CorrectH: res.CorrectH,
-            UnitIsLiterPerSec: _model.UnitIsLiterPerSec,
-            FlowUnit: _model.FlowUnit);
-
-        var limits = _model.GetStepLimit(TestSteps.Open);
-        var qStatus = JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Flow, qVal, limits.QLo, limits.QHi);
-        var pStatus = JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Power, pVal, limits.PowerLo, limits.PowerHi);
-        var cStatus = JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Current, curVal, limits.CurLo, limits.CurHi);
-        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Vacuum, vacVal, limits.VacLo, limits.VacHi);
-        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.InletPower, openP2, limits.P2Lo, limits.P2Hi);
-        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.InletEfficiency, openEta, limits.EfficLo, limits.EfficHi);
-
-        ctx.Record.TestQ = Math.Round(qVal, 2);
-        ctx.Record.TestOpenPower = Math.Round(pVal, 2);
-        ctx.Record.TestOpenCurrent = Math.Round(curVal, 2);
-        ctx.Record.TestOpenVac = vacVal;
-        ctx.Record.TestOpenP2 = Math.Round(openP2, 2);
-        ctx.Record.TestOpenEta = Math.Round(openEta, 2);
-
-        ctx.Snapshot = CurrentSnapshot with
-        {
-            ElapsedSeconds = (int)(DateTime.UtcNow - ctx.StartedAt).TotalSeconds,
-            StepMessage = L("StepFullOpenFinish", "Full Open Test Finish"),
-            StepIndex = _stepIndex,
-            TotalSteps = _totalSteps,
-            StepProgress = 1,
-            StepRemainingSeconds = 0,
-            OpenFlow = MeasuredField.FromValue(qVal, qStatus),
-            OpenPower = MeasuredField.FromValue(pVal, pStatus),
-            OpenCurrent = MeasuredField.FromValue(curVal, cStatus),
-            StepJudgements = ctx.Judgements.ToArray()
-        };
-        Publish(ctx.Snapshot);
-        return true;
-    }
-
-    /// <summary>
-    /// 效率档步骤（效率1/2/3）。三档的差异只有孔板、时长、通道组合和记录字段，
-    /// 顺序可配之后必须合并成一个方法，否则「谁先执行」的规则会散落在三处。
-    /// </summary>
-    private async Task<bool> RunEfficiencyStepAsync(TestRunState ctx, string step, CancellationToken ct)
-    {
-        var (label, time, hole) = EfficiencyMeta(step);
-
-        _stepIndex++;
-        if (!await ApplyStepChannelsAsync(step, ct))
-        {
-            await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
-            return false;
-        }
-
-        if (!await WaitPhaseAsync(label, time, ctx.StartedAt, ct))
-        {
-            await AbortTestAsync(_lastSampleFailure ?? L("ErrPowerOff", "Power Off - Test Fail"), ct);
-            return false;
-        }
-
-        var samples = await CollectSamplesAsync(3, ctx.Calibration.KShutH, applyShutH: false, ct);
-        if (samples == null)
-        {
-            await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct);
-            return false;
-        }
-
-        var avgElec = samples.Value.AvgElectric;
-        var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
-        var res = AirParaCalculator.ComputeIec(new IecComputeInput(
-            hole, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
-            _model.RotateVol, ctx.Environment.Temperature, ctx.Environment.Humidity,
-            ctx.Environment.AtmosphericPressure));
-
-        double p2 = CalibrationMath.ApplyInletPower(ctx.Calibration, res.TestP2);
-        // 效率分子必须用未乘 KP2 的原始 TestP2（对应 VB6 ComputeEta 读 g_AirPara.TestP2）
-        double eta = CalibrationMath.ApplyEfficiency(
-            ctx.Calibration, AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power));
-        double power = Math.Round(avgElec.Power, 2);
-        double current = Math.Round(avgElec.Current, 2);
-        // 效率档风量按配方单位（L/s / m³/min / CFM）换算；KOpenQ 是全开风量专属系数，不作用于效率档。
-        // 真空度按标准单位（国标/欧标 kPa，美标 inH₂O）换算后记录与判定。
-        double flow = Math.Round(FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, _model.FlowUnit), 2);
-        double vacuum = Math.Round(FlowUnitConverter.VacuumFromKpa(avgH, _model.VacuumUnit), 2);
-
-        // 美标 ASTM F558 空气瓦特 = CFM × inH₂O ÷ 8.5，取各效率档最大值
-        double airWatts = FlowUnitConverter.AirWatts(
-            FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, FlowUnit.Cfm),
-            FlowUnitConverter.VacuumFromKpa(avgH, PressureUnit.InH2O));
-        ctx.ExportAirWatts = Math.Max(ctx.ExportAirWatts, airWatts);
-
-        AssignEfficiencyRecord(ctx.Record, step, p2, eta, power, current, flow, vacuum);
-
-        var limits = _model.GetStepLimit(step);
-        JudgeEfficiencyStep(ctx.Judgements, limits, p2, eta, power, current, flow, vacuum);
-
-        // 旧规则是「效率1 无条件赋值，2/3 只在更大时覆盖」，隐含了固定顺序。
-        // 顺序可配后改成「第一个执行到的效率档无条件赋值」，语义与默认顺序完全一致。
-        if (string.IsNullOrEmpty(ctx.ExportStep) || p2 > ctx.ExportP)
-        {
-            ctx.ExportP = p2;
-            ctx.ExportEta = eta;
-            ctx.ExportStep = step;
-        }
-
-        var exportLimits = _model.GetStepLimit(ctx.ExportStep);
-        var p2Flag = FlagIf(exportLimits, JudgeItemKeys.InletPower, ctx.ExportP, exportLimits.P2Lo, exportLimits.P2Hi);
-        var etaFlag = FlagIf(exportLimits, JudgeItemKeys.InletEfficiency, ctx.ExportEta, exportLimits.EfficLo, exportLimits.EfficHi);
-
-        ctx.Snapshot = CurrentSnapshot with
-        {
-            ElapsedSeconds = (int)(DateTime.UtcNow - ctx.StartedAt).TotalSeconds,
-            StepMessage = EfficiencyFinishMessage(step),
-            StepIndex = _stepIndex,
-            TotalSteps = _totalSteps,
-            StepProgress = 1,
-            StepRemainingSeconds = 0,
-            InletPower = MeasuredField.FromValue(ctx.ExportP, p2Flag),
-            InletEfficiency = MeasuredField.FromValue(ctx.ExportEta, etaFlag),
-            InletLimitStep = ctx.ExportStep,
-            StepJudgements = ctx.Judgements.ToArray()
-        };
-        Publish(ctx.Snapshot);
-        return true;
-    }
-
-    /// <summary>全闭步骤：无孔板，风量/吸入功率/效率按 0 参与判定。</summary>
-    private async Task<bool> RunVacuumStepAsync(TestRunState ctx, CancellationToken ct)
-    {
-        _stepIndex++;
-        if (!await ApplyStepChannelsAsync(TestSteps.Vac, ct))
-        {
-            await AbortTestAsync(L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"), ct);
-            return false;
-        }
-
-        if (!await WaitPhaseAsync(L("StepVacuum", "Vacuum Test"),
-                TestSteps.Duration(_model, TestSteps.Vac), ctx.StartedAt, ct))
-        {
-            await AbortTestAsync(_lastSampleFailure ?? L("ErrPowerOff", "Power Off - Test Fail"), ct);
-            return false;
-        }
-
-        var samples = await CollectSamplesAsync(3, ctx.Calibration.KShutH, applyShutH: true, ct);
-        if (samples == null)
-        {
-            await AbortTestAsync(_lastSampleFailure ?? L("ErrSample", "Sample Error - Test Fail"), ct);
-            return false;
-        }
-
-        var avgElec = samples.Value.AvgElectric;
-        var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
-        var res = AirParaCalculator.ComputeIec(new IecComputeInput(
-            0, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
-            _model.EffectiveTestVoltage, ctx.Environment.Temperature, ctx.Environment.Humidity,
-            ctx.Environment.AtmosphericPressure));
-
-        double hVal = CalibrationMath.ApplyVacuum(res.CorrectH, _model.VacuumUnit);
-        double vacQ = Math.Round(FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, _model.FlowUnit), 2);
-        double vacP2 = CalibrationMath.ApplyInletPower(ctx.Calibration, res.TestP2);
-        double vacEta = CalibrationMath.ApplyEfficiency(
-            ctx.Calibration, AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power));
-        double vacPower = Math.Round(avgElec.Power, 2);
-        double vacCurrent = Math.Round(avgElec.Current, 2);
-
-        var limits = _model.GetStepLimit(TestSteps.Vac);
-        var hStatus = JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Vacuum, hVal, limits.VacLo, limits.VacHi);
-        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Power, vacPower, limits.PowerLo, limits.PowerHi);
-        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Current, vacCurrent, limits.CurLo, limits.CurHi);
-        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Flow, vacQ, limits.QLo, limits.QHi);
-        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.InletPower, vacP2, limits.P2Lo, limits.P2Hi);
-        JudgeIf(ctx.Judgements, limits, JudgeItemKeys.InletEfficiency, vacEta, limits.EfficLo, limits.EfficHi);
-
-        ctx.Record.TestVacuum = hVal;
-        ctx.Record.TestVacPower = vacPower;
-        ctx.Record.TestVacCurrent = vacCurrent;
-        ctx.Record.TestVacQ = vacQ;
-        ctx.Record.TestVacP2 = vacP2;
-        ctx.Record.TestVacEta = vacEta;
-
-        ctx.Snapshot = CurrentSnapshot with
-        {
-            ElapsedSeconds = (int)(DateTime.UtcNow - ctx.StartedAt).TotalSeconds,
-            StepMessage = L("StepVacuumFinish", "Vacuum Test Finish"),
-            StepIndex = _stepIndex,
-            TotalSteps = _totalSteps,
-            StepProgress = 1,
-            StepRemainingSeconds = 0,
-            MaxVacuum = MeasuredField.FromValue(hVal, hStatus),
-            StepJudgements = ctx.Judgements.ToArray()
-        };
-        Publish(ctx.Snapshot);
-        return true;
-    }
-
-    private (string Label, int Time, double Hole) EfficiencyMeta(string step) => (
-        step switch
-        {
-            TestSteps.Eta1 => L("StepEfficiency1", "Efficiency 1 Test"),
-            TestSteps.Eta2 => L("StepEfficiency2", "Efficiency 2 Test"),
-            _ => L("StepEfficiency3", "Efficiency 3 Test")
-        },
-        // 时长与孔板走共享映射，预演面板拿到的就是这里的数字。
-        TestSteps.Duration(_model, step),
-        TestSteps.HoleSize(_model, step));
-
-    private string EfficiencyFinishMessage(string step) => step switch
-    {
-        TestSteps.Eta1 => L("StepEfficiencyFinish", "Efficiency Test Finish"),
-        TestSteps.Eta2 => L("StepEfficiency2Finish", "Efficiency 2 Test Finish"),
-        _ => L("StepEfficiency3Finish", "Efficiency 3 Test Finish")
-    };
-
-    /// <summary>三档效率各自写自己的记录字段，不能混用（报告与回算都按这些列取数）。</summary>
-    private static void AssignEfficiencyRecord(
-        TestRecord record, string step,
-        double p2, double eta, double power, double current, double flow, double vacuum)
-    {
-        switch (step)
-        {
-            case TestSteps.Eta1:
-                record.TestP2 = Math.Round(p2, 2);
-                record.TestEta = Math.Round(eta, 2);
-                record.TestPow1 = power;
-                record.TestCur1 = current;
-                record.TestQ1 = flow;
-                record.TestVacuum1 = vacuum;
-                break;
-            case TestSteps.Eta2:
-                record.TestP22 = Math.Round(p2, 2);
-                record.TestEta2 = Math.Round(eta, 2);
-                record.TestPow2 = power;
-                record.TestCur2 = current;
-                record.TestQ2 = flow;
-                record.TestVacuum2 = vacuum;
-                break;
-            case TestSteps.Eta3:
-                record.TestP3 = Math.Round(p2, 2);
-                record.TestEta3 = Math.Round(eta, 2);
-                record.TestPow3 = power;
-                record.TestCur3 = current;
-                record.TestQ3 = flow;
-                record.TestVacuum3 = vacuum;
-                break;
-        }
+        var first = judgements.FirstOrDefault(x => x.IsNg);
+        if (first == null) return string.Empty;
+        if (first.Value < first.Lo) return ReportReasonCodes.OutOfLowerLimit;
+        if (first.Value > first.Hi) return ReportReasonCodes.OutOfUpperLimit;
+        return ReportReasonCodes.InvalidData;
     }
 
     private async Task TurnOffRedLightAfterDelayAsync(int seconds, CancellationToken ct)

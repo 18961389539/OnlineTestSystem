@@ -4,6 +4,7 @@ using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Services;
 using Serilog;
@@ -202,6 +203,10 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private int _vacTime;
 
     [ObservableProperty] private bool _useBarcode;
+    // 启动/复位判据（随机型配置，抑制短时电流尖峰并适配不同功率产品）
+    [ObservableProperty] private double _powerOffResetCurrentA = 0.05;
+    [ObservableProperty] private int _startCurrentHoldMs = 250;
+    [ObservableProperty] private string _barcodePattern = string.Empty;
     [ObservableProperty] private bool _enableOpenTest;
     [ObservableProperty] private bool _enableEta1Test;
     [ObservableProperty] private bool _enableEta2Test;
@@ -221,7 +226,7 @@ public partial class ModelSettingsViewModel : ObservableObject
     // ── 风量单位：L/s、m³/min、CFM（美标）──────────────────────────────
     [ObservableProperty] private FlowUnit _flowUnit = FlowUnit.LiterPerSecond;
 
-    /// <summary>兼容旧界面/测试的 L/s 布尔开关；CFM 通过 <see cref="UnitIsCfm"/> 或 FlowUnit 设置。</summary>
+    /// <summary>L/s 单选绑定开关；CFM 通过 <see cref="UnitIsCfm"/> 或 FlowUnit 设置。</summary>
     public bool UnitIsLiterPerSec
     {
         get => FlowUnit == FlowUnit.LiterPerSecond;
@@ -302,10 +307,21 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private double _frequencyTolerancePct = 1.0;
     [ObservableProperty] private double _currentLimitA;
 
-    /// <summary>供电方式下拉索引：0 = 自动（程控优先），1 = 强制程控电源，2 = 强制 IO 继电器。</summary>
-    [ObservableProperty] private int _supplyModeIndex;
+    // ── 环境数据要求（v3.7）────────────────────────────────────────────
+    /// <summary>环境要求下拉索引：0 = 允许默认值，1 = 必须实测，2 = 必须实测且在范围内。</summary>
+    [ObservableProperty] private int _environmentRequirementIndex;
+    [ObservableProperty] private double _envTempMinC = 5;
+    [ObservableProperty] private double _envTempMaxC = 35;
+    [ObservableProperty] private double _envHumidityMinRh = 10;
+    [ObservableProperty] private double _envHumidityMaxRh = 80;
+    [ObservableProperty] private double _envPressureMinKpa = 95;
+    [ObservableProperty] private double _envPressureMaxKpa = 107;
 
-    public SupplyMode SupplyMode => (SupplyMode)Math.Clamp(SupplyModeIndex, 0, 2);
+    /// <summary>仅测量模式（v3.8）：只采集数据，不判 OK/NG，终态显示“仅测量”。</summary>
+    [ObservableProperty] private bool _measurementOnlyMode;
+
+    public EnvironmentRequirement EnvironmentRequirementValue
+        => (EnvironmentRequirement)Math.Clamp(EnvironmentRequirementIndex, 0, 2);
 
     // ── 欧标生态设计申报值核查（0 = 未配置）────────────────────────────
     [ObservableProperty] private double _declaredInputPowerW;
@@ -324,6 +340,58 @@ public partial class ModelSettingsViewModel : ObservableObject
         if (_isLoading || _applyingModel) return;
         // 电池产品按直流/满电口径测试：勾选后供电类型切到直流
         if (value) PowerSupplyTypeIndex = 1;
+        RefreshSupplyPlanDisplay();
+    }
+
+    partial void OnPowerSupplyTypeIndexChanged(int value)
+    {
+        if (_isLoading || _applyingModel) return;
+        RefreshSupplyPlanDisplay();
+    }
+
+    /// <summary>
+    /// 当前表单对应的供电方案摘要。电池产品即使原始字段写着交流，实际也走直流电源，
+    /// 界面必须如实显示「实际会用哪一路」，否则现场会按界面显示接线。
+    /// </summary>
+    public string SupplyPlanText { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// 按表单当前值解析供电方案（配方级校验用，忽略硬件在线状态）。
+    /// 工位模式取自运行设置，与主界面、测试引擎同一口径：
+    /// 继电器直供的工位在配方页也必须写「继电器直供」，
+    /// 否则同一台机子在主界面显示继电器、在配方页显示 PSU，现场会按配方页接线。
+    /// </summary>
+    public SupplyPlan CurrentSupplyPlan()
+    {
+        var model = BuildModelFromFields();
+        var availability = HardwareAvailability.RecipeOnly with { Mode = _benchMode };
+        return SupplyPlanResolver.Default.ResolveSupplyPlan(model, availability);
+    }
+
+    /// <summary>刷新供电方案显示。</summary>
+    private void RefreshSupplyPlanDisplay()
+    {
+        var plan = CurrentSupplyPlan();
+
+        string device = plan.Device switch
+        {
+            SupplyDeviceKind.AcPowerSource => Loc.T("SupplyPlanDeviceAc", "PA63000 (AC)"),
+            SupplyDeviceKind.DcPowerSupply => Loc.T("SupplyPlanDeviceDc", "PSU (DC)"),
+            _ => Loc.T("SupplyPlanRelay", "Relay direct supply")
+        };
+
+        string text = Loc.F("SupplyPlanSummary", "Supply: {0}", device);
+
+        if (plan.HasConfigurationConflict)
+        {
+            text += " · " + Loc.F(
+                "SupplyPlanConflictDetail",
+                "The recipe supply type ({0}) conflicts with the battery-product flag; this test runs on the DC supply. Fix the recipe.",
+                plan.ConfiguredSupplyType == PowerSupplyType.Ac ? "AC" : "DC");
+        }
+
+        SupplyPlanText = text;
+        OnPropertyChanged(nameof(SupplyPlanText));
     }
 
     partial void OnRatedVoltageMinChanged(double value) => SyncTestVoltageFromRangeFields();
@@ -351,16 +419,12 @@ public partial class ModelSettingsViewModel : ObservableObject
             : RotateVol;
 
     // ── 测试口径（随配方）──────────────────────────────────────────────
-    // 这三项不参与判限，但直接改变算出来的 Q / 功率 / 电流 / 真空值，
+    // 不参与判限，但直接改变算出来的 Q / 功率 / 电流 / 真空值，
     // 因此与限值一样属于「机型参数」，而不是工位设置。
-
-    /// <summary>低于该电压视为 DC 机型，测量值需乘以串联系数。</summary>
-    [ObservableProperty] private double _dcVoltageThreshold = 60;
-    [ObservableProperty] private double _dcSeriesMultiplier = 2;
 
     /// <summary>
     /// 产品供电类型下拉索引：0 = 交流供电，1 = 直流供电。
-    /// 测试时按此选通对应的供电输出（两路软件互锁）。
+    /// 测试时按此启动对应的程控电源（交流 PA63000 / 直流 PSU）。
     /// </summary>
     [ObservableProperty] private int _powerSupplyTypeIndex;
 
@@ -433,6 +497,13 @@ public partial class ModelSettingsViewModel : ObservableObject
     private bool _isLoading;
     private bool _applyingModel;
     private bool _syncingFlatFromRows;
+
+    /// <summary>
+    /// 工位供电模式（自动 / 继电器 / 程控）。由运行设置推导，随 <see cref="LoadAsync"/> 刷新；
+    /// 配方页、主界面、测试引擎必须用同一个模式，否则同一个配置在三处会显示不同的供电方案。
+    /// </summary>
+    private SupplyMode _benchMode = SupplyMode.Programmable;
+
     public bool IsDirty { get; private set; }
 
     public ModelSettingsViewModel(
@@ -481,9 +552,8 @@ public partial class ModelSettingsViewModel : ObservableObject
 
         PropertyChanged += (_, e) =>
         {
-            // 口径三项变了要重算"是否已自定义"，并决定要不要自动展开折叠区
-            if (e.PropertyName is nameof(LegacyDivideMaxHBy3)
-                or nameof(DcVoltageThreshold) or nameof(DcSeriesMultiplier))
+            // 口径变化要重算"是否已自定义"，并决定要不要自动展开折叠区
+            if (e.PropertyName is nameof(LegacyDivideMaxHBy3))
             {
                 RefreshCaliberState();
             }
@@ -511,12 +581,12 @@ public partial class ModelSettingsViewModel : ObservableObject
                 nameof(ActivateBlockedReason) or nameof(ActivateToolTipDetail) or
                 nameof(FlowUnitLabel) or nameof(FlowColumnHeader) or nameof(UnitIsM3PerMin) or
                 nameof(UnitIsLiterPerSec) or nameof(UnitIsCfm) or
-                nameof(Standard) or nameof(StandardMethodText) or nameof(VacuumUnitLabel) or nameof(SupplyMode) or
+                nameof(Standard) or nameof(StandardMethodText) or nameof(VacuumUnitLabel) or
                 nameof(EstimatedTestDurationSeconds) or nameof(EstimatedTestDurationText) or
                 // 折叠区的展开/收起与"是否自定义"只是展示态：点一下折叠就标脏的话，
                 // 保存按钮会凭空空亮，还会把「选用」锁住（CanActivate 要求 !IsDirty）。
                 nameof(IsCaliberExpanded) or nameof(HasCustomCaliber) or
-                nameof(HasCustomLegacyVacuum) or nameof(HasCustomDcSettings) or
+                nameof(HasCustomLegacyVacuum) or
                 nameof(IsEditingActiveModel) or nameof(ShowActiveModelImpactHint) or
                 // 列表壳层、空态提示、单位换算提示、改名提示同样只是展示态：
                 // 排序/筛选/收起/提示条亮起都不该把配方标脏。
@@ -555,6 +625,8 @@ public partial class ModelSettingsViewModel : ObservableObject
             var runtime = await _repo.GetRuntimeSettingsAsync();
             ActiveModelName = runtime.ActiveModelName;
             _ioMap = IoChannelMapping.FromJson(runtime.IoChannelMapJson);
+            // 工位供电模式先落定，再填表：填表会刷新供电方案显示。
+            _benchMode = SupplyPlanResolver.BenchModeOf(runtime);
 
             // 测试项开关 / 真空口径 / DC 缩放 / 条码 / 标签尺寸 / 标定档绑定
             // 自 v2 起全部随配方走，因此统一由 ApplyModelToFields 填表。
@@ -622,7 +694,6 @@ public partial class ModelSettingsViewModel : ObservableObject
         VoltageTolerancePct = m.VoltageTolerancePct >= 0 ? m.VoltageTolerancePct : 1.0;
         FrequencyTolerancePct = m.FrequencyTolerancePct >= 0 ? m.FrequencyTolerancePct : 1.0;
         CurrentLimitA = m.CurrentLimitA;
-        SupplyModeIndex = (int)m.SupplyMode;
         DeclaredInputPowerW = m.DeclaredInputPowerW;
         DeclaredSuctionPowerW = m.DeclaredSuctionPowerW;
         DeclaredEfficiencyPct = m.DeclaredEfficiencyPct;
@@ -634,6 +705,17 @@ public partial class ModelSettingsViewModel : ObservableObject
         RatedVoltageMax = m.RatedVoltageMax;
         DeclaredValuesParticipateInJudgement = m.DeclaredValuesParticipateInJudgement;
 
+        // 环境数据要求（v3.7）：老配方零值/非法范围回退到历史默认范围。
+        EnvironmentRequirementIndex = (int)m.EnvironmentRequirementMode;
+        MeasurementOnlyMode = m.MeasurementOnlyMode;
+        var envRange = m.EnvironmentRange.IsValid ? m.EnvironmentRange : EnvironmentRange.Default;
+        EnvTempMinC = envRange.TemperatureMinC;
+        EnvTempMaxC = envRange.TemperatureMaxC;
+        EnvHumidityMinRh = envRange.HumidityMinRh;
+        EnvHumidityMaxRh = envRange.HumidityMaxRh;
+        EnvPressureMinKpa = envRange.PressureMinKpa;
+        EnvPressureMaxKpa = envRange.PressureMaxKpa;
+
         // 随配方走的测试口径
         EnableOpenTest = m.EnableOpenTest;
         EnableEta1Test = m.EnableEta1Test;
@@ -641,10 +723,16 @@ public partial class ModelSettingsViewModel : ObservableObject
         EnableEta3Test = m.EnableEta3Test;
         EnableVacTest = m.EnableVacTest;
         LegacyDivideMaxHBy3 = m.LegacyDivideMaxHBy3;
-        DcVoltageThreshold = m.DcVoltageThreshold > 0 ? m.DcVoltageThreshold : 60;
-        DcSeriesMultiplier = m.DcSeriesMultiplier > 0 ? m.DcSeriesMultiplier : 2;
-        PowerSupplyTypeIndex = m.EffectivePowerSupplyType == PowerSupplyType.Dc ? 1 : 0;
+        // 下拉显示配方里**真正写的**供电类型，而不是生效类型：
+        // 电池产品若配成交流，生效类型是直流，但冲突必须让配方页也看得见，
+        // 否则配方页说「直流、无冲突」，主界面/引擎/报告说「直流、有冲突」，同一个配方两种说法。
+        // 实际会用哪一路由供电方案解析服务给出（配方页下方直接显示 PSU/PA63000）。
+        PowerSupplyTypeIndex = m.PowerSupplyType == PowerSupplyType.Dc ? 1 : 0;
         UseBarcode = m.UseBarcode;
+        PowerOffResetCurrentA = double.IsFinite(m.PowerOffResetCurrentA) && m.PowerOffResetCurrentA >= 0
+            ? m.PowerOffResetCurrentA : 0.05;
+        StartCurrentHoldMs = m.StartCurrentHoldMs > 0 ? m.StartCurrentHoldMs : 250;
+        BarcodePattern = m.BarcodePattern?.Trim() ?? string.Empty;
         LabelWidthMm = m.LabelWidthMm > 0 ? m.LabelWidthMm : 60;
         LabelHeightMm = m.LabelHeightMm > 0 ? m.LabelHeightMm : 40;
         AutoPrintLabel = m.AutoPrintLabel;
@@ -664,6 +752,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         ShowPostSaveActivateHint = false;
 
         RefreshValidationIssues();
+        RefreshSupplyPlanDisplay();
     }
 
     // ── 分步限值表（v3）────────────────────────────────────────────────
@@ -707,7 +796,6 @@ public partial class ModelSettingsViewModel : ObservableObject
         VoltageTolerancePct = VoltageTolerancePct,
         FrequencyTolerancePct = FrequencyTolerancePct,
         CurrentLimitA = CurrentLimitA,
-        SupplyMode = SupplyMode,
         DeclaredInputPowerW = DeclaredInputPowerW,
         DeclaredSuctionPowerW = DeclaredSuctionPowerW,
         DeclaredEfficiencyPct = DeclaredEfficiencyPct,
@@ -716,16 +804,25 @@ public partial class ModelSettingsViewModel : ObservableObject
         RatedVoltageMin = RatedVoltageMin,
         RatedVoltageMax = RatedVoltageMax,
         DeclaredValuesParticipateInJudgement = DeclaredValuesParticipateInJudgement,
+        EnvironmentRequirementMode = EnvironmentRequirementValue,
+        MeasurementOnlyMode = MeasurementOnlyMode,
+        EnvTempMinC = EnvTempMinC,
+        EnvTempMaxC = EnvTempMaxC,
+        EnvHumidityMinRh = EnvHumidityMinRh,
+        EnvHumidityMaxRh = EnvHumidityMaxRh,
+        EnvPressureMinKpa = EnvPressureMinKpa,
+        EnvPressureMaxKpa = EnvPressureMaxKpa,
         EnableOpenTest = EnableOpenTest,
         EnableEta1Test = EnableEta1Test,
         EnableEta2Test = EnableEta2Test,
         EnableEta3Test = EnableEta3Test,
         EnableVacTest = EnableVacTest,
         LegacyDivideMaxHBy3 = LegacyDivideMaxHBy3,
-        DcVoltageThreshold = DcVoltageThreshold,
-        DcSeriesMultiplier = DcSeriesMultiplier,
         PowerSupplyType = PowerSupplyTypeIndex == 1 ? PowerSupplyType.Dc : PowerSupplyType.Ac,
         UseBarcode = UseBarcode,
+        PowerOffResetCurrentA = PowerOffResetCurrentA,
+        StartCurrentHoldMs = StartCurrentHoldMs,
+        BarcodePattern = BarcodePattern?.Trim() ?? string.Empty,
         LabelWidthMm = LabelWidthMm,
         LabelHeightMm = LabelHeightMm,
         AutoPrintLabel = AutoPrintLabel,

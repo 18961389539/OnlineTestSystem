@@ -12,8 +12,11 @@ public class MockSimulationDataTests
         var meter = new MockPressureMeter(state);
 
         state.CleanerPoweredOn = true;
+        // 全堵（真空）：四只堵孔缸全部伸出
         state.OpenCylinderOn = true;
         state.EtaCylinderOn = true;
+        state.EtaCylinder2On = true;
+        state.EtaCylinder3On = true;
 
         var firstCycle = new List<double>();
         for (int i = 0; i < 30; i++)
@@ -42,8 +45,11 @@ public class MockSimulationDataTests
         var state = new MockHardwareState();
         var meter = new MockElectricMeter(state);
         state.CleanerPoweredOn = true;
+        // 全开：只留全开孔，三只效率孔缸全部伸出堵住
         state.OpenCylinderOn = false;
         state.EtaCylinderOn = true;
+        state.EtaCylinder2On = true;
+        state.EtaCylinder3On = true;
 
         var readings = new List<ElectricReading>();
         for (int i = 0; i < 20; i++)

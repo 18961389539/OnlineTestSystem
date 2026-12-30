@@ -130,10 +130,11 @@ public partial class ModelStepRow : ObservableObject
         JudgesEfficiency = items.Contains(JudgeItemKeys.InletEfficiency, StringComparer.OrdinalIgnoreCase);
     }
 
-    /// <summary>与步骤默认一致时存空串，配方保持干净、升级语义不变。</summary>
+    /// <summary>与步骤默认一致时存空串；全部关闭时存显式 None，避免被误解为默认集合。</summary>
     private string BuildJudgedItems()
     {
         var selected = TestSteps.ItemOrder.Where(IsJudged).ToList();
+        if (selected.Count == 0) return TestSteps.None;
         var defaults = TestSteps.DefaultItems(Step);
         bool isDefault = selected.Count == defaults.Count && selected.All(defaults.Contains);
         return isDefault ? string.Empty : TestSteps.FormatItems(selected);

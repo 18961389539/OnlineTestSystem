@@ -28,7 +28,8 @@ public partial class MainViewModel
         bool justCompleted = snap.Phase == TestPhase.Completed && _lastSnapshotPhase != TestPhase.Completed;
         _lastSnapshotPhase = snap.Phase;
         if (justCompleted)
-            App.PlayResultSound(snap.OverallStatus == JudgementStatus.Ok);
+            // 只有真正允许放行才播「合格提示音」；测量 OK 但未保存/模拟/禁止放行不播合格音，避免误导操作工。
+            App.PlayResultSound(snap.ReleaseDecision == ReleaseDecision.Allowed);
 
         Application.Current?.Dispatcher.BeginInvoke(() =>
         {
@@ -38,6 +39,17 @@ public partial class MainViewModel
             TemperatureText = snap.Environment.Temperature.ToString("0.0");
             HumidityText = snap.Environment.Humidity.ToString("0.0");
             PressureText = snap.Environment.AtmosphericPressure.ToString("0.0");
+            // 默认值/混合值参与计算时在环境条直接警示，避免操作员把默认环境当成实测。
+            bool envFallback = snap.Environment.Quality is EnvironmentDataQuality.Default
+                    or EnvironmentDataQuality.Mixed or EnvironmentDataQuality.Invalid
+                || !string.IsNullOrWhiteSpace(snap.Environment.FallbackFields);
+            IsEnvironmentFallback = envFallback;
+            EnvironmentQualityHint = envFallback
+                ? Loc.F("TxtEnvFallbackActive", "默认环境值参与计算（{0}）",
+                    string.IsNullOrWhiteSpace(snap.Environment.FallbackReason)
+                        ? snap.Environment.Quality.ToString()
+                        : snap.Environment.FallbackReason)
+                : string.Empty;
             TestTimeText = snap.ElapsedSeconds.ToString();
 
             RtVoltage = snap.LiveElectric.Voltage.ToString("0.00");
@@ -71,7 +83,9 @@ public partial class MainViewModel
                 || snap.MaxVacuum.Status != JudgementStatus.NotTested;
 
             OverallDisplay = snap.OverallDisplay;
+            CurrentTestVerdict = snap.TestVerdict;
             OverallStatus = snap.OverallStatus;
+            ApplyReleaseSnapshot(snap);
             bool wasUnsafe = _isUnsafeState;
             _isUnsafeState = snap.Phase == TestPhase.Unsafe;
             if (wasUnsafe != _isUnsafeState)
@@ -92,6 +106,8 @@ public partial class MainViewModel
             StepMessage = snap.Phase == TestPhase.Completed && !string.IsNullOrEmpty(_completionStepMessage)
                 ? _completionStepMessage
                 : snap.StepMessage;
+            StartBlockReason = snap.StartBlockReason;
+            StartBlockReasonCode = snap.StartBlockReasonCode;
             if (snap.Phase == TestPhase.Completed)
                 _completionStepMessage = string.Empty;
             NgReasonText = BuildNgReasonText(snap);
@@ -142,6 +158,7 @@ public partial class MainViewModel
         RefreshWorkflowSteps(StepIndex, _engine.CurrentSnapshot.Phase, OverallStatus);
         OnPropertyChanged(nameof(OverallDisplay));
         OnPropertyChanged(nameof(OverallVerdictText));
+        RefreshReleaseLocalization();
         NotifyOperatorStateChanged();
         RefreshSessionInfo();
     }
@@ -162,12 +179,17 @@ public partial class MainViewModel
     partial void OnCurrentPhaseChanged(TestPhase value) => NotifyOperatorStateChanged();
     partial void OnOverallStatusChanged(JudgementStatus value) => NotifyOperatorStateChanged();
     partial void OnStepMessageChanged(string value) => NotifyOperatorStateChanged();
+    partial void OnStartBlockReasonChanged(string value) => NotifyOperatorStateChanged();
     partial void OnStepIndexChanged(int value) => NotifyOperatorStateChanged();
     partial void OnTotalStepsChanged(int value) => NotifyOperatorStateChanged();
     partial void OnStepRemainingSecondsChanged(int value) => NotifyOperatorStateChanged();
     partial void OnProgressTextChanged(string value) => NotifyOperatorStateChanged();
     partial void OnOverallProgressChanged(double value) => NotifyOperatorStateChanged();
-    partial void OnResultPersistenceStatusChanged(ResultSaveState value) => NotifyOperatorStateChanged();
+    partial void OnResultPersistenceStatusChanged(ResultSaveState value)
+    {
+        OnPropertyChanged(nameof(DataSaveStatusText));
+        NotifyOperatorStateChanged();
+    }
     partial void OnRecordSaveErrorChanged(string value) => NotifyOperatorStateChanged();
     partial void OnHasHardwareWarningChanged(bool value) => NotifyOperatorStateChanged();
     partial void OnHardwareWarningChanged(string value) => NotifyOperatorStateChanged();
@@ -180,7 +202,6 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(ShowResultPersistenceStatus));
         OnPropertyChanged(nameof(ShowIdleWorkflowGuidance));
         OnPropertyChanged(nameof(OperatorActionTone));
-        OnPropertyChanged(nameof(IsProgrammableSupplyActive));
         OnPropertyChanged(nameof(OperatorActionStateText));
         OnPropertyChanged(nameof(OperatorActionTitle));
         OnPropertyChanged(nameof(OperatorActionDetail));
@@ -229,6 +250,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(CanAccessCalibrationDebugPage));
         OnPropertyChanged(nameof(CanAccessSystemSettingsPage));
         OnPropertyChanged(nameof(CanAccessDeviceOpsPage));
+        OnPropertyChanged(nameof(CanAccessDatabaseMaintenancePage));
         OnPropertyChanged(nameof(CanAccessQualityPage));
         OnPropertyChanged(nameof(CanAccessUsersAuditPage));
         OnPropertyChanged(nameof(ShowResetStatsButton));

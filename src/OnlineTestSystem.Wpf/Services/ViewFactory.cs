@@ -47,6 +47,8 @@ public interface IViewFactory
 
     DeviceOpsViewModel DeviceOps { get; }
 
+    DatabaseMaintenanceViewModel DatabaseMaintenance { get; }
+
     QualityStatsViewModel QualityStats { get; }
 
     UsersAuditViewModel UsersAudit { get; }
@@ -110,6 +112,9 @@ public sealed class ServiceProviderViewFactory(IServiceProvider services) : IVie
 
     public DeviceOpsViewModel DeviceOps =>
         services.GetRequiredService<DeviceOpsViewModel>();
+
+    public DatabaseMaintenanceViewModel DatabaseMaintenance =>
+        services.GetRequiredService<DatabaseMaintenanceViewModel>();
 
     public QualityStatsViewModel QualityStats =>
         services.GetRequiredService<QualityStatsViewModel>();

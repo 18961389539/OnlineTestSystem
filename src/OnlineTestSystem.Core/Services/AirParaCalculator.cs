@@ -74,17 +74,14 @@ public static class AirParaCalculator
     }
 
     /// <summary>
-    /// 对应 frmMain 中按实测电压自动选择 Amend3a (>150V) 或 Amend3b (<=150V)。
+    /// 按电压选择标定档（&gt;150V → Amend3a，≤150V → Amend3b）。
+    /// 规则统一收口到 <see cref="CalibrationProfileResolver"/>：无效电压不再静默回退到 Amend3a。
     /// </summary>
     public static CalibrationProfile SelectCalibrationProfile(
         double testVolt,
         CalibrationProfile amend3a,
         CalibrationProfile amend3b)
-    {
-        if (testVolt > 0 && testVolt <= 150)
-            return amend3b;
-        return amend3a;
-    }
+        => CalibrationProfileResolver.SelectByVoltage(testVolt, amend3a, amend3b);
 
     public static double AggregateVacuumH(IReadOnlyList<double> samples, bool legacyDivideMaxBy3)
     {

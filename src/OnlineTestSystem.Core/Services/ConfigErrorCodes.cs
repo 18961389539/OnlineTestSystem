@@ -27,9 +27,6 @@ public static class ConfigErrorCodes
     /// <summary>字段级非法：Args = [配方名, 字段名]，字段名可能是 <c>Open.Power</c> 这类分步限值。</summary>
     public const string InvalidField = "CfgErrInvalidField";
 
-    /// <summary>直流串联倍率非法。</summary>
-    public const string DcMultiplier = "CfgErrDcMultiplier";
-
     /// <summary>配方绑定的标定档不存在。</summary>
     public const string ModelCalibrationKey = "CfgErrModelCalibrationKey";
 
@@ -41,6 +38,9 @@ public static class ConfigErrorCodes
 
     /// <summary>按实测电压选不到标定档。</summary>
     public const string ProfileNotFound = "CfgErrProfileNotFound";
+
+    /// <summary>电压无效且无法确定标定档（未显式绑定）。</summary>
+    public const string CalibrationSelectionUnknown = "CfgErrCalibrationSelectionUnknown";
 
     /// <summary>测试进行中拒绝换配方。</summary>
     public const string EngineBusy = "CfgErrEngineBusy";
@@ -86,9 +86,6 @@ public static class ConfigErrorCodes
     /// <summary>标签尺寸越界。</summary>
     public const string LabelSize = "CfgErrLabelSize";
 
-    /// <summary>直流阈值 / 倍率非法。</summary>
-    public const string DcSettings = "CfgErrDcSettings";
-
     /// <summary>配置包引用了不存在的标定档。</summary>
     public const string CalibrationKey = "CfgErrCalibrationKey";
 
@@ -97,6 +94,9 @@ public static class ConfigErrorCodes
 
     /// <summary>配置包里的默认环境值越界。</summary>
     public const string EnvDefaults = "CfgErrEnvDefaults";
+
+    /// <summary>配方判定项或测试终态配置非法（例如非仅测量模式却没有判定项）。</summary>
+    public const string ModelVerdict = "CfgErrModelVerdict";
 
     /// <summary>全部码。反射遍历用，新增常量必须同时加进来。</summary>
     public static IReadOnlyList<string> All { get; } = typeof(ConfigErrorCodes)

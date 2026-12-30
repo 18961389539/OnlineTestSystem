@@ -59,35 +59,16 @@ public class ReportAndLabelTests
         Assert.False(parsed.HasStep("Eta1"));
         Assert.True(parsed.HasStep("Vac"));
         Assert.Equal(100, parsed.QHi);
-        Assert.True(parsed.HasAlgorithmCaliber);
-        Assert.Equal(60, parsed.DcVoltageThreshold);
+        Assert.True(parsed.LegacyDivideMaxHBy3);
     }
 
     [Fact]
-    public void SpecSnapshot_DistinguishesMissingCaliberFromZero()
+    public void SpecSnapshot_AlgorithmCaliberKey_DistinguishesVacuumCaliber()
     {
-        // v2 之前的老记录没有口径三项：必须解析成 null（HasAlgorithmCaliber=false），
-        // 不能变成 0/false —— 否则「没记录」与「阈值就是 0」在统计里无法区分。
-        const string legacyJson =
-            """{"ModelName":"OLD","CalibrationProfile":"Amend3a","Steps":"Open,Vac","QLo":40,"QHi":60}""";
-        var legacy = SpecSnapshot.TryParse(legacyJson);
+        var divided = SpecSnapshot.TryParse("""{"ModelName":"A","LegacyDivideMaxHBy3":true}""")!;
+        var rawMax = SpecSnapshot.TryParse("""{"ModelName":"B","LegacyDivideMaxHBy3":false}""")!;
 
-        Assert.NotNull(legacy);
-        Assert.False(legacy!.HasAlgorithmCaliber);
-        Assert.Null(legacy.LegacyDivideMaxHBy3);
-        Assert.Null(legacy.DcVoltageThreshold);
-        Assert.Null(legacy.DcSeriesMultiplier);
-        Assert.Equal("?|?|?", legacy.AlgorithmCaliberKey);
-
-        // 显式写 0 是合法口径（DC 阈值 0 = 从不缩放），与「缺字段」必须给出不同的键
-        const string zeroJson =
-            """{"ModelName":"ZERO","Steps":"Open","LegacyDivideMaxHBy3":false,"DcVoltageThreshold":0,"DcSeriesMultiplier":1}""";
-        var zero = SpecSnapshot.TryParse(zeroJson);
-
-        Assert.NotNull(zero);
-        Assert.True(zero!.HasAlgorithmCaliber);
-        Assert.Equal(0, zero.DcVoltageThreshold);
-        Assert.NotEqual(legacy.AlgorithmCaliberKey, zero.AlgorithmCaliberKey);
+        Assert.NotEqual(divided.AlgorithmCaliberKey, rawMax.AlgorithmCaliberKey);
     }
 
     [Fact]
@@ -119,24 +100,28 @@ public class ReportAndLabelTests
         record.EnvHumiRh = 60.0;
         record.EnvPressureKpa = 101.3;
 
-        var data = new TestReportDataBuilder().Build(record, Model(), ReportTexts.Default);
+        var data = new TestReportDataBuilder().Build(record, ReportTexts.Default);
 
         Assert.Null(data.EnvTempC);
         Assert.Null(data.EnvHumiRh);
         Assert.Null(data.EnvPressureKpa);
+        // v3.7：测试条件表不再把默认值冒充实测值，但环境明细仍随报告输出，
+        // 明确写出原始值、实际使用值与「默认值已参与计算」标记。
+        Assert.NotNull(data.Environment);
+        Assert.True(data.Environment!.UsesFallback);
+        Assert.Contains("DEFAULT VALUE USED IN CALCULATION", data.Environment.Summary);
     }
 
     [Fact]
-    public void Builder_PrefersSnapshotOverCurrentModel()
+    public void Builder_UsesFrozenSnapshotLimits()
     {
         var snapshot = SpecSnapshot.From(Model(qHi: 60), new CalibrationProfile { ProfileKey = "Amend3a" }).ToJson();
 
-        var data = new TestReportDataBuilder().Build(SampleRecord(snapshot), Model(qHi: 999), ReportTexts.Default);
+        var data = new TestReportDataBuilder().Build(SampleRecord(snapshot), ReportTexts.Default);
 
-        Assert.True(data.LimitsFromSnapshot);
         Assert.Equal("Amend3a", data.CalibrationProfile);
-        // 快照启用 Open + Vac：3 个全开项 + 1 个真空项
-        Assert.Equal(4, data.Rows.Count);
+        // 快照启用 Open + Vac：两个步骤的全部测量项都进入报告（含真实 0 值）
+        Assert.Equal(12, data.Rows.Count);
         var flow = Assert.Single(data.Rows, x => x.Key == "Q");
         Assert.Equal("60", flow.Hi);
         Assert.Equal(JudgementStatus.Ok, flow.Status);
@@ -145,40 +130,18 @@ public class ReportAndLabelTests
     }
 
     [Fact]
-    public void Builder_FallsBackToModel_WhenRecordHasNoSnapshot()
+    public void Builder_NoSnapshot_ReturnsNoRows()
     {
-        var data = new TestReportDataBuilder().Build(SampleRecord(), Model(qHi: 50), ReportTexts.Default);
+        var data = new TestReportDataBuilder().Build(SampleRecord(), ReportTexts.Default);
 
-        Assert.False(data.LimitsFromSnapshot);
-        var flow = Assert.Single(data.Rows, x => x.Key == "Q");
-        Assert.Equal("50", flow.Hi);
-        Assert.Equal(JudgementStatus.Ng, flow.Status);
-        Assert.Single(data.NgItems);
-    }
-
-    [Fact]
-    public void Builder_InfersStepsForLegacyRecord()
-    {
-        var record = SampleRecord();
-        record.TestQ = 0;
-        record.TestOpenPower = 0;
-        record.TestOpenCurrent = 0;
-        record.ExportP = 0;
-        record.TestVacuum = 8;
-
-        var data = new TestReportDataBuilder().Build(record, null, ReportTexts.Default);
-
-        Assert.Single(data.Rows);
-        Assert.Equal("Vacuum", data.Rows[0].Key);
-        Assert.False(data.LimitsFromSnapshot);
-        Assert.Equal("—", data.Rows[0].RangeText);
+        Assert.Empty(data.Rows);
     }
 
     [Fact]
     public void PdfReport_GeneratesFile_WithEmbeddedChineseFont()
     {
         var snapshot = SpecSnapshot.From(Model(), new CalibrationProfile { ProfileKey = "Amend3a" }).ToJson();
-        var data = new TestReportDataBuilder().Build(SampleRecord(snapshot), null, ChineseTexts);
+        var data = new TestReportDataBuilder().Build(SampleRecord(snapshot), ChineseTexts);
 
         string path = Environment.GetEnvironmentVariable("OTS_REPORT_OUT")
                       ?? Path.Combine(Path.GetTempPath(), $"ots-report-{Guid.NewGuid():N}.pdf");
@@ -244,7 +207,6 @@ public class ReportAndLabelTests
         Page: "第 ",
         PageSuffix: " 页",
         SpecNote: "限值取自测试时的规格快照。",
-        LegacySpecNote: "该记录无规格快照，限值取当前机型设置。",
         NoNg: "全部项目在限值内。",
         NgPrefix: "超差项：",
         UnitWatt: "W",

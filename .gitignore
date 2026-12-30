@@ -17,6 +17,11 @@ Data/
 # 桌面工具项目数据
 .workbuddy/
 .codeartsdoer/
+.arts/
+
+# 构建中间产物
+bin_guard/
+*_wpftmp.csproj
 
 # 系统文件
 Thumbs.db

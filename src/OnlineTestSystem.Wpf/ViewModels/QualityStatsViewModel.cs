@@ -94,7 +94,6 @@ public sealed class CapabilityItemView
     public bool SampleWarning { get; set; }
     public string SampleWarningText { get; set; } = string.Empty;
     public string? SpecVersionKey { get; set; }
-    public bool LegacySpecOnly { get; set; }
 }
 
 /// <summary>主动质量预警列表的一行。</summary>
@@ -138,9 +137,19 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     private IReadOnlyList<QualityAlert> _alerts = Array.Empty<QualityAlert>();
     private QualityAlertSummary _alertSummary = new(0, 0, 0, 0);
     private bool _ready;
+    private Func<QualityDrilldownRequest, Task>? _drilldownRequested;
 
     /// <summary>由主窗口接入历史页；VM 只负责产出筛选条件，不直接依赖页面。</summary>
-    public Func<QualityDrilldownRequest, Task>? DrilldownRequested { get; set; }
+    public Func<QualityDrilldownRequest, Task>? DrilldownRequested
+    {
+        get => _drilldownRequested;
+        set
+        {
+            _drilldownRequested = value;
+            // 子视图模型（SPC 过程监控）的异常点/趋势预警下钻共用同一入口。
+            if (Spc != null) Spc.DrilldownRequested = value;
+        }
+    }
 
     public ObservableCollection<QualityBucketItem> Buckets { get; } = new();
     public ObservableCollection<NgReasonItemView> NgReasons { get; } = new();
@@ -253,6 +262,9 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     /// <summary>“专项分析”标签的视图模型；未注入服务时为 null（单元测试/设计器）。</summary>
     public QualityAdvancedViewModel? Advanced { get; }
 
+    /// <summary>“SPC 过程监控”标签的视图模型；未注入服务时为 null（单元测试/设计器）。</summary>
+    public QualitySpcViewModel? Spc { get; }
+
     public QualityStatsViewModel(OnlineTestRepository repo, QualityStatisticsService service)
         : this(repo, service, null, null, null, null)
     {
@@ -265,7 +277,8 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         SessionService? session = null,
         AuditLogger? audit = null,
         QualityInsightService? insightService = null,
-        QualityAdvancedAnalysisService? advancedService = null)
+        QualityAdvancedAnalysisService? advancedService = null,
+        QualitySpcService? spcService = null)
     {
         _repo = repo;
         _service = service;
@@ -274,6 +287,7 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         _audit = audit;
         Insights = insightService != null ? new QualityInsightsViewModel(insightService) : null;
         Advanced = advancedService != null ? new QualityAdvancedViewModel(advancedService) : null;
+        Spc = spcService != null ? new QualitySpcViewModel(spcService) : null;
 
         RebuildGroupOptions();
         SelectedGroup = GroupOptions.FirstOrDefault(x => x.Value == QualityGroupBy.Day) ?? GroupOptions.FirstOrDefault();
@@ -312,6 +326,7 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         ApplyAlerts(_alerts, _alertSummary);
         Insights?.RefreshLocalizedText();
         Advanced?.RefreshLocalizedText();
+        Spc?.RefreshLocalizedText();
     }
 
     private void RebuildGroupOptions()
@@ -365,8 +380,10 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
             // 深入分析/专项分析都是懒加载的：条件变化只标脏，用户停留在对应标签时才重新计算。
             Insights?.Invalidate(query);
             Advanced?.Invalidate(query);
+            Spc?.Invalidate(query);
             if (SelectedTabIndex == 3) await EnsureInsightsAsync();
             if (SelectedTabIndex == 4) await EnsureAdvancedAsync();
+            if (SelectedTabIndex == 5) await EnsureSpcAsync();
         }
         catch (Exception ex)
         {

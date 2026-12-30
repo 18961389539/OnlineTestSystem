@@ -50,6 +50,7 @@ public partial class MainWindow : Window
     private CalibrationViewModel? _calibVm;
     private DeviceDebugViewModel? _debugVm;
     private DeviceOpsViewModel? _opsVm;
+    private DatabaseMaintenanceViewModel? _databaseMaintenanceVm;
     private QualityStatsViewModel? _qualityVm;
     private UsersAuditViewModel? _usersVm;
 
@@ -88,18 +89,6 @@ public partial class MainWindow : Window
         PreviewKeyDown += (_, _) => _session.Touch();
         PreviewTextInput += OnPreviewTextInput;
         PreviewKeyDown += OnPreviewKeyDown;
-
-        vm.ConfirmVoltageMismatchHandler = diff =>
-            Dispatcher.InvokeAsync(() =>
-            {
-                var res = UiNotifier.ShowDialog(
-                    this,
-                    Loc.F("MsgVoltageMismatch", "Difference between actual voltage and rated voltage {0:0}V, do you want to continue testing?\nPlease press 'Yes' to continue, and 'No' to modify the voltage.", diff),
-                    Loc.T("TitleAlarm", "Alarm"),
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
-                return res == MessageBoxResult.Yes;
-            }).Task;
 
         vm.RequestBarcodeHandler = () =>
             Dispatcher.InvokeAsync(() =>
@@ -497,8 +486,8 @@ public partial class MainWindow : Window
 
         var printer = _views.LabelPrinter;
         var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
-        double width = snapshot?.LabelWidthMm is > 0 ? snapshot.LabelWidthMm.Value : _vm.ActiveModel.LabelWidthMm;
-        double height = snapshot?.LabelHeightMm is > 0 ? snapshot.LabelHeightMm.Value : _vm.ActiveModel.LabelHeightMm;
+        double width = snapshot?.LabelWidthMm is > 0 ? snapshot.LabelWidthMm : _vm.ActiveModel.LabelWidthMm;
+        double height = snapshot?.LabelHeightMm is > 0 ? snapshot.LabelHeightMm : _vm.ActiveModel.LabelHeightMm;
         var options = LabelOptions.From(_vm.RuntimeSettings.LabelPrinterName, width, height);
         var document = printer.BuildDocument(record, options);
 
@@ -857,6 +846,14 @@ public partial class MainWindow : Window
                 await _opsVm.ActivateAsync();
                 break;
 
+            case WorkbenchPage.DatabaseMaintenance:
+                // 维护中心只读库/文件，不接管硬件；测试中由各命令自行拒绝执行。
+                _databaseMaintenanceVm ??= _views.DatabaseMaintenance;
+                DatabaseMaintenancePage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.Maintenance);
+                DatabaseMaintenancePage.Bind(_databaseMaintenanceVm);
+                await _databaseMaintenanceVm.ActivateAsync();
+                break;
+
             case WorkbenchPage.Quality:
                 // 质量统计只读库，不占硬件，也不需要暂停监控
                 _qualityVm ??= _views.QualityStats;
@@ -936,6 +933,7 @@ public partial class MainWindow : Window
             WorkbenchPage.CalibrationDebug => CalibrationDebugHost,
             WorkbenchPage.SystemSettings => SystemSettingsHost,
             WorkbenchPage.DeviceOps => DeviceOpsHost,
+            WorkbenchPage.DatabaseMaintenance => DatabaseMaintenanceHost,
             WorkbenchPage.Quality => QualityHost,
             WorkbenchPage.UsersAudit => UsersAuditHost,
             _ => null
@@ -1116,12 +1114,16 @@ public partial class MainWindow : Window
         }, Loc.T("ActEndTraining", "Ending training session"));
     }
 
+    private void OnDismissIncompleteTestsClick(object sender, RoutedEventArgs e)
+        => _vm.HasIncompleteTests = false;
+
     private void OnNavTestBenchClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.TestBench);
     private void OnNavHistoryClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.History);
     private void OnNavModelSettingsClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.ModelSettings);
     private void OnNavCalibrationDebugClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.CalibrationDebug);
     private void OnNavSystemSettingsClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.SystemSettings);
     private void OnNavDeviceOpsClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.DeviceOps);
+    private void OnNavDatabaseMaintenanceClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.DatabaseMaintenance);
     private void OnNavQualityClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.Quality);
     private void OnNavUsersAuditClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.UsersAudit);
 

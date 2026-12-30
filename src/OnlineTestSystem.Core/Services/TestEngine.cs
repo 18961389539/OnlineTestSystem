@@ -17,6 +17,8 @@ public sealed partial class TestEngine : IAsyncDisposable
     private readonly ITempHumiSensor _tempHumi;
     private readonly IPowerSupply? _powerSupply;
     private readonly IAcPowerSource? _acPowerSource;
+    private readonly Dictionary<string, ITestStep> _steps;
+    private readonly ITestStartGuard _startGuard;
     private SupplyController _supply;
 
     private CancellationTokenSource? _loopCts;
@@ -28,12 +30,13 @@ public sealed partial class TestEngine : IAsyncDisposable
 
     private VacuumModelSetting _model = new();
     private AppRuntimeSettings _settings = new();
+    private SupplyPlan _supplyPlan = new();
     private IoChannelMapping _ioMap = IoChannelMapping.Default;
     private CalibrationProfile _amend3a = new() { ProfileKey = "Amend3a", StandardVoltage = 220 };
     private CalibrationProfile _amend3b = new() { ProfileKey = "Amend3b", StandardVoltage = 120 };
 
-    private bool _voltageMismatchConfirmed;
     private bool _waitingPowerOffAfterTest;
+    private DateTimeOffset? _resetCurrentQualifiedAt;
     private int _startRequested;
     private int _stepIndex;
     private int _totalSteps;
@@ -42,19 +45,64 @@ public sealed partial class TestEngine : IAsyncDisposable
     /// <summary>最近一次采样失败的原因，供调用方给出可区分的中止提示（避免只显示笼统的 Sample Error）。</summary>
     private string? _lastSampleFailure;
 
+    /// <summary>
+    /// 数据质量处理层参数。正式测试采用何种处理方法与阈值由测试方法和设备验证结果决定，
+    /// 随测试记录冻结（见 DataQualityReport）。修改后对下一次测试生效。
+    /// </summary>
+    public DataQualityOptions DataQualityOptions { get; set; } = DataQualityOptions.Default;
+
+    /// <summary>数据质量报警事件（传感器冻结、连续离群、漂移等），供宿主界面提示或远程告警。</summary>
+    public event Action<DataQualityAlarm>? DataQualityAlarmRaised;
+
+    private DataQualityReport _currentDataQuality = new();
+    private DataQualityStreamMonitor? _stepQualityMonitor;
+    private DataQualityStreamMonitor _environmentQualityMonitor = new(DataQualityOptions.Default, "Environment", "Monitor");
+    private readonly HashSet<string> _runAlarmKeys = new(StringComparer.Ordinal);
+
+    /// <summary>本次测试的操作员快照，由宿主在启动测试前注入；报告追溯用。</summary>
+    public string CurrentOperatorUserName { get; set; } = string.Empty;
+    public string CurrentOperatorDisplayName { get; set; } = string.Empty;
+
+    /// <summary>当前测试已采集的原始采样点；每步 3 点，测试完成后随记录落库。</summary>
+    private readonly List<ReportSamplePoint> _currentSamplePoints = new();
+    private readonly List<StepStabilityResult> _currentStabilityResults = new();
+    private string _currentStepId = string.Empty;
+    private CalibrationProfile _activeCalibration = new();
+    private EnvironmentReading _activeEnvironment = new(20, 60, 101.3);
+    private DateTime _currentTestStartedUtc;
+
     public TestSnapshot CurrentSnapshot { get; private set; } = new();
+
+    /// <summary>
+    /// 当前配方的供电方案（全系统唯一真源）。主界面显示、启动判定、上电动作与报告
+    /// 都取这一份结果，避免「界面看的是交流、引擎上的是直流」这类分叉。
+    /// </summary>
+    public SupplyPlan CurrentSupplyPlan => _supplyPlan;
 
     /// <summary>测试流程是否正在跑：自动重连必须避开这段窗口，否则会打断采样。</summary>
     public bool IsTesting => Volatile.Read(ref _isExecuting) != 0;
 
     public event Action<TestSnapshot>? SnapshotUpdated;
-    public event Func<double, Task<bool>>? ConfirmVoltageMismatchAsync;
     public event Func<Task<string?>>? RequestBarcodeAsync;
     public event Func<TestRecord, Task>? TestCompletedAsync;
     public event Action<string>? LogMessage;
+    /// <summary>启动被守卫拒绝时触发，供宿主记录审计或补做提示。</summary>
+    public event Action<StartCheckResult>? StartRejected;
+
+    /// <summary>
+    /// 运行 Journal：测试开始时落一条 Running，测量完成时落 ResultPending 快照，确认保存后删除。
+    /// 由宿主注入；未注入（单测/无 UI 宿主）时引擎行为与原来一致。
+    /// </summary>
+    public ITestRunJournal? Journal { get; set; }
 
     public Func<string> GetCurrentBarcode { get; set; } = () => string.Empty;
     public Func<bool> IsUseBarcodeEnabled { get; set; } = () => false;
+
+    /// <summary>
+    /// 由宿主补充引擎无法直接获知的启动前置状态（例如待补存失败、配方校验阻塞）。
+    /// 引擎先填好设备/供电/状态等字段，再由宿主覆写或补充。
+    /// </summary>
+    public Func<TestStartContext, TestStartContext>? AugmentStartContext { get; set; }
 
     /// <summary>
     /// 测试序列作用域；由宿主注入，用于阻止自动重连打断采样。
@@ -84,7 +132,9 @@ public sealed partial class TestEngine : IAsyncDisposable
         IElectricMeter electric,
         ITempHumiSensor tempHumi,
         IPowerSupply? powerSupply = null,
-        IAcPowerSource? acPowerSource = null)
+        IAcPowerSource? acPowerSource = null,
+        IEnumerable<ITestStep>? steps = null,
+        ITestStartGuard? startGuard = null)
     {
         _io = io;
         _pressure = pressure;
@@ -92,7 +142,45 @@ public sealed partial class TestEngine : IAsyncDisposable
         _tempHumi = tempHumi;
         _powerSupply = powerSupply;
         _acPowerSource = acPowerSource;
-        _supply = new SupplyController(io, powerSupply, acPowerSource, IoChannelMapping.Default, new AppRuntimeSettings());
+        _steps = BuildStepRegistry(steps);
+        _startGuard = startGuard ?? new TestStartGuard(code => Localize?.Invoke(code));
+        _supply = new SupplyController(powerSupply, acPowerSource, new AppRuntimeSettings());
+    }
+
+    /// <summary>当前已注册的步骤标识（含内置与宿主注入的扩展步骤）。</summary>
+    public IReadOnlyCollection<string> RegisteredStepIds => _steps.Keys;
+
+    /// <summary>
+    /// 构造步骤注册表：先注册内置步骤，再由宿主注入的步骤按 StepId 覆盖或新增。
+    /// 新增测试项目时只需实现 <see cref="ITestStep"/> 并通过构造参数传入，无需修改引擎主流程。
+    /// </summary>
+    private static Dictionary<string, ITestStep> BuildStepRegistry(IEnumerable<ITestStep>? extraSteps)
+    {
+        var registry = new Dictionary<string, ITestStep>(StringComparer.OrdinalIgnoreCase);
+
+        void Register(ITestStep step)
+        {
+            ArgumentNullException.ThrowIfNull(step);
+            if (string.IsNullOrWhiteSpace(step.StepId))
+                throw new ArgumentException("Test step StepId must not be empty.", nameof(step));
+            registry[step.StepId] = step;
+        }
+
+        Register(new OpenFlowTestStep());
+        Register(new EfficiencyTestStep(TestSteps.Eta1));
+        Register(new EfficiencyTestStep(TestSteps.Eta2));
+        Register(new EfficiencyTestStep(TestSteps.Eta3));
+        Register(new VacuumTestStep());
+        Register(new LeakageTestStep());
+        Register(new MotorSpeedTestStep());
+        Register(new TemperatureRiseTestStep());
+
+        if (extraSteps != null)
+        {
+            foreach (var step in extraSteps) Register(step);
+        }
+
+        return registry;
     }
 
     public void UpdateConfiguration(
@@ -117,17 +205,85 @@ public sealed partial class TestEngine : IAsyncDisposable
         _ioMap = IoChannelMapping.FromJson(settings.IoChannelMapJson);
         _amend3a = amend3a;
         _amend3b = amend3b;
-        _voltageMismatchConfirmed = false;
         Interlocked.Exchange(ref _startRequested, 0);
-        _supply = new SupplyController(_io, _powerSupply, _acPowerSource, _ioMap, settings);
+        _resetCurrentQualifiedAt = null;
+        Publish(CurrentSnapshot with
+        {
+            StartBlockReason = string.Empty,
+            StartBlockReasonCode = string.Empty
+        });
+        _supply = new SupplyController(_powerSupply, _acPowerSource, settings);
         _supply.ResetTelemetry();
+        _supplyPlan = _supply.ResolvePlan(model);
+        _environmentQualityMonitor = CreateEnvironmentQualityMonitor();
     }
 
     /// <summary>
-    /// 请求启动一次测试。程控供电模式下产品在开测前不带电，无法靠电流触发，
-    /// 由操作员通过界面/快捷键调用；继电器模式忽略该请求（仍按电流自动触发）。
+    /// 操作员请求启动一次测试。所有启动入口必须先通过 <see cref="ITestStartGuard"/>；
+    /// 连续点击只保留一次有效请求，被拒绝时发布明确原因。
     /// </summary>
-    public void RequestStart() => Interlocked.Exchange(ref _startRequested, 1);
+    public void RequestStart()
+    {
+        if (Volatile.Read(ref _startRequested) == 1) return;
+
+        var check = EvaluateStart();
+        if (!check.Allowed)
+        {
+            PublishRejection(check);
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _startRequested, 1, 0) == 0)
+            Publish(CurrentSnapshot with
+            {
+                StartBlockReason = string.Empty,
+                StartBlockReasonCode = string.Empty
+            });
+    }
+
+    private TestStartContext BuildStartContext()
+    {
+        // 供电方案在这里重新解析一次：串口可能在配置载入之后才插上/掉线，
+        // 启动判定必须看当下的硬件状态，而不是几秒前的快照。
+        _supplyPlan = _supply.ResolvePlan(_model);
+
+        var context = new TestStartContext
+        {
+            Phase = CurrentSnapshot.Phase,
+            IsTesting = IsTesting,
+            DevicesConnected = _io.IsConnected && _electric.IsConnected && _pressure.IsConnected,
+            IsLiveElectricAvailable = CurrentSnapshot.IsLiveElectricAvailable != false,
+            SupplyMode = _supplyPlan.Mode,
+            SupplyReady = _supplyPlan.IsAvailable,
+            Model = _model,
+            Amend3a = _amend3a,
+            Amend3b = _amend3b,
+            // 上一件产品是否已通过「低于复位阈值 + 连续稳定时间」完成复位，
+            // 由监控循环维护；未完成时必须拒绝。
+            PreviousUnitCleared = !_waitingPowerOffAfterTest,
+            OutputsSafe = CurrentSnapshot.OutputsSafe != false,
+            Barcode = GetCurrentBarcode(),
+            BarcodeRequired = IsUseBarcodeEnabled()
+        };
+        return AugmentStartContext?.Invoke(context) ?? context;
+    }
+
+    private StartCheckResult EvaluateStart()
+        => _startGuard.Evaluate(BuildStartContext());
+
+    private void PublishRejection(StartCheckResult result, bool silent = false)
+    {
+        if (!silent)
+        {
+            LogMessage?.Invoke($"[Start] {result.ReasonCode}: {result.Message}");
+            Publish(CurrentSnapshot with
+            {
+                StartBlockReason = result.Message,
+                StartBlockReasonCode = result.ReasonCode
+            });
+        }
+        StartRejected?.Invoke(result);
+    }
 
     public void StartMonitor()
     {
@@ -230,7 +386,12 @@ public sealed partial class TestEngine : IAsyncDisposable
                 LogMessage?.Invoke($"[IO] Failed to switch all outputs OFF: {ex.Message}");
             }
 
-            Publish(CurrentSnapshot with { OutputsSafe = safe });
+            await DeassertReleaseAsync(CancellationToken.None);
+            Publish(CurrentSnapshot with
+            {
+                OutputsSafe = safe,
+                ReleaseDecision = ReleaseDecision.Forbidden
+            });
             return safe;
         }
         finally
@@ -300,11 +461,11 @@ public sealed partial class TestEngine : IAsyncDisposable
                     continue;
                 }
 
-                var scaledElec = ScaleDcElectric(rawElec.Value);
+                var liveElec = rawElec.Value;
 
                 Publish(CurrentSnapshot with
                 {
-                    LiveElectric = scaledElec,
+                    LiveElectric = liveElec,
                     Environment = env,
                     LiveElectricUpdatedAt = DateTimeOffset.UtcNow,
                     IsLiveElectricAvailable = true
@@ -316,76 +477,68 @@ public sealed partial class TestEngine : IAsyncDisposable
                     continue;
                 }
 
+                // 断电复位判据随配方走，并要求电流连续稳定达到 StartCurrentHoldMs，
+                // 避免上一次残留电流抖动一次就放行下一台测试。
                 if (_waitingPowerOffAfterTest)
                 {
-                    if (scaledElec.Current <= 0.05)
+                    var now = DateTimeOffset.UtcNow;
+                    if (liveElec.Current <= _model.PowerOffResetCurrentA)
                     {
-                        _waitingPowerOffAfterTest = false;
-                        _voltageMismatchConfirmed = false;
-                        if (DateTime.UtcNow >= _holdMessageUntilUtc)
+                        _resetCurrentQualifiedAt ??= now;
+                        if (now - _resetCurrentQualifiedAt.Value
+                            >= TimeSpan.FromMilliseconds(Math.Max(0, _model.StartCurrentHoldMs)))
                         {
-                            Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0, IsWaitingPowerOff = false });
+                            _waitingPowerOffAfterTest = false;
+                            _resetCurrentQualifiedAt = null;
+                            if (DateTime.UtcNow >= _holdMessageUntilUtc)
+                            {
+                                Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0, IsWaitingPowerOff = false });
+                            }
+                            else
+                            {
+                                Publish(CurrentSnapshot with { IsWaitingPowerOff = false });
+                            }
                         }
-                        else
+                        else if (!CurrentSnapshot.IsWaitingPowerOff)
                         {
-                            Publish(CurrentSnapshot with { IsWaitingPowerOff = false });
+                            Publish(CurrentSnapshot with { IsWaitingPowerOff = true });
                         }
                     }
-                    else if (!CurrentSnapshot.IsWaitingPowerOff)
+                    else
                     {
-                        Publish(CurrentSnapshot with { IsWaitingPowerOff = true });
+                        _resetCurrentQualifiedAt = null;
+                        if (!CurrentSnapshot.IsWaitingPowerOff)
+                            Publish(CurrentSnapshot with { IsWaitingPowerOff = true });
                     }
                     await Task.Delay(250, ct);
                     continue;
                 }
 
-                if (CurrentSnapshot.Phase == TestPhase.Failed && DateTime.UtcNow >= _holdMessageUntilUtc && scaledElec.Current < 0.4)
+                if (CurrentSnapshot.Phase == TestPhase.Failed && DateTime.UtcNow >= _holdMessageUntilUtc && liveElec.Current < _model.PowerOffResetCurrentA)
                 {
                     Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0 });
                 }
 
-                // 程控供电模式：产品在开测前不带电，无法靠电流触发；操作员请求后由引擎按配方上电执行
+                // 手动启动：请求标志只消费一次，执行前再通过统一守卫复核（防止排队期间状态变化）
                 if (Interlocked.Exchange(ref _startRequested, 0) == 1)
                 {
-                    if (_supply.IsProgrammableMode(_model)
-                        && CurrentSnapshot.Phase == TestPhase.WaitingStart
-                        && !_waitingPowerOffAfterTest)
+                    var manualCheck = EvaluateStart();
+                    if (!manualCheck.Allowed)
                     {
-                        _waitingPowerOffAfterTest = true;
-                        await RunSingleTestSequenceAsync(scaledElec, env, ct);
+                        PublishRejection(manualCheck);
                         await Task.Delay(250, ct);
                         continue;
                     }
-                }
 
-                // 电流 >= 0.4A 自动触发测试（与 frmMain.TimerElec_Timer 一致）
-                if (scaledElec.Current >= 0.4)
-                {
-                    if (rawElec.Value.Voltage > _model.DcVoltageThreshold)
-                    {
-                        double diff = Math.Abs(scaledElec.Voltage - _model.EffectiveTestVoltage);
-                        if (diff >= 10 && !_voltageMismatchConfirmed && ConfirmVoltageMismatchAsync != null)
-                        {
-                            bool ok = await ConfirmVoltageMismatchAsync(diff);
-                            if (!ok)
-                            {
-                                _waitingPowerOffAfterTest = true;
-                                Publish(CurrentSnapshot with
-                                {
-                                    Phase = TestPhase.WaitingStart,
-                                    StepMessage = L("StepVoltageMismatch", "Voltage mismatch - please power off")
-                                });
-                                await Task.Delay(500, ct);
-                                continue;
-                            }
-                            _voltageMismatchConfirmed = true;
-                        }
-                    }
-
-                    // 一旦产品带电触发测试，任何失败都必须锁存到确认断电。
-                    // 不能等流程正常返回后才设置，否则采样期间抛异常会立即重新进入。
                     _waitingPowerOffAfterTest = true;
-                    await RunSingleTestSequenceAsync(scaledElec, env, ct);
+                    Publish(CurrentSnapshot with
+                    {
+                        StartBlockReason = string.Empty,
+                        StartBlockReasonCode = string.Empty
+                    });
+                    await RunSingleTestSequenceAsync(liveElec, env, ct);
+                    await Task.Delay(250, ct);
+                    continue;
                 }
             }
             catch (OperationCanceledException)

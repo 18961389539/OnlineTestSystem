@@ -475,8 +475,8 @@ public partial class HistoryQueryViewModel : ObservableObject
                 ItemKey: request.ItemKey,
                 ItemMustBeNg: request.ItemMustBeNg,
                 SpecVersionKey: request.SpecVersionKey,
-                LegacySpecOnly: request.LegacySpecOnly,
-                Standard: string.IsNullOrWhiteSpace(request.Standard) ? null : request.Standard.Trim());
+                Standard: string.IsNullOrWhiteSpace(request.Standard) ? null : request.Standard.Trim(),
+                RecId: request.RecId);
             await ExecuteQueryAsync(query, ct);
         }
         finally
@@ -549,6 +549,7 @@ public partial class HistoryQueryViewModel : ObservableObject
                 QualityDrilldownSource.NgReason => Loc.T("QaDrillSourceReason", "NG reason"),
                 QualityDrilldownSource.Capability => Loc.T("QaDrillSourceCapability", "Process capability"),
                 QualityDrilldownSource.Alert => Loc.T("QaDrillSourceAlert", "Quality alert"),
+                QualityDrilldownSource.Spc => Loc.T("QaDrillSourceSpc", "SPC control chart"),
                 _ => Loc.T("QaDrillSourceBucket", "Yield group")
             },
             $"{request.FromInclusive:yyyy-MM-dd HH:mm:ss} ~ {request.ToExclusive.AddTicks(-1):yyyy-MM-dd HH:mm:ss}"
@@ -569,8 +570,10 @@ public partial class HistoryQueryViewModel : ObservableObject
                 ? Loc.F("QaDrillFailedItem", "Failed item {0}", item)
                 : Loc.F("QaDrillMeasuredItem", "Measured item {0}", item));
         }
-        if (!string.IsNullOrWhiteSpace(request.SpecVersionKey) || request.LegacySpecOnly)
+        if (!string.IsNullOrWhiteSpace(request.SpecVersionKey))
             parts.Add(Loc.T("QaDrillSpecVersion", "Matching specification version"));
+        if (!string.IsNullOrWhiteSpace(request.RecId))
+            parts.Add(Loc.F("QaDrillRecId", "Record {0}", request.RecId.Trim()));
 
         return Loc.F("QaDrillPrefix", "From quality statistics: {0}", string.Join(" · ", parts));
     }
@@ -639,14 +642,9 @@ public partial class HistoryQueryViewModel : ObservableObject
     private Task QuickThisMonthAsync()
         => ApplyQuickRangeAsync(new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), DateTime.Today);
 
-    /// <summary>
-    /// 生成报告数据：限值优先取记录内的规格快照；旧记录没有快照时回退到同名机型。
-    /// </summary>
-    public async Task<TestReportData> BuildReportAsync(TestRecord record, ReportTexts texts, string softwareVersion)
-    {
-        var model = await _repo.GetModelByNameAsync(record.ModelName);
-        return new TestReportDataBuilder().Build(record, model, texts, softwareVersion);
-    }
+    /// <summary>生成报告数据：限值取自记录内的规格快照。</summary>
+    public Task<TestReportData> BuildReportAsync(TestRecord record, ReportTexts texts, string softwareVersion)
+        => Task.FromResult(new TestReportDataBuilder().Build(record, texts, softwareVersion));
 
     public Task<AppRuntimeSettings> GetRuntimeSettingsAsync() => _repo.GetRuntimeSettingsAsync();
 

@@ -528,6 +528,9 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="1.4*" />
@@ -613,6 +616,9 @@
                                         <ComboBoxItem Content="{DynamicResource LblSupplyAc}" />
                                         <ComboBoxItem Content="{DynamicResource LblSupplyDc}" />
                                     </ComboBox>
+                                    <!-- 实际会用哪一路供电：与测试引擎、报告同源（电池产品恒为直流） -->
+                                    <TextBlock Text="{Binding SupplyPlanText}" Style="{StaticResource FieldLabel}"
+                                               Margin="0,4,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <!-- 适用标准 / 额定频率 / 供电方式（v3.5 欧标·国标·美标） -->
                                 <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,10,14,0">
@@ -649,17 +655,6 @@
                                                    Foreground="{DynamicResource Brush.TextMuted}"
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
-                                </StackPanel>
-                                <StackPanel Grid.Row="1" Grid.Column="3" Margin="0,10,0,0">
-                                    <TextBlock Text="{DynamicResource LblSupplyMode}" Style="{StaticResource FormRowLabel}" />
-                                    <ComboBox Height="30" VerticalContentAlignment="Center"
-                                              SelectedIndex="{Binding SupplyModeIndex}"
-                                              controls:ToolTipAssistant.Title="{DynamicResource LblSupplyMode}"
-                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelSupplyModeDetail}">
-                                        <ComboBoxItem Content="{DynamicResource SupplyModeAuto}" />
-                                        <ComboBoxItem Content="{DynamicResource SupplyModeProgrammable}" />
-                                        <ComboBoxItem Content="{DynamicResource SupplyModeRelay}" />
-                                    </ComboBox>
                                 </StackPanel>
                                 <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,10,14,0">
                                     <TextBlock Text="{DynamicResource LblVoltageTolerance}" Style="{StaticResource FormRowLabel}" />
@@ -905,6 +900,130 @@
                                         <TextBlock Text="{DynamicResource LblDeclaredInJudgement}" VerticalAlignment="Center"
                                                    TextWrapping="Wrap" />
                                     </StackPanel>
+                                </StackPanel>
+                                <!-- 环境数据要求（v3.7）：范围随配方保存，按测试方法/客户标准配置 -->
+                                <StackPanel Grid.Row="5" Grid.Column="0" Margin="0,12,14,0">
+                                    <TextBlock Text="{DynamicResource LblEnvRequirement}" Style="{StaticResource FormRowLabel}" />
+                                    <ComboBox Height="30" VerticalContentAlignment="Center"
+                                              SelectedIndex="{Binding EnvironmentRequirementIndex}"
+                                              controls:ToolTipAssistant.Title="{DynamicResource LblEnvRequirement}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelEnvRequirementDetail}">
+                                        <ComboBoxItem Content="{DynamicResource EnvReqAllowFallback}" />
+                                        <ComboBoxItem Content="{DynamicResource EnvReqRequireMeasured}" />
+                                        <ComboBoxItem Content="{DynamicResource EnvReqRequireInRange}" />
+                                    </ComboBox>
+                                    <CheckBox Content="{DynamicResource ChkMeasurementOnly}"
+                                              IsChecked="{Binding MeasurementOnlyMode}"
+                                              Margin="0,8,0,0" VerticalContentAlignment="Center"
+                                              controls:ToolTipAssistant.Title="{DynamicResource ChkMeasurementOnly}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelMeasurementOnly}" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="5" Grid.Column="1" Margin="0,12,14,0">
+                                    <TextBlock Text="{DynamicResource LblEnvTempRange}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 Text="{Binding EnvTempMinC, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBlock Grid.Column="1" Text="~" Margin="4,0" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="2" Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 Text="{Binding EnvTempMaxC, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBlock Grid.Column="3" Text="°C" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="5" Grid.Column="2" Margin="0,12,14,0">
+                                    <TextBlock Text="{DynamicResource LblEnvHumidityRange}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 Text="{Binding EnvHumidityMinRh, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBlock Grid.Column="1" Text="~" Margin="4,0" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="2" Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 Text="{Binding EnvHumidityMaxRh, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBlock Grid.Column="3" Text="%RH" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="5" Grid.Column="3" Margin="0,12,0,0">
+                                    <TextBlock Text="{DynamicResource LblEnvPressureRange}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 Text="{Binding EnvPressureMinKpa, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBlock Grid.Column="1" Text="~" Margin="4,0" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="2" Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 Text="{Binding EnvPressureMaxKpa, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBlock Grid.Column="3" Text="kPa" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <!-- 启动/复位判据（统一启动守卫）：复位阈值与连续有效时间随产品功率配置 -->
+                                <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,12,14,0">
+                                    <TextBlock Text="{DynamicResource LblPowerOffResetCurrentA}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}">
+                                            <TextBox.Text>
+                                                <Binding Path="PowerOffResetCurrentA" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="A" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="6" Grid.Column="3" Margin="0,12,0,0">
+                                    <TextBlock Text="{DynamicResource LblStartCurrentHoldMs}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}">
+                                            <TextBox.Text>
+                                                <Binding Path="StartCurrentHoldMs" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="ms" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,12,14,0">
+                                    <TextBlock Text="{DynamicResource LblBarcodePattern}" Style="{StaticResource FormRowLabel}" />
+                                    <TextBox Height="30" VerticalContentAlignment="Center"
+                                             Text="{Binding BarcodePattern, UpdateSourceTrigger=PropertyChanged}" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
@@ -1909,63 +2028,13 @@
                                             <StackPanel Margin="0,10,0,0"
                                                         IsEnabled="{Binding CanEditModels}"
                                                         Visibility="{Binding IsCaliberExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12"
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4"
                                                             controls:ToolTipAssistant.Title="{DynamicResource ChkLegacyVacDiv3}"
                                                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelLegacyVacDetail}">
                                                     <ToggleButton Style="{StaticResource ModernSwitchStyle}"
                                                                   IsChecked="{Binding LegacyDivideMaxHBy3}" Margin="0,0,10,0" />
                                                     <TextBlock Text="{DynamicResource ChkLegacyVacDiv3}" VerticalAlignment="Center" />
                                             </StackPanel>
-                                            <TextBlock Text="{DynamicResource LblDcCaliber}" Style="{StaticResource FieldLabel}"
-                                                       FontWeight="SemiBold" Margin="0,0,0,6" />
-                                            <Grid Margin="0,0,0,6">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="130" /><ColumnDefinition Width="80" /><ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{DynamicResource LblDcThreshold}" Style="{StaticResource FormRowLabel}"
-                                                           controls:ToolTipAssistant.Title="{DynamicResource LblDcThreshold}"
-                                                           controls:ToolTipAssistant.Detail="{DynamicResource TipModelDcDetail}" />
-                                                <TextBox Grid.Column="1" Height="30" TextAlignment="Right"
-                                                         FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                         controls:ToolTipAssistant.Title="{DynamicResource LblDcThreshold}"
-                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipModelDcDetail}">
-                                                    <TextBox.Text>
-                                                        <Binding Path="DcVoltageThreshold" UpdateSourceTrigger="PropertyChanged">
-                                                            <Binding.ValidationRules>
-                                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
-                                                                                               ValidationStep="RawProposedValue" />
-                                                            </Binding.ValidationRules>
-                                                        </Binding>
-                                                    </TextBox.Text>
-                                                </TextBox>
-                                                <TextBlock Grid.Column="2" Text="V" Style="{StaticResource FieldLabel}"
-                                                           Foreground="{DynamicResource Brush.TextMuted}"
-                                                           Margin="8,0,0,0" VerticalAlignment="Center" />
-                                            </Grid>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="130" /><ColumnDefinition Width="80" /><ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{DynamicResource LblDcMultiplier}" Style="{StaticResource FormRowLabel}"
-                                                           controls:ToolTipAssistant.Title="{DynamicResource LblDcMultiplier}"
-                                                           controls:ToolTipAssistant.Detail="{DynamicResource TipModelDcDetail}" />
-                                                <TextBox Grid.Column="1" Height="30" TextAlignment="Right"
-                                                         FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                         controls:ToolTipAssistant.Title="{DynamicResource LblDcMultiplier}"
-                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipModelDcDetail}">
-                                                    <TextBox.Text>
-                                                        <Binding Path="DcSeriesMultiplier" UpdateSourceTrigger="PropertyChanged">
-                                                            <Binding.ValidationRules>
-                                                                <controls:NumericValidationRule Minimum="1"
-                                                                                               ValidationStep="RawProposedValue" />
-                                                            </Binding.ValidationRules>
-                                                        </Binding>
-                                                    </TextBox.Text>
-                                                </TextBox>
-                                                <TextBlock Grid.Column="2" Text="×" Style="{StaticResource FieldLabel}"
-                                                           Foreground="{DynamicResource Brush.TextMuted}"
-                                                           Margin="8,0,0,0" VerticalAlignment="Center" />
-                                            </Grid>
                                             </StackPanel>
                                         </StackPanel>
                                     </Border>

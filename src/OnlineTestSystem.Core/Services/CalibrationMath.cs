@@ -14,8 +14,7 @@ public sealed record CalibrationRawSample(
     double RawP2,
     double RawEta,
     double CorrectH,
-    bool UnitIsLiterPerSec,
-    FlowUnit? FlowUnit = null);
+    FlowUnit FlowUnit = FlowUnit.LiterPerSecond);
 
 /// <summary>按某个标定档换算后的结果（与测试记录里落库的口径一致，含各自的小数位）。</summary>
 public sealed record CalibrationApplied(
@@ -91,10 +90,8 @@ public static class CalibrationMath
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(sample);
 
-        var unit = sample.FlowUnit
-                   ?? (sample.UnitIsLiterPerSec ? FlowUnit.LiterPerSecond : FlowUnit.CubicMeterPerMinute);
         return new CalibrationApplied(
-            Flow: ApplyFlow(profile, sample.Flow_Ls, sample.Flow_M3Min, unit),
+            Flow: ApplyFlow(profile, sample.Flow_Ls, sample.Flow_M3Min, sample.FlowUnit),
             Power: ApplyPower(profile, sample.Power),
             Current: ApplyCurrent(profile, sample.Current),
             InletPower: ApplyInletPower(profile, sample.RawP2),

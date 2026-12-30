@@ -10,13 +10,33 @@ public enum PowerSupplyProtocol
 }
 
 /// <summary>
-/// 产品供电类型（随配方保存）：交流供电对应映射中的 AcPower 通道，直流供电对应 DcPower 通道。
-/// 两路输出软件互锁，任何时刻只允许接通其中一路。
+/// 产品供电类型（随配方保存）：交流供电走 PA63000 变频电源，直流供电走数控直流电源。
 /// </summary>
 public enum PowerSupplyType
 {
     Ac = 0,
     Dc = 1
+}
+
+/// <summary>
+/// 供电类型的产品级口径（唯一出处）。
+/// 电池供电产品按直流/满电口径测试，因此无论配方里写的是交流还是直流，
+/// 生效的供电类型一律是直流；其余产品沿用配方配置的供电类型。
+/// </summary>
+public static class SupplyTypeRules
+{
+    /// <summary>生效供电类型：电池产品强制直流。</summary>
+    public static PowerSupplyType EffectiveSupplyType(bool isBatteryProduct, PowerSupplyType configured)
+        => isBatteryProduct ? PowerSupplyType.Dc : configured;
+
+    /// <summary>未显式配置限流时按供电类型取的设备安全上限（A）。</summary>
+    public const double DcCurrentLimitA = 20;
+    /// <summary>未显式配置限流时按供电类型取的设备安全上限（A）。</summary>
+    public const double AcCurrentLimitA = 30;
+
+    /// <summary>按生效供电类型取默认限流（A）。</summary>
+    public static double DefaultCurrentLimitA(PowerSupplyType effectiveType)
+        => effectiveType == PowerSupplyType.Dc ? DcCurrentLimitA : AcCurrentLimitA;
 }
 
 /// <summary>
@@ -71,14 +91,107 @@ public enum EnvironmentDataQuality
     Invalid
 }
 
-/// <param name="Source">数据来源：Sensor / Default / Mock。随测试记录冻结，详情据此判断是否为实测值。</param>
+/// <summary>
+/// 环境数据处理策略。严格/生产/工程由系统设置选择；模拟模式在 Mock 硬件下自动生效，
+/// 避免「仿真数据被当成正式质量数据」。
+/// </summary>
+public enum EnvironmentPolicy
+{
+    /// <summary>严格：环境数据无效或不满足配方要求时禁止正式测试。</summary>
+    Strict = 0,
+    /// <summary>生产：按配方环境要求决定是否允许继续。</summary>
+    Production = 1,
+    /// <summary>工程：允许使用默认值继续，但记录与报告必须明确标记。</summary>
+    Engineering = 2,
+    /// <summary>模拟：Mock 硬件自动进入，记录不进入正式质量统计。</summary>
+    Simulation = 3
+}
+
+/// <summary>生产模式下配方对环境数据的要求。</summary>
+public enum EnvironmentRequirement
+{
+    /// <summary>允许默认值继续；记录/报告标记使用了默认值。</summary>
+    AllowFallback = 0,
+    /// <summary>必须由传感器实测且数据有效，不允许任何默认值。</summary>
+    RequireMeasured = 1,
+    /// <summary>必须由传感器实测，且三项均落在配方允许范围内。</summary>
+    RequireInRange = 2
+}
+
+/// <summary>
+/// 环境数据替代原因码。质量等级回答「数据有多可信」，原因码回答「为什么替代」——
+/// 传感器断开与实际环境超限必须能区分，否则现场会把真实超限误判成硬件故障。
+/// </summary>
+public static class EnvironmentReasonCodes
+{
+    public const string None = "";
+    /// <summary>现场没有配置环境传感器（EnableTempHumiSensor = false）。</summary>
+    public const string SensorNotConfigured = "SensorNotConfigured";
+    /// <summary>已启用传感器但未连接（掉线/未上电）。</summary>
+    public const string SensorDisconnected = "SensorDisconnected";
+    /// <summary>通讯超时、CRC 错误或解析失败。</summary>
+    public const string SensorReadFailed = "SensorReadFailed";
+    /// <summary>传感器返回的数据帧自身标记为无效。</summary>
+    public const string SensorInvalid = "SensorInvalid";
+    /// <summary>实测值存在但超出配方允许范围（实际环境超限）。</summary>
+    public const string OutOfRange = "OutOfRange";
+    /// <summary>部分字段有效、部分字段被默认值替代。</summary>
+    public const string PartialFallback = "PartialFallback";
+    /// <summary>Mock 硬件仿真数据。</summary>
+    public const string MockMode = "MockMode";
+}
+
+/// <summary>
+/// 环境参数允许范围（温度 °C / 湿度 %RH / 大气压 kPa）。
+/// 随配方保存并冻结到记录快照，不同测试方法可配置不同范围。
+/// </summary>
+public readonly record struct EnvironmentRange(
+    double TemperatureMinC,
+    double TemperatureMaxC,
+    double HumidityMinRh,
+    double HumidityMaxRh,
+    double PressureMinKpa,
+    double PressureMaxKpa)
+{
+    /// <summary>历史默认范围，与改造前硬编码值一致（温度 5~35、湿度 10~80、气压 95~107）。</summary>
+    public static EnvironmentRange Default => new(5, 35, 10, 80, 95, 107);
+
+    public bool IsValid
+        => double.IsFinite(TemperatureMinC) && double.IsFinite(TemperatureMaxC)
+           && double.IsFinite(HumidityMinRh) && double.IsFinite(HumidityMaxRh)
+           && double.IsFinite(PressureMinKpa) && double.IsFinite(PressureMaxKpa)
+           && TemperatureMinC < TemperatureMaxC
+           && HumidityMinRh < HumidityMaxRh
+           && PressureMinKpa < PressureMaxKpa;
+
+    public bool Contains(double temperatureC, double humidityRh, double pressureKpa)
+        => double.IsFinite(temperatureC) && temperatureC >= TemperatureMinC && temperatureC <= TemperatureMaxC
+           && double.IsFinite(humidityRh) && humidityRh >= HumidityMinRh && humidityRh <= HumidityMaxRh
+           && double.IsFinite(pressureKpa) && pressureKpa >= PressureMinKpa && pressureKpa <= PressureMaxKpa;
+}
+
+/// <param name="Source">数据来源：Sensor / Default / Mixed / Mock。随测试记录冻结，详情据此判断是否为实测值。</param>
+/// <param name="RawTemperature">原始测量值（无效或未读数时为 NaN）；用于区分「传感器断开」与「实际超限」。</param>
+/// <param name="FallbackReason">替代原因码，见 <see cref="EnvironmentReasonCodes"/>。</param>
+/// <param name="SensorId">传感器编号/串口名，随记录冻结便于追溯到具体设备。</param>
+/// <param name="SampledAt">本次环境数据的采集时间。</param>
+/// <param name="MeetsRequirement">是否满足当前配方的环境要求；null = 未按配方校验。</param>
+/// <param name="Policy">实际生效的处理策略（<see cref="EnvironmentPolicy"/> 名称）。</param>
 public readonly record struct EnvironmentReading(
     double Temperature,
     double Humidity,
     double AtmosphericPressure,
     string Source = "Sensor",
     EnvironmentDataQuality Quality = EnvironmentDataQuality.Measured,
-    string FallbackFields = "");
+    string FallbackFields = "",
+    double RawTemperature = double.NaN,
+    double RawHumidity = double.NaN,
+    double RawPressureKpa = double.NaN,
+    string FallbackReason = "",
+    string SensorId = "",
+    DateTimeOffset? SampledAt = null,
+    bool? MeetsRequirement = null,
+    string Policy = "");
 
 public enum PressureUnit
 {
@@ -194,6 +307,14 @@ public sealed record TestSnapshot
     /// <summary>当前步骤稳定等待的剩余秒数。</summary>
     public int StepRemainingSeconds { get; init; }
     public bool IsWaitingPowerOff { get; init; }
+    /// <summary>最近一步稳定判断模式：FixedWait / AdaptiveStable / AdaptiveTimeoutUnstable。</summary>
+    public string StabilityStatus { get; init; } = string.Empty;
+    /// <summary>最近一步自适应稳定判断是否超时未稳定。</summary>
+    public bool StabilityTimedOut { get; init; }
+    /// <summary>最近一次启动被拒绝的明确原因（已本地化）；空串表示未拒绝或已恢复。</summary>
+    public string StartBlockReason { get; init; } = string.Empty;
+    /// <summary>最近一次启动被拒绝的原因码（见 <c>StartBlockCodes</c>），供日志与测试断言。</summary>
+    public string StartBlockReasonCode { get; init; } = string.Empty;
     public ElectricReading LiveElectric { get; init; }
     public EnvironmentReading Environment { get; init; } = new(20.0, 60.0, 101.3);
 
@@ -205,6 +326,15 @@ public sealed record TestSnapshot
     public MeasuredField MaxVacuum { get; init; } = MeasuredField.Empty;
 
     public JudgementStatus OverallStatus { get; init; } = JudgementStatus.NotTested;
+
+    /// <summary>本次测试终态（v3.8）；默认 NotTested，测试完成后由终态裁决器写入。</summary>
+    public TestVerdict TestVerdict { get; init; } = TestVerdict.NotTested;
+
+    /// <summary>终态原因码（见 <see cref="TestVerdictReasonCodes"/>）。</summary>
+    public string VerdictReasonCode { get; init; } = string.Empty;
+
+    /// <summary>判定覆盖度统计；未完成判定时仍保留现场状态，便于界面解释。</summary>
+    public TestVerdictStatistics? VerdictStatistics { get; init; }
 
     /// <summary>
     /// 本次测试所有步骤的逐项判定结果（含 OK 项）。总判定由这里聚合，
@@ -224,4 +354,21 @@ public sealed record TestSnapshot
         JudgementStatus.Ng => "NG",
         _ => "—"
     };
+
+    // ── 放行四维状态（与测量显示解耦；ReleaseDecision 只来自 IProductReleasePolicy）──
+
+    /// <summary>测试有效性：有效 / 无效 / 待复核。</summary>
+    public TestValidity TestValidity { get; init; } = TestValidity.PendingReview;
+
+    /// <summary>数据保存：待保存 / 已保存 / 保存失败。</summary>
+    public DataSaveStatus SaveStatus { get; init; } = DataSaveStatus.Pending;
+
+    /// <summary>设备状态：正常 / 输出未知 / 故障（参与放行判定）。</summary>
+    public ReleaseDeviceStatus DeviceStatus { get; init; } = ReleaseDeviceStatus.Normal;
+
+    /// <summary>产品放行：禁止放行 / 允许放行 / 待人工处理。默认禁止放行（fail-closed）。</summary>
+    public ReleaseDecision ReleaseDecision { get; init; } = ReleaseDecision.Forbidden;
+
+    /// <summary>放行结论原因码（见 <see cref="ReleaseReasonCodes"/>）。</summary>
+    public string ReleaseReasonCode { get; init; } = ReleaseReasonCodes.MeasurementNotJudged;
 }

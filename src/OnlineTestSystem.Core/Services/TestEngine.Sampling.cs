@@ -8,114 +8,242 @@ namespace OnlineTestSystem.Core.Services;
 /// </summary>
 public sealed partial class TestEngine
 {
-    private ElectricReading ScaleDcElectric(ElectricReading raw)
+    private DataQualityStreamMonitor CreateEnvironmentQualityMonitor()
     {
-        // 程控直流电源直接按额定直流电压供电，读数即产品端电压，不再乘旧工位的串联系数
-        if (_supply.UsesProgrammableDc(_model)) return raw;
-        if (raw.Voltage > 0 && raw.Voltage < _model.DcVoltageThreshold)
+        // 环境传感器刷新频率高且显示分辨率有限（0.1°C/0.1%RH），冻结阈值比采样通道更宽，
+        // 避免环境正常缓慢变化时因舍入重复值误报。
+        var options = DataQualityOptions with
         {
-            return raw with
-            {
-                Voltage = raw.Voltage * _model.DcSeriesMultiplier,
-                Power = raw.Power * _model.DcSeriesMultiplier
-            };
-        }
-        return raw;
+            MaxConsecutiveIdentical = Math.Max(DataQualityOptions.MaxConsecutiveIdentical * 3, 12)
+        };
+        return new DataQualityStreamMonitor(options, "Environment", "Monitor");
     }
 
+    private void BeginDataQualityRun()
+    {
+        _currentDataQuality = new DataQualityReport
+        {
+            Version = "DQ-1.0",
+            FormalMethod = DataQualityOptions.FormalMethod,
+            Options = DataQualityOptions,
+            CreatedAt = DateTimeOffset.Now,
+            IsValidJudgement = true
+        };
+        _runAlarmKeys.Clear();
+        _stepQualityMonitor = null;
+        _environmentQualityMonitor = CreateEnvironmentQualityMonitor();
+    }
+
+    private void RaiseDataQualityAlarm(DataQualityAlarm alarm)
+    {
+        if (_currentRunData?.Run != null)
+        {
+            string key = $"{alarm.Code}|{alarm.Signal}|{alarm.Step}|{alarm.Stage}";
+            if (!_runAlarmKeys.Add(key)) return;
+            if (!_currentDataQuality.Alarms.Any(x =>
+                    x.Code == alarm.Code && x.Signal == alarm.Signal
+                    && x.Step == alarm.Step && x.Stage == alarm.Stage))
+            {
+                _currentDataQuality.Alarms.Add(alarm);
+            }
+            RecordTestEvent("DataQuality", alarm.Code,
+                $"{alarm.Signal}: {alarm.Message} {alarm.Detail}".Trim(),
+                success: alarm.Severity != DataQualityCodes.SeverityCritical);
+        }
+        LogMessage?.Invoke(
+            $"[DataQuality] {alarm.Code} [{alarm.Signal}@{alarm.Step}/{alarm.Stage}] {alarm.Message} {alarm.Detail}".Trim());
+        try
+        {
+            DataQualityAlarmRaised?.Invoke(alarm);
+        }
+        catch (Exception ex)
+        {
+            LogMessage?.Invoke($"[DataQuality] Alarm subscriber failed: {ex.Message}");
+        }
+    }
+
+    private DataQualityIssueFlags ObserveStepQuality(
+        string signal, double value, DateTimeOffset timestamp, long elapsedMs)
+    {
+        if (!DataQualityOptions.Enabled || _stepQualityMonitor == null) return DataQualityIssueFlags.None;
+        var observation = _stepQualityMonitor.Observe(signal, value, timestamp, elapsedMs);
+        foreach (var alarm in observation.Alarms) RaiseDataQualityAlarm(alarm);
+        return observation.Issues;
+    }
+
+    private static void ApplyQualityFlagsToSample(TestSample? sample, DataQualityIssueFlags flags)
+    {
+        if (sample == null || flags == DataQualityIssueFlags.None) return;
+        string text = flags.ToString();
+        sample.Quality = "Abnormal";
+        sample.QualityReason = text;
+        sample.DataQualityFlags = text;
+        if (flags.HasFlag(DataQualityIssueFlags.TimestampDuplicate)
+            || flags.HasFlag(DataQualityIssueFlags.TimestampStale)
+            || flags.HasFlag(DataQualityIssueFlags.TimestampOutOfOrder)
+            || flags.HasFlag(DataQualityIssueFlags.NonFinite))
+        {
+            sample.Discarded = true;
+            sample.DiscardReason = text;
+        }
+    }
+
+    private void ObserveEnvironmentQuality(EnvironmentReading raw, bool isMockSource)
+    {
+        if (!DataQualityOptions.Enabled || isMockSource) return;
+        var ts = DateTimeOffset.Now;
+        ObserveEnvironmentSignal("Temperature", raw.Temperature, ts);
+        ObserveEnvironmentSignal("Humidity", raw.Humidity, ts);
+        ObserveEnvironmentSignal("Pressure", raw.AtmosphericPressure, ts);
+    }
+
+    private void ObserveEnvironmentSignal(string signal, double value, DateTimeOffset timestamp)
+    {
+        if (!double.IsFinite(value)) return;
+        var observation = _environmentQualityMonitor.Observe(signal, value, timestamp);
+        foreach (var alarm in observation.Alarms) RaiseDataQualityAlarm(alarm);
+    }
+
+    /// <summary>
+    /// 读取环境数据并做有效性分类（v3.7）。
+    /// 关键区别：传感器未配置 / 断开 / 读取失败 / 数据帧无效 / 实测超出允许范围
+    /// 必须给出不同的原因码，并通过 Raw* 保留原始测量值。旧实现把它们统一压成
+    /// Default/Mixed，现场无法判断「该修传感器」还是「车间环境真的超限」。
+    /// </summary>
     private async Task<EnvironmentReading> ReadEnvironmentSafeAsync(CancellationToken ct)
     {
-        if (_settings.EnableTempHumiSensor && _tempHumi.IsConnected)
-        {
-            EnvironmentReading? reading = null;
-            try
-            {
-                reading = await _tempHumi.ReadAsync(ct);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                LogMessage?.Invoke($"Environment sensor read failed; using configured defaults: {ex.Message}");
-            }
+        var sampledAt = DateTimeOffset.Now;
+        string sensorId = _settings.ComDwsp ?? string.Empty;
+        var range = EnvironmentPolicyEvaluator.RangeOf(_model);
+        string policy = EnvironmentPolicyEvaluator.ResolvePolicy(_settings).ToString();
 
-            if (reading.HasValue)
-            {
-                if (reading.Value.Quality == EnvironmentDataQuality.Invalid)
-                {
-                    return new EnvironmentReading(
-                        _settings.DefaultTempC,
-                        _settings.DefaultHumidityRh,
-                        _settings.DefaultPressureKpa,
-                        "Default",
-                        EnvironmentDataQuality.Default,
-                        "Temperature,Humidity,Pressure");
-                }
-
-                bool validTemperature = double.IsFinite(reading.Value.Temperature)
-                                        && reading.Value.Temperature is >= 5 and <= 35;
-                bool validHumidity = double.IsFinite(reading.Value.Humidity)
-                                     && reading.Value.Humidity is >= 10 and <= 80;
-                bool validPressure = double.IsFinite(reading.Value.AtmosphericPressure)
-                                     && reading.Value.AtmosphericPressure is > 95 and < 107;
-                double t = validTemperature ? reading.Value.Temperature : _settings.DefaultTempC;
-                double h = validHumidity ? reading.Value.Humidity : _settings.DefaultHumidityRh;
-                double p = validPressure ? reading.Value.AtmosphericPressure : _settings.DefaultPressureKpa;
-                var fallbackFields = new List<string>(3);
-                if (!validTemperature) fallbackFields.Add("Temperature");
-                if (!validHumidity) fallbackFields.Add("Humidity");
-                if (!validPressure) fallbackFields.Add("Pressure");
-                string source = string.IsNullOrWhiteSpace(reading.Value.Source) ? "Sensor" : reading.Value.Source;
-                if (fallbackFields.Count == 3)
-                    return new EnvironmentReading(
-                        t, h, p, "Default", EnvironmentDataQuality.Default, string.Join(',', fallbackFields));
-                if (fallbackFields.Count > 0)
-                    return new EnvironmentReading(
-                        t, h, p, "Mixed", EnvironmentDataQuality.Mixed, string.Join(',', fallbackFields));
-
-                var quality = string.Equals(source, "Mock", StringComparison.OrdinalIgnoreCase)
-                    ? EnvironmentDataQuality.Mock
-                    : EnvironmentDataQuality.Measured;
-                return new EnvironmentReading(t, h, p, source, quality);
-            }
-        }
-        return new EnvironmentReading(
+        EnvironmentReading FallbackDefaults(string reason) => new(
             _settings.DefaultTempC,
             _settings.DefaultHumidityRh,
             _settings.DefaultPressureKpa,
             "Default",
             EnvironmentDataQuality.Default,
-            "Temperature,Humidity,Pressure");
-    }
+            "Temperature,Humidity,Pressure",
+            double.NaN,
+            double.NaN,
+            double.NaN,
+            reason,
+            sensorId,
+            sampledAt,
+            null,
+            policy);
 
-    /// <summary>
-    /// 解析本次测试使用的标定档。
-    /// 配方显式绑定（<see cref="VacuumModelSetting.CalibrationProfileKey"/> 非空）时以配方为准，
-    /// 这样同一工位切换机型不会再因为实测电压落在 150V 两侧而自动换成另一套系数；
-    /// 绑定为空时沿用历史行为——按实测电压自动选档（&gt;150V → Amend3a，≤150V → Amend3b）。
-    /// </summary>
-    private CalibrationProfile ResolveCalibrationProfile(double testVolt)
-    {
-        var key = _model.CalibrationProfileKey;
-        if (!string.IsNullOrWhiteSpace(key))
+        if (!_settings.EnableTempHumiSensor)
+            return FallbackDefaults(EnvironmentReasonCodes.SensorNotConfigured);
+
+        if (!_tempHumi.IsConnected)
+            return FallbackDefaults(EnvironmentReasonCodes.SensorDisconnected);
+
+        EnvironmentReading? reading = null;
+        try
         {
-            if (string.Equals(_amend3a.ProfileKey, key, StringComparison.OrdinalIgnoreCase))
-                return _amend3a;
-            if (string.Equals(_amend3b.ProfileKey, key, StringComparison.OrdinalIgnoreCase))
-                return _amend3b;
-
-            throw new TestConfigurationException(
-                ConfigErrorCodes.ProfileNotFound,
-                $"Calibration profile '{key}' is missing for model '{_model.ModelName}'.",
-                _model.ModelName, key);
+            reading = await _tempHumi.ReadAsync(ct);
         }
-        return AirParaCalculator.SelectCalibrationProfile(testVolt, _amend3a, _amend3b);
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            LogMessage?.Invoke($"Environment sensor read failed ({EnvironmentReasonCodes.SensorReadFailed}): {ex.Message}");
+            return FallbackDefaults(EnvironmentReasonCodes.SensorReadFailed);
+        }
+
+        if (!reading.HasValue)
+            return FallbackDefaults(EnvironmentReasonCodes.SensorReadFailed);
+
+        if (reading.Value.Quality == EnvironmentDataQuality.Invalid)
+            return FallbackDefaults(EnvironmentReasonCodes.SensorInvalid);
+
+        var raw = reading.Value;
+        string source = string.IsNullOrWhiteSpace(raw.Source) ? "Sensor" : raw.Source;
+        bool isMockSource = string.Equals(source, "Mock", StringComparison.OrdinalIgnoreCase);
+        ObserveEnvironmentQuality(raw, isMockSource);
+        bool validTemperature = double.IsFinite(raw.Temperature)
+                                && raw.Temperature >= range.TemperatureMinC
+                                && raw.Temperature <= range.TemperatureMaxC;
+        bool validHumidity = double.IsFinite(raw.Humidity)
+                             && raw.Humidity >= range.HumidityMinRh
+                             && raw.Humidity <= range.HumidityMaxRh;
+        bool validPressure = double.IsFinite(raw.AtmosphericPressure)
+                             && raw.AtmosphericPressure >= range.PressureMinKpa
+                             && raw.AtmosphericPressure <= range.PressureMaxKpa;
+
+        double t = validTemperature ? raw.Temperature : _settings.DefaultTempC;
+        double h = validHumidity ? raw.Humidity : _settings.DefaultHumidityRh;
+        double p = validPressure ? raw.AtmosphericPressure : _settings.DefaultPressureKpa;
+
+        var fallbackFields = new List<string>(3);
+        if (!validTemperature) fallbackFields.Add("Temperature");
+        if (!validHumidity) fallbackFields.Add("Humidity");
+        if (!validPressure) fallbackFields.Add("Pressure");
+
+        // 原始值存在但超范围 → OutOfRange；原始值缺失/NaN → 传感器数据问题。
+        bool anyRawOutOfRange =
+            (double.IsFinite(raw.Temperature) && !validTemperature)
+            || (double.IsFinite(raw.Humidity) && !validHumidity)
+            || (double.IsFinite(raw.AtmosphericPressure) && !validPressure);
+        string fallbackReason = fallbackFields.Count == 0
+            ? EnvironmentReasonCodes.None
+            : anyRawOutOfRange
+                ? EnvironmentReasonCodes.OutOfRange
+                : EnvironmentReasonCodes.PartialFallback;
+
+        if (fallbackFields.Count == 3)
+        {
+            return new EnvironmentReading(
+                t, h, p,
+                isMockSource ? "Mock" : "Default",
+                isMockSource ? EnvironmentDataQuality.Mock : EnvironmentDataQuality.Default,
+                string.Join(',', fallbackFields),
+                raw.Temperature,
+                raw.Humidity,
+                raw.AtmosphericPressure,
+                isMockSource ? EnvironmentReasonCodes.MockMode : fallbackReason,
+                sensorId,
+                sampledAt,
+                null,
+                policy);
+        }
+
+        if (fallbackFields.Count > 0)
+            return new EnvironmentReading(
+                t, h, p, "Mixed", EnvironmentDataQuality.Mixed,
+                string.Join(',', fallbackFields),
+                raw.Temperature,
+                raw.Humidity,
+                raw.AtmosphericPressure,
+                isMockSource ? EnvironmentReasonCodes.MockMode : fallbackReason,
+                sensorId,
+                sampledAt,
+                null,
+                policy);
+
+        var quality = isMockSource ? EnvironmentDataQuality.Mock : EnvironmentDataQuality.Measured;
+        return new EnvironmentReading(
+            t, h, p, source, quality, string.Empty,
+            raw.Temperature,
+            raw.Humidity,
+            raw.AtmosphericPressure,
+            isMockSource ? EnvironmentReasonCodes.MockMode : EnvironmentReasonCodes.None,
+            sensorId,
+            sampledAt,
+            null,
+            policy);
     }
 
     private async Task<bool> WaitPhaseAsync(string label, int targetSeconds, DateTime startedAt, CancellationToken ct)
     {
+        // 只有配方显式启用自适应且当前步骤在允许范围内才使用自适应判断；
+        // 标准规定固定时长的步骤保持原有固定等待，不做任何缩短。
+        if (_model.AdaptiveStabilityEnabled && _model.IsAdaptiveStabilityEnabledFor(_currentStepId))
+            return await WaitPhaseAdaptiveAsync(label, targetSeconds, startedAt, ct);
+
         int waitSec = Math.Max(1, targetSeconds - 1);
         for (int i = 0; i < waitSec; i++)
         {
@@ -140,13 +268,30 @@ public sealed partial class TestEngine
                 return false;
             }
 
-            var scaled = ScaleDcElectric(elec.Value);
-            if (scaled.Current <= 0.05)
+            var elecNow = elec.Value;
+            if (elecNow.Current <= _model.PowerOffResetCurrentA)
             {
                 LogMessage?.Invoke("[Wait] Current dropped during voltage stabilization; treating as product power-off");
                 _lastSampleFailure = L("ErrPowerOff", "Power Off - Test Fail");
                 return false;
             }
+
+            var sampledAt = DateTimeOffset.Now;
+            long elapsedMs = (long)Math.Max(0, (DateTime.UtcNow - _currentTestStartedUtc).TotalMilliseconds);
+            var recorded = RecordTestSample(
+                "Stability", i + 1,
+                elapsedMs,
+                elecNow.Voltage, elecNow.Current, elecNow.Power, elecNow.Frequency,
+                rawPressureKpa: null, vacuumKpa: null, flowLps: null,
+                inletPowerW: null, inletEfficiencyPct: null);
+            if (recorded != null) recorded.SampledAt = sampledAt.LocalDateTime;
+
+            var qualityFlags = DataQualityIssueFlags.None;
+            qualityFlags |= ObserveStepQuality("Voltage", elecNow.Voltage, sampledAt, elapsedMs);
+            qualityFlags |= ObserveStepQuality("Current", elecNow.Current, sampledAt, elapsedMs);
+            qualityFlags |= ObserveStepQuality("Power", elecNow.Power, sampledAt, elapsedMs);
+            qualityFlags |= ObserveStepQuality("Frequency", elecNow.Frequency, sampledAt, elapsedMs);
+            ApplyQualityFlagsToSample(recorded, qualityFlags);
 
             Publish(CurrentSnapshot with
             {
@@ -157,14 +302,195 @@ public sealed partial class TestEngine
                 TotalSteps = _totalSteps,
                 StepProgress = (i + 1.0) / waitSec,
                 StepRemainingSeconds = waitSec - i - 1,
-                LiveElectric = scaled
+                LiveElectric = elecNow
             });
             await Task.Delay(1000, ct);
         }
+
+        _currentStabilityResults.Add(new StepStabilityResult(
+            _currentStepId,
+            StabilityModes.Fixed,
+            IsStable: true,
+            TimedOut: false,
+            ElapsedMs: waitSec * 1000,
+            SampleCount: waitSec));
+        Publish(CurrentSnapshot with
+        {
+            StabilityStatus = StabilityModes.Fixed,
+            StabilityTimedOut = false
+        });
+        return true;
+    }
+
+    /// <summary>
+    /// 自适应稳定等待：按配置间隔采样电参数与真空度，滑动窗口连续稳定后提前结束等待；
+    /// 到达最大等待仍未稳定则标记不稳定并继续正式采样（不丢弃本轮测量）。
+    /// </summary>
+    private async Task<bool> WaitPhaseAdaptiveAsync(
+        string label, int targetSeconds, DateTime startedAt, CancellationToken ct)
+    {
+        var options = StabilityOptions.FromModel(_model);
+        int fixedWaitMs = Math.Max(1, targetSeconds - 1) * 1000;
+        // 自适应只允许提前，不延长原固定等待；同时不超过配置的最大等待。
+        int maxWaitMs = Math.Min(options.MaxWaitMs, Math.Max(1000, fixedWaitMs));
+        maxWaitMs = Math.Max(1, maxWaitMs);
+        int minWaitMs = Math.Min(options.MinWaitMs, maxWaitMs);
+        int intervalMs = Math.Max(1, options.SamplingIntervalMs);
+
+        var stability = new AdaptiveStabilitySession(options, _model.EffectiveTestVoltage);
+        var waitStarted = DateTime.UtcNow;
+        int elapsedMs = 0;
+        bool stable = false;
+        bool timedOut = false;
+
+        while (true)
+        {
+            var supplyCheck = await _supply.CheckToleranceAsync(ct);
+            if (!supplyCheck.Ok)
+            {
+                LogMessage?.Invoke($"[Supply] Supply error during voltage stabilization: {supplyCheck.ErrorKey}");
+                _lastSampleFailure = SupplyFailureMessage(supplyCheck.ErrorKey);
+                return false;
+            }
+
+            var elec = await _electric.ReadAsync(ct);
+            if (!elec.HasValue)
+            {
+                LogMessage?.Invoke("[Wait] Electric meter read failed (no response or CRC mismatch)");
+                _lastSampleFailure = L("ErrElectricRead", "Electric Read Error - Test Fail");
+                return false;
+            }
+
+            var elecNow = elec.Value;
+            if (elecNow.Current <= _model.PowerOffResetCurrentA)
+            {
+                LogMessage?.Invoke("[Wait] Current dropped during voltage stabilization; treating as product power-off");
+                _lastSampleFailure = L("ErrPowerOff", "Power Off - Test Fail");
+                return false;
+            }
+
+            var press = await _pressure.ReadPressureAsync(ct);
+            if (!press.HasValue)
+            {
+                LogMessage?.Invoke("[Wait] Vacuum meter read failed during adaptive stability check");
+                _lastSampleFailure = L("ErrVacuumRead", "Vacuum Read Error - Test Fail");
+                return false;
+            }
+
+            double pressureKpa = press.Value * (_currentStepId == TestSteps.Vac ? _activeCalibration.KShutH : 1.0);
+            double flowLs = 0;
+            double efficiencyPct = 0;
+            double inletPowerW = 0;
+            double hole = TestSteps.HoleSize(_model, _currentStepId);
+            if (hole > 0.1)
+            {
+                var res = AirParaCalculator.ComputeIec(new IecComputeInput(
+                    hole, elecNow.Voltage, elecNow.Current, elecNow.Power, pressureKpa,
+                    _model.EffectiveTestVoltage,
+                    _activeEnvironment.Temperature, _activeEnvironment.Humidity,
+                    _activeEnvironment.AtmosphericPressure));
+                flowLs = res.TestQ_Ls;
+                inletPowerW = res.TestP2;
+                efficiencyPct = AirParaCalculator.RecomputeEta(res.TestP2, elecNow.Power);
+            }
+
+            stability.AddSample(new StabilitySample(
+                elecNow.Voltage, elecNow.Current, elecNow.Power, pressureKpa, flowLs, efficiencyPct));
+            elapsedMs = (int)Math.Round((DateTime.UtcNow - waitStarted).TotalMilliseconds);
+            var sampledAtAdaptive = DateTimeOffset.Now;
+            long elapsedMsAdaptive = (long)Math.Max(0, (DateTime.UtcNow - _currentTestStartedUtc).TotalMilliseconds);
+            var adaptiveRecorded = RecordTestSample(
+                "Stability", stability.SampleCount,
+                elapsedMsAdaptive,
+                elecNow.Voltage, elecNow.Current, elecNow.Power, elecNow.Frequency,
+                press.Value, pressureKpa, flowLs,
+                hole > 0.1 ? inletPowerW : null,
+                hole > 0.1 ? efficiencyPct : null);
+            if (adaptiveRecorded != null) adaptiveRecorded.SampledAt = sampledAtAdaptive.LocalDateTime;
+
+            var adaptiveFlags = DataQualityIssueFlags.None;
+            adaptiveFlags |= ObserveStepQuality("Voltage", elecNow.Voltage, sampledAtAdaptive, elapsedMsAdaptive);
+            adaptiveFlags |= ObserveStepQuality("Current", elecNow.Current, sampledAtAdaptive, elapsedMsAdaptive);
+            adaptiveFlags |= ObserveStepQuality("Power", elecNow.Power, sampledAtAdaptive, elapsedMsAdaptive);
+            adaptiveFlags |= ObserveStepQuality("Frequency", elecNow.Frequency, sampledAtAdaptive, elapsedMsAdaptive);
+            adaptiveFlags |= ObserveStepQuality("Pressure", press.Value, sampledAtAdaptive, elapsedMsAdaptive);
+            ApplyQualityFlagsToSample(adaptiveRecorded, adaptiveFlags);
+
+            int remainingMs = Math.Max(0, maxWaitMs - elapsedMs);
+            double progress = Math.Clamp((double)elapsedMs / maxWaitMs, 0, 1);
+            Publish(CurrentSnapshot with
+            {
+                Phase = TestPhase.WaitingStabilize,
+                ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
+                StepMessage = $"{label}：{elapsedMs / 1000.0:0.0}s",
+                StepIndex = _stepIndex,
+                TotalSteps = _totalSteps,
+                StepProgress = progress,
+                StepRemainingSeconds = (int)Math.Ceiling(remainingMs / 1000.0),
+                LiveElectric = elecNow
+            });
+
+            if (stability.IsStable && elapsedMs >= minWaitMs)
+            {
+                stable = true;
+                break;
+            }
+
+            if (elapsedMs >= maxWaitMs)
+            {
+                timedOut = true;
+                break;
+            }
+
+            await Task.Delay(Math.Min(intervalMs, Math.Max(1, remainingMs)), ct);
+        }
+
+        var metrics = stability.LastEvaluation?.Metrics;
+        _currentStabilityResults.Add(new StepStabilityResult(
+            _currentStepId,
+            stable ? StabilityModes.AdaptiveStable : StabilityModes.AdaptiveTimeout,
+            IsStable: stable,
+            TimedOut: timedOut,
+            ElapsedMs: elapsedMs,
+            SampleCount: stability.SampleCount,
+            VoltageRangePct: metrics?.VoltageRangePct,
+            VoltageDeviationPct: metrics?.VoltageDeviationPct,
+            CurrentStdPct: metrics?.CurrentStdPct,
+            CurrentSlopePct: metrics?.CurrentSlopePct,
+            PowerCvPct: metrics?.PowerCvPct,
+            VacuumRangePct: metrics?.VacuumRangePct,
+            VacuumStdPct: metrics?.VacuumStdPct,
+            FlowSlopePct: metrics?.FlowSlopePct,
+            EfficiencyConsistencyPct: metrics?.EfficiencyConsistencyPct));
+
+        Publish(CurrentSnapshot with
+        {
+            StabilityStatus = stable ? StabilityModes.AdaptiveStable : StabilityModes.AdaptiveTimeout,
+            StabilityTimedOut = timedOut
+        });
+
+        if (stable)
+            LogMessage?.Invoke($"[Stability] Step '{_currentStepId}' stable after {elapsedMs} ms ({stability.SampleCount} samples)");
+        else
+        {
+            LogMessage?.Invoke($"[Stability] Step '{_currentStepId}' not stable within {maxWaitMs} ms ({stability.SampleCount} samples) - marked unstable");
+            var lastSample = _currentRunData?.Samples.LastOrDefault(x =>
+                string.Equals(x.Step, _currentStepId, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(x.Stage, "Stability", StringComparison.OrdinalIgnoreCase));
+            if (lastSample != null)
+            {
+                lastSample.Quality = "Abnormal";
+                lastSample.QualityReason = "StabilityTimeout";
+            }
+            RecordTestEvent("DataQuality", "StabilityTimeout",
+                $"Step '{_currentStepId}' not stable within {maxWaitMs} ms ({stability.SampleCount} samples)", success: false);
+        }
+
         return true;
     }
 
     private async Task<(ElectricReading AvgElectric, List<double> Pressures)?> CollectSamplesAsync(
+        string step,
         int count,
         double shutHFactor,
         bool applyShutH,
@@ -174,7 +500,27 @@ public sealed partial class TestEngine
         var curs = new List<double>();
         var pows = new List<double>();
         var freqs = new List<double>();
+        var rawPressures = new List<double>();
         var pressures = new List<double>();
+        var rawSamples = new List<(
+            ElectricReading Elec,
+            double RawPressure,
+            double Pressure,
+            long ElapsedMs,
+            DateTimeOffset SampledAt,
+            DataQualityIssueFlags OnlineFlags,
+            TestSample? Sample)>();
+
+        // 正式采样前冻结稳定阶段的参考基线，避免正式阶段的坏值反向污染基线。
+        _stepQualityMonitor ??= new DataQualityStreamMonitor(DataQualityOptions, step, "Stability");
+        var referenceBefore = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Voltage"] = _stepQualityMonitor.GetObservedValues("Voltage").Where(double.IsFinite).ToArray(),
+            ["Current"] = _stepQualityMonitor.GetObservedValues("Current").Where(double.IsFinite).ToArray(),
+            ["Power"] = _stepQualityMonitor.GetObservedValues("Power").Where(double.IsFinite).ToArray(),
+            ["Frequency"] = _stepQualityMonitor.GetObservedValues("Frequency").Where(double.IsFinite).ToArray(),
+            ["Pressure"] = _stepQualityMonitor.GetObservedValues("Pressure").Where(double.IsFinite).ToArray()
+        };
 
         for (int i = 0; i < count; i++)
         {
@@ -205,28 +551,195 @@ public sealed partial class TestEngine
                 return null;
             }
 
-            var scaled = ScaleDcElectric(elec.Value);
-            if (scaled.Current <= 0.05)
+            var elecNow = elec.Value;
+            if (elecNow.Current <= _model.PowerOffResetCurrentA)
             {
                 LogMessage?.Invoke("[Sample] Current dropped during sampling; treating as product power-off");
                 _lastSampleFailure = L("ErrPowerOff", "Power Off - Test Fail");
                 return null;
             }
 
-            volts.Add(scaled.Voltage);
-            curs.Add(scaled.Current);
-            pows.Add(scaled.Power);
-            freqs.Add(scaled.Frequency);
-            pressures.Add(press.Value * (applyShutH ? shutHFactor : 1.0));
+            var sampledAt = DateTimeOffset.Now;
+            double pressureFactor = applyShutH ? shutHFactor : 1.0;
+            double rawPressure = press.Value;
+            double pressure = rawPressure * pressureFactor;
+            volts.Add(elecNow.Voltage);
+            curs.Add(elecNow.Current);
+            pows.Add(elecNow.Power);
+            freqs.Add(elecNow.Frequency);
+            rawPressures.Add(rawPressure);
+            pressures.Add(pressure);
+
+            long elapsedMs = (long)Math.Max(0, (DateTime.UtcNow - _currentTestStartedUtc).TotalMilliseconds);
+            // 报告原始曲线：保留每个采样点的原始电参数与压力，供事后追溯。
+            _currentSamplePoints.Add(new ReportSamplePoint(
+                step,
+                i + 1,
+                elapsedMs,
+                elecNow.Voltage,
+                elecNow.Current,
+                elecNow.Power,
+                elecNow.Frequency,
+                pressure,
+                null));
+
+            double formalFlow = 0;
+            double formalEta = 0;
+            double formalInletPower = 0;
+            double formalHole = TestSteps.HoleSize(_model, step);
+            if (formalHole > 0.1)
+            {
+                var formalRes = AirParaCalculator.ComputeIec(new IecComputeInput(
+                    formalHole, elecNow.Voltage, elecNow.Current, elecNow.Power, pressure,
+                    _model.EffectiveTestVoltage,
+                    _activeEnvironment.Temperature, _activeEnvironment.Humidity,
+                    _activeEnvironment.AtmosphericPressure));
+                formalFlow = formalRes.TestQ_Ls;
+                formalInletPower = formalRes.TestP2;
+                formalEta = AirParaCalculator.RecomputeEta(formalRes.TestP2, elecNow.Power);
+            }
+
+            var recorded = RecordTestSample(
+                "Formal", i + 1, elapsedMs,
+                elecNow.Voltage, elecNow.Current, elecNow.Power, elecNow.Frequency,
+                rawPressure, pressure, formalFlow,
+                formalHole > 0.1 ? formalInletPower : null,
+                formalHole > 0.1 ? formalEta : null);
+            if (recorded != null) recorded.SampledAt = sampledAt.LocalDateTime;
+
+            // 在线监视（跨稳定/正式阶段的传感器冻结与时间戳检查）
+            var onlineFlags = DataQualityIssueFlags.None;
+            if (DataQualityOptions.Enabled)
+            {
+                onlineFlags |= ObserveStepQuality("Voltage", elecNow.Voltage, sampledAt, elapsedMs);
+                onlineFlags |= ObserveStepQuality("Current", elecNow.Current, sampledAt, elapsedMs);
+                onlineFlags |= ObserveStepQuality("Power", elecNow.Power, sampledAt, elapsedMs);
+                onlineFlags |= ObserveStepQuality("Frequency", elecNow.Frequency, sampledAt, elapsedMs);
+                onlineFlags |= ObserveStepQuality("Pressure", rawPressure, sampledAt, elapsedMs);
+            }
+
+            rawSamples.Add((elecNow, rawPressure, pressure, elapsedMs, sampledAt, onlineFlags, recorded));
 
             if (i < count - 1) await Task.Delay(200, ct);
         }
 
+        if (!DataQualityOptions.Enabled)
+        {
+            var legacyAvg = new ElectricReading(
+                AirParaCalculator.AggregateAverage(volts),
+                AirParaCalculator.AggregateAverage(curs),
+                AirParaCalculator.AggregateAverage(pows),
+                AirParaCalculator.AggregateAverage(freqs));
+            return (legacyAvg, pressures);
+        }
+
+        var timestamps = rawSamples.Select(x => x.SampledAt).ToArray();
+        var elapsedList = rawSamples.Select(x => x.ElapsedMs).ToArray();
+
+        DataQualitySeriesResult ProcessSignal(string signal, IReadOnlyList<double> values)
+        {
+            var reference = referenceBefore.TryGetValue(signal, out var r) && r.Length > 0 ? r : null;
+            var result = DataQualityProcessor.ProcessSeries(
+                new DataQualitySeriesInput(signal, values)
+                {
+                    Timestamps = timestamps,
+                    ElapsedMs = elapsedList,
+                    ReferenceValues = reference
+                },
+                DataQualityOptions,
+                step,
+                "Formal");
+            foreach (var alarm in result.Alarms) RaiseDataQualityAlarm(alarm);
+            return result;
+        }
+
+        var voltageResult = ProcessSignal("Voltage", volts);
+        var currentResult = ProcessSignal("Current", curs);
+        var powerResult = ProcessSignal("Power", pows);
+        var frequencyResult = ProcessSignal("Frequency", freqs);
+        var pressureResult = ProcessSignal("Pressure", rawPressures);
+        var results = new[] { voltageResult, currentResult, powerResult, frequencyResult, pressureResult };
+
+        var stepReport = new DataQualityStepReport { Step = step, Stage = "Formal" };
+        stepReport.Series.AddRange(results);
+
+        // 把逐信号评估合并回每个原始样本：原始值不变，处理后值与剔除原因单独保存。
+        for (int i = 0; i < rawSamples.Count; i++)
+        {
+            var item = rawSamples[i];
+            var sample = item.Sample;
+            if (sample == null) continue;
+
+            var flags = item.OnlineFlags;
+            var reasons = new List<string>();
+            bool discarded = false;
+            foreach (var series in results)
+            {
+                if (i >= series.Samples.Count) continue;
+                var assessment = series.Samples[i];
+                flags |= assessment.Issues;
+                if (assessment.IsDiscarded) discarded = true;
+                if (!string.IsNullOrWhiteSpace(assessment.Reason))
+                    reasons.Add(assessment.Reason);
+            }
+
+            if (flags != DataQualityIssueFlags.None)
+                reasons.Add(flags.ToString());
+            string reasonText = string.Join('|', reasons.Distinct(StringComparer.Ordinal));
+            sample.DataQualityFlags = flags == DataQualityIssueFlags.None ? string.Empty : flags.ToString();
+            sample.Discarded = discarded;
+            sample.DiscardReason = discarded ? reasonText : string.Empty;
+            sample.Quality = discarded ? "Rejected" : flags == DataQualityIssueFlags.None ? "Ok" : "Abnormal";
+            sample.QualityReason = reasonText;
+
+            if (i < voltageResult.Samples.Count)
+                sample.ProcessedVoltageV = FiniteOrNull(voltageResult.Samples[i].ProcessedValue);
+            if (i < currentResult.Samples.Count)
+                sample.ProcessedCurrentA = FiniteOrNull(currentResult.Samples[i].ProcessedValue);
+            if (i < powerResult.Samples.Count)
+                sample.ProcessedPowerW = FiniteOrNull(powerResult.Samples[i].ProcessedValue);
+            if (i < frequencyResult.Samples.Count)
+                sample.ProcessedFrequencyHz = FiniteOrNull(frequencyResult.Samples[i].ProcessedValue);
+            if (i < pressureResult.Samples.Count)
+            {
+                double processedRawPressure = pressureResult.Samples[i].ProcessedValue;
+                sample.ProcessedPressureKpa = FiniteOrNull(processedRawPressure);
+                double factor = applyShutH ? shutHFactor : 1.0;
+                sample.ProcessedVacuumKpa = double.IsFinite(processedRawPressure)
+                    ? FiniteOrNull(processedRawPressure * factor)
+                    : null;
+            }
+        }
+
+        var invalidSeries = results.Where(x => !x.IsValidJudgement).ToList();
+        if (invalidSeries.Count > 0)
+        {
+            stepReport.IsValidJudgement = false;
+            stepReport.InvalidReason = string.Join("; ",
+                invalidSeries.Select(x => $"{x.Signal}:{x.InvalidReason}"));
+            _currentDataQuality.Steps.Add(stepReport);
+            _currentDataQuality.IsValidJudgement = false;
+            _currentDataQuality.InvalidReason = string.IsNullOrEmpty(_currentDataQuality.InvalidReason)
+                ? stepReport.InvalidReason
+                : $"{_currentDataQuality.InvalidReason}; {stepReport.InvalidReason}";
+            LogMessage?.Invoke($"[DataQuality] Step '{step}' formal sampling invalid: {stepReport.InvalidReason}");
+            RecordTestEvent("DataQuality", "SamplingInvalid", stepReport.InvalidReason, success: false);
+            _lastSampleFailure = L("ErrDataQuality", "Sampling data quality invalid - Test Aborted");
+            return null;
+        }
+        _currentDataQuality.Steps.Add(stepReport);
+
+        // 处理后汇总值进入 IEC 计算与判定；原始值仍保留在 TestSample / 归档与报告中。
         var avg = new ElectricReading(
-            AirParaCalculator.AggregateAverage(volts),
-            AirParaCalculator.AggregateAverage(curs),
-            AirParaCalculator.AggregateAverage(pows),
-            AirParaCalculator.AggregateAverage(freqs));
-        return (avg, pressures);
+            voltageResult.ProcessedMean,
+            currentResult.ProcessedMean,
+            powerResult.ProcessedMean,
+            frequencyResult.ProcessedMean);
+
+        double vacuumFactor = applyShutH ? shutHFactor : 1.0;
+        List<double> processedPressures = DataQualityOptions.FormalMethod == DataQualityMethod.None
+            ? rawSamples.Select(x => x.RawPressure).Where(double.IsFinite).Select(x => x * vacuumFactor).ToList()
+            : pressureResult.AcceptedValues.Where(double.IsFinite).Select(x => x * vacuumFactor).ToList();
+        return (avg, processedPressures);
     }
 }

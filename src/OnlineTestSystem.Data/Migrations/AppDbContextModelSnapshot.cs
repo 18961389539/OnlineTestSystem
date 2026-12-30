@@ -107,6 +107,9 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<bool>("EnableTempHumiSensor")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("EnvironmentProcessingPolicy")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("IoChannelMapJson")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -254,6 +257,14 @@ namespace OnlineTestSystem.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("CalibratedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CertificateNo")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("KEta")
                         .HasColumnType("REAL");
 
@@ -275,13 +286,34 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<double>("KShutH")
                         .HasColumnType("REAL");
 
+                    b.Property<string>("Laboratory")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ProfileKey")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("StandardDeviceModel")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StandardDeviceSerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("StandardVoltage")
                         .HasColumnType("REAL");
+
+                    b.Property<double?>("UncertaintyPct")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime?>("ValidUntil")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -495,6 +527,192 @@ namespace OnlineTestSystem.Data.Migrations
                     b.ToTable("quality_alert", (string)null);
                 });
 
+            modelBuilder.Entity("OnlineTestSystem.Core.Models.ReportIssuance", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("BatchKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FilePath")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("GeneratedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GeneratedBy")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecordId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReportNo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReviewedBy")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasMaxLength(16000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TemplateKind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TemplateVersion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GeneratedAt");
+
+                    b.HasIndex("RecordId");
+
+                    b.HasIndex("ReportNo")
+                        .IsUnique();
+
+                    b.ToTable("report_issuance", (string)null);
+                });
+
+            modelBuilder.Entity("OnlineTestSystem.Core.Models.ReportStationProfile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CompanyAddress")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CompanyContact")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CompanyName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DeviceCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IoModel")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IoSerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LineCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LogoPath")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MethodNumber")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PowerMeterModel")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PowerMeterSerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PressureMeterModel")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PressureMeterSerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReportNoPrefix")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StandardVersion")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StationCode")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TempHumiModel")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TempHumiSerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TemplateVersion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("report_station_profile", (string)null);
+                });
+
             modelBuilder.Entity("OnlineTestSystem.Core.Models.ShiftStatistics", b =>
                 {
                     b.Property<int>("Id")
@@ -529,6 +747,177 @@ namespace OnlineTestSystem.Data.Migrations
                     b.ToTable("shift_statistics", (string)null);
                 });
 
+            modelBuilder.Entity("OnlineTestSystem.Core.Models.TestCalculationSnapshot", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CalibratedResultJson")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CalibrationProfile")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CalibrationVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DataQualityJson")
+                        .IsRequired()
+                        .HasMaxLength(32000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EnvironmentJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FormulaVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("MeasuredVoltage")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("RawSampleJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("ReferenceVoltage")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("RunRecId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunRecId")
+                        .IsUnique();
+
+                    b.ToTable("test_calculation_snapshot", (string)null);
+                });
+
+            modelBuilder.Entity("OnlineTestSystem.Core.Models.TestDeviceSnapshot", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CalibrationProfile")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CapturedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExtraJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IoChannelMapJson")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("MeasuredVoltage")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("RunRecId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SerialNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("SetFrequencyHz")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("SetVoltage")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("SupplyDevice")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SupplyMode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunRecId")
+                        .IsUnique();
+
+                    b.ToTable("test_device_snapshot", (string)null);
+                });
+
+            modelBuilder.Entity("OnlineTestSystem.Core.Models.TestEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ElapsedMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RunRecId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Step")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Success")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunRecId", "ElapsedMs");
+
+                    b.ToTable("test_event", (string)null);
+                });
+
             modelBuilder.Entity("OnlineTestSystem.Core.Models.TestRecord", b =>
                 {
                     b.Property<string>("RecId")
@@ -550,6 +939,9 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<double>("ExportAirWatts")
                         .HasColumnType("REAL");
 
+                    b.Property<double?>("ExportEfficiencyPct")
+                        .HasColumnType("REAL");
+
                     b.Property<string>("ExportEta")
                         .IsRequired()
                         .HasMaxLength(45)
@@ -566,8 +958,41 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("OperatorDisplayName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OperatorUserName")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReportNo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ReportTemplateKind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReportTemplateVersion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("Rpm")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("SamplePointsJson")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Sn")
                         .IsRequired()
@@ -592,6 +1017,9 @@ namespace OnlineTestSystem.Data.Migrations
 
                     b.Property<double>("TestCur3")
                         .HasColumnType("REAL");
+
+                    b.Property<DateTime?>("TestEndedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<double>("TestEta")
                         .HasColumnType("REAL");
@@ -647,6 +1075,9 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<double>("TestQ3")
                         .HasColumnType("REAL");
 
+                    b.Property<DateTime?>("TestStartedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("TestVacCurrent")
                         .HasColumnType("REAL");
 
@@ -679,9 +1110,17 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("TestVerdict")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Unit")
                         .IsRequired()
                         .HasMaxLength(45)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VerdictReasonCode")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.HasKey("RecId");
@@ -690,9 +1129,280 @@ namespace OnlineTestSystem.Data.Migrations
 
                     b.HasIndex("ModelName");
 
+                    b.HasIndex("ReportNo");
+
                     b.HasIndex("Sn");
 
                     b.ToTable("testrecord", (string)null);
+                });
+
+            modelBuilder.Entity("OnlineTestSystem.Core.Models.TestRun", b =>
+                {
+                    b.Property<string>("RecId")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AbnormalSampleCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("ArchiveBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ArchivePath")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ArchiveSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("DurationMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("EndedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("LineNum")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ModelName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OperatorUserName")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SampleCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Sn")
+                        .IsRequired()
+                        .HasMaxLength(45)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("StabilityTimedOut")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Standard")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("StepCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SummaryJson")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TestValue")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("RecId");
+
+                    b.HasIndex("ModelName");
+
+                    b.HasIndex("Sn");
+
+                    b.HasIndex("StartedAt");
+
+                    b.ToTable("test_run", (string)null);
+                });
+
+            modelBuilder.Entity("OnlineTestSystem.Core.Models.TestSample", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double?>("AmbientHumidityRh")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("AmbientPressureKpa")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("AmbientTempC")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("CurrentA")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("DataQualityFlags")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DiscardReason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Discarded")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("ElapsedMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double?>("FlowLps")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("FrequencyHz")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("InletEfficiencyPct")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("InletPowerW")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("PowerW")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("ProcessedCurrentA")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("ProcessedFlowLps")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("ProcessedFrequencyHz")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("ProcessedInletEfficiencyPct")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("ProcessedPowerW")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("ProcessedPressureKpa")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("ProcessedVacuumKpa")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("ProcessedVoltageV")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Quality")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("QualityReason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("RawPressureKpa")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("RunRecId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("SampledAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Step")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("VacuumKpa")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("VoltageV")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunRecId");
+
+                    b.HasIndex("RunRecId", "Step", "Sequence");
+
+                    b.ToTable("test_sample", (string)null);
+                });
+
+            modelBuilder.Entity("OnlineTestSystem.Core.Models.TestStepRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AbnormalSampleCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("DurationMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("EndedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RunRecId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SampleCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("StabilityElapsedMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("StabilityMode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("StabilityStable")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("StabilityTimedOut")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Step")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("StepOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SummaryJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunRecId", "Step");
+
+                    b.ToTable("test_step_record", (string)null);
                 });
 
             modelBuilder.Entity("OnlineTestSystem.Core.Models.VacuumModelSetting", b =>
@@ -701,11 +1411,43 @@ namespace OnlineTestSystem.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("AdaptiveMaxWaitMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AdaptiveMinWaitMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("AdaptivePowerFluctuationPct")
+                        .HasColumnType("REAL");
+
+                    b.Property<int>("AdaptiveSamplingIntervalMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AdaptiveStabilityEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AdaptiveStabilitySteps")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AdaptiveStableWindows")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("AdaptiveVacuumFluctuationPct")
+                        .HasColumnType("REAL");
+
+                    b.Property<int>("AdaptiveWindowSize")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("AddTime")
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("AutoPrintLabel")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("BarcodePattern")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("CalibrationProfileKey")
                         .IsRequired()
@@ -713,12 +1455,6 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<double>("CurrentLimitA")
-                        .HasColumnType("REAL");
-
-                    b.Property<double>("DcSeriesMultiplier")
-                        .HasColumnType("REAL");
-
-                    b.Property<double>("DcVoltageThreshold")
                         .HasColumnType("REAL");
 
                     b.Property<double>("DeclaredEfficiencyPct")
@@ -757,6 +1493,27 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<bool>("EnableVacTest")
                         .HasColumnType("INTEGER");
 
+                    b.Property<double>("EnvHumidityMaxRh")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("EnvHumidityMinRh")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("EnvPressureMaxKpa")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("EnvPressureMinKpa")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("EnvTempMaxC")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("EnvTempMinC")
+                        .HasColumnType("REAL");
+
+                    b.Property<int>("EnvironmentRequirementMode")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("EtaTime")
                         .HasColumnType("INTEGER");
 
@@ -764,6 +1521,9 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("EtaTime3")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FlowUnit")
                         .HasColumnType("INTEGER");
 
                     b.Property<double>("FrequencyTolerancePct")
@@ -782,6 +1542,9 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("LineNum")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("MeasurementOnlyMode")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("ModelName")
@@ -828,6 +1591,9 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<double>("PHosize3")
                         .HasColumnType("REAL");
 
+                    b.Property<double>("PowerOffResetCurrentA")
+                        .HasColumnType("REAL");
+
                     b.Property<int>("PowerSupplyType")
                         .HasColumnType("INTEGER");
 
@@ -855,18 +1621,12 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<int>("Standard")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("StartCurrentHoldMs")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("StepOrder")
                         .IsRequired()
                         .HasColumnType("TEXT");
-
-                    b.Property<int>("SupplyMode")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("UnitIsCfm")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("UnitIsLiterPerSec")
-                        .HasColumnType("INTEGER");
 
                     b.Property<bool>("UseBarcode")
                         .HasColumnType("INTEGER");

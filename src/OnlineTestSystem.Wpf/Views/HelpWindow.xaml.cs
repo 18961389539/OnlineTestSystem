@@ -21,13 +21,15 @@ public partial class HelpWindow : Window
     private static readonly string[] PageTitleKeys =
     {
         "HelpPageTestBench", "HelpPageHistory", "HelpPageModels", "HelpPageCalibration",
-        "HelpPageSystem", "HelpPageDeviceOps", "HelpPageQuality", "HelpPageUsers"
+        "HelpPageSystem", "HelpPageDeviceOps", "HelpPageQuality", "HelpPageUsers",
+        "HelpPageDatabaseMaintenance"
     };
 
     private static readonly string[] PageBodyKeys =
     {
         "HelpTestBenchBody", "HelpHistoryBody", "HelpModelsBody", "HelpCalibrationBody",
-        "HelpSystemBody", "HelpDeviceOpsBody", "HelpQualityBody", "HelpUsersBody"
+        "HelpSystemBody", "HelpDeviceOpsBody", "HelpQualityBody", "HelpUsersBody",
+        "HelpDatabaseMaintenanceBody"
     };
 
     private static readonly (string TitleKey, string BodyKey)[] ExtraDocs =
@@ -54,7 +56,8 @@ public partial class HelpWindow : Window
     private static readonly string[] AreaKeys =
     {
         "HelpTestBenchAreas", "HelpHistoryAreas", "HelpModelsAreas", "HelpCalibrationAreas",
-        "HelpSystemAreas", "HelpDeviceOpsAreas", "HelpQualityAreas", "HelpUsersAreas"
+        "HelpSystemAreas", "HelpDeviceOpsAreas", "HelpQualityAreas", "HelpUsersAreas",
+        "HelpDatabaseMaintenanceAreas"
     };
 
     private sealed record DiagramBox(double X, double Y, double W, double H, string Label);
@@ -115,6 +118,13 @@ public partial class HelpWindow : Window
             new DiagramBox(0, 0, 290, 300, "①"),
             new DiagramBox(300, 0, 300, 145, "②"),
             new DiagramBox(300, 155, 300, 145, "③")
+        },
+        new[]
+        {
+            new DiagramBox(0, 0, 600, 40, "①"),
+            new DiagramBox(0, 50, 600, 60, "②"),
+            new DiagramBox(0, 120, 600, 80, "③"),
+            new DiagramBox(0, 210, 600, 80, "④")
         }
     };
 

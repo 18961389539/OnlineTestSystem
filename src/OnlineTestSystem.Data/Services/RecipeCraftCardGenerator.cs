@@ -1,5 +1,6 @@
 using ClosedXML.Excel;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Core.Services;
 using QuestPDF.Drawing;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -35,10 +36,7 @@ public sealed record RecipeCraftCardTexts(
     string DeclaredInputPower = "Declared input power",
     string DeclaredSuctionPower = "Declared suction power",
     string DeclaredEfficiency = "Declared efficiency",
-    string DeclaredTolerance = "Declared tolerance",
-    string SupplyAuto = "Auto",
-    string SupplyProgrammable = "Programmable",
-    string SupplyRelay = "Relay");
+    string DeclaredTolerance = "Declared tolerance");
 
 /// <summary>
 /// 单配方工艺卡：把步骤流程、孔板、分步限值与口径排版成一页可张贴/签字的确认单。
@@ -50,7 +48,9 @@ public sealed class RecipeCraftCardGenerator
     private static bool _fontInitialized;
     private static string _fontFamily = "Microsoft YaHei";
 
-    public void GeneratePdf(VacuumModelSetting model, RecipeCraftCardTexts texts, string path)
+    /// <param name="benchMode">工位供电模式（自动/继电器/程控）。继电器直供的工位工艺卡要写「继电器直供」，
+    /// 否则现场按工艺卡去接程控电源，接线与实际不符。</param>
+    public void GeneratePdf(VacuumModelSetting model, RecipeCraftCardTexts texts, string path, SupplyMode benchMode = SupplyMode.Programmable)
     {
         EnsureFont();
         QuestPDF.Settings.License = LicenseType.Community;
@@ -71,7 +71,7 @@ public sealed class RecipeCraftCardGenerator
                     col.Item().PaddingTop(5).Text(
                         $"{texts.Model}: {model.ModelName}    {texts.Line}: {model.LineNum}    {texts.Voltage}: {model.RotateVol:0.#} V    {texts.Frequency}: {model.RatedFrequencyHz:0.#} Hz");
                     col.Item().Text(StandardLine(model, texts));
-                    col.Item().Text(SupplyLine(model, texts));
+                    col.Item().Text(SupplyLine(model, texts, benchMode));
                     string? declared = DeclaredLine(model, texts);
                     if (declared != null) col.Item().Text(declared);
                 });
@@ -115,10 +115,7 @@ public sealed class RecipeCraftCardGenerator
                     });
 
                     col.Item().PaddingTop(10).Text(
-                        $"{texts.Caliber}: " +
-                        $"{(model.LegacyDivideMaxHBy3 ? "÷3" : "—")} · " +
-                        $"{texts.ItemLabels.GetValueOrDefault(JudgeItemKeys.InletPower, "P2")} " +
-                        $"{model.DcVoltageThreshold:0.#} V × {model.DcSeriesMultiplier:0.##}");
+                        $"{texts.Caliber}: {(model.LegacyDivideMaxHBy3 ? "÷3" : "—")}");
                     col.Item().Text($"{texts.LabelSize}: {model.LabelWidthMm:0.#} × {model.LabelHeightMm:0.#} mm");
                 });
 
@@ -127,7 +124,7 @@ public sealed class RecipeCraftCardGenerator
         }).GeneratePdf(path);
     }
 
-    public void GenerateExcel(VacuumModelSetting model, RecipeCraftCardTexts texts, string path)
+    public void GenerateExcel(VacuumModelSetting model, RecipeCraftCardTexts texts, string path, SupplyMode benchMode = SupplyMode.Programmable)
     {
         model.EnsureStepLimits();
         var rows = BuildRows(model, texts);
@@ -150,7 +147,7 @@ public sealed class RecipeCraftCardGenerator
 
         sheet.Cell(r, 1).Value = $"{texts.Frequency}: {model.RatedFrequencyHz:0.#} Hz";
         sheet.Cell(r, 3).Value = StandardLine(model, texts);
-        sheet.Cell(r, 5).Value = SupplyLine(model, texts);
+        sheet.Cell(r, 5).Value = SupplyLine(model, texts, benchMode);
         r++;
 
         string? declared = DeclaredLine(model, texts);
@@ -188,7 +185,6 @@ public sealed class RecipeCraftCardGenerator
 
         r++;
         sheet.Cell(r, 1).Value = $"{texts.Caliber}: {(model.LegacyDivideMaxHBy3 ? "÷3" : "—")}";
-        sheet.Cell(r, 3).Value = $"{model.DcVoltageThreshold:0.#} V × {model.DcSeriesMultiplier:0.##}";
         r++;
         sheet.Cell(r, 1).Value = $"{texts.LabelSize}: {model.LabelWidthMm:0.#} × {model.LabelHeightMm:0.#} mm";
         r += 2;
@@ -253,16 +249,16 @@ public sealed class RecipeCraftCardGenerator
         => $"{texts.Standard}: {TestStandardCatalog.Get(model.Standard).MethodName}    " +
            $"{texts.FlowUnit}: {FlowUnitConverter.Label(model.FlowUnit)}";
 
-    /// <summary>供电方式与电压/频率容差。</summary>
-    private static string SupplyLine(VacuumModelSetting model, RecipeCraftCardTexts texts)
+    /// <summary>供电设备与电压/频率容差。</summary>
+    private static string SupplyLine(VacuumModelSetting model, RecipeCraftCardTexts texts, SupplyMode benchMode)
     {
-        string mode = model.SupplyMode switch
-        {
-            SupplyMode.Programmable => texts.SupplyProgrammable,
-            SupplyMode.Relay => texts.SupplyRelay,
-            _ => texts.SupplyAuto
-        };
-        return $"{texts.Supply}: {mode}    " +
+        // 与主界面、引擎、报告共用同一个解析服务：电池产品即使原始字段写着交流，
+        // 工艺卡也必须写清楚实际走的是直流电源。
+        var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(
+            model,
+            HardwareAvailability.RecipeOnly with { Mode = benchMode });
+
+        return $"{texts.Supply}: {plan.DeviceName}    " +
                $"{texts.VoltageTolerance}: ±{model.VoltageTolerancePct:0.##}%    " +
                $"{texts.FrequencyTolerance}: ±{model.FrequencyTolerancePct:0.##}%";
     }

@@ -442,6 +442,16 @@
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                    Click="OnReportCenterClick"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnReportCenter}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipReportCenter}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{DynamicResource Icon.Report}" Width="14" Height="14" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource BtnReportCenter}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                     Click="OnPrintReportClick" IsEnabled="{Binding HasSelectedRecord}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnPrintReport}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipPrintReport}">

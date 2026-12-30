@@ -1,0 +1,140 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Core.Services;
+
+
+namespace OnlineTestSystem.Data.Services;
+
+/// <summary>
+/// 一次启动恢复的结果。所有字段都是「事实汇报」，界面据此提示，不做任何设备动作。
+/// </summary>
+public sealed record ResultRecoveryReport(
+    int PendingSaved,
+    int PendingRemaining,
+    string? PendingError,
+    int JournalRecordsRecovered,
+    int JournalAlreadyPersisted,
+    IReadOnlyList<TestRunJournalEntry> IncompleteTests,
+    IReadOnlyList<TestRunJournalEntry> ResultPendingTests,
+    string? Error)
+{
+    public bool HasIncompleteTests => IncompleteTests.Count > 0;
+
+    public bool HasPendingResults => PendingRemaining > 0 || ResultPendingTests.Count > 0;
+}
+
+/// <summary>
+/// 结果恢复服务：把「运行 Journal」与「文件待补存队列」对账后统一恢复。
+///
+/// 恢复顺序是刻意设计的：
+/// 1. 先处理 ResultPending Journal：测量已完成但结果尚未确认落库的记录，优先重新入队；
+/// 2. 再重放 PendingResultStore：数据库恢复后按 RecId 幂等写入；
+/// 3. 最后只汇报仍处于 Running 的未完成测试——这类运行没有可信测量结果，
+///    只能提示人工确认，绝不自动恢复设备动作，也绝不伪造一条测试记录。
+/// </summary>
+public sealed class ResultRecoveryService
+{
+    // 与 TestRunJournal 的序列化选项保持一致：枚举以字符串保存，日志可读且跨版本稳定。
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private readonly IDbContextFactory<Db.AppDbContext> _factory;
+    private readonly OnlineTestRepository _repo;
+    private readonly PendingResultStore _pending;
+    private readonly TestRunJournal _journal;
+
+    public ResultRecoveryService(
+        IDbContextFactory<Db.AppDbContext> factory,
+        OnlineTestRepository repo,
+        PendingResultStore pending,
+        TestRunJournal journal)
+    {
+        _factory = factory;
+        _repo = repo;
+        _pending = pending;
+        _journal = journal;
+    }
+
+    public async Task<ResultRecoveryReport> RecoverAsync(CancellationToken ct = default)
+    {
+        int recovered = 0;
+        int alreadyPersisted = 0;
+        string? error = null;
+
+        var unfinished = _journal.GetUnfinished();
+        foreach (var entry in unfinished.Where(x => x.State == TestRunJournalState.ResultPending))
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                if (string.IsNullOrWhiteSpace(entry.ResultJson))
+                    continue; // 保留在 ResultPendingTests 中，交由人工判断
+
+                var record = JsonSerializer.Deserialize<TestRecord>(entry.ResultJson, JsonOptions);
+                if (record == null || string.IsNullOrWhiteSpace(record.RecId))
+                    continue;
+
+                // 先查库：覆盖「数据库写入成功但进程在删除 Journal 之前崩溃」的场景。
+                await using (var db = await _factory.CreateDbContextAsync(ct))
+                {
+                    bool exists = await db.TestRecords.AsNoTracking()
+                        .AnyAsync(x => x.RecId == record.RecId, ct);
+                    if (exists)
+                    {
+                        await _journal.MarkCompletedAsync(record.RecId, ct);
+                        alreadyPersisted++;
+                        continue;
+                    }
+                }
+
+                // 库中没有：先把记录落到独立的待补存文件，确认文件存在后再删除 Journal。
+                await _pending.EnqueueAsync(record, ct);
+                await _journal.MarkCompletedAsync(record.RecId, ct);
+                recovered++;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // 数据库不可用不代表数据丢了：Journal 保留 ResultJson，下次启动继续尝试。
+                // 数据层不依赖 Serilog；错误原文随报告返回，由界面层写日志。
+                error ??= ex.Message;
+            }
+        }
+
+        // 重放文件队列。仓储方法本身按 RecId 幂等，重复执行不会多写正式记录。
+        PendingReplayResult replay;
+        try
+        {
+            replay = await _pending.ReplayAsync(
+                record => _repo.RecordTestResultAndUpdateStatsAsync(record, ct),
+                ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+
+            replay = new PendingReplayResult(0, _pending.Count(), ex);
+        }
+
+        var remaining = _journal.GetUnfinished();
+        return new ResultRecoveryReport(
+            PendingSaved: replay.Saved,
+            PendingRemaining: replay.Remaining,
+            PendingError: replay.Error?.Message,
+            JournalRecordsRecovered: recovered,
+            JournalAlreadyPersisted: alreadyPersisted,
+            IncompleteTests: remaining.Where(x => x.State == TestRunJournalState.Running).ToList(),
+            ResultPendingTests: remaining.Where(x => x.State == TestRunJournalState.ResultPending).ToList(),
+            Error: error ?? replay.Error?.Message);
+    }
+}

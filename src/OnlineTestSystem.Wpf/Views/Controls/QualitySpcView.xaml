@@ -1,0 +1,480 @@
+<UserControl x:Class="OnlineTestSystem.Wpf.Views.Controls.QualitySpcView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:OnlineTestSystem.Wpf"
+             xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls">
+    <UserControl.Resources>
+        <Style x:Key="QaSpcHint" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="QaSpcWarnHint" TargetType="TextBlock" BasedOn="{StaticResource QaSpcHint}">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+        </Style>
+        <Style x:Key="QaSpcCell" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <Style x:Key="QaSpcCellNum" TargetType="TextBlock" BasedOn="{StaticResource QaSpcCell}">
+            <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Numeric}" />
+            <Setter Property="TextAlignment" Value="Right" />
+        </Style>
+        <Style x:Key="QaSpcCellCritical" TargetType="TextBlock" BasedOn="{StaticResource QaSpcCellNum}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCritical}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="QaSpcCellAttention" TargetType="TextBlock" BasedOn="{StaticResource QaSpcCell}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding NeedsAttention}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="QaSpcGrid" TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="CanUserSortColumns" Value="True" />
+            <Setter Property="SelectionMode" Value="Single" />
+            <Setter Property="HeadersVisibility" Value="Column" />
+            <Setter Property="GridLinesVisibility" Value="Horizontal" />
+            <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+            <Setter Property="RowBackground" Value="{DynamicResource Brush.Surface}" />
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource Brush.SurfaceMuted}" />
+            <Setter Property="AlternationCount" Value="2" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Brush.Divider}" />
+            <Setter Property="ColumnHeaderHeight" Value="32" />
+            <Setter Property="RowHeight" Value="32" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+        </Style>
+        <Style x:Key="QaSpcTitle" TargetType="TextBlock" BasedOn="{StaticResource CardTitle}">
+            <Setter Property="Margin" Value="0" />
+        </Style>
+        <Style x:Key="QaSpcBar" TargetType="Border">
+            <Setter Property="Width" Value="3" />
+            <Setter Property="Height" Value="14" />
+            <Setter Property="CornerRadius" Value="1.5" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource Brush.Info}" />
+        </Style>
+        <Style x:Key="QaSpcChartTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+            <Setter Property="Margin" Value="0,12,0,2" />
+        </Style>
+        <Style x:Key="QaSpcBlockTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="0,12,0,0">
+            <!-- 错误 / 计算中 / 空数据 -->
+            <Border Background="{DynamicResource Brush.DangerSurface}"
+                    BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Md}" Padding="12,8" Margin="0,0,0,10"
+                    Visibility="{Binding HasError, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource Brush.DangerText}"
+                           FontWeight="SemiBold" TextWrapping="Wrap" />
+            </Border>
+
+            <Border Background="{DynamicResource Brush.InfoSurface}"
+                    BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Md}" Padding="12,8" Margin="0,0,0,10"
+                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding BusyText}" Foreground="{DynamicResource Brush.InfoDeep}"
+                               FontWeight="SemiBold" />
+                    <ProgressBar IsIndeterminate="True" Height="3" Margin="0,8,0,0"
+                                 Background="{DynamicResource Brush.Divider}"
+                                 Foreground="{DynamicResource Brush.Info}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Padding="20"
+                    Visibility="{Binding HasData, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
+                <controls:EmptyStateView Icon="{DynamicResource Icon.Quality}"
+                                         Title="{DynamicResource QaSpcEmptyTitle}"
+                                         Description="{Binding EmptyHint}" />
+            </Border>
+
+            <StackPanel Visibility="{Binding HasData, Converter={StaticResource BoolToVisibilityConverter}}">
+                <!-- 0. 数据口径与剔除范围 -->
+                <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Style="{StaticResource QaSpcBar}" />
+                                <TextBlock Text="{Binding ScopeText}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextPrimary}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="{DynamicResource QaSpcExportButton}"
+                                    Height="26" Padding="10,0" VerticalAlignment="Center"
+                                    Style="{StaticResource DialogButton}"
+                                    Command="{Binding ExportCsvCommand}" />
+                        </Grid>
+                        <TextBlock Text="{Binding ScopeHint}" Style="{StaticResource QaSpcHint}" Margin="11,4,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 1. 质量趋势预警 -->
+                <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                            <Border Style="{StaticResource QaSpcBar}" Background="{DynamicResource Brush.Warning}" />
+                            <TextBlock Text="{DynamicResource QaSpcWarnTitle}" Style="{StaticResource QaSpcTitle}" />
+                            <Border Background="{DynamicResource Brush.WarningSurface}"
+                                    BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Sm}" Padding="8,1" Margin="10,0,0,0"
+                                    Visibility="{Binding HasWarnings, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock Text="{Binding WarningCountText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           FontWeight="SemiBold" Foreground="{DynamicResource Brush.WarningText}" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="{Binding WarningHint}" Style="{StaticResource QaSpcHint}" Margin="0,0,0,8" />
+
+                        <ItemsControl ItemsSource="{Binding TrendWarnings}"
+                                      Visibility="{Binding HasWarnings, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource Brush.WarningSurface}"
+                                            BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1"
+                                            CornerRadius="{StaticResource Radius.Md}" Padding="12,8" Margin="0,0,0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Brush.WarningText}" />
+                                                <TextBlock Text="{Binding MetricText}" Style="{StaticResource QaSpcHint}" Margin="0,4,0,0" />
+                                                <TextBlock Text="{Binding ScopeText}" Style="{StaticResource QaSpcHint}" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                <Button Content="{DynamicResource QaSpcWarnOpenChart}" Height="26" Padding="10,0"
+                                                        Style="{StaticResource DialogButton}" Margin="0,0,6,0"
+                                                        Command="{Binding DataContext.OpenWarningCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}" />
+                                                <Button Content="{DynamicResource QaSpcWarnDrill}" Height="26" Padding="10,0"
+                                                        Style="{StaticResource DialogButton}"
+                                                        Command="{Binding DataContext.DrillDownWarningCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="{Binding WarningEmptyText}" Style="{StaticResource QaSpcHint}"
+                                   Visibility="{Binding HasWarnings, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 2. 分组与测量项选择 -->
+                <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{DynamicResource QaSpcGroupFilterLabel}" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
+                            <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}"
+                                      DisplayMemberPath="DisplayText" MinWidth="320" MaxWidth="460" Height="30" />
+                            <TextBlock Text="{DynamicResource QaSpcItemFilterLabel}" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource Brush.TextSecondary}" Margin="18,0,8,0" />
+                            <ComboBox ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}"
+                                      DisplayMemberPath="DisplayText" MinWidth="200" MaxWidth="300" Height="30" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding GroupSummaryText}" Style="{StaticResource QaSpcHint}" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 无可用测量项提示 -->
+                <Border Style="{StaticResource Card}" Padding="20"
+                        Visibility="{Binding HasItem, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
+                    <TextBlock Text="{Binding ItemEmptyText}" Style="{StaticResource QaSpcHint}" />
+                </Border>
+
+                <StackPanel Visibility="{Binding HasItem, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <!-- 3. 过程能力与正态性（规格限口径） -->
+                    <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                                <Border Style="{StaticResource QaSpcBar}" />
+                                <TextBlock Text="{DynamicResource QaSpcSectionCapability}" Style="{StaticResource QaSpcTitle}" />
+                            </StackPanel>
+
+                            <TextBlock Text="{Binding SampleWarningText}" Style="{StaticResource QaSpcWarnHint}"
+                                       FontWeight="SemiBold" Margin="0,0,0,6"
+                                       Visibility="{Binding HasSampleWarning, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                            <TextBlock Text="{Binding CapabilityText}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding SigmaText}" Style="{StaticResource QaSpcHint}" Margin="0,0,0,8" />
+
+                            <!-- 规格限 vs 统计控制限：分块并列展示，避免混用 -->
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Background="{DynamicResource Brush.WarningSurface}"
+                                        BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1"
+                                        CornerRadius="{StaticResource Radius.Md}" Padding="10,8">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource QaSpcSpecTitle}" Style="{StaticResource QaSpcBlockTitle}"
+                                                   Foreground="{DynamicResource Brush.WarningText}" />
+                                        <TextBlock Text="{Binding SpecLimitText}" TextWrapping="Wrap"
+                                                   FontSize="{DynamicResource FontSize.Caption}"
+                                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="2" Background="{DynamicResource Brush.InfoSurface}"
+                                        BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                                        CornerRadius="{StaticResource Radius.Md}" Padding="10,8">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource QaSpcControlTitle}" Style="{StaticResource QaSpcBlockTitle}"
+                                                   Foreground="{DynamicResource Brush.InfoDeep}" />
+                                        <TextBlock Text="{Binding ControlLimitText}" TextWrapping="Wrap"
+                                                   FontSize="{DynamicResource FontSize.Caption}"
+                                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <TextBlock Text="{Binding NormalityText}" TextWrapping="Wrap"
+                                       FontSize="{DynamicResource FontSize.Caption}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding NormalityAttention}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 4. 控制图（统计控制限口径） -->
+                    <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,2">
+                                <Border Style="{StaticResource QaSpcBar}" />
+                                <TextBlock Text="{DynamicResource QaSpcSectionCharts}" Style="{StaticResource QaSpcTitle}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding ChartHeadingText}" FontWeight="SemiBold" Margin="11,2,0,0"
+                                       Foreground="{DynamicResource Brush.TextPrimary}" />
+                            <TextBlock Text="{Binding ChartLegendText}" Style="{StaticResource QaSpcHint}" Margin="11,2,0,0" />
+
+                            <!-- I-MR -->
+                            <TextBlock Text="{DynamicResource QaSpcChartI}" Style="{StaticResource QaSpcChartTitle}" />
+                            <TextBlock Text="{Binding IndividualHint}" Style="{StaticResource QaSpcWarnHint}"
+                                       Margin="0,0,0,2"
+                                       Visibility="{Binding HasIndividualHint, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <controls:SpcPlotChart Series="{Binding ISeries}" Lsl="{Binding SelectedLsl}"
+                                                   Usl="{Binding SelectedUsl}" Height="190" />
+
+                            <TextBlock Text="{DynamicResource QaSpcChartMR}" Style="{StaticResource QaSpcChartTitle}" Margin="0,6,0,2" />
+                            <controls:SpcPlotChart Series="{Binding MrSeries}" Lsl="{Binding SelectedLsl}"
+                                                   Usl="{Binding SelectedUsl}" Height="160" />
+
+                            <!-- X̄-R -->
+                            <TextBlock Text="{DynamicResource QaSpcChartXbar}" Style="{StaticResource QaSpcChartTitle}" />
+                            <TextBlock Text="{Binding XbarHint}" Style="{StaticResource QaSpcWarnHint}" Margin="0,0,0,2"
+                                       Visibility="{Binding HasXbarHint, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <StackPanel Visibility="{Binding HasXbarCharts, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <controls:SpcPlotChart Series="{Binding XbarSeries}" Lsl="{Binding SelectedLsl}"
+                                                       Usl="{Binding SelectedUsl}" Height="170" />
+                                <TextBlock Text="{DynamicResource QaSpcChartR}" Style="{StaticResource QaSpcChartTitle}" Margin="0,6,0,2" />
+                                <controls:SpcPlotChart Series="{Binding RangeSeries}" Lsl="{Binding SelectedLsl}"
+                                                       Usl="{Binding SelectedUsl}" Height="150" />
+                            </StackPanel>
+
+                            <!-- EWMA -->
+                            <TextBlock Text="{DynamicResource QaSpcChartEwma}" Style="{StaticResource QaSpcChartTitle}" />
+                            <TextBlock Text="{Binding EwmaHint}" Style="{StaticResource QaSpcWarnHint}" Margin="0,0,0,2"
+                                       Visibility="{Binding HasChartSampleHint, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <controls:SpcPlotChart Series="{Binding EwmaSeries}" Lsl="{Binding SelectedLsl}"
+                                                   Usl="{Binding SelectedUsl}" Height="160" />
+
+                            <!-- CUSUM -->
+                            <TextBlock Text="{DynamicResource QaSpcChartCusum}" Style="{StaticResource QaSpcChartTitle}" />
+                            <TextBlock Text="{Binding CusumHint}" Style="{StaticResource QaSpcWarnHint}" Margin="0,0,0,2"
+                                       Visibility="{Binding HasChartSampleHint, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <controls:SpcPlotChart Series="{Binding CusumSeries}" Height="150" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 5. 异常点（可下钻） -->
+                    <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                                <Border Style="{StaticResource QaSpcBar}" Background="{DynamicResource Brush.Danger}" />
+                                <TextBlock Text="{DynamicResource QaSpcSectionViolations}" Style="{StaticResource QaSpcTitle}" />
+                                <Border Background="{DynamicResource Brush.DangerSurface}"
+                                        BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
+                                        CornerRadius="{StaticResource Radius.Sm}" Padding="8,1" Margin="10,0,0,0"
+                                        Visibility="{Binding HasViolations, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock Text="{Binding ViolationCountText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="SemiBold" Foreground="{DynamicResource Brush.DangerText}" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{Binding ViolationHint}" Style="{StaticResource QaSpcHint}" Margin="0,0,0,8" />
+
+                            <DataGrid ItemsSource="{Binding Violations}" Style="{StaticResource QaSpcGrid}"
+                                      MaxHeight="260"
+                                      Visibility="{Binding HasViolations, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColChart]}"
+                                                        Width="68" Binding="{Binding ChartText}" ElementStyle="{StaticResource QaSpcCell}" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColRule]}"
+                                                        Width="130" Binding="{Binding RuleText}" ElementStyle="{StaticResource QaSpcCell}" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColTime]}"
+                                                        Width="118" Binding="{Binding TimeText}" ElementStyle="{StaticResource QaSpcCellNum}" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColValue]}"
+                                                        Width="110" Binding="{Binding ValueText}" ElementStyle="{StaticResource QaSpcCellCritical}" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColLimit]}"
+                                                        Width="130" Binding="{Binding LimitText}" ElementStyle="{StaticResource QaSpcCellNum}" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColRecord]}"
+                                                        Width="*" Binding="{Binding RecordId}" ElementStyle="{StaticResource QaSpcCell}" />
+                                    <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColAction]}"
+                                                            Width="120">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Button Height="26" Padding="8,0" HorizontalAlignment="Center"
+                                                        Style="{StaticResource DialogButton}"
+                                                        Content="{DynamicResource QaSpcViewRecord}"
+                                                        Command="{Binding DataContext.DrillDownViolationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+
+                            <TextBlock Text="{Binding ViolationEmptyText}" Style="{StaticResource QaSpcHint}"
+                                       Visibility="{Binding HasViolations, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 6. 相关性分析 -->
+                <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                            <Border Style="{StaticResource QaSpcBar}" />
+                            <TextBlock Text="{DynamicResource QaSpcSectionCorrelation}" Style="{StaticResource QaSpcTitle}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding CorrelationHint}" Style="{StaticResource QaSpcHint}" Margin="0,0,0,8" />
+                        <DataGrid ItemsSource="{Binding Correlations}" Style="{StaticResource QaSpcGrid}"
+                                  Visibility="{Binding HasCorrelations, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColPair]}"
+                                                    Width="200" Binding="{Binding PairText}" ElementStyle="{StaticResource QaSpcCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSamples]}"
+                                                    Width="80" Binding="{Binding CountText}" ElementStyle="{StaticResource QaSpcCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColR]}"
+                                                    Width="90" Binding="{Binding RText}" ElementStyle="{StaticResource QaSpcCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColP]}"
+                                                    Width="90" Binding="{Binding PText}" ElementStyle="{StaticResource QaSpcCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColStrength]}"
+                                                    Width="*" Binding="{Binding StrengthText}" ElementStyle="{StaticResource QaSpcCellAttention}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 7. 班次对比 -->
+                <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                            <Border Style="{StaticResource QaSpcBar}" />
+                            <TextBlock Text="{DynamicResource QaSpcSectionShift}" Style="{StaticResource QaSpcTitle}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding ShiftHint}" Style="{StaticResource QaSpcHint}" Margin="0,0,0,8" />
+
+                        <DataGrid ItemsSource="{Binding ShiftRows}" Style="{StaticResource QaSpcGrid}"
+                                  Visibility="{Binding HasShifts, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColShift]}"
+                                                    Width="80" Binding="{Binding ShiftText}" ElementStyle="{StaticResource QaSpcCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSamples]}"
+                                                    Width="80" Binding="{Binding TotalText}" ElementStyle="{StaticResource QaSpcCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColYield]}"
+                                                    Width="140" Binding="{Binding YieldText}" ElementStyle="{StaticResource QaSpcCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColMeans]}"
+                                                    Width="*" Binding="{Binding ItemsText}" ElementStyle="{StaticResource QaSpcCell}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <TextBlock Text="{Binding ShiftDeltaTitle}" Style="{StaticResource QaSpcBlockTitle}" Margin="0,10,0,4"
+                                   Visibility="{Binding HasShiftDeltas, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <DataGrid ItemsSource="{Binding ShiftDeltas}" Style="{StaticResource QaSpcGrid}"
+                                  Visibility="{Binding HasShiftDeltas, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColItem]}"
+                                                    Width="150" Binding="{Binding LabelText}" ElementStyle="{StaticResource QaSpcCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColDay]}"
+                                                    Width="110" Binding="{Binding DayText}" ElementStyle="{StaticResource QaSpcCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColNight]}"
+                                                    Width="110" Binding="{Binding NightText}" ElementStyle="{StaticResource QaSpcCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaSpcColDelta]}"
+                                                    Width="*" Binding="{Binding DeltaText}" ElementStyle="{StaticResource QaSpcCellNum}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 8. 分组 NG Pareto -->
+                <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                            <Border Style="{StaticResource QaSpcBar}" />
+                            <TextBlock Text="{DynamicResource QaSpcSectionPareto}" Style="{StaticResource QaSpcTitle}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding ParetoHint}" Style="{StaticResource QaSpcHint}" Margin="0,0,0,8" />
+                        <DataGrid ItemsSource="{Binding Pareto}" Style="{StaticResource QaSpcGrid}"
+                                  Visibility="{Binding HasPareto, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColItem]}"
+                                                    Width="*" Binding="{Binding Label}" ElementStyle="{StaticResource QaSpcCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCount]}"
+                                                    Width="90" Binding="{Binding CountText}" ElementStyle="{StaticResource QaSpcCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColPercent]}"
+                                                    Width="90" Binding="{Binding PercentText}" ElementStyle="{StaticResource QaSpcCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCumulative]}"
+                                                    Width="90" Binding="{Binding CumulativeText}" ElementStyle="{StaticResource QaSpcCellNum}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="{Binding ParetoEmptyText}" Style="{StaticResource QaSpcHint}"
+                                   Visibility="{Binding HasPareto, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

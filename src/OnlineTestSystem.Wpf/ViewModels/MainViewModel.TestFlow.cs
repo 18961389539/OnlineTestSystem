@@ -24,6 +24,7 @@ public partial class MainViewModel
     {
         if (IsMockMode)
         {
+            _recordSaveResults[record.RecId] = DataSaveStatus.Pending;
             // Mock 模式绝不写测试记录与产量统计：
             // 否则产线忘记关模拟，操作工点一下就能「测」出 OK/NG 并污染真实数据与良率。
             Log.Warning("Mock mode active: TestRecord {RecId} NOT persisted (result={Result})", record.RecId, record.TestValue);
@@ -46,6 +47,8 @@ public partial class MainViewModel
         Application.Current?.Dispatcher.Invoke(() =>
             ResultPersistenceStatus = ResultSaveState.Pending);
         var outcome = await _results.SaveAsync(record, _activeShiftSerialNumber ?? SerialNumber);
+        // 真实落库结果立即登记，供引擎在回调结束后交给 IProductReleasePolicy 评估是否放行。
+        _recordSaveResults[record.RecId] = outcome.Persisted ? DataSaveStatus.Saved : DataSaveStatus.Failed;
         if (outcome.Persisted && outcome.Statistics != null)
         {
             Application.Current?.Dispatcher.Invoke(() =>
@@ -88,6 +91,13 @@ public partial class MainViewModel
                 RefreshPendingCount();
                 RefreshReadiness();
             });
+
+            // 库写失败且待补存文件也没落成：此时结果没有任何可靠落点。
+            // 必须把异常抛回 TestEngine，让 ResultPending Journal 保留完整结果快照，
+            // 下一次启动由 ResultRecoveryService 重新入队，而不是把这条记录静默丢掉。
+            if (outcome.PendingCount == 0)
+                throw new InvalidOperationException(
+                    $"TestRecord {record.RecId} could not be saved and could not be queued for retry.");
         }
     }
 
@@ -164,6 +174,8 @@ public partial class MainViewModel
     private async Task RetryPendingSaveAsync()
     {
         await ReplayPendingRecordsAsync();
+        // 若当前测试台产品之前因保存失败未放行，补存落库后按统一策略重新评估（不会豁免其他禁止项）。
+        await TryReleaseCurrentAfterSaveRetryAsync();
         if (!HasRecordSaveError)
         {
             if (ResultPersistenceStatus == ResultSaveState.Failed)

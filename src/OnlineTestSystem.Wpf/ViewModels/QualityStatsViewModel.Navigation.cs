@@ -63,7 +63,6 @@ public sealed partial class QualityStatsViewModel
             LineNum: _summary.LineNum,
             ItemKey: item.ItemKey,
             SpecVersionKey: item.SpecVersionKey,
-            LegacySpecOnly: item.LegacySpecOnly,
             Standard: _summary.Standard));
     }
 
@@ -104,6 +103,9 @@ public sealed partial class QualityStatsViewModel
 
     [RelayCommand]
     private void ShowAdvancedTab() => SelectedTabIndex = 4;
+
+    [RelayCommand]
+    private void ShowSpcTab() => SelectedTabIndex = 5;
 
     [RelayCommand]
     private void OpenAlertCapability() => NavigateToAlertContext(2);

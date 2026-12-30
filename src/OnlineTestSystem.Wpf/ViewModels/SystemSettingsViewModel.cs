@@ -19,6 +19,7 @@ public partial class SystemSettingsViewModel : ObservableObject
     private readonly SerialDeviceDetector _detector;
     private readonly LabelPrintService? _labelPrinter;
     private readonly AuditLogger? _audit;
+    private readonly ProfessionalReportService? _reportService;
     private readonly HashSet<string> _detectedPorts = new(StringComparer.OrdinalIgnoreCase);
     private bool _isLoading;
 
@@ -35,17 +36,20 @@ public partial class SystemSettingsViewModel : ObservableObject
     [ObservableProperty] private string _comPowerSupply = "COM5";
     [ObservableProperty] private string _comAcPowerSource = "COM6";
     [ObservableProperty] private bool _enableTempHumiSensor;
-    [ObservableProperty] private bool _enablePowerSupply;
-    [ObservableProperty] private bool _enableAcPowerSource;
+    [ObservableProperty] private bool _enablePowerSupply = true;
+    [ObservableProperty] private bool _enableAcPowerSource = true;
 
-    // ── IO 卡通道映射（功能 → Y/X 通道号，1..8）──
+    /// <summary>环境处理策略下拉：0 = 严格，1 = 生产，2 = 工程；Mock 自动按模拟处理。</summary>
+    [ObservableProperty] private int _environmentPolicyIndex = 1;
+
+    // ── IO 卡通道映射（功能 → Y/X 通道号：输出 1..16，输入 1..8）──
     public IReadOnlyList<int> IoOutputChannelNumbers { get; } = Enumerable.Range(1, IoChannelMapping.OutputChannelCount).ToArray();
     public IReadOnlyList<int> IoInputChannelNumbers { get; } = Enumerable.Range(1, IoChannelMapping.InputChannelCount).ToArray();
 
-    [ObservableProperty] private int _ioDcPowerChannel = 1;
-    [ObservableProperty] private int _ioAcPowerChannel = 2;
     [ObservableProperty] private int _ioOpenCylinderChannel = 3;
     [ObservableProperty] private int _ioEtaCylinderChannel = 4;
+    [ObservableProperty] private int _ioEtaCylinder2Channel = 9;
+    [ObservableProperty] private int _ioEtaCylinder3Channel = 10;
     [ObservableProperty] private int _ioYellowLightChannel = 5;
     [ObservableProperty] private int _ioGreenLightChannel = 6;
     [ObservableProperty] private int _ioRedLightChannel = 7;
@@ -58,6 +62,26 @@ public partial class SystemSettingsViewModel : ObservableObject
     [ObservableProperty] private string _selectedLanguage = "zh-CN";
     [ObservableProperty] private string _labelPrinterName = string.Empty;
     [ObservableProperty] private bool _isResultSoundEnabled = App.IsResultSoundEnabled;
+
+    // ── 专业报告抬头与追溯信息 ──────────────────────────────────────────
+    [ObservableProperty] private string _reportCompanyName = string.Empty;
+    [ObservableProperty] private string _reportCompanyAddress = string.Empty;
+    [ObservableProperty] private string _reportCompanyContact = string.Empty;
+    [ObservableProperty] private string _reportLogoPath = string.Empty;
+    [ObservableProperty] private string _reportDeviceCode = string.Empty;
+    [ObservableProperty] private string _reportStationCode = string.Empty;
+    [ObservableProperty] private string _reportLineCode = string.Empty;
+    [ObservableProperty] private string _reportIoModel = string.Empty;
+    [ObservableProperty] private string _reportIoSerialNumber = string.Empty;
+    [ObservableProperty] private string _reportPowerMeterModel = string.Empty;
+    [ObservableProperty] private string _reportPowerMeterSerialNumber = string.Empty;
+    [ObservableProperty] private string _reportPressureMeterModel = string.Empty;
+    [ObservableProperty] private string _reportPressureMeterSerialNumber = string.Empty;
+    [ObservableProperty] private string _reportTempHumiModel = string.Empty;
+    [ObservableProperty] private string _reportTempHumiSerialNumber = string.Empty;
+    [ObservableProperty] private string _reportStandardVersion = string.Empty;
+    [ObservableProperty] private string _reportMethodNumber = string.Empty;
+    [ObservableProperty] private string _reportNoPrefix = "RPT";
 
     partial void OnIsResultSoundEnabledChanged(bool value) => App.SetResultSoundEnabled(value);
 
@@ -101,13 +125,15 @@ public partial class SystemSettingsViewModel : ObservableObject
         HardwareManager? hardware = null,
         LabelPrintService? labelPrinter = null,
         AuditLogger? audit = null,
-        SerialDeviceDetector? detector = null)
+        SerialDeviceDetector? detector = null,
+        ProfessionalReportService? reportService = null)
     {
         _repo = repo;
         _hardware = hardware;
         _detector = detector ?? hardware?.Detector ?? new SerialDeviceDetector();
         _labelPrinter = labelPrinter;
         _audit = audit;
+        _reportService = reportService;
 
         PropertyChanged += (_, e) =>
         {
@@ -161,13 +187,19 @@ public partial class SystemSettingsViewModel : ObservableObject
             EnableTempHumiSensor = runtime.EnableTempHumiSensor;
             EnablePowerSupply = runtime.EnablePowerSupply;
             EnableAcPowerSource = runtime.EnableAcPowerSource;
+            EnvironmentPolicyIndex = runtime.EnvironmentProcessingPolicy switch
+            {
+                EnvironmentPolicy.Strict => 0,
+                EnvironmentPolicy.Engineering => 2,
+                _ => 1
+            };
             PowerSupplyProtocolIndex = runtime.PowerSupplyProtocol == PowerSupplyProtocol.Scpi ? 1 : 0;
 
             var ioMap = IoChannelMapping.FromJson(runtime.IoChannelMapJson);
-            IoDcPowerChannel = ioMap.DcPower;
-            IoAcPowerChannel = ioMap.AcPower;
             IoOpenCylinderChannel = ioMap.OpenCylinder;
             IoEtaCylinderChannel = ioMap.EtaCylinder;
+            IoEtaCylinder2Channel = ioMap.EtaCylinder2;
+            IoEtaCylinder3Channel = ioMap.EtaCylinder3;
             IoYellowLightChannel = ioMap.YellowLight;
             IoGreenLightChannel = ioMap.GreenLight;
             IoRedLightChannel = ioMap.RedLight;
@@ -177,6 +209,29 @@ public partial class SystemSettingsViewModel : ObservableObject
             IoRightStartChannel = ioMap.RightStart;
             SelectedLanguage = runtime.Language;
             LabelPrinterName = runtime.LabelPrinterName ?? string.Empty;
+
+            if (_reportService != null)
+            {
+                var profile = await _reportService.GetStationProfileAsync();
+                ReportCompanyName = profile.CompanyName;
+                ReportCompanyAddress = profile.CompanyAddress;
+                ReportCompanyContact = profile.CompanyContact;
+                ReportLogoPath = profile.LogoPath;
+                ReportDeviceCode = profile.DeviceCode;
+                ReportStationCode = profile.StationCode;
+                ReportLineCode = profile.LineCode;
+                ReportIoModel = profile.IoModel;
+                ReportIoSerialNumber = profile.IoSerialNumber;
+                ReportPowerMeterModel = profile.PowerMeterModel;
+                ReportPowerMeterSerialNumber = profile.PowerMeterSerialNumber;
+                ReportPressureMeterModel = profile.PressureMeterModel;
+                ReportPressureMeterSerialNumber = profile.PressureMeterSerialNumber;
+                ReportTempHumiModel = profile.TempHumiModel;
+                ReportTempHumiSerialNumber = profile.TempHumiSerialNumber;
+                ReportStandardVersion = profile.StandardVersion;
+                ReportMethodNumber = profile.MethodNumber;
+                ReportNoPrefix = profile.ReportNoPrefix;
+            }
 
             RefreshDetectedPorts();
             RefreshPrinters();
@@ -245,6 +300,7 @@ public partial class SystemSettingsViewModel : ObservableObject
         try
         {
             await _repo.SaveRuntimeSettingsWithAuditAsync(current, audit);
+            await SaveReportProfileAsync();
         }
         catch (Exception ex)
         {
@@ -264,12 +320,38 @@ public partial class SystemSettingsViewModel : ObservableObject
 
     public void ShowValidationNotice(string message) => SetStatusNotice(message, isError: true);
 
+    /// <summary>报告抬头是独立表；与运行设置一起保存，避免用户点一次保存只生效一半。</summary>
+    private async Task SaveReportProfileAsync()
+    {
+        if (_reportService == null) return;
+        var profile = await _reportService.GetStationProfileAsync();
+        profile.CompanyName = ReportCompanyName.Trim();
+        profile.CompanyAddress = ReportCompanyAddress.Trim();
+        profile.CompanyContact = ReportCompanyContact.Trim();
+        profile.LogoPath = ReportLogoPath.Trim();
+        profile.DeviceCode = ReportDeviceCode.Trim();
+        profile.StationCode = ReportStationCode.Trim();
+        profile.LineCode = ReportLineCode.Trim();
+        profile.IoModel = ReportIoModel.Trim();
+        profile.IoSerialNumber = ReportIoSerialNumber.Trim();
+        profile.PowerMeterModel = ReportPowerMeterModel.Trim();
+        profile.PowerMeterSerialNumber = ReportPowerMeterSerialNumber.Trim();
+        profile.PressureMeterModel = ReportPressureMeterModel.Trim();
+        profile.PressureMeterSerialNumber = ReportPressureMeterSerialNumber.Trim();
+        profile.TempHumiModel = ReportTempHumiModel.Trim();
+        profile.TempHumiSerialNumber = ReportTempHumiSerialNumber.Trim();
+        profile.StandardVersion = ReportStandardVersion.Trim();
+        profile.MethodNumber = ReportMethodNumber.Trim();
+        profile.ReportNoPrefix = ReportNoPrefix.Trim();
+        await _reportService.SaveStationProfileAsync(profile);
+    }
+
     private IoChannelMapping BuildIoChannelMapping() => new()
     {
-        DcPower = IoDcPowerChannel,
-        AcPower = IoAcPowerChannel,
         OpenCylinder = IoOpenCylinderChannel,
         EtaCylinder = IoEtaCylinderChannel,
+        EtaCylinder2 = IoEtaCylinder2Channel,
+        EtaCylinder3 = IoEtaCylinder3Channel,
         YellowLight = IoYellowLightChannel,
         GreenLight = IoGreenLightChannel,
         RedLight = IoRedLightChannel,
@@ -308,6 +390,12 @@ public partial class SystemSettingsViewModel : ObservableObject
         settings.EnableTempHumiSensor = EnableTempHumiSensor;
         settings.EnablePowerSupply = EnablePowerSupply;
         settings.EnableAcPowerSource = EnableAcPowerSource;
+        settings.EnvironmentProcessingPolicy = EnvironmentPolicyIndex switch
+        {
+            0 => EnvironmentPolicy.Strict,
+            2 => EnvironmentPolicy.Engineering,
+            _ => EnvironmentPolicy.Production
+        };
         settings.PowerSupplyProtocol = CurrentPowerSupplyProtocol;
         settings.IoChannelMapJson = BuildIoChannelMapping().ToJson();
         settings.Language = SelectedLanguage;

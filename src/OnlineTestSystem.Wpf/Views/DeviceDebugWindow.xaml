@@ -189,6 +189,10 @@
                     <StackPanel>
                         <TextBlock Text="{DynamicResource GrpProgrammableSupply}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
 
+                        <!-- 当前配方的供电方案：与主界面、引擎、报告同源 -->
+                        <TextBlock Text="{Binding SupplyPlanText}" Style="{StaticResource FieldLabel}"
+                                   Margin="0,0,0,8" TextWrapping="Wrap" />
+
                         <WrapPanel Margin="0,0,0,8">
                             <StackPanel Margin="0,0,10,0">
                                 <TextBlock Text="{DynamicResource LblSupplyVoltage}" Style="{StaticResource FieldLabel}" Margin="0,0,0,2" />
@@ -307,6 +311,14 @@
                                     <RowDefinition Height="32" />
                                     <RowDefinition Height="32" />
                                     <RowDefinition Height="32" />
+                                    <RowDefinition Height="32" />
+                                    <RowDefinition Height="32" />
+                                    <RowDefinition Height="32" />
+                                    <RowDefinition Height="32" />
+                                    <RowDefinition Height="32" />
+                                    <RowDefinition Height="32" />
+                                    <RowDefinition Height="32" />
+                                    <RowDefinition Height="32" />
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -385,6 +397,78 @@
                                 <TextBlock Grid.Row="7" Grid.Column="2" Text="{Binding Channel8State, Converter={StaticResource ChannelStateTextConverter}}"
                                            Foreground="{Binding Channel8State, Converter={StaticResource ChannelStateBrushConverter}}"
                                            FontWeight="Bold" TextAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding Channel8State}" />
+
+                                <TextBlock Grid.Row="8" Grid.Column="0" Text="{Binding Channel9Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel9Label}" />
+                                <ToggleButton Grid.Row="8" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              IsChecked="{Binding IsChannel9On, Mode=OneWay}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="9" />
+                                <TextBlock Grid.Row="8" Grid.Column="2" Text="{Binding Channel9State, Converter={StaticResource ChannelStateTextConverter}}"
+                                           Foreground="{Binding Channel9State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                           FontWeight="Bold" TextAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding Channel9State}" />
+
+                                <TextBlock Grid.Row="9" Grid.Column="0" Text="{Binding Channel10Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel10Label}" />
+                                <ToggleButton Grid.Row="9" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              IsChecked="{Binding IsChannel10On, Mode=OneWay}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="10" />
+                                <TextBlock Grid.Row="9" Grid.Column="2" Text="{Binding Channel10State, Converter={StaticResource ChannelStateTextConverter}}"
+                                           Foreground="{Binding Channel10State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                           FontWeight="Bold" TextAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding Channel10State}" />
+
+                                <TextBlock Grid.Row="10" Grid.Column="0" Text="{Binding Channel11Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel11Label}" />
+                                <ToggleButton Grid.Row="10" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              IsChecked="{Binding IsChannel11On, Mode=OneWay}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="11" />
+                                <TextBlock Grid.Row="10" Grid.Column="2" Text="{Binding Channel11State, Converter={StaticResource ChannelStateTextConverter}}"
+                                           Foreground="{Binding Channel11State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                           FontWeight="Bold" TextAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding Channel11State}" />
+
+                                <TextBlock Grid.Row="11" Grid.Column="0" Text="{Binding Channel12Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel12Label}" />
+                                <ToggleButton Grid.Row="11" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              IsChecked="{Binding IsChannel12On, Mode=OneWay}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="12" />
+                                <TextBlock Grid.Row="11" Grid.Column="2" Text="{Binding Channel12State, Converter={StaticResource ChannelStateTextConverter}}"
+                                           Foreground="{Binding Channel12State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                           FontWeight="Bold" TextAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding Channel12State}" />
+
+                                <TextBlock Grid.Row="12" Grid.Column="0" Text="{Binding Channel13Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel13Label}" />
+                                <ToggleButton Grid.Row="12" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              IsChecked="{Binding IsChannel13On, Mode=OneWay}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="13" />
+                                <TextBlock Grid.Row="12" Grid.Column="2" Text="{Binding Channel13State, Converter={StaticResource ChannelStateTextConverter}}"
+                                           Foreground="{Binding Channel13State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                           FontWeight="Bold" TextAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding Channel13State}" />
+
+                                <TextBlock Grid.Row="13" Grid.Column="0" Text="{Binding Channel14Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel14Label}" />
+                                <ToggleButton Grid.Row="13" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              IsChecked="{Binding IsChannel14On, Mode=OneWay}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="14" />
+                                <TextBlock Grid.Row="13" Grid.Column="2" Text="{Binding Channel14State, Converter={StaticResource ChannelStateTextConverter}}"
+                                           Foreground="{Binding Channel14State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                           FontWeight="Bold" TextAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding Channel14State}" />
+
+                                <TextBlock Grid.Row="14" Grid.Column="0" Text="{Binding Channel15Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel15Label}" />
+                                <ToggleButton Grid.Row="14" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              IsChecked="{Binding IsChannel15On, Mode=OneWay}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="15" />
+                                <TextBlock Grid.Row="14" Grid.Column="2" Text="{Binding Channel15State, Converter={StaticResource ChannelStateTextConverter}}"
+                                           Foreground="{Binding Channel15State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                           FontWeight="Bold" TextAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding Channel15State}" />
+
+                                <TextBlock Grid.Row="15" Grid.Column="0" Text="{Binding Channel16Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel16Label}" />
+                                <ToggleButton Grid.Row="15" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              IsChecked="{Binding IsChannel16On, Mode=OneWay}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="16" />
+                                <TextBlock Grid.Row="15" Grid.Column="2" Text="{Binding Channel16State, Converter={StaticResource ChannelStateTextConverter}}"
+                                           Foreground="{Binding Channel16State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                           FontWeight="Bold" TextAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding Channel16State}" />
                             </Grid>
 
                             <!-- 输入通道状态（FC02）与输出回读（FC01） -->

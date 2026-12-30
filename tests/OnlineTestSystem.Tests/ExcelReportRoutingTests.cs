@@ -45,7 +45,8 @@ public class ExcelReportRoutingTests : IDisposable
             TestQ1 = 74.2,
             ExportAirWatts = 48.2,
             TestValue = "OK",
-            AddTime = new DateTime(2026, 12, 30, 10, 20, 30)
+            AddTime = new DateTime(2026, 12, 30, 10, 20, 30),
+            SpecSnapshotJson = Snap(TestStandard.US)
         };
         string output = Path.Combine(_tempDir, "us.xlsx");
 
@@ -95,7 +96,8 @@ public class ExcelReportRoutingTests : IDisposable
             TestEta = 30,
             TestVacuum = 5.6,
             TestValue = "OK",
-            AddTime = new DateTime(2026, 12, 30, 9, 0, 0)
+            AddTime = new DateTime(2026, 12, 30, 9, 0, 0),
+            SpecSnapshotJson = Snap(TestStandard.CN)
         };
         string output = Path.Combine(_tempDir, "cn.xlsx");
 
@@ -127,7 +129,8 @@ public class ExcelReportRoutingTests : IDisposable
             TestQ = 55.5,
             TestVacuum = 5.6,
             TestValue = "OK",
-            AddTime = new DateTime(2026, 12, 30, 8, 0, 0)
+            AddTime = new DateTime(2026, 12, 30, 8, 0, 0),
+            SpecSnapshotJson = Snap(TestStandard.CN)
         };
         var us = new TestRecord
         {
@@ -141,7 +144,8 @@ public class ExcelReportRoutingTests : IDisposable
             TestVacuum = 22.5,
             ExportAirWatts = 48.2,
             TestValue = "OK",
-            AddTime = new DateTime(2026, 12, 30, 8, 5, 0)
+            AddTime = new DateTime(2026, 12, 30, 8, 5, 0),
+            SpecSnapshotJson = Snap(TestStandard.US)
         };
         string output = Path.Combine(_tempDir, "mixed.xlsx");
 
@@ -170,6 +174,16 @@ public class ExcelReportRoutingTests : IDisposable
         Assert.Equal("R-MIX-US", astmRaw.Cell(3, 1).GetString());
         Assert.True(string.IsNullOrEmpty(astmRaw.Cell(4, 1).GetString()));
     }
+
+    private static string Snap(TestStandard standard) => SpecSnapshot.From(
+        new VacuumModelSetting
+        {
+            Standard = standard,
+            FlowUnit = standard == TestStandard.US ? FlowUnit.Cfm : FlowUnit.LiterPerSecond,
+            RotateVol = standard == TestStandard.US ? 120 : 220,
+            RatedFrequencyHz = standard == TestStandard.US ? 60 : 50
+        },
+        new CalibrationProfile()).ToJson();
 
     private static string FindReportDirectory()
     {

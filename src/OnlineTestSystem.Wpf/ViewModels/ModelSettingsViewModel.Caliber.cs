@@ -25,16 +25,11 @@ public sealed partial class ModelSettingsViewModel
 
     private bool _caliberWasCustom;
 
-    /// <summary>兼容旧版真空口径（负压/3）被改动过。</summary>
+    /// <summary>负压口径（÷3）被改动过。</summary>
     public bool HasCustomLegacyVacuum => LegacyDivideMaxHBy3 != CaliberDefaults.LegacyDivideMaxHBy3;
 
-    /// <summary>直流阈值或串联倍率被改动过。</summary>
-    public bool HasCustomDcSettings =>
-        Math.Abs(DcVoltageThreshold - CaliberDefaults.DcVoltageThreshold) > 1e-9
-        || Math.Abs(DcSeriesMultiplier - CaliberDefaults.DcSeriesMultiplier) > 1e-9;
-
-    /// <summary>任一项非默认 = 这个机种的口径与默认值不同，界面上要打「已自定义」。</summary>
-    public bool HasCustomCaliber => HasCustomLegacyVacuum || HasCustomDcSettings;
+    /// <summary>口径与默认值不同，界面上要打「已自定义」。</summary>
+    public bool HasCustomCaliber => HasCustomLegacyVacuum;
 
     /// <summary>
     /// 重新计算口径状态。<paramref name="forceExpand"/> 用于切换机种 / 载入配方：
@@ -49,7 +44,6 @@ public sealed partial class ModelSettingsViewModel
         _caliberWasCustom = custom;
 
         OnPropertyChanged(nameof(HasCustomLegacyVacuum));
-        OnPropertyChanged(nameof(HasCustomDcSettings));
         OnPropertyChanged(nameof(HasCustomCaliber));
     }
 

@@ -22,8 +22,8 @@ public static class ConfigPackageText
         "CfgErrCalibrationKey" => Loc.F("CfgErrCalibrationKey", "Unknown calibration profile: {0}", issue.Detail),
         "CfgErrCalibrationFactor" => Loc.F("CfgErrCalibrationFactor", "Calibration '{0}': coefficients must be greater than 0.", issue.Detail),
         "CfgErrLabelSize" => Loc.T("CfgErrLabelSize", "Label size must be 20-150 mm wide and 15-150 mm high."),
-        "CfgErrDcSettings" => Loc.T("CfgErrDcSettings", "DC voltage threshold must be > 0 and the series multiplier must be >= 1."),
         "CfgErrEnvDefaults" => Loc.T("CfgErrEnvDefaults", "Default environment values are out of range."),
+        "CfgErrModelVerdict" => Loc.F("CfgErrModelVerdict", "Model '{0}': judged items or verdict configuration is invalid.", issue.Detail),
         _ => issue.Code
     };
 

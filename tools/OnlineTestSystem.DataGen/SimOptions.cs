@@ -13,6 +13,7 @@ internal sealed class SimOptions
     public bool KeepExisting { get; private set; }
     public bool SkipAlerts { get; private set; }
     public bool IncludeSunday { get; private set; }
+    public bool Perf { get; private set; }
     public bool Help { get; private set; }
     public string? Error { get; private set; }
 
@@ -37,6 +38,7 @@ internal sealed class SimOptions
                 case "--keep": o.KeepExisting = true; break;
                 case "--skip-alerts": o.SkipAlerts = true; break;
                 case "--include-sunday": o.IncludeSunday = true; break;
+                case "--perf": o.Perf = true; break;
                 case "-h":
                 case "--help": o.Help = true; break;
                 default: o.Error = $"Unknown argument: {key}"; break;
@@ -72,7 +74,11 @@ internal sealed class SimOptions
               --keep                 keep previously generated SIM- rows instead of clearing them
               --skip-alerts          do not run the SPC alert scan afterwards
               --include-sunday       generate records on Sundays too
+              --perf                 run the P95 query benchmark after generation
               -h, --help             show this help
+
+            Suggested 1,000,000-record benchmark:
+              --days 1000 --per-day 1000 --seed 20261230 --skip-alerts --perf
             """);
     }
 }

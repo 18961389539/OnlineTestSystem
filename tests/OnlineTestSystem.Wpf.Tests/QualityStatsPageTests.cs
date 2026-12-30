@@ -312,7 +312,6 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
             Assert.Equal(QualityDrilldownSource.Capability, request.Source);
             Assert.Equal("C3003-B3", request.ModelName);
             Assert.Equal("SPEC-1", request.SpecVersionKey);
-            Assert.False(request.LegacySpecOnly);
             Assert.Equal("US", request.Standard);
 
             var alertStart = new DateTime(2026, 12, 4, 9, 0, 0);
@@ -398,7 +397,6 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
                 Cpk: 1.5,
                 Pp: 1.4,
                 Ppk: 1.4,
-                LimitsFromSnapshot: true,
                 EnoughSamples: true,
                 Unit: "L/s",
                 SpecFrom: start,

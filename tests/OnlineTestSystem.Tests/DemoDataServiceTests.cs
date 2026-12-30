@@ -55,7 +55,7 @@ public class DemoDataServiceTests : IDisposable
             Assert.Contains("Eta1", snapshot.Steps);
             Assert.Contains("Vac", snapshot.Steps);
 
-            var items = builder.BuildMeasuredItems(record, null);
+            var items = builder.BuildMeasuredItems(record);
             bool hasNgItem = items.Any(x => x.Status == JudgementStatus.Ng);
             Assert.Equal(string.Equals(record.TestValue, "NG", StringComparison.OrdinalIgnoreCase), hasNgItem);
         }
@@ -73,7 +73,10 @@ public class DemoDataServiceTests : IDisposable
         Assert.True(summary.Ok > 0);
         Assert.True(summary.Ng > 0);
         Assert.NotEmpty(summary.NgReasons);
-        Assert.True(summary.Capability.Count > 0);
+        // DEMO- 前缀属于模拟/演示数据：产量与 NG 原因可用于演示，
+        // 但不得混入正式过程能力计算（见 QualityRecordData.ClassifyProcessData）。
+        Assert.Empty(summary.Capability);
+        Assert.Equal(0, summary.DataHealth.CapabilitySeries);
         Assert.True(summary.Takt.SampleCount > 0);
     }
 

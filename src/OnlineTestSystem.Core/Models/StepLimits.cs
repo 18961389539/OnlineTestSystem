@@ -11,6 +11,12 @@ public static class TestSteps
     public const string Eta3 = "Eta3";
     public const string Vac = "Vac";
 
+    // 预留扩展步骤标识：已提供可注册的步骤骨架，但尚未接入配方参数/限值/界面/数据库，
+    // 因此不进入 All，配方与配置校验不会把它们当成可配置步骤。
+    public const string Leakage = "Leakage";
+    public const string MotorSpeed = "MotorSpeed";
+    public const string TemperatureRise = "TemperatureRise";
+
     public static readonly string[] All = { Open, Eta1, Eta2, Eta3, Vac };
 
     public static readonly string[] Efficiency = { Eta1, Eta2, Eta3 };
@@ -18,21 +24,29 @@ public static class TestSteps
     public static bool IsEfficiency(string step) => step is Eta1 or Eta2 or Eta3;
 
     /// <summary>
-    /// 该步骤的继电器通道动作（true = 通）。通道号按 <see cref="IoChannelMapping"/>（可在系统设置页配置）取，
-    /// 未传入时使用默认映射：Y3 全开气缸、Y4 效率气缸、Y6 绿灯、Y7 红灯。
+    /// 该步骤的继电器通道动作（true = 通 = 堵孔缸伸出堵住该孔）。通道号按 <see cref="IoChannelMapping"/>（可在系统设置页配置）取，
+    /// 未传入时使用默认映射：Y3 全开气缸、Y4 效率1气缸、Y9 效率2气缸、Y10 效率3气缸。
+    /// 四只缸全部用于堵孔：每个工况只留目标孔通气（该孔气缸缩回 false），其余三孔的气缸伸出堵住（true）；
+    /// 全堵（Vac）四只全部伸出。
     /// 真实执行与「预演执行计划」共用这一份，避免界面显示的流程和机器实际跑的分叉。
-    /// 注意：旧版在 Eta3 步骤里确实会置红灯关、绿灯通，照实呈现。
+    /// 安全约束：步骤动作只操作气缸，不再触碰红绿灯——绿灯是正式产品放行信号，
+    /// 只能由 IProductReleasePolicy 评估后统一驱动（旧版 Eta3 中途点亮绿灯已废止）。
     /// </summary>
     public static IReadOnlyList<(int Channel, bool On)> Channels(string step, IoChannelMapping? map = null)
     {
         var m = map ?? IoChannelMapping.Default;
         return step switch
         {
-            Open => new[] { (m.OpenCylinder, false), (m.EtaCylinder, true) },
-            Eta1 => new[] { (m.OpenCylinder, true), (m.EtaCylinder, false) },
-            Eta2 => new[] { (m.OpenCylinder, false), (m.EtaCylinder, true) },
-            Eta3 => new[] { (m.OpenCylinder, false), (m.EtaCylinder, false), (m.RedLight, false), (m.GreenLight, true) },
-            _ => new[] { (m.OpenCylinder, true), (m.EtaCylinder, true) }
+            // 全开：留全开孔（50mm），堵住三只效率孔
+            Open => new[] { (m.OpenCylinder, false), (m.EtaCylinder, true), (m.EtaCylinder2, true), (m.EtaCylinder3, true) },
+            // 效率1：留效率1孔，堵住全开孔与效率2/3孔
+            Eta1 => new[] { (m.OpenCylinder, true), (m.EtaCylinder, false), (m.EtaCylinder2, true), (m.EtaCylinder3, true) },
+            // 效率2：留效率2孔，堵住全开孔与效率1/3孔
+            Eta2 => new[] { (m.OpenCylinder, true), (m.EtaCylinder, true), (m.EtaCylinder2, false), (m.EtaCylinder3, true) },
+            // 效率3：留效率3孔，堵住全开孔与效率1/2孔
+            Eta3 => new[] { (m.OpenCylinder, true), (m.EtaCylinder, true), (m.EtaCylinder2, true), (m.EtaCylinder3, false) },
+            // 真空（全堵）：四孔全部堵住
+            _ => new[] { (m.OpenCylinder, true), (m.EtaCylinder, true), (m.EtaCylinder2, true), (m.EtaCylinder3, true) }
         };
     }
 
@@ -113,8 +127,17 @@ public static class TestSteps
     public static string FormatItems(IEnumerable<string> items)
         => string.Join(',', ItemOrder.Where(items.Contains));
 
+    /// <summary>
+    /// 显式「全部关闭」标记。空串表示沿用步骤默认判定集合，不能同时表示「全部关闭」——
+    /// 否则界面取消勾选所有判定项后会被引擎误读成默认集合，产生无依据的 OK。
+    /// </summary>
+    public const string None = "None";
+
+    public static bool IsNone(string? raw)
+        => string.Equals(raw?.Trim(), None, StringComparison.OrdinalIgnoreCase);
+
     public static string[] ParseItems(string? raw)
-        => string.IsNullOrWhiteSpace(raw)
+        => string.IsNullOrWhiteSpace(raw) || IsNone(raw)
             ? Array.Empty<string>()
             : raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }
@@ -170,22 +193,39 @@ public sealed class ModelStepLimit
     /// </summary>
     public string JudgedItems { get; set; } = string.Empty;
 
-    /// <summary>该指标在本步骤是否参与判定。空串走步骤默认。</summary>
+    /// <summary>该指标在本步骤是否参与判定。空串走步骤默认，「None」表示显式全部关闭。</summary>
     public bool IsJudged(string itemKey)
-        => string.IsNullOrWhiteSpace(JudgedItems)
-            ? TestSteps.Judges(Step, itemKey)
-            : TestSteps.ParseItems(JudgedItems).Contains(itemKey, StringComparer.OrdinalIgnoreCase);
+    {
+        if (string.IsNullOrWhiteSpace(JudgedItems))
+            return TestSteps.Judges(Step, itemKey);
+        if (TestSteps.IsNone(JudgedItems))
+            return false;
+        return TestSteps.ParseItems(JudgedItems).Contains(itemKey, StringComparer.OrdinalIgnoreCase);
+    }
 
-    /// <summary>显式设置的判定项；空串表示仍用默认。</summary>
+    /// <summary>显式设置的判定项；空串表示仍用默认，「None」表示全部关闭。</summary>
     public IReadOnlyList<string> EffectiveItems
-        => string.IsNullOrWhiteSpace(JudgedItems)
-            ? TestSteps.DefaultItems(Step)
-            : TestSteps.ParseItems(JudgedItems);
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(JudgedItems))
+                return TestSteps.DefaultItems(Step);
+            if (TestSteps.IsNone(JudgedItems))
+                return Array.Empty<string>();
+            return TestSteps.ParseItems(JudgedItems);
+        }
+    }
 
     /// <summary>当前集合是否就是步骤默认值（是则存空串，保持配方干净）。</summary>
     public bool IsDefaultJudgedSet
-        => EffectiveItems.Count == TestSteps.DefaultItems(Step).Count
-           && EffectiveItems.All(x => TestSteps.Judges(Step, x));
+    {
+        get
+        {
+            var effective = EffectiveItems;
+            var defaults = TestSteps.DefaultItems(Step);
+            return effective.Count == defaults.Count && effective.All(defaults.Contains);
+        }
+    }
 
     public ModelStepLimit Clone() => (ModelStepLimit)MemberwiseClone();
 }

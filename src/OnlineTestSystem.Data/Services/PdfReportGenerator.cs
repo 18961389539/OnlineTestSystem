@@ -55,14 +55,18 @@ public sealed class PdfReportGenerator
 
             row.ConstantItem(96).AlignRight().AlignMiddle().Element(box =>
             {
-                box.Background(data.IsOk ? Colors.Green.Lighten4 : Colors.Red.Lighten4)
+                bool reportPass = data.Verdict == null
+                    ? data.IsOk
+                    : string.Equals(data.Verdict.Verdict, nameof(TestVerdict.Passed), StringComparison.Ordinal);
+                string reportLabel = data.Verdict?.Label ?? (data.IsOk ? texts.Pass : texts.Fail);
+                box.Background(reportPass ? Colors.Green.Lighten4 : Colors.Red.Lighten4)
                     .Border(0.8f)
-                    .BorderColor(data.IsOk ? Colors.Green.Darken2 : Colors.Red.Darken2)
+                    .BorderColor(reportPass ? Colors.Green.Darken2 : Colors.Red.Darken2)
                     .PaddingVertical(6)
                     .AlignCenter()
-                    .Text(data.IsOk ? texts.Pass : texts.Fail)
+                    .Text(reportLabel)
                     .FontSize(16).Bold()
-                    .FontColor(data.IsOk ? Colors.Green.Darken3 : Colors.Red.Darken3);
+                    .FontColor(reportPass ? Colors.Green.Darken3 : Colors.Red.Darken3);
             });
         });
     }
@@ -75,6 +79,8 @@ public sealed class PdfReportGenerator
 
             column.Item().Element(x => Section(x, texts.ProductInfo, body => InfoTable(body, data, texts)));
             column.Item().Element(x => Section(x, texts.TestConditions, body => ConditionTable(body, data, texts)));
+            if (data.Environment != null && !string.IsNullOrWhiteSpace(data.Environment.Summary))
+                column.Item().Element(x => EnvironmentBlock(x, data.Environment, texts));
             column.Item().Element(x => Section(x, texts.Measurements, body => MeasurementTable(body, data, texts)));
             if (data.HasDeclaredValues)
                 column.Item().Element(x => Section(x, texts.DeclaredTitle, body => DeclaredTable(body, data, texts)));
@@ -131,6 +137,8 @@ public sealed class PdfReportGenerator
             if (!string.IsNullOrWhiteSpace(data.SupplySummary))
                 Pair(texts.Supply, data.SupplySummary);
             Pair(texts.Result, data.Result);
+            if (data.Verdict != null)
+                Pair(texts.Verdict, data.Verdict.Summary);
         });
     }
 
@@ -170,6 +178,29 @@ public sealed class PdfReportGenerator
         });
     }
 
+    /// <summary>
+    /// 环境数据质量条：默认值参与计算时用警示色明确标出原始值/使用值/替代原因，
+    /// 防止报告读者把默认环境值当实测值。
+    /// </summary>
+    private static void EnvironmentBlock(IContainer container, ReportEnvironmentInfo env, ReportTexts texts)
+    {
+        if (env.UsesFallback)
+        {
+            container.Background(Colors.Orange.Lighten4)
+                .Border(0.8f).BorderColor(Colors.Orange.Darken2)
+                .Padding(6)
+                .Text($"{texts.EnvironmentData}: {env.Summary}")
+                .FontSize(8).FontColor(Colors.Orange.Darken3);
+        }
+        else
+        {
+            container.Background(Colors.Grey.Lighten4)
+                .Padding(6)
+                .Text($"{texts.EnvironmentData}: {env.Summary}")
+                .FontSize(8).FontColor(Colors.Grey.Darken2);
+        }
+    }
+
     private static void MeasurementTable(IContainer container, TestReportData data, ReportTexts texts)
     {
         container.Column(column =>
@@ -201,23 +232,36 @@ public sealed class PdfReportGenerator
                     table.Cell().Element(BodyCell).AlignCenter().Text(row.Unit);
                     table.Cell().Element(BodyCell).AlignCenter().Text(row.RangeText);
 
-                    string judge = row.Status switch
+                    var measurementStatus = row.Measurement?.Status ?? MeasurementStatus.Measured;
+                    string judge = measurementStatus switch
                     {
-                        JudgementStatus.Ok => texts.Pass,
-                        JudgementStatus.Ng => texts.Fail,
-                        _ => texts.NotJudged
+                        MeasurementStatus.Invalid => texts.VerdictInvalid,
+                        MeasurementStatus.Error => texts.VerdictEquipmentError,
+                        MeasurementStatus.Skipped => texts.NotJudged,
+                        MeasurementStatus.Untested => texts.NotJudged,
+                        _ => row.Status switch
+                        {
+                            JudgementStatus.Ok => texts.Pass,
+                            JudgementStatus.Ng => texts.Fail,
+                            _ => texts.NotJudged
+                        }
                     };
-                    var color = row.Status switch
+                    var color = measurementStatus switch
                     {
-                        JudgementStatus.Ok => Colors.Green.Darken3,
-                        JudgementStatus.Ng => Colors.Red.Darken2,
-                        _ => Colors.Grey.Darken1
+                        MeasurementStatus.Invalid => Colors.Orange.Darken2,
+                        MeasurementStatus.Error => Colors.Red.Darken2,
+                        _ => row.Status switch
+                        {
+                            JudgementStatus.Ok => Colors.Green.Darken3,
+                            JudgementStatus.Ng => Colors.Red.Darken2,
+                            _ => Colors.Grey.Darken1
+                        }
                     };
                     table.Cell().Element(BodyCell).AlignCenter().Text(judge).Bold().FontColor(color);
                 }
             });
 
-            column.Item().PaddingTop(5).Text(data.LimitsFromSnapshot ? texts.SpecNote : texts.LegacySpecNote)
+            column.Item().PaddingTop(5).Text(texts.SpecNote)
                 .FontSize(7.5f).FontColor(Colors.Grey.Darken1);
         });
     }
@@ -269,8 +313,15 @@ public sealed class PdfReportGenerator
     {
         container.Background(Colors.Grey.Lighten4).Padding(8).Column(column =>
         {
-            column.Item().Text($"{texts.Result}: {data.Result}").FontSize(10).Bold();
-            if (data.NgItems.Count == 0)
+            string resultText = data.Verdict?.Label ?? data.Result;
+            column.Item().Text($"{texts.Result}: {resultText}").FontSize(10).Bold();
+            bool isPassedOrFailed = data.Verdict == null
+                                     || data.Verdict.Verdict is nameof(TestVerdict.Passed) or nameof(TestVerdict.Failed);
+            if (data.Verdict != null && !isPassedOrFailed)
+            {
+                column.Item().PaddingTop(2).Text(data.Verdict.Summary).FontSize(8.5f);
+            }
+            else if (data.NgItems.Count == 0)
             {
                 column.Item().PaddingTop(2).Text(texts.NoNg).FontSize(8.5f);
             }

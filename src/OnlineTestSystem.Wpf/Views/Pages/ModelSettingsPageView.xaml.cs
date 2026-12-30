@@ -425,10 +425,13 @@ public partial class ModelSettingsPageView : UserControl
         try
         {
             var texts = BuildCraftCardTexts();
+            // 工艺卡上的供电方式必须与配方页显示的一致（含工位模式），
+            // 否则现场按工艺卡接线，接线与实际测试用的那一路不符。
+            var benchMode = vm.CurrentSupplyPlan().Mode;
             await Task.Run(() =>
             {
-                if (pdf) generator.GeneratePdf(model, texts, dialog.FileName);
-                else generator.GenerateExcel(model, texts, dialog.FileName);
+                if (pdf) generator.GeneratePdf(model, texts, dialog.FileName, benchMode);
+                else generator.GenerateExcel(model, texts, dialog.FileName, benchMode);
             });
             await vm.LogRecipeArtifactExportAsync(Path.GetFileName(dialog.FileName));
             UiNotifier.Success(Loc.F(
@@ -507,17 +510,14 @@ public partial class ModelSettingsPageView : UserControl
             itemLabels,
             Standard: Loc.T("LblStandard", "Standard"),
             Frequency: Loc.T("LblRatedFrequency", "Rated frequency"),
-            Supply: Loc.T("LblSupplyMode", "Supply mode"),
+            Supply: Loc.T("LblPowerSupplyType", "Power supply type"),
             VoltageTolerance: Loc.T("LblVoltageTolerance", "Voltage tolerance"),
             FrequencyTolerance: Loc.T("LblFrequencyTolerance", "Frequency tolerance"),
             Declared: Loc.T("CraftCardDeclared", "Declared values"),
             DeclaredInputPower: Loc.T("LblDeclaredInputPower", "Declared input power"),
             DeclaredSuctionPower: Loc.T("LblDeclaredSuctionPower", "Declared suction power"),
             DeclaredEfficiency: Loc.T("LblDeclaredEfficiency", "Declared efficiency"),
-            DeclaredTolerance: Loc.T("LblDeclaredTolerance", "Declared tolerance"),
-            SupplyAuto: Loc.T("SupplyModeAuto", "Auto"),
-            SupplyProgrammable: Loc.T("SupplyModeProgrammable", "Programmable"),
-            SupplyRelay: Loc.T("SupplyModeRelay", "Relay"));
+            DeclaredTolerance: Loc.T("LblDeclaredTolerance", "Declared tolerance"));
     }
 
     private static string SafeFileName(string value)

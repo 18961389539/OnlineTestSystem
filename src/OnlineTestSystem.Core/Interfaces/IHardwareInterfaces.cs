@@ -8,19 +8,19 @@ public interface IIOController : IAsyncDisposable
     Task ConnectAsync(string portName, CancellationToken ct = default);
     Task DisconnectAsync();
 
-    /// <summary>写单个线圈开关输出通道 1~8（Y1~Y8，FC05）。</summary>
+    /// <summary>写单个线圈开关输出通道 1~16（Y1~Y16，FC05）。</summary>
     Task<bool> SetChannelAsync(int channel, bool on, CancellationToken ct = default);
 
-    /// <summary>批量全关（FC0F 写 8 路线圈，并用 FC01 回读确认）。</summary>
+    /// <summary>批量全关（FC0F 写 16 路线圈，并用 FC01 回读确认）。</summary>
     Task<bool> SetAllOffAsync(CancellationToken ct = default);
 
-    /// <summary>批量全开/全关（FC0F 写 8 路线圈，并用 FC01 回读确认）。</summary>
+    /// <summary>批量全开/全关（FC0F 写 16 路线圈，并用 FC01 回读确认）。</summary>
     Task<bool> SetAllAsync(bool on, CancellationToken ct = default);
 
-    /// <summary>按位控制输出通道 1~8（保持寄存器 0x0035，低 8 位有效）。</summary>
+    /// <summary>按位控制输出通道 1~16（保持寄存器 0x0035，低 16 位有效）。</summary>
     Task<bool> SetBitmaskAsync(int bitmask, CancellationToken ct = default);
 
-    /// <summary>读 8 路线圈（输出 Y1~Y8）实际状态（FC01）。</summary>
+    /// <summary>读 16 路线圈（输出 Y1~Y16）实际状态（FC01）。</summary>
     Task<bool[]?> ReadOutputsAsync(CancellationToken ct = default);
 
     /// <summary>读 8 路离散输入（X1~X8）实际状态（FC02）。</summary>

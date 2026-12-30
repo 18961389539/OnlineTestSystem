@@ -49,15 +49,6 @@ public class QualityAdvancedAnalysisService
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
 
-        // 分步限值必须随配方一起加载：能力分析按步骤限值算 Cp/Cpk，
-        // 漏加载会静默退回全局值，结论与现场判定不一致。
-        var models = await db.VacuumSettings.AsNoTracking()
-            .Include(x => x.StepLimits)
-            .ToListAsync(ct);
-        var modelByName = models
-            .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-
         var records = await FilterRecordsInRange(db.TestRecords.AsNoTracking(), query)
             .OrderBy(x => x.AddTime)
             .ThenBy(x => x.RecId)
@@ -68,7 +59,7 @@ public class QualityAdvancedAnalysisService
             .ToListAsync(ct);
 
         var rows = records
-            .Select(record => new RecordWithItems(record, BuildItemMap(record, modelByName)))
+            .Select(record => new RecordWithItems(record, BuildItemMap(record)))
             .ToList();
 
         var downtime = BuildDowntime(records);
@@ -389,8 +380,7 @@ public class QualityAdvancedAnalysisService
         if (!string.Equals(before.Steps, after.Steps, StringComparison.Ordinal))
             keys.Add(QualityChangeKeys.Steps);
 
-        // 顺序走归一化键：老记录没有 StepOrder 字段，但当时跑的就是默认顺序，
-        // 直接比 null 会把「升级」误报成一次流程变更。
+        // 顺序变化必须单独成键，避免不同流程的数据混入同一统计版本。
         if (!string.Equals(before.StepOrderKey, after.StepOrderKey, StringComparison.Ordinal))
             keys.Add(QualityChangeKeys.StepOrder);
 
@@ -398,7 +388,6 @@ public class QualityAdvancedAnalysisService
             keys.Add(QualityChangeKeys.Calibration);
 
         // 口径变化不体现在限值上，但会让整列测量值平移，必须单独报出来。
-        // 老记录没有口径三项（键为 "?"）：与「有口径」相比同样算一次口径变化。
         if (!string.Equals(before.AlgorithmCaliberKey, after.AlgorithmCaliberKey, StringComparison.Ordinal))
             keys.Add(QualityChangeKeys.Caliber);
 

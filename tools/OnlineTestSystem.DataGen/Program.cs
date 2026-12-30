@@ -144,7 +144,7 @@ internal static class Program
             Console.WriteLine(
                 $"{Trim(row.ModelName, 12),-12} {Trim(row.ItemKey, 10),-10} {row.Count,6:N0} " +
                 $"{row.Mean,10:F2} {Fmt(row.Cp),6} {Fmt(row.Cpk),7} " +
-                $"{(row.LimitsFromSnapshot ? "snap" : "base"),-7} {(row.LegacySpecOnly ? "legacy" : "-")}");
+                $"snap   ");
         }
 
         Console.WriteLine();
@@ -166,6 +166,9 @@ internal static class Program
                           $"pairs {advanced.DefectPairs.Count}, events {advanced.DeviceEventPareto.Count}, " +
                           $"trends {advanced.TrendForecasts.Count}, distributions {advanced.Distributions.Count}, " +
                           $"timeline {advanced.Timeline.Count}{(advanced.TimelineTruncated ? " (truncated)" : "")}");
+
+        if (options.Perf)
+            await PerformanceBenchmark.RunAsync(contextFactory);
 
         Console.WriteLine();
         Console.WriteLine("Done. Open the app, go to the quality page and pick the same date range.");

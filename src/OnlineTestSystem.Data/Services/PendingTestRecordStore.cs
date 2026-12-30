@@ -13,7 +13,7 @@ public sealed record PendingReplayResult(int Saved, int Remaining, Exception? Er
 /// 一条记录一个文件，文件名为 RecId，写入采用临时文件 + 原子改名，
 /// 避免断电时留下半截 JSON。重放成功的文件立即删除，失败则保留。
 /// </summary>
-public sealed class PendingTestRecordStore
+public class PendingTestRecordStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

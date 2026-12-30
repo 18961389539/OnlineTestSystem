@@ -89,13 +89,11 @@ public static class DatabaseInitializer
                     PHosize3 = 23,
                     RotateVol = 21.6,
                     OpenHosize = 50,
-                    UnitIsLiterPerSec = true,
+                    FlowUnit = FlowUnit.LiterPerSecond,
                     NgTime = 2,
                     EnableOpenTest = true,
                     EnableVacTest = true,
                     LegacyDivideMaxHBy3 = true,
-                    DcVoltageThreshold = 60,
-                    DcSeriesMultiplier = 2,
                     LabelWidthMm = 60,
                     LabelHeightMm = 40,
                     AddTime = DateTime.Now
@@ -128,15 +126,11 @@ public static class DatabaseInitializer
                     PHosize3 = 23,
                     RotateVol = 220,
                     OpenHosize = 50,
-                    // Dump20241201.sql 中 C3003-B3 的 Unit=0（m3/min）；
-                    // 注意 SetPara.ini 的 QUNIT.UNIT=-1（L/s）与此不一致，VB6 运行期以 ini 为准。
-                    UnitIsLiterPerSec = false,
+                    FlowUnit = FlowUnit.CubicMeterPerMinute,
                     NgTime = 2,
                     EnableOpenTest = true,
                     EnableVacTest = true,
                     LegacyDivideMaxHBy3 = true,
-                    DcVoltageThreshold = 60,
-                    DcSeriesMultiplier = 2,
                     LabelWidthMm = 60,
                     LabelHeightMm = 40,
                     AddTime = DateTime.Now
@@ -421,10 +415,9 @@ public static class DatabaseInitializer
         // 配方供电类型（交流/直流）：INTEGER 列，默认 0 = 交流
         ("AddModelPowerSupplyType", async (conn, ct) =>
             await ColumnExistsAsync(conn, "vacuumset", "PowerSupplyType", ct)),
-        // 欧标/国标/美标支持：UnitIsCfm + 标准/供电参数/申报值 + 记录标准/空气瓦特列
+        // 欧标/国标/美标支持：标准/供电参数/申报值 + 记录标准/空气瓦特列
         ("AddStandardsSupport", async (conn, ct) =>
-            await ColumnExistsAsync(conn, "vacuumset", "UnitIsCfm", ct)
-            && await ColumnExistsAsync(conn, "vacuumset", "Standard", ct)
+            await ColumnExistsAsync(conn, "vacuumset", "Standard", ct)
             && await ColumnExistsAsync(conn, "vacuumset", "RatedFrequencyHz", ct)
             && await ColumnExistsAsync(conn, "vacuumset", "DeclaredInputPowerW", ct)
             && await ColumnExistsAsync(conn, "testrecord", "Standard", ct)
@@ -434,7 +427,59 @@ public static class DatabaseInitializer
             await ColumnExistsAsync(conn, "vacuumset", "IsBatteryProduct", ct)
             && await ColumnExistsAsync(conn, "vacuumset", "RatedVoltageMin", ct)
             && await ColumnExistsAsync(conn, "vacuumset", "RatedVoltageMax", ct)
-            && await ColumnExistsAsync(conn, "vacuumset", "DeclaredValuesParticipateInJudgement", ct))
+            && await ColumnExistsAsync(conn, "vacuumset", "DeclaredValuesParticipateInJudgement", ct)),
+        // 清理旧兼容字段：FlowUnit 新列存在且旧风量单位列已移除
+        ("RemoveLegacyCompat", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "vacuumset", "FlowUnit", ct)
+            && !await ColumnExistsAsync(conn, "vacuumset", "UnitIsLiterPerSec", ct)),
+        // 专业报告支持：新表 + 记录报告字段 + 标定证书列
+        ("AddProfessionalReportSupport", async (conn, ct) =>
+            await TableExistsAsync(conn, "report_station_profile", ct)
+            && await TableExistsAsync(conn, "report_issuance", ct)
+            && await ColumnExistsAsync(conn, "testrecord", "ReportNo", ct)
+            && await ColumnExistsAsync(conn, "calibration_profiles", "CertificateNo", ct)),
+        // 启动/复位判据：复位电流阈值、连续有效时间、条码正则
+        ("AddStartGuardParameters", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "vacuumset", "PowerOffResetCurrentA", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "StartCurrentHoldMs", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "BarcodePattern", ct)),
+        // 环境策略与配方环境范围：运行策略列 + 配方环境上下限列
+        ("AddEnvironmentPolicyAndRanges", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "runtime_settings", "EnvironmentProcessingPolicy", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "EnvironmentRequirementMode", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "EnvTempMinC", ct)),
+        // 效率数值列：老字符串数据在迁移后由 EfficiencyMigrationAuditor 审计回填
+        ("AddExportEfficiencyPct", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "testrecord", "ExportEfficiencyPct", ct)),
+        // 自适应稳定判断参数：九列一起加，探测开关与关键等待/窗口列
+        ("AddAdaptiveStability", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "vacuumset", "AdaptiveStabilityEnabled", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "AdaptiveMinWaitMs", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "AdaptiveMaxWaitMs", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "AdaptiveWindowSize", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "AdaptiveStableWindows", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "AdaptivePowerFluctuationPct", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "AdaptiveVacuumFluctuationPct", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "AdaptiveSamplingIntervalMs", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "AdaptiveStabilitySteps", ct)),
+        // 原始测试数据：运行索引/步骤/采样/事件/计算与设备快照六张表
+        ("AddTestRunRawData", async (conn, ct) =>
+            await TableExistsAsync(conn, "test_run", ct)
+            && await TableExistsAsync(conn, "test_step_record", ct)
+            && await TableExistsAsync(conn, "test_sample", ct)
+            && await TableExistsAsync(conn, "test_event", ct)
+            && await TableExistsAsync(conn, "test_calculation_snapshot", ct)
+            && await TableExistsAsync(conn, "test_device_snapshot", ct)),
+        // 测试终态与仅测量模式：配方标记 + 记录终态/原因码三列
+        ("AddTestVerdictFields", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "vacuumset", "MeasurementOnlyMode", ct)
+            && await ColumnExistsAsync(conn, "testrecord", "TestVerdict", ct)
+            && await ColumnExistsAsync(conn, "testrecord", "VerdictReasonCode", ct)),
+        // 数据质量处理层：采样点处理后值与质量标志 + 计算快照中的数据质量报告
+        ("AddDataQualitySampling", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "test_sample", "ProcessedVoltageV", ct)
+            && await ColumnExistsAsync(conn, "test_sample", "DataQualityFlags", ct)
+            && await ColumnExistsAsync(conn, "test_calculation_snapshot", "DataQualityJson", ct))
     };
 
     private static async Task<bool> IndexIsUniqueAsync(

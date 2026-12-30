@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Wpf.Services;
 
 namespace OnlineTestSystem.Wpf.ViewModels;
@@ -51,7 +52,12 @@ public partial class ModelSettingsViewModel
                 SectionKeys.ModelBasic);
         }
 
-        if (IsBatteryProduct && PowerSupplyTypeIndex == 0)
+        // 供电相关的判定必须按「生效」的供电类型，而不是配方里的原始字段：
+        // 电池产品的原始字段仍可能是交流，按原始字段判会给出「频率/电压超范围」的错误提示。
+        var supplyPlan = CurrentSupplyPlan();
+        bool isAcSupply = supplyPlan.SupplyType == PowerSupplyType.Ac;
+
+        if (supplyPlan.HasConfigurationConflict)
         {
             Add(issues, Loc.T("ValBatteryNeedsDc", "Battery products must use the DC power supply type."),
                 SectionKeys.ModelBasic);
@@ -63,7 +69,7 @@ public partial class ModelSettingsViewModel
             Add(issues, Loc.T("ValRatedFrequency", "Rated frequency must be greater than 0 Hz."),
                 SectionKeys.ModelBasic);
         }
-        else if (PowerSupplyTypeIndex == 0 && (RatedFrequencyHz < 45 || RatedFrequencyHz > 120))
+        else if (isAcSupply && (RatedFrequencyHz < 45 || RatedFrequencyHz > 120))
         {
             Add(issues, Loc.T("ValRatedFrequencyRange", "AC power source supports 45-120 Hz."),
                 SectionKeys.ModelBasic);
@@ -78,13 +84,13 @@ public partial class ModelSettingsViewModel
                 SectionKeys.ModelBasic);
 
         if (!double.IsFinite(CurrentLimitA) || CurrentLimitA < 0
-            || (PowerSupplyTypeIndex == 0 && CurrentLimitA > 30))
+            || (isAcSupply && CurrentLimitA > 30))
         {
             Add(issues, Loc.T("ValCurrentLimit", "Current limit must be between 0 and 30 A."),
                 SectionKeys.ModelBasic);
         }
 
-        if (PowerSupplyTypeIndex == 0 && !IsBatteryProduct && RotateVol > 300)
+        if (isAcSupply && !supplyPlan.IsBatteryProduct && RotateVol > 300)
             Add(issues, Loc.T("ValAcVoltageRange", "AC power source voltage must not exceed 300 V."),
                 SectionKeys.ModelBasic);
 
@@ -101,6 +107,64 @@ public partial class ModelSettingsViewModel
         {
             Add(issues, Loc.T("ValDeclaredTolerance", "Declared verification tolerance must be between 0 and 100 %."),
                 SectionKeys.ModelBasic);
+        }
+
+        // 终态前置条件（v3.8）：仅测量模式不能与申报值判定并存。
+        if (MeasurementOnlyMode && DeclaredValuesParticipateInJudgement)
+        {
+            Add(issues, Loc.T("ValMeasurementOnlyDeclared",
+                    "Measurement-only mode cannot participate in declared-value judgement."),
+                SectionKeys.ModelBasic);
+        }
+        if (DeclaredValuesParticipateInJudgement)
+        {
+            if (DeclaredInputPowerW > 0 && !EnableOpenTest)
+                Add(issues, Loc.T("ValDeclaredNeedsOpen",
+                        "Declared input power verification requires the Open step."),
+                    SectionKeys.ModelSteps);
+            if ((DeclaredSuctionPowerW > 0 || DeclaredEfficiencyPct > 0)
+                && !(EnableEta1Test || EnableEta2Test || EnableEta3Test))
+                Add(issues, Loc.T("ValDeclaredNeedsEfficiency",
+                        "Declared suction power/efficiency verification requires an efficiency step."),
+                    SectionKeys.ModelSteps);
+        }
+
+        // 环境允许范围（v3.7）：非法范围会让引擎无法判断「实际超限」还是「传感器故障」。
+        if (!double.IsFinite(EnvTempMinC) || !double.IsFinite(EnvTempMaxC)
+            || EnvTempMinC >= EnvTempMaxC
+            || !double.IsFinite(EnvHumidityMinRh) || !double.IsFinite(EnvHumidityMaxRh)
+            || EnvHumidityMinRh < 0 || EnvHumidityMaxRh > 100 || EnvHumidityMinRh >= EnvHumidityMaxRh
+            || !double.IsFinite(EnvPressureMinKpa) || !double.IsFinite(EnvPressureMaxKpa)
+            || EnvPressureMinKpa <= 0 || EnvPressureMinKpa >= EnvPressureMaxKpa)
+        {
+            Add(issues, Loc.T("ValEnvRange",
+                    "Environment range is invalid: temperature min < max, humidity 0-100 % with min < max, pressure > 0 with min < max."),
+                SectionKeys.ModelBasic);
+        }
+
+        // 复位判据：参数非法会让「上一件未断电」无法被确认。
+        if (!double.IsFinite(PowerOffResetCurrentA) || PowerOffResetCurrentA < 0
+            || StartCurrentHoldMs < 0 || StartCurrentHoldMs > 60_000
+            || StartCurrentHoldMs <= 0)
+        {
+            Add(issues, Loc.T("ValStartGuardParameters",
+                    "Reset current must not be negative, and hold time must be between 1 and 60000 ms."),
+                SectionKeys.ModelBasic);
+        }
+
+        if (!string.IsNullOrWhiteSpace(BarcodePattern))
+        {
+            try
+            {
+                _ = new System.Text.RegularExpressions.Regex(
+                    BarcodePattern,
+                    System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+                    TimeSpan.FromMilliseconds(200));
+            }
+            catch (ArgumentException)
+            {
+                Add(issues, Loc.T("ValBarcodePattern", "Barcode regex is invalid."), SectionKeys.ModelBasic);
+            }
         }
 
         // 停用步骤不参与测试：旧数据里留下的 0 不该拦住保存。
@@ -126,7 +190,7 @@ public partial class ModelSettingsViewModel
                     SectionKeys.ModelSteps, row.Step);
             }
 
-            if (row.JudgeCount == 0)
+            if (row.JudgeCount == 0 && !MeasurementOnlyMode)
             {
                 Add(issues, Loc.F("ValStepNoJudgeItems",
                         "Step '{0}': tick at least one judged item, otherwise the step can never fail.",
@@ -153,14 +217,6 @@ public partial class ModelSettingsViewModel
             || !double.IsFinite(LabelHeightMm) || LabelHeightMm is < 15 or > 150)
         {
             Add(issues, Loc.T("ValLabelSize", "Label size must be 20-150 mm wide and 15-150 mm high."),
-                SectionKeys.ModelOutput);
-        }
-
-        if (!double.IsFinite(DcVoltageThreshold) || DcVoltageThreshold <= 0
-            || !double.IsFinite(DcSeriesMultiplier) || DcSeriesMultiplier < 1)
-        {
-            Add(issues, Loc.T("ValDcSettings",
-                    "DC threshold must be greater than 0 and series multiplier must be at least 1."),
                 SectionKeys.ModelOutput);
         }
 

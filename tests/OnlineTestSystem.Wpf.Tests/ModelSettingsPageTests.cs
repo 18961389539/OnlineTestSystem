@@ -89,8 +89,6 @@ public class ModelSettingsPageTests : IDisposable
             Assert.True(vm.EnableOpenTest);
             Assert.True(vm.EnableVacTest);
             Assert.True(vm.LegacyDivideMaxHBy3);
-            Assert.Equal(60, vm.DcVoltageThreshold);
-            Assert.Equal(2, vm.DcSeriesMultiplier);
             Assert.Equal(60, vm.LabelWidthMm);
             Assert.Equal(40, vm.LabelHeightMm);
         });
@@ -183,8 +181,6 @@ public class ModelSettingsPageTests : IDisposable
 
             vm.EnableEta1Test = true;
             vm.LegacyDivideMaxHBy3 = false;
-            vm.DcVoltageThreshold = 48;
-            vm.DcSeriesMultiplier = 3;
             vm.LabelWidthMm = 80;
             vm.LabelHeightMm = 50;
             vm.AutoPrintLabel = true;
@@ -202,8 +198,6 @@ public class ModelSettingsPageTests : IDisposable
             var model = vm.BuildModelFromFields();
             Assert.True(model.EnableEta1Test);
             Assert.False(model.LegacyDivideMaxHBy3);
-            Assert.Equal(48, model.DcVoltageThreshold);
-            Assert.Equal(3, model.DcSeriesMultiplier);
             Assert.Equal(80, model.LabelWidthMm);
             Assert.Equal(50, model.LabelHeightMm);
             Assert.True(model.AutoPrintLabel);
@@ -224,17 +218,7 @@ public class ModelSettingsPageTests : IDisposable
                 var saved = await db.VacuumSettings.AsNoTracking()
                     .FirstAsync(x => x.ModelName == model.ModelName);
                 Assert.Equal("Amend3b", saved.CalibrationProfileKey);
-                Assert.Equal(48, saved.DcVoltageThreshold);
                 Assert.Equal(80, saved.LabelWidthMm);
-
-                // 全局列降级为「新建配方的默认值来源」，保存配方不得反过来改动它们。
-                // 这里读的正是标了 Obsolete 的已迁移列——断言的目的就是确认它们没被反冲。
-#pragma warning disable CS0618 // 合法用途：断言已迁移的全局列保持默认值
-                var runtime = await db.RuntimeSettings.AsNoTracking().FirstAsync();
-                Assert.True(runtime.LegacyDivideMaxHBy3, "global legacy-vacuum default must not be overwritten by a recipe save");
-                Assert.Equal(60, runtime.DcVoltageThreshold);
-                Assert.Equal(60, runtime.LabelWidthMm);
-#pragma warning restore CS0618
             }
 
             // Auto 在落库时必须是空串（引擎据此按实测电压自动选档）
@@ -425,23 +409,6 @@ public class ModelSettingsPageTests : IDisposable
             Assert.False(vm.IsDirty);
             Assert.Equal(sourceName, vm.SelectedModelRow?.ModelName);
             Assert.Equal(activeName, (await repo.GetRuntimeSettingsAsync()).ActiveModelName);
-        });
-
-    [Fact]
-    public Task ApplyModelToFields_UsesCurrentDcMultiplierDefault()
-        => _ui.RunAsync(async () =>
-        {
-            var repo = new OnlineTestRepository(_factory);
-            var vm = new ModelSettingsViewModel(repo);
-            await Task.CompletedTask;
-
-            vm.ApplyModelToFields(new VacuumModelSetting
-            {
-                ModelName = "LEGACY",
-                DcSeriesMultiplier = 0
-            });
-
-            Assert.Equal(2, vm.DcSeriesMultiplier);
         });
 
     [Fact]
@@ -797,7 +764,7 @@ public class ModelSettingsPageTests : IDisposable
             sample.EnableEta2Test = true;
             sample.EnableEta3Test = true;
             sample.EnableVacTest = true;
-            sample.UnitIsLiterPerSec = false;
+            sample.FlowUnit = FlowUnit.CubicMeterPerMinute;
             sample.UseBarcode = true;
             sample.CalibrationProfileKey = string.Empty;
             var summary = new RecipeTableSummaryConverter();
@@ -1301,7 +1268,7 @@ public class ModelSettingsPageTests : IDisposable
 
             // 先落一份 L/s + 非零风量的配方，保证载入后 IsDirty=false
             var seed = await repo.GetActiveModelAsync();
-            seed.UnitIsLiterPerSec = true;
+            seed.FlowUnit = FlowUnit.LiterPerSecond;
             seed.EnsureStepLimits();
             var seedOpen = seed.GetStepLimit(TestSteps.Open);
             seedOpen.QLo = 10;
@@ -1333,7 +1300,7 @@ public class ModelSettingsPageTests : IDisposable
 
             // 载入：保存一份 m³/min + 非零风量的配方，重新 LoadAsync 不应弹提示
             var saved = await repo.GetActiveModelAsync();
-            saved.UnitIsLiterPerSec = false;
+            saved.FlowUnit = FlowUnit.CubicMeterPerMinute;
             saved.EnsureStepLimits();
             var savedOpen = saved.GetStepLimit(TestSteps.Open);
             savedOpen.QLo = 0.6;
@@ -1650,7 +1617,6 @@ public class ModelSettingsPageTests : IDisposable
             vm.VoltageTolerancePct = 0.5;
             vm.FrequencyTolerancePct = 0.5;
             vm.CurrentLimitA = 15;
-            vm.SupplyModeIndex = 1;
             vm.DeclaredInputPowerW = 650;
             vm.DeclaredSuctionPowerW = 400;
             vm.DeclaredEfficiencyPct = 30;
@@ -1662,7 +1628,6 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Equal(0.5, built.VoltageTolerancePct);
             Assert.Equal(0.5, built.FrequencyTolerancePct);
             Assert.Equal(15, built.CurrentLimitA);
-            Assert.Equal(SupplyMode.Programmable, built.SupplyMode);
             Assert.Equal(650, built.DeclaredInputPowerW);
             Assert.Equal(400, built.DeclaredSuctionPowerW);
             Assert.Equal(30, built.DeclaredEfficiencyPct);
@@ -1674,7 +1639,6 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Equal(FlowUnit.Cfm, vm2.FlowUnit);
             Assert.Equal(60, vm2.RatedFrequencyHz);
             Assert.Equal(15, vm2.CurrentLimitA);
-            Assert.Equal(1, vm2.SupplyModeIndex);
             Assert.Equal(650, vm2.DeclaredInputPowerW);
             Assert.Equal(8, vm2.DeclaredVerificationTolerancePct);
         });
@@ -1784,7 +1748,8 @@ public class ModelSettingsPageTests : IDisposable
                         TestOpenP2 = 30 + i,
                         TestOpenEta = 40 + i,
                         TestValue = "OK",
-                        AddTime = DateTime.Now.AddMinutes(-i)
+                        AddTime = DateTime.Now.AddMinutes(-i),
+                        SpecSnapshotJson = SpecSnapshot.From(model, new CalibrationProfile()).ToJson()
                     });
                 }
                 await db.SaveChangesAsync();
@@ -1849,7 +1814,6 @@ public class ModelSettingsPageTests : IDisposable
             model.Standard = TestStandard.US;
             model.RatedFrequencyHz = 60;
             model.FlowUnit = FlowUnit.Cfm;
-            model.SupplyMode = SupplyMode.Programmable;
             model.DeclaredInputPowerW = 650;
             model.DeclaredEfficiencyPct = 30;
 
@@ -1877,7 +1841,7 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Contains(values, v => v.Contains("ASTM F558"));
             Assert.Contains(values, v => v.Contains("CFM"));
             Assert.Contains(values, v => v.Contains("60 Hz"));
-            Assert.Contains(values, v => v.Contains("Programmable"));
+            Assert.Contains(values, v => v.Contains("PA63000"));
             Assert.Contains(values, v => v.Contains("650 W"));
             Assert.Contains(values, v => v.Contains("30 %"));
             Assert.Contains(values, v => v.Contains("±10%"));
@@ -1903,7 +1867,7 @@ public class ModelSettingsPageTests : IDisposable
                 new("Steps", "Power", "0 ~ 1", "0 ~ 2")
             };
             var report = new ModelReferenceReport(
-                "COMPARE-A", 0, null, null, true, Array.Empty<ReferenceStat>());
+                "COMPARE-A", 0, null, null, FlowUnit.LiterPerSecond, Array.Empty<ReferenceStat>());
 
             var windows = new Window[]
             {
@@ -1922,9 +1886,9 @@ public class ModelSettingsPageTests : IDisposable
         => _ui.RunAsync(() =>
         {
             var report = new ModelReferenceReport(
-                "REF-US", 1, DateTime.Today, DateTime.Today, false,
+                "REF-US", 1, DateTime.Today, DateTime.Today, FlowUnit.Cfm,
                 new[] { new ReferenceStat(TestSteps.Open, JudgeItemKeys.Vacuum, 1, 20, 22.5, 25, 1.2) },
-                FlowUnit.Cfm, PressureUnit.InH2O);
+                PressureUnit.InH2O);
             var window = new ModelReferenceWindow("REF-US", report, _ => 0);
             try
             {

@@ -203,6 +203,20 @@ public partial class SystemSettingsPageView : UserControl, ISectionFocusHost
     }
     private void OnChangePasswordClick(object sender, RoutedEventArgs e) => ChangePasswordRequested?.Invoke();
 
+    /// <summary>报告 Logo 只做路径选择，实际文件在生成 PDF 时才读取，避免设置页依赖图片解码。</summary>
+    private void OnBrowseReportLogoClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SystemSettingsViewModel vm) return;
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Image files|*.png;*.jpg;*.jpeg;*.bmp",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog() == true)
+            vm.ReportLogoPath = dialog.FileName;
+    }
+
     /// <summary>语言下拉选中即预览切换，不必先找到顶部"保存"（保存仍需管理员权限）。</summary>
     private void OnLanguageChanged(object sender, SelectionChangedEventArgs e)
     {

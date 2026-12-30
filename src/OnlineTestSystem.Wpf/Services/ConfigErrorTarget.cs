@@ -57,8 +57,8 @@ public sealed record ConfigErrorTarget(WorkbenchPage Page, string SectionKey, st
             ConfigErrorCodes.NoModel => Model(SectionKeys.ModelBasic),
             ConfigErrorCodes.NoSteps => Model(SectionKeys.ModelSteps),
             ConfigErrorCodes.InvalidField => Model(SectionForField(field), field),
-            ConfigErrorCodes.DcMultiplier => Model(SectionKeys.ModelOutput),
             ConfigErrorCodes.ModelCalibrationKey => Model(SectionKeys.ModelBasic),
+            ConfigErrorCodes.CalibrationSelectionUnknown => Model(SectionKeys.ModelBasic),
             ConfigErrorCodes.ActiveModelMissing => Model(SectionKeys.ModelBasic),
             ConfigErrorCodes.NoActiveModel => Model(SectionKeys.ModelBasic),
 
@@ -80,10 +80,10 @@ public sealed record ConfigErrorTarget(WorkbenchPage Page, string SectionKey, st
             ConfigErrorCodes.ModelHoles => Package(),
             ConfigErrorCodes.ModelVoltage => Package(),
             ConfigErrorCodes.LabelSize => Package(),
-            ConfigErrorCodes.DcSettings => Package(),
             ConfigErrorCodes.CalibrationKey => Package(),
             ConfigErrorCodes.CalibrationFactor => Package(),
             ConfigErrorCodes.EnvDefaults => Package(),
+            ConfigErrorCodes.ModelVerdict => Package(),
 
             _ => null
         };
@@ -114,8 +114,6 @@ public sealed record ConfigErrorTarget(WorkbenchPage Page, string SectionKey, st
             nameof(VacuumModelSetting.RatedVoltageMin) => SectionKeys.ModelBasic,
             nameof(VacuumModelSetting.RatedVoltageMax) => SectionKeys.ModelBasic,
             nameof(VacuumModelSetting.CalibrationProfileKey) => SectionKeys.ModelBasic,
-            nameof(VacuumModelSetting.DcVoltageThreshold) => SectionKeys.ModelOutput,
-            nameof(VacuumModelSetting.DcSeriesMultiplier) => SectionKeys.ModelOutput,
             nameof(VacuumModelSetting.LegacyDivideMaxHBy3) => SectionKeys.ModelOutput,
             _ => SectionKeys.ModelSteps
         };

@@ -26,8 +26,8 @@ public sealed class QualityAlertService
     /// <summary>移动极差图的上控制限系数：D4(2) = 3.267。</summary>
     private const double MovingRangeD4 = 3.267;
 
-    /// <summary>无规格快照的旧记录归入同一个版本组。</summary>
-    private const string LegacyVersionKey = "__legacy__";
+    /// <summary>缺少有效规格快照的记录归入同一个版本组。</summary>
+    private const string InvalidVersionKey = "__invalid__";
 
     private readonly IDbContextFactory<AppDbContext> _factory;
     private readonly TestReportDataBuilder _builder = new();
@@ -80,17 +80,7 @@ public sealed class QualityAlertService
         // 门闩只保护「读现有预警 + SaveChanges」那一段（UpsertAsync 内部才读库写库），
         // 并发扫描最多重复算一遍，落库仍按 AlertKey 幂等。
         var records = await LoadRecordsAsync(db, query, ct);
-
-        // 告警判定按步骤限值算控制线，必须带出 StepLimits；
-        // 否则按型号全局限值算出错误的越界点，预警会凭空出现或漏报。
-        var models = await db.VacuumSettings.AsNoTracking()
-            .Include(x => x.StepLimits)
-            .ToListAsync(ct);
-        var modelByName = models
-            .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-
-        var candidates = BuildCandidates(records, modelByName, settings);
+        var candidates = BuildCandidates(records, settings);
 
         using (await DatabaseWriteGate.EnterQualityAlertsAsync(ct))
         {
@@ -111,21 +101,21 @@ public sealed class QualityAlertService
         if (string.IsNullOrWhiteSpace(modelName) || string.IsNullOrWhiteSpace(itemKey)) return null;
 
         await using var db = await _factory.CreateDbContextAsync(ct);
-        var records = await LoadRecordsAsync(db, new QualityQuery(from, to, modelName, null, QualityGroupBy.Day), ct);
+        // 控制图只使用正式过程数据：模拟/演示数据与设备异常记录不得进入控制限或判异。
+        var records = (await LoadRecordsAsync(db, new QualityQuery(from, to, modelName, null, QualityGroupBy.Day), ct))
+            .Where(QualityRecordData.IsFormalProcessData)
+            .ToList();
         if (records.Count == 0) return null;
-
-        var model = await db.VacuumSettings.AsNoTracking()
-            .Include(x => x.StepLimits)
-            .FirstOrDefaultAsync(x => x.ModelName == modelName, ct);
 
         var ordered = records.OrderBy(x => x.AddTime).ToList();
         string latestVersion = VersionKey(ordered[^1]);
         var versionRecords = ordered.Where(x => VersionKey(x) == latestVersion).ToList();
 
-        var series = BuildSeries(versionRecords, itemKey, model);
+        var series = BuildSeries(versionRecords, itemKey);
         if (series.Count < 2) return null;
 
-        return BuildChart(modelName, itemKey, series, model, settings);
+        var snapshot = SpecSnapshot.TryParse(versionRecords[0].SpecSnapshotJson);
+        return BuildChart(modelName, itemKey, series, snapshot, settings);
     }
 
     // ── 查询与处置 ─────────────────────────────────────────────────────────
@@ -227,28 +217,30 @@ public sealed class QualityAlertService
 
     private List<AlertCandidate> BuildCandidates(
         IReadOnlyList<TestRecord> records,
-        IReadOnlyDictionary<string, VacuumModelSetting> modelByName,
         AlertRuleSettings settings)
     {
         var candidates = new List<AlertCandidate>();
-        if (records.Count == 0) return candidates;
 
-        foreach (var modelGroup in records
+        // 模拟/演示数据与设备异常记录不参与正式 SPC 判异（NG 连发也只看正式过程数据）。
+        var formal = records.Where(QualityRecordData.IsFormalProcessData).ToList();
+        if (formal.Count == 0) return candidates;
+
+        foreach (var modelGroup in formal
             .GroupBy(x => x.ModelName ?? string.Empty, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
-            var model = FindModel(modelByName, modelGroup.Key);
             var ordered = modelGroup.OrderBy(x => x.AddTime).ToList();
 
             // 同一区间内改过限值时，按规格版本分别建控制线，避免用一套控制线解释两批数据。
             foreach (var versionGroup in ordered.GroupBy(VersionKey).OrderBy(g => g.Min(r => r.AddTime)))
             {
                 var versionRecords = versionGroup.OrderBy(x => x.AddTime).ToList();
+                var snapshot = SpecSnapshot.TryParse(versionRecords[0].SpecSnapshotJson);
                 foreach (var itemKey in QualityStatisticsKeys.ItemOrder)
                 {
-                    var series = BuildSeries(versionRecords, itemKey, model);
+                    var series = BuildSeries(versionRecords, itemKey);
                     if (series.Count < settings.MinSamples) continue;
-                    candidates.AddRange(EvaluateSpc(modelGroup.Key, itemKey, series, model, settings));
+                    candidates.AddRange(EvaluateSpc(modelGroup.Key, itemKey, series, snapshot, settings));
                 }
             }
 
@@ -263,14 +255,14 @@ public sealed class QualityAlertService
         string modelName,
         string itemKey,
         IReadOnlyList<(DateTime Time, double Value)> series,
-        VacuumModelSetting? model,
+        SpecSnapshot? snapshot,
         AlertRuleSettings settings)
     {
         var result = new List<AlertCandidate>();
         var stats = ComputeStats(series, settings);
         if (!stats.HasSigma) return result; // 过程无波动信息，无法判定
 
-        string unit = UnitFor(itemKey, model);
+        string unit = UnitFor(itemKey, snapshot);
         var rules = ClassifyPoints(stats, settings);
         DateTime windowStart = series[0].Time;
         DateTime windowEnd = series[^1].Time;
@@ -426,7 +418,7 @@ public sealed class QualityAlertService
         string modelName,
         string itemKey,
         IReadOnlyList<(DateTime Time, double Value)> series,
-        VacuumModelSetting? model,
+        SpecSnapshot? snapshot,
         AlertRuleSettings settings)
     {
         var stats = ComputeStats(series, settings);
@@ -439,7 +431,7 @@ public sealed class QualityAlertService
         return new SpcChart(
             ModelName: modelName,
             ItemKey: itemKey,
-            Unit: UnitFor(itemKey, model),
+            Unit: UnitFor(itemKey, snapshot),
             SampleCount: stats.N,
             CenterLine: stats.Center,
             Sigma: stats.Sigma,
@@ -674,13 +666,12 @@ public sealed class QualityAlertService
 
     private List<(DateTime Time, double Value)> BuildSeries(
         IReadOnlyList<TestRecord> records,
-        string itemKey,
-        VacuumModelSetting? model)
+        string itemKey)
     {
         var series = new List<(DateTime, double)>(records.Count);
         foreach (var record in records)
         {
-            foreach (var item in _builder.BuildMeasuredItems(record, model))
+            foreach (var item in _builder.BuildMeasuredItems(record))
             {
                 if (!string.Equals(item.Key, itemKey, StringComparison.Ordinal)) continue;
                 series.Add((record.AddTime, item.Value));
@@ -693,18 +684,18 @@ public sealed class QualityAlertService
     private static string VersionKey(TestRecord record)
     {
         var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
-        return snapshot == null ? LegacyVersionKey : QualityStatisticsService.SnapshotKey(snapshot);
+        return snapshot == null ? InvalidVersionKey : QualityStatisticsService.SnapshotKey(snapshot);
     }
 
-
-
-    private static string UnitFor(string itemKey, VacuumModelSetting? model) => itemKey switch
+    private static string UnitFor(string itemKey, SpecSnapshot? snapshot) => itemKey switch
     {
-        QualityStatisticsKeys.ItemFlow => model != null ? FlowUnitConverter.Label(model.FlowUnit) : "L/s",
+        QualityStatisticsKeys.ItemFlow => snapshot?.FlowUnit ?? "L/s",
         QualityStatisticsKeys.ItemPower or QualityStatisticsKeys.ItemP2 => "W",
         QualityStatisticsKeys.ItemCurrent => "A",
         QualityStatisticsKeys.ItemEfficiency => "%",
-        QualityStatisticsKeys.ItemVacuum => model?.VacuumUnitLabel ?? "kPa",
+        QualityStatisticsKeys.ItemVacuum => snapshot != null
+            ? TestStandardCatalog.VacuumUnitLabel(TestStandardCatalog.Parse(snapshot.Standard))
+            : "kPa",
         _ => string.Empty
     };
 

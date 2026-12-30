@@ -155,9 +155,7 @@ public sealed partial class QualityStatsViewModel
               .Append(row.Cpk?.ToString("0.000", CultureInfo.InvariantCulture) ?? string.Empty).Append(',')
               .Append(row.Pp?.ToString("0.000", CultureInfo.InvariantCulture) ?? string.Empty).Append(',')
               .Append(row.Ppk?.ToString("0.000", CultureInfo.InvariantCulture) ?? string.Empty).Append(',')
-              .Append(Escape(row.LimitsFromSnapshot
-                  ? Loc.T("CsvSnapshot", "snapshot")
-                  : Loc.T("CsvCurrentModel", "current model"))).AppendLine();
+              .Append(Escape(Loc.T("CsvSnapshot", "snapshot"))).AppendLine();
         }
 
         sb.AppendLine();
@@ -252,5 +250,6 @@ public sealed partial class QualityStatsViewModel
     {
         if (value == 3) _ = EnsureInsightsAsync();
         if (value == 4) _ = EnsureAdvancedAsync();
+        if (value == 5) _ = EnsureSpcAsync();
     }
 }

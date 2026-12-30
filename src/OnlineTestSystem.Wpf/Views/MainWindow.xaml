@@ -505,6 +505,22 @@
                         </StackPanel>
                     </Button>
 
+                    <Button x:Name="NavDatabaseMaintenanceButton" Style="{StaticResource NavRailButtonStyle}"
+                            Tag="{Binding IsDatabaseMaintenancePage}"
+                            IsEnabled="{Binding CanSwitchPage}"
+                            Visibility="{Binding CanAccessDatabaseMaintenancePage, Converter={StaticResource BoolToVisibilityConverter}}"
+                            Click="OnNavDatabaseMaintenanceClick"
+                            controls:ToolTipAssistant.Title="{DynamicResource NavDatabaseMaintenance}"
+                            controls:ToolTipAssistant.Detail="{DynamicResource TipNavDatabaseMaintenanceDetail}">
+                        <StackPanel>
+                            <Path Data="{DynamicResource Icon.Report}" Width="20" Height="20" Stretch="Uniform"
+                                  HorizontalAlignment="Center"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                            <TextBlock Text="{DynamicResource NavDatabaseMaintenance}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
                     <Border Height="1" Margin="14,6" Background="{DynamicResource Brush.Divider}" />
 
                     <Button x:Name="NavQualityButton" Style="{StaticResource NavRailButtonStyle}"
@@ -642,6 +658,40 @@
                                 </Border>
                             </DockPanel>
                         </Border>
+
+                        <!-- 断电恢复：上次运行中遗留的未完成测试。只提示事实，不自动复位设备。 -->
+                        <Border Margin="0,8,0,0" Padding="10,7" CornerRadius="{StaticResource Radius.Sm}"
+                                Background="{DynamicResource Brush.WarningSurface}"
+                                BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
+                                Visibility="{Binding HasIncompleteTests, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="{DynamicResource BtnDismissNotice}"
+                                        Height="28" Padding="10,0" Margin="12,0,0,0"
+                                        Style="{StaticResource DialogButton}"
+                                        Click="OnDismissIncompleteTestsClick" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="{DynamicResource Icon.Warning}" Width="16" Height="16" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.WarningText}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding IncompleteTestsText}" TextWrapping="Wrap"
+                                               FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.WarningText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- 磁盘空间不足：禁止开测的明确报警 -->
+                        <Border Margin="0,8,0,0" Padding="10,7" CornerRadius="{StaticResource Radius.Sm}"
+                                Background="{DynamicResource Brush.DangerSurface}"
+                                BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
+                                Visibility="{Binding HasStartupRecoveryWarning, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="{DynamicResource Icon.Warning}" Width="16" Height="16" Stretch="Uniform"
+                                      Fill="{DynamicResource Brush.Danger}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding StartupRecoveryWarning}" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.DangerText}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
 
                     <ScrollViewer x:Name="MainContentScrollViewer" Grid.Row="1"
@@ -778,6 +828,24 @@
                                                        FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}"
                                                        TextTrimming="CharacterEllipsis" MaxWidth="190" ToolTip="{Binding ModelNameText}"
                                                        Margin="0,2,0,0" />
+                                            <!-- 供电方案：与引擎、报告同源，界面显示的供电口径不得与实际测试不一致 -->
+                                            <TextBlock Text="{Binding SupplyPlanText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       TextWrapping="Wrap" MaxWidth="190" Margin="0,4,0,0"
+                                                       ToolTip="{Binding SupplyPlanDetail}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding SupplyPlanAvailable}" Value="False">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding SupplyPlanConflict}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                             <Button x:Name="BtnSwitchModel" Content="{DynamicResource BtnSwitchModel}"
                                                     Height="24" Padding="10,0" Margin="0,4,0,0"
                                                     HorizontalAlignment="Left"
@@ -872,6 +940,11 @@
                                             <TextBlock Text="kPa" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="2,0,0,1"
                                                        VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
                                         </StackPanel>
+                                        <TextBlock Text="{Binding EnvironmentQualityHint}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.WarningText}"
+                                                   VerticalAlignment="Center" Margin="0,0,9,0"
+                                                   Visibility="{Binding IsEnvironmentFallback, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         <StackPanel Orientation="Horizontal"
                                                     controls:ToolTipAssistant.Title="{DynamicResource LblTestTime}">
                                             <TextBlock Text="{Binding TestTimeText}" FontFamily="{DynamicResource FontFamily.Numeric}"
@@ -1392,37 +1465,140 @@
                                             </TextBlock>
                                         </StackPanel>
 
-                                        <!-- 保存状态：判定条右端，班组一眼确认这条是否已入库 -->
-                                        <Border Grid.Column="2" Padding="10,6" VerticalAlignment="Center"
-                                                BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}"
-                                                Visibility="{Binding ShowResultPersistenceStatus, Converter={StaticResource BoolToVisibilityConverter}}">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.InfoOutline}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding ResultPersistenceStatus}" Value="Saved">
-                                                            <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
-                                                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Pass}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding ResultPersistenceStatus}" Value="Failed">
-                                                            <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
-                                                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding ResultPersistenceStatus}" Value="Mock">
-                                                            <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
-                                                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <TextBlock Text="{Binding ResultPersistenceText}" HorizontalAlignment="Center"
-                                                       FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
-                                                       TextAlignment="Center" TextWrapping="Wrap" MaxWidth="150"
-                                                       Foreground="{DynamicResource Brush.TextPrimary}"
-                                                       AutomationProperties.Name="{Binding ResultPersistenceText}"
-                                                       AutomationProperties.LiveSetting="Polite" />
-                                        </Border>
+                                        <!-- 四维状态：测量判定、测试有效性、数据保存、产品放行互相独立，只有策略允许放行才给绿色放行卡 -->
+                                        <Grid Grid.Column="2" Width="276" VerticalAlignment="Center"
+                                              ToolTip="{Binding ReleaseReasonText}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+
+                                            <!-- 1. 测量判定 -->
+                                            <Border Grid.Row="0" Grid.Column="0" Margin="0,0,3,3" Padding="6,3"
+                                                    BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.InfoOutline}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ok">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Pass}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding OverallStatus}" Value="Ng">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel>
+                                                    <TextBlock Text="{DynamicResource ReleaseDimMeasurement}" FontSize="11"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" TextAlignment="Center" />
+                                                    <TextBlock x:Name="TxtDimMeasurement" Text="{Binding MeasurementJudgementText}"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                                                               TextAlignment="Center" TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- 2. 测试有效性 -->
+                                            <Border Grid.Row="0" Grid.Column="1" Margin="3,0,0,3" Padding="6,3"
+                                                    BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding TestValidityStatus}" Value="Valid">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Pass}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding TestValidityStatus}" Value="Invalid">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel>
+                                                    <TextBlock Text="{DynamicResource ReleaseDimValidity}" FontSize="11"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" TextAlignment="Center" />
+                                                    <TextBlock x:Name="TxtDimValidity" Text="{Binding TestValidityText}"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                                                               TextAlignment="Center" TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- 3. 数据保存 -->
+                                            <Border Grid.Row="1" Grid.Column="0" Margin="0,3,3,0" Padding="6,3"
+                                                    BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.InfoOutline}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ResultPersistenceStatus}" Value="Saved">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Pass}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding ResultPersistenceStatus}" Value="Failed">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding ResultPersistenceStatus}" Value="Mock">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel>
+                                                    <TextBlock Text="{DynamicResource ReleaseDimSave}" FontSize="11"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" TextAlignment="Center" />
+                                                    <TextBlock x:Name="TxtDimSave" Text="{Binding DataSaveStatusText}"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                                                               TextAlignment="Center" TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- 4. 产品放行（只有 ReleaseDecision.Allowed 才为绿色） -->
+                                            <Border Grid.Row="1" Grid.Column="1" Margin="3,3,0,0" Padding="6,3"
+                                                    BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ProductReleaseDecision}" Value="Allowed">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Pass}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding ProductReleaseDecision}" Value="ManualReview">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel>
+                                                    <TextBlock Text="{DynamicResource ReleaseDimRelease}" FontSize="11"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" TextAlignment="Center" />
+                                                    <TextBlock x:Name="TxtDimRelease" Text="{Binding ProductReleaseText}"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                                                               TextAlignment="Center" TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource Brush.TextPrimary}"
+                                                               AutomationProperties.Name="{Binding ProductReleaseText}"
+                                                               AutomationProperties.LiveSetting="Polite" />
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
                                     </Grid>
                                 </Border>
                             </Grid>
@@ -1657,6 +1833,12 @@
                 <Grid x:Name="DeviceOpsHost" Margin="14,10"
                       Visibility="{Binding IsDeviceOpsPage, Converter={StaticResource BoolToVisibilityConverter}}">
                     <pages:DeviceOpsPageView x:Name="DeviceOpsPage" />
+                </Grid>
+
+                <!-- 数据库维护中心 -->
+                <Grid x:Name="DatabaseMaintenanceHost" Margin="14,10"
+                      Visibility="{Binding IsDatabaseMaintenancePage, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <pages:DatabaseMaintenancePageView x:Name="DatabaseMaintenancePage" />
                 </Grid>
 
                 <!-- 7. 质量统计页 -->

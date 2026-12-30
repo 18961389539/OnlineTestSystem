@@ -47,7 +47,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
             await using var hw = new HardwareManager();
             var vm = new MainViewModel(new OnlineTestRepository(factory), hw,
-                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi))
+                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource))
             {
                 SerialNumber = "preview",
                 UseBarcode = true
@@ -97,7 +97,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
             await using var hw = new HardwareManager();
             var vm = new MainViewModel(services.GetRequiredService<OnlineTestRepository>(), hw,
-                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi))
+                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource))
             {
                 SerialNumber = "updated",
                 UseBarcode = true
@@ -160,7 +160,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
             var repo = new OnlineTestRepository(factory);
             await using var hardware = new HardwareManager();
-            var engine = new TestEngine(hardware.IO, hardware.Pressure, hardware.Electric, hardware.TempHumi);
+            var engine = new TestEngine(hardware.IO, hardware.Pressure, hardware.Electric, hardware.TempHumi, hardware.PowerSupply, hardware.AcPowerSource);
             var vm = new MainViewModel(repo, hardware, engine);
             var backup = new DatabaseBackupService(factory);
             var maintenance = new DatabaseMaintenanceService(backup, repo);
@@ -223,6 +223,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             await using var hw = new HardwareManager();
             var engine = await CreateEngineAsync(hw);
             var vm = new MainViewModel(repo, hw, engine) { IsMockMode = false, BarcodeInput = "FAILED-SN" };
+            Assert.True(vm.ConfirmBarcodeInput());
             engine.IsUseBarcodeEnabled = () => true;
             failure.FailWrites = true;
 
@@ -268,6 +269,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
             failure.FailWrites = false;
             vm.BarcodeInput = "SAVED-SN";
+            Assert.True(vm.ConfirmBarcodeInput());
             await RunTestAsync(hw, engine);
             await FlushUiAsync();
 
@@ -350,7 +352,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
                 await using var hw = new HardwareManager();
                 var vm = new MainViewModel(new OnlineTestRepository(factory), hw,
-                    new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi))
+                    new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource))
                 {
                     UseBarcode = true,
                     BarcodeInput = "SN-001"
@@ -386,7 +388,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
                 Assert.Equal(Visibility.Collapsed, barcodeSection.Visibility);
                 Assert.Contains(
-                    Loc.T("ActionTitlePowerOn", "Power on the product"),
+                    Loc.T("ActionTitleStart", "Start the test (F9)"),
                     vm.OperatorActionTitle);
         });
 
@@ -810,7 +812,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             {
                 var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
                 await using var hw = new HardwareManager();
-                var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+                var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
                 var vm = new MainViewModel(new OnlineTestRepository(factory), hw, engine)
                 {
                     FlowUnitText = flowUnit,
@@ -876,7 +878,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
             await using var hw = new HardwareManager();
             var vm = new MainViewModel(new OnlineTestRepository(factory), hw,
-                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi))
+                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource))
             {
                 FlowUnitText = "m3/min",
                 OpenFlow = MeasuredField.FromValue(23.45, JudgementStatus.Ok)
@@ -1045,7 +1047,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
             await using var hw = new HardwareManager();
             var vm = new MainViewModel(new OnlineTestRepository(factory), hw,
-                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi));
+                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource));
 
             vm.ActiveModel.EnableOpenTest = true;
             vm.ActiveModel.EnableVacTest = true;
@@ -1076,7 +1078,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
                 await using var hw = new HardwareManager();
                 var vm = new MainViewModel(new OnlineTestRepository(factory), hw,
-                    new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi));
+                    new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource));
 
                 // 流程摘要取自配方（ActiveModel），不再是全局运行设置
                 vm.ActiveModel.EnableOpenTest = true;
@@ -1162,7 +1164,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
             var repo = new OnlineTestRepository(factory);
             await using var hw = new HardwareManager();
-            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
             var vm = new MainViewModel(repo, hw, engine);
 
             // 配方不合规不再让程序退出：界面照开，只把生产挡住。
@@ -1334,7 +1336,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
             var repo = new OnlineTestRepository(factory);
             await using var hw = new HardwareManager();
-            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
             var vm = new MainViewModel(repo, hw, engine);
             await vm.InitializeAsync();
 
@@ -1423,7 +1425,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             EnableOpenTest = false, EnableEta1Test = false, EnableVacTest = true
         };
         await hw.ApplySettingsAsync(settings, model.RotateVol);
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
         return engine;
     }
@@ -1688,7 +1690,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 var repo = new OnlineTestRepository(factory);
                 var pendingStore = new PendingTestRecordStore(pendingDir);
                 await using var hw = new HardwareManager();
-                var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+                var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
                 var vm = new MainViewModel(repo, hw, engine, pendingStore: pendingStore)
                 {
                     UseBarcode = true

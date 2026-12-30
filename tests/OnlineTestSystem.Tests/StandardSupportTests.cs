@@ -58,7 +58,7 @@ public class StandardSupportTests
     }
 
     [Fact]
-    public void JsonRoundTrip_PreservesCfmAndLegacyFlowUnit()
+    public void JsonRoundTrip_PreservesFlowUnit()
     {
         var cfm = new VacuumModelSetting
         {
@@ -72,17 +72,9 @@ public class StandardSupportTests
         var back = JsonSerializer.Deserialize<VacuumModelSetting>(json)!;
 
         Assert.Equal(FlowUnit.Cfm, back.FlowUnit);
-        Assert.True(back.UnitIsCfm);
-        Assert.False(back.UnitIsLiterPerSec);
 
-        // 老配置包只有 UnitIsLiterPerSec=false：仍应解释为 m³/min
-        var legacy = new VacuumModelSetting { UnitIsLiterPerSec = false };
-        Assert.Equal(FlowUnit.CubicMeterPerMinute, legacy.FlowUnit);
-        Assert.False(legacy.UnitIsCfm);
-
-        var legacyJson = "{\"ModelName\":\"OLD\",\"UnitIsLiterPerSec\":false}";
-        var legacyBack = JsonSerializer.Deserialize<VacuumModelSetting>(legacyJson)!;
-        Assert.Equal(FlowUnit.CubicMeterPerMinute, legacyBack.FlowUnit);
+        var m3 = new VacuumModelSetting { FlowUnit = FlowUnit.CubicMeterPerMinute };
+        Assert.Equal(FlowUnit.CubicMeterPerMinute, m3.FlowUnit);
     }
 
     [Fact]
@@ -95,8 +87,7 @@ public class StandardSupportTests
             RatedFrequencyHz = 60,
             VoltageTolerancePct = 1.5,
             FrequencyTolerancePct = 0.5,
-            CurrentLimitA = 12,
-            SupplyMode = SupplyMode.Programmable
+            CurrentLimitA = 12
         };
         var target = new VacuumModelSetting();
 
@@ -108,8 +99,6 @@ public class StandardSupportTests
         Assert.Equal(1.5, target.VoltageTolerancePct);
         Assert.Equal(0.5, target.FrequencyTolerancePct);
         Assert.Equal(12, target.CurrentLimitA);
-        Assert.Equal(SupplyMode.Programmable, target.SupplyMode);
-        Assert.False(target.UnitIsLiterPerSec);
     }
 
     [Fact]
@@ -185,27 +174,15 @@ public class StandardSupportTests
         Assert.Equal(240, snap.RatedVoltageMax);
         Assert.Equal(230, snap.TestVoltage);
         Assert.True(snap.DeclaredValuesParticipateInJudgement);
-
-        // 老记录缺字段：按未配置/未开启解释
-        var legacy = SpecSnapshot.TryParse("{}")!;
-        Assert.Null(legacy.IsBatteryProduct);
-        Assert.Null(legacy.DeclaredValuesParticipateInJudgement);
-        Assert.Null(legacy.RatedVoltageMin);
-        Assert.Null(legacy.RatedVoltageMax);
     }
 
     [Fact]
-    public void SpecSnapshot_FreezesStandardAndSupplyAndKeepsLegacyKeysStable()
+    public void SpecSnapshot_FreezesStandardAndSupplyKeys()
     {
-        var legacy = SpecSnapshot.TryParse("{}")!;
-        Assert.Equal("CN", legacy.StandardKey);
-        Assert.Equal(string.Empty, legacy.FlowUnitKey);
-
         var cnModel = new VacuumModelSetting { Standard = TestStandard.CN, FlowUnit = FlowUnit.LiterPerSecond };
         var cnSnap = SpecSnapshot.From(cnModel, new CalibrationProfile(), new EnvironmentReading(20, 60, 101.3));
-        // 国标默认单位与老记录同组，不拆散历史 Cpk
-        Assert.Equal(legacy.FlowUnitKey, cnSnap.FlowUnitKey);
         Assert.Equal("CN", cnSnap.StandardKey);
+        Assert.Equal("L/s", cnSnap.FlowUnitKey);
 
         var usModel = new VacuumModelSetting { Standard = TestStandard.US, FlowUnit = FlowUnit.Cfm, RotateVol = 120, RatedFrequencyHz = 60 };
         var usSnap = SpecSnapshot.From(usModel, new CalibrationProfile(), new EnvironmentReading(20, 60, 101.3));
@@ -228,7 +205,6 @@ public class StandardSupportTests
             frequency: 60,
             flowUnit: FlowUnit.Cfm,
             supplyType: PowerSupplyType.Ac,
-            supplyMode: SupplyMode.Programmable,
             enableEta1: true);
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
@@ -267,7 +243,7 @@ public class StandardSupportTests
         Assert.True(spec.Supply.WithinTolerance);
 
         // 报告口径：CFM / inH2O / Air Watts
-        var report = new TestReportDataBuilder().Build(record, null, ReportTexts.Default);
+        var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
         Assert.Equal("US", report.Standard);
         Assert.Equal("ASTM F558", report.StandardMethod);
         Assert.Contains("PA63000", report.SupplySummary);
@@ -287,10 +263,7 @@ public class StandardSupportTests
             frequency: 50,
             flowUnit: FlowUnit.CubicMeterPerMinute,
             supplyType: PowerSupplyType.Dc,
-            supplyMode: SupplyMode.Programmable,
             enableEta1: false);
-        model.DcVoltageThreshold = 60;
-        model.DcSeriesMultiplier = 2;
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
@@ -326,8 +299,7 @@ public class StandardSupportTests
             voltage: 230,
             frequency: 50,
             flowUnit: FlowUnit.LiterPerSecond,
-            supplyType: PowerSupplyType.Ac,
-            supplyMode: SupplyMode.Programmable);
+            supplyType: PowerSupplyType.Ac);
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
@@ -341,8 +313,7 @@ public class StandardSupportTests
             CancellationToken.None);
 
         Assert.Null(record);
-        Assert.False(hw.MockState.IsOutputOn(1));
-        Assert.False(hw.MockState.IsOutputOn(2));
+        Assert.False(hw.MockState.AcOutputOn);
         Assert.True(engine.CurrentSnapshot.Phase is TestPhase.Failed or TestPhase.Unsafe);
     }
 
@@ -356,8 +327,7 @@ public class StandardSupportTests
             voltage: 230,
             frequency: 50,
             flowUnit: FlowUnit.LiterPerSecond,
-            supplyType: PowerSupplyType.Ac,
-            supplyMode: SupplyMode.Programmable);
+            supplyType: PowerSupplyType.Ac);
         model.VoltageTolerancePct = 1.0;
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
@@ -379,46 +349,6 @@ public class StandardSupportTests
     }
 
     [Fact]
-    public async Task Engine_UsRecipe_RelayMode_StillRecordsStandardAndReportUnits()
-    {
-        await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true };
-        var model = BuildWideModel(
-            standard: TestStandard.US,
-            voltage: 120,
-            frequency: 60,
-            flowUnit: FlowUnit.Cfm,
-            supplyType: PowerSupplyType.Ac,
-            supplyMode: SupplyMode.Auto);
-
-        await hw.ApplySettingsAsync(settings, model.RotateVol);
-        hw.MockState.CleanerPoweredOn = true;
-
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
-        engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b(120));
-
-        var record = await engine.RunSingleTestSequenceAsync(
-            new ElectricReading(120, 3.45, 690, 60),
-            new EnvironmentReading(20, 60, 101.3),
-            CancellationToken.None);
-
-        Assert.NotNull(record);
-        Assert.Equal("US", record.Standard);
-        Assert.Equal("CFM", record.Unit);
-        Assert.False(hw.MockState.IsOutputOn(1));
-        Assert.False(hw.MockState.IsOutputOn(2));
-
-        var spec = SpecSnapshot.TryParse(record.SpecSnapshotJson)!;
-        Assert.Equal("Relay", spec.Supply!.Mode);
-        Assert.Equal("IO", spec.Supply.Device);
-        Assert.Null(spec.Supply.WithinTolerance);
-
-        var report = new TestReportDataBuilder().Build(record, null, ReportTexts.Default);
-        Assert.Contains(report.Rows, r => r.Key == "Q" && r.Unit == "CFM");
-        Assert.Contains(report.Rows, r => r.Key == "Vacuum" && r.Unit == "inH2O");
-    }
-
-    [Fact]
     public async Task Engine_ProgrammableMode_StartsOnRequestWithoutPrePowerCurrent()
     {
         await using var hw = new HardwareManager();
@@ -428,8 +358,7 @@ public class StandardSupportTests
             voltage: 230,
             frequency: 50,
             flowUnit: FlowUnit.LiterPerSecond,
-            supplyType: PowerSupplyType.Ac,
-            supplyMode: SupplyMode.Programmable);
+            supplyType: PowerSupplyType.Ac);
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         // 程控模式下开测前产品不带电（无电流），不能靠 0.4A 自动触发
@@ -477,7 +406,6 @@ public class StandardSupportTests
             frequency: 50,
             flowUnit: FlowUnit.CubicMeterPerMinute,
             supplyType: PowerSupplyType.Ac,
-            supplyMode: SupplyMode.Programmable,
             enableEta1: false);
         model.IsBatteryProduct = true;
         model.RatedVoltageMin = 21.6;
@@ -506,7 +434,7 @@ public class StandardSupportTests
         Assert.Equal("PSU", spec.Supply!.Device);
         Assert.True(spec.Supply.BatterySubstitute);
 
-        var report = new TestReportDataBuilder().Build(record, null, ReportTexts.Default);
+        var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
         Assert.True(report.IsBatteryProduct);
         Assert.Equal(21.6, report.RatedVoltageMin);
         Assert.Equal(26.4, report.RatedVoltageMax);
@@ -523,7 +451,7 @@ public class StandardSupportTests
         Assert.Equal("NG", record!.TestValue);
         Assert.True(spec!.DeclaredValuesParticipateInJudgement);
 
-        var report = new TestReportDataBuilder().Build(record, null, ReportTexts.Default);
+        var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
         Assert.True(report.DeclaredInJudgement);
         Assert.False(report.DeclaredWithinTolerance);
         Assert.Contains(report.NgItems, x => x.Contains("Input power"));
@@ -538,7 +466,7 @@ public class StandardSupportTests
         Assert.Equal("OK", record!.TestValue);
         Assert.False(spec!.DeclaredValuesParticipateInJudgement);
 
-        var report = new TestReportDataBuilder().Build(record, null, ReportTexts.Default);
+        var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
         Assert.False(report.DeclaredInJudgement);
         Assert.False(report.DeclaredWithinTolerance);
         Assert.Empty(report.NgItems);
@@ -578,7 +506,7 @@ public class StandardSupportTests
             SpecSnapshotJson = snap.ToJson()
         };
 
-        var report = new TestReportDataBuilder().Build(record, null, ReportTexts.Default);
+        var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
         Assert.True(report.IsBatteryProduct);
         Assert.Equal(220, report.RatedVoltageMin);
         Assert.Equal(240, report.RatedVoltageMax);
@@ -588,7 +516,7 @@ public class StandardSupportTests
         Assert.Contains(report.NgItems, x => x.Contains("Input power"));
 
         var localized = new TestReportDataBuilder().Build(
-            record, null, ReportTexts.Default with { SupplyBatterySubstitute = "PSU 替代电池" });
+            record, ReportTexts.Default with { SupplyBatterySubstitute = "PSU 替代电池" });
         Assert.Contains("PSU 替代电池", localized.SupplySummary);
     }
 
@@ -617,7 +545,7 @@ public class StandardSupportTests
             SpecSnapshotJson = snap.ToJson()
         };
 
-        var report = new TestReportDataBuilder().Build(record, null, ReportTexts.Default);
+        var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
 
         Assert.True(report.HasDeclaredValues);
         Assert.Equal(3, report.DeclaredRows!.Count);
@@ -656,7 +584,7 @@ public class StandardSupportTests
             SpecSnapshotJson = snap.ToJson()
         };
 
-        var english = new TestReportDataBuilder().Build(record, null, ReportTexts.Default);
+        var english = new TestReportDataBuilder().Build(record, ReportTexts.Default);
         Assert.Contains("max ΔV 0.4%", english.SupplySummary);
         Assert.Contains("max Δf 0.1%", english.SupplySummary);
         Assert.Contains("(within tolerance)", english.SupplySummary);
@@ -664,25 +592,18 @@ public class StandardSupportTests
 
         var zh = ReportTexts.Default with
         {
-            SupplyRelay = "继电器",
             SupplyMaxVoltageDeviation = "最大电压偏差",
             SupplyMaxFrequencyDeviation = "最大频率偏差",
             SupplyWithinTolerance = "在容差内",
             SupplyOutOfTolerance = "超出容差",
             SupplySerialNumber = "序列号"
         };
-        var localized = new TestReportDataBuilder().Build(record, null, zh);
+        var localized = new TestReportDataBuilder().Build(record, zh);
         Assert.Contains("最大电压偏差 0.4%", localized.SupplySummary);
         Assert.Contains("最大频率偏差 0.1%", localized.SupplySummary);
         Assert.Contains("(在容差内)", localized.SupplySummary);
         Assert.Contains("序列号 SN123", localized.SupplySummary);
         Assert.DoesNotContain("within tolerance", localized.SupplySummary);
-
-        // 继电器模式：本地化“继电器”后缀
-        snap.Supply = new SupplySnapshot { Mode = "Relay", Device = "IO" };
-        record.SpecSnapshotJson = snap.ToJson();
-        var relay = new TestReportDataBuilder().Build(record, null, zh);
-        Assert.Equal("IO (继电器)", relay.SupplySummary);
 
         // 超容差场景使用本地化的超差文案
         snap.Supply = new SupplySnapshot
@@ -695,7 +616,7 @@ public class StandardSupportTests
             WithinTolerance = false
         };
         record.SpecSnapshotJson = snap.ToJson();
-        var outOfTolerance = new TestReportDataBuilder().Build(record, null, zh);
+        var outOfTolerance = new TestReportDataBuilder().Build(record, zh);
         Assert.Contains("(超出容差)", outOfTolerance.SupplySummary);
     }
 
@@ -708,8 +629,7 @@ public class StandardSupportTests
             voltage: 230,
             frequency: 50,
             flowUnit: FlowUnit.LiterPerSecond,
-            supplyType: PowerSupplyType.Ac,
-            supplyMode: SupplyMode.Auto);
+            supplyType: PowerSupplyType.Ac);
         // 实测全开输入功率远高于 10 W × 1.1，确保申报值核查必然超差
         model.DeclaredInputPowerW = 10;
         model.DeclaredVerificationTolerancePct = 10;
@@ -718,7 +638,7 @@ public class StandardSupportTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi);
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b(120));
 
         var record = await engine.RunSingleTestSequenceAsync(
@@ -755,7 +675,6 @@ public class StandardSupportTests
                     RatedFrequencyHz = 60,
                     VoltageTolerancePct = 1,
                     FrequencyTolerancePct = 1,
-                    SupplyMode = SupplyMode.Programmable,
                     DeclaredInputPowerW = 650,
                     DeclaredVerificationTolerancePct = 8,
                     IsBatteryProduct = true,
@@ -775,7 +694,6 @@ public class StandardSupportTests
                 Assert.Equal(60, loaded.RatedFrequencyHz);
                 Assert.Equal(1, loaded.VoltageTolerancePct);
                 Assert.Equal(1, loaded.FrequencyTolerancePct);
-                Assert.Equal(SupplyMode.Programmable, loaded.SupplyMode);
                 Assert.Equal(650, loaded.DeclaredInputPowerW);
                 Assert.Equal(8, loaded.DeclaredVerificationTolerancePct);
                 Assert.True(loaded.IsBatteryProduct);
@@ -850,6 +768,9 @@ public class StandardSupportTests
                 await DatabaseInitializer.InitializeAsync(db);
 
             // 美标记录：标准冻结在快照里（即使记录列写成 CN 也要按快照 US 解释为 inH₂O）
+            var cnSnap = SpecSnapshot.From(
+                new VacuumModelSetting { Standard = TestStandard.CN },
+                new CalibrationProfile()).ToJson();
             var usSnap = SpecSnapshot.From(
                 new VacuumModelSetting { Standard = TestStandard.US },
                 new CalibrationProfile()).ToJson();
@@ -875,7 +796,8 @@ public class StandardSupportTests
                             TestOpenVac = 10,
                             TestOpenPower = 600,
                             TestValue = "OK",
-                            AddTime = DateTime.Now.AddMinutes(-2)
+                            AddTime = DateTime.Now.AddMinutes(-2),
+                            SpecSnapshotJson = cnSnap
                         },
                         new TestRecord
                         {
@@ -932,7 +854,6 @@ public class StandardSupportTests
         double frequency,
         FlowUnit flowUnit,
         PowerSupplyType supplyType,
-        SupplyMode supplyMode,
         bool enableEta1 = false)
     {
         var model = new VacuumModelSetting
@@ -943,7 +864,6 @@ public class StandardSupportTests
             RatedFrequencyHz = frequency,
             FlowUnit = flowUnit,
             PowerSupplyType = supplyType,
-            SupplyMode = supplyMode,
             VoltageTolerancePct = 1.0,
             FrequencyTolerancePct = 1.0,
             LegacyDivideMaxHBy3 = true,

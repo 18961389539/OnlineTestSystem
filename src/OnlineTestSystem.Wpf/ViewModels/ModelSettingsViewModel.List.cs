@@ -111,9 +111,7 @@ public partial class ModelSettingsViewModel
     }
 
     private static bool IsCustomCaliberRecipe(VacuumModelSetting m)
-        => m.LegacyDivideMaxHBy3 != CaliberDefaults.LegacyDivideMaxHBy3
-           || Math.Abs(m.DcVoltageThreshold - CaliberDefaults.DcVoltageThreshold) > 1e-9
-           || Math.Abs(m.DcSeriesMultiplier - CaliberDefaults.DcSeriesMultiplier) > 1e-9;
+        => m.LegacyDivideMaxHBy3 != CaliberDefaults.LegacyDivideMaxHBy3;
 
     /// <summary>生产中机种永远置顶，其余按选择的列排序，同列再按名称稳定排序。</summary>
     private sealed class RecipeModelComparer(RecipeSortMode mode, string activeName) : IComparer

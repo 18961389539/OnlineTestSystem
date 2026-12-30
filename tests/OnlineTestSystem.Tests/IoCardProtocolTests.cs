@@ -155,11 +155,14 @@ public class IoCardProtocolTests
         Assert.True(await io.SetChannelAsync(1, true));
         Assert.True(await io.SetChannelAsync(1, false));
         Assert.True(await io.SetChannelAsync(8, true));
+        Assert.True(await io.SetChannelAsync(9, true));
 
         Assert.Equal("01 05 00 00 FF 00 8C 3A", Crc16Helper.BytesToHex(channel.Requests[0]));
         Assert.Equal("01 05 00 00 00 00 CD CA", Crc16Helper.BytesToHex(channel.Requests[1]));
         // Y8 对应线圈 0x0007
         Assert.Equal("01 05 00 07 FF 00 3D FB", Crc16Helper.BytesToHex(channel.Requests[2]));
+        // Y9 对应线圈 0x0008（四缸机型的效率2气缸）
+        Assert.Equal("01 05 00 08 FF 00 0D F8", Crc16Helper.BytesToHex(channel.Requests[3]));
     }
 
     [Fact]
@@ -177,20 +180,20 @@ public class IoCardProtocolTests
     {
         await using var io = new HhcR4I4DController(new FakeChannel());
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => io.SetChannelAsync(0, true));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => io.SetChannelAsync(9, true));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => io.SetChannelAsync(17, true));
     }
 
     [Fact]
     public async Task SetAllAsync_SendsManualFc15FrameAndConfirmsByReadingCoils()
     {
         var channel = new FakeChannel()
-            // FC0F 写 8 线圈应答：01 0F 00 00 00 08 54 0D
-            .Enqueue(Crc16Helper.HexToBytes("010F00000008540D"))
-            // FC01 回读：八路全开 01 01 01 FF 11 C8
-            .Enqueue(Crc16Helper.HexToBytes("010101FF11C8"))
-            // 再测全关：FC0F 应答 + FC01 回读全关 01 01 01 00 51 88
-            .Enqueue(Crc16Helper.HexToBytes("010F00000008540D"))
-            .Enqueue(Crc16Helper.HexToBytes("010101005188"));
+            // FC0F 写 16 线圈应答：01 0F 00 00 00 10
+            .Enqueue(Crc16Helper.HexToBytes("010F000000105407"))
+            // FC01 回读：十六路全开 01 01 02 FF FF
+            .Enqueue(Crc16Helper.HexToBytes("010102FFFFB84C"))
+            // 再测全关：FC0F 应答 + FC01 回读全关 01 01 02 00 00
+            .Enqueue(Crc16Helper.HexToBytes("010F000000105407"))
+            .Enqueue(Crc16Helper.HexToBytes("0101020000B9FC"));
 
         await using var io = new HhcR4I4DController(channel);
         await io.ConnectAsync("COM1");
@@ -198,18 +201,18 @@ public class IoCardProtocolTests
         Assert.True(await io.SetAllAsync(true));
         Assert.True(await io.SetAllOffAsync());
 
-        Assert.Equal("01 0F 00 00 00 08 01 FF BE D5", Crc16Helper.BytesToHex(channel.Requests[0]));
-        Assert.Equal("01 01 00 00 00 08 3D CC", Crc16Helper.BytesToHex(channel.Requests[1]));
-        Assert.Equal("01 0F 00 00 00 08 01 00 FE 95", Crc16Helper.BytesToHex(channel.Requests[2]));
+        Assert.Equal("01 0F 00 00 00 10 02 FF FF E3 90", Crc16Helper.BytesToHex(channel.Requests[0]));
+        Assert.Equal("01 01 00 00 00 10 3D C6", Crc16Helper.BytesToHex(channel.Requests[1]));
+        Assert.Equal("01 0F 00 00 00 10 02 00 00 E2 20", Crc16Helper.BytesToHex(channel.Requests[2]));
     }
 
     [Fact]
     public async Task SetAllAsync_FailsWhenReadbackShowsRelayStillClosed()
     {
         var channel = new FakeChannel()
-            .Enqueue(Crc16Helper.HexToBytes("010F00000008540D"))
-            // 回读仍有 Y1 闭合：01 01 01 01 90 48
-            .Enqueue(Crc16Helper.HexToBytes("010101019048"));
+            .Enqueue(Crc16Helper.HexToBytes("010F000000105407"))
+            // 回读仍有 Y1 闭合：01 01 02 01 00
+            .Enqueue(Crc16Helper.HexToBytes("0101020100B86C"));
 
         await using var io = new HhcR4I4DController(channel);
         await io.ConnectAsync("COM1");
@@ -218,10 +221,10 @@ public class IoCardProtocolTests
     }
 
     [Fact]
-    public async Task ReadOutputsAndInputsAsync_ReturnEightChannelStates()
+    public async Task ReadOutputsAndInputsAsync_ReturnSixteenOutputsAndEightInputs()
     {
         var channel = new FakeChannel()
-            .Enqueue(Crc16Helper.HexToBytes("01010105918B")) // 输出 Y1、Y3 开
+            .Enqueue(Crc16Helper.HexToBytes("0101020500BAAC")) // 输出 Y1、Y3 开（低字节 0x05）
             .Enqueue(Crc16Helper.HexToBytes("0102010A218F")); // 输入 X2、X4 触发（0x0A）
 
         await using var io = new HhcR4I4DController(channel);
@@ -230,9 +233,11 @@ public class IoCardProtocolTests
         var outputs = await io.ReadOutputsAsync();
         var inputs = await io.ReadInputsAsync();
 
-        Assert.Equal(new[] { true, false, true, false, false, false, false, false }, outputs);
+        Assert.Equal(16, outputs!.Length);
+        Assert.Equal(new[] { true, false, true }, outputs.Take(3));
+        Assert.All(outputs.Skip(3), x => Assert.False(x));
         Assert.Equal(new[] { false, true, false, true, false, false, false, false }, inputs);
-        Assert.Equal("01 01 00 00 00 08 3D CC", Crc16Helper.BytesToHex(channel.Requests[0]));
+        Assert.Equal("01 01 00 00 00 10 3D C6", Crc16Helper.BytesToHex(channel.Requests[0]));
         Assert.Equal("01 02 00 00 00 08 79 CC", Crc16Helper.BytesToHex(channel.Requests[1]));
     }
 
@@ -245,11 +250,13 @@ public class IoCardProtocolTests
 
         Assert.True(await io.SetBitmaskAsync(0x05));
         Assert.True(await io.SetBitmaskAsync(0xFF));
+        Assert.True(await io.SetBitmaskAsync(0x0100)); // 高位：Y9 可独立置位
         Assert.Equal("01 06 00 35 00 05 59 C7", Crc16Helper.BytesToHex(channel.Requests[0]));
         Assert.Equal("01 06 00 35 00 FF D9 84", Crc16Helper.BytesToHex(channel.Requests[1]));
+        Assert.Equal("01 06 00 35 01 00 98 54", Crc16Helper.BytesToHex(channel.Requests[2]));
 
-        Assert.False(await io.SetBitmaskAsync(0x100)); // 超出 8 路
-        Assert.Equal(2, channel.Requests.Count);
+        Assert.False(await io.SetBitmaskAsync(0x10000)); // 超出 16 路
+        Assert.Equal(3, channel.Requests.Count);
     }
 
     // ── 通道模式 / 参数寄存器 ──────────────────────────────────────────
@@ -362,13 +369,16 @@ public class IoCardProtocolTests
         await mock.ConnectAsync("MOCK");
 
         Assert.True(await mock.SetBitmaskAsync(0x05));
-        Assert.Equal(new[] { true, false, true, false, false, false, false, false }, await mock.ReadOutputsAsync());
+        var masked = await mock.ReadOutputsAsync();
+        Assert.Equal(16, masked!.Length);
+        Assert.Equal(new[] { true, false, true }, masked.Take(3));
+        Assert.All(masked.Skip(3), x => Assert.False(x));
 
         state.Input2Active = true;
         Assert.Equal(new[] { false, true, false, false, false, false, false, false }, await mock.ReadInputsAsync());
 
         Assert.True(await mock.SetAllAsync(true));
-        Assert.Equal(new[] { true, true, true, true, true, true, true, true }, await mock.ReadOutputsAsync());
+        Assert.Equal(Enumerable.Repeat(true, 16), await mock.ReadOutputsAsync());
 
         Assert.True(await mock.SetChannelModeAsync(2, IoChannelMode.Cycle));
         Assert.Equal(IoChannelMode.Cycle, await mock.ReadChannelModeAsync(2));

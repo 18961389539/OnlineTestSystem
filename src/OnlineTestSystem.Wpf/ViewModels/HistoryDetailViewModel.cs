@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Services;
 using Serilog;
 
@@ -34,6 +35,34 @@ public sealed class DetailHistoryItem
     public bool IsOk { get; init; }
 }
 
+/// <summary>详情页数据质量明细行：同屏显示原始值与处理后值。</summary>
+public sealed class DetailQualitySampleRow
+{
+    public string Step { get; init; } = string.Empty;
+    public string Stage { get; init; } = string.Empty;
+    public int Sequence { get; init; }
+    public string RawVoltageV { get; init; } = "—";
+    public string ProcessedVoltageV { get; init; } = "—";
+    public string RawPowerW { get; init; } = "—";
+    public string ProcessedPowerW { get; init; } = "—";
+    public string RawVacuumKpa { get; init; } = "—";
+    public string ProcessedVacuumKpa { get; init; } = "—";
+    public string Quality { get; init; } = string.Empty;
+    public string Reason { get; init; } = string.Empty;
+    public bool IsAbnormal { get; init; }
+}
+
+/// <summary>详情页数据质量报警条目。</summary>
+public sealed class DetailQualityAlarmItem
+{
+    public string Code { get; init; } = string.Empty;
+    public string Signal { get; init; } = string.Empty;
+    public string Severity { get; init; } = string.Empty;
+    public string Message { get; init; } = string.Empty;
+    public string Detail { get; init; } = string.Empty;
+    public string DisplayText => $"[{Severity}] {Code} ({Signal}): {Message}";
+}
+
 /// <summary>
 /// 单台测试记录详情：测量项余量、测试条件、规格来源与同 SN 复测链。
 /// 只读展示，不修改记录；数据来自现有 testrecord 与规格快照。
@@ -46,6 +75,27 @@ public partial class HistoryDetailViewModel : ObservableObject
 
     public ObservableCollection<DetailMeasurementItem> Measurements { get; } = new();
     public ObservableCollection<DetailHistoryItem> SameSnRecords { get; } = new();
+    public ObservableCollection<TestCurvePoint> VoltageCurve { get; } = new();
+    public ObservableCollection<TestCurvePoint> VacuumCurve { get; } = new();
+    public ObservableCollection<TestCurvePoint> PowerCurve { get; } = new();
+    public ObservableCollection<TestStepRecord> StepRecords { get; } = new();
+    public ObservableCollection<TestSample> AbnormalSamples { get; } = new();
+    public ObservableCollection<DetailQualitySampleRow> QualitySamples { get; } = new();
+    public ObservableCollection<DetailQualityAlarmItem> QualityAlarms { get; } = new();
+
+    [ObservableProperty] private bool _hasRawCurve;
+    [ObservableProperty] private string _rawCurveSummaryText = string.Empty;
+    [ObservableProperty] private string _curveArchiveText = string.Empty;
+    [ObservableProperty] private string _stepStabilitySummaryText = string.Empty;
+    [ObservableProperty] private bool _hasAbnormalSamples;
+    [ObservableProperty] private bool _hasDataQuality;
+    [ObservableProperty] private string _dataQualitySummaryText = string.Empty;
+    [ObservableProperty] private string _dataQualityParamsText = string.Empty;
+    [ObservableProperty] private bool _hasComparison;
+    [ObservableProperty] private string _comparisonTargetText = string.Empty;
+    [ObservableProperty] private string _comparisonSummaryText = string.Empty;
+
+    public TestRunComparison? Comparison { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowEmpty))]
@@ -71,10 +121,21 @@ public partial class HistoryDetailViewModel : ObservableObject
     [ObservableProperty] private string _resultText = string.Empty;
     [ObservableProperty] private bool _isOk;
     [ObservableProperty] private bool _isNg;
+    [ObservableProperty] private string _verdictText = string.Empty;
+    [ObservableProperty] private string _verdictStatsText = string.Empty;
+    [ObservableProperty] private bool _hasVerdictInfo;
 
     [ObservableProperty] private bool _hasEnvironment;
     [ObservableProperty] private bool _isEnvironmentDefault;
     [ObservableProperty] private string _environmentSourceText = string.Empty;
+    [ObservableProperty] private string _environmentQualityText = string.Empty;
+    [ObservableProperty] private string _environmentRawText = string.Empty;
+    [ObservableProperty] private string _environmentUsedText = string.Empty;
+    [ObservableProperty] private string _environmentSampledText = string.Empty;
+    [ObservableProperty] private string _environmentMeetsRequirementText = string.Empty;
+    [ObservableProperty] private bool _environmentMeetsRequirement;
+    [ObservableProperty] private bool _hasEnvironmentMeetsRequirementInfo;
+    [ObservableProperty] private bool _hasEnvironmentSampledInfo;
     [ObservableProperty] private string _temperatureText = "—";
     [ObservableProperty] private string _humidityText = "—";
     [ObservableProperty] private string _pressureText = "—";
@@ -101,6 +162,25 @@ public partial class HistoryDetailViewModel : ObservableObject
 
         Measurements.Clear();
         SameSnRecords.Clear();
+        VoltageCurve.Clear();
+        VacuumCurve.Clear();
+        PowerCurve.Clear();
+        StepRecords.Clear();
+        AbnormalSamples.Clear();
+        QualitySamples.Clear();
+        QualityAlarms.Clear();
+        HasRawCurve = false;
+        RawCurveSummaryText = string.Empty;
+        CurveArchiveText = string.Empty;
+        StepStabilitySummaryText = string.Empty;
+        HasAbnormalSamples = false;
+        HasDataQuality = false;
+        DataQualitySummaryText = string.Empty;
+        DataQualityParamsText = string.Empty;
+        HasComparison = false;
+        ComparisonTargetText = string.Empty;
+        ComparisonSummaryText = string.Empty;
+        Comparison = null;
         HasMeasurements = false;
         HasSameSnRecords = false;
         HasSameSnHint = false;
@@ -116,19 +196,31 @@ public partial class HistoryDetailViewModel : ObservableObject
             RecIdText = record.RecId;
             ModelText = record.ModelName;
             TimeText = record.AddTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-            ResultText = record.TestValue;
+            ResultText = string.IsNullOrWhiteSpace(record.TestVerdict)
+                ? record.TestValue
+                : VerdictLabel(record.TestVerdict);
             IsOk = string.Equals(record.TestValue, "OK", StringComparison.OrdinalIgnoreCase);
             IsNg = string.Equals(record.TestValue, "NG", StringComparison.OrdinalIgnoreCase);
 
             var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
-            var fallback = await _repo.GetModelByNameAsync(record.ModelName, ct);
             ct.ThrowIfCancellationRequested();
             if (version != _loadVersion) return;
-            var items = _builder.BuildMeasuredItems(record, fallback);
+            var items = _builder.BuildMeasuredItems(record);
+
+            string verdictCode = snapshot?.TestVerdict ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(verdictCode)) verdictCode = record.TestVerdict;
+            VerdictText = VerdictLabel(verdictCode);
+            HasVerdictInfo = !string.IsNullOrWhiteSpace(VerdictText);
+            VerdictStatsText = snapshot != null && HasVerdictInfo
+                ? Loc.F("HdVerdictStats", "步骤 {0}/{1} · 判定项 {2}/{3} · 无效 {4} · 缺失 {5}",
+                    snapshot.CompletedStepCount, snapshot.PlannedStepCount,
+                    snapshot.ActualJudgementCount, snapshot.RequiredJudgementCount,
+                    snapshot.InvalidMeasurementCount, snapshot.MissingJudgementCount)
+                : string.Empty;
 
             LimitSourceText = snapshot != null
                 ? Loc.T("HdLimitSnapshot", "Record snapshot")
-                : Loc.T("HdLimitCurrent", "Current model limits");
+                : Loc.T("HdNotRecorded", "Not recorded");
             CalibrationText = string.IsNullOrWhiteSpace(snapshot?.CalibrationProfile)
                 ? Loc.T("HdNotRecorded", "Not recorded")
                 : snapshot!.CalibrationProfile;
@@ -169,26 +261,69 @@ public partial class HistoryDetailViewModel : ObservableObject
             }
             HasMeasurements = Measurements.Count > 0;
 
-            // 新记录按测试时冻结的来源标志判定；旧记录没有该字段时才退回数值猜测。
+            // 按测试时冻结的来源/质量/原因判定环境数据可信度。
+            // 注意：HasEnvironment 表示「有可展示的环境数值」，默认值也属于实际参与计算的数值；
+            // IsEnvironmentDefault 只负责给出「已使用默认/混合值」的警示。
             string source = snapshot?.EnvironmentSource ?? string.Empty;
+            string quality = snapshot?.EnvironmentQuality ?? string.Empty;
+            string fallbackFields = snapshot?.EnvironmentFallbackFields ?? string.Empty;
             bool hasSource = !string.IsNullOrWhiteSpace(source);
-            bool allZero = record.EnvTempC == 0 && record.EnvHumiRh == 0 && record.EnvPressureKpa == 0;
-            bool looksLikeDefaults = Math.Abs(record.EnvTempC - 20.0) < 1e-9
-                                     && Math.Abs(record.EnvHumiRh - 60.0) < 1e-9
-                                     && Math.Abs(record.EnvPressureKpa - 101.3) < 1e-9;
+            bool usesFallback = string.Equals(source, "Default", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(source, "Mixed", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(quality, nameof(EnvironmentDataQuality.Default), StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(quality, nameof(EnvironmentDataQuality.Mixed), StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(quality, nameof(EnvironmentDataQuality.Invalid), StringComparison.OrdinalIgnoreCase)
+                                || !string.IsNullOrWhiteSpace(fallbackFields);
+            HasEnvironment = (record.EnvTempC != 0 || record.EnvHumiRh != 0 || record.EnvPressureKpa != 0)
+                             && snapshot != null
+                             && (!string.IsNullOrWhiteSpace(source) || !string.IsNullOrWhiteSpace(quality));
+            IsEnvironmentDefault = usesFallback;
 
-            IsEnvironmentDefault = hasSource
-                ? string.Equals(source, "Default", StringComparison.OrdinalIgnoreCase)
-                  || string.Equals(snapshot?.EnvironmentQuality, nameof(EnvironmentDataQuality.Default), StringComparison.OrdinalIgnoreCase)
-                  || string.Equals(snapshot?.EnvironmentQuality, nameof(EnvironmentDataQuality.Invalid), StringComparison.OrdinalIgnoreCase)
-                : allZero || looksLikeDefaults;
-            HasEnvironment = !IsEnvironmentDefault;
             string sourceText = EnvironmentSourceLabel(source);
-            if (!string.IsNullOrWhiteSpace(snapshot?.EnvironmentFallbackFields))
-                sourceText += Loc.F("HdEnvFallbackFields", "（以下字段使用默认值：{0}）", snapshot.EnvironmentFallbackFields);
+            if (!string.IsNullOrWhiteSpace(fallbackFields))
+                sourceText += Loc.F("HdEnvFallbackFields", "（以下字段使用默认值：{0}）", fallbackFields);
             EnvironmentSourceText = hasSource
                 ? Loc.F("HdEnvSourceFormat", "环境数据：{0}", sourceText)
-                : Loc.T("HdEnvSourceUnknown", "环境数据：未记录（旧记录）");
+                : Loc.T("HdEnvSourceUnknown", "环境数据：未记录");
+
+            string reason = snapshot?.EnvironmentReasonCode ?? string.Empty;
+            string qualityText = string.IsNullOrWhiteSpace(quality)
+                ? Loc.T("HdNotRecorded", "未记录")
+                : string.IsNullOrWhiteSpace(reason) ? quality : $"{quality} · {reason}";
+            EnvironmentQualityText = Loc.F("HdEnvQualityFormat", "质量等级：{0}", qualityText);
+
+            EnvironmentRawText = Loc.F("HdEnvRawFormat", "原始值：T {0} / H {1} / P {2}",
+                FormatNullable(snapshot?.EnvironmentRawTempC, "0.0", "°C"),
+                FormatNullable(snapshot?.EnvironmentRawHumidityRh, "0.0", "%RH"),
+                FormatNullable(snapshot?.EnvironmentRawPressureKpa, "0.0", "kPa"));
+            EnvironmentUsedText = Loc.F("HdEnvUsedFormat", "参与计算：T {0} / H {1} / P {2}",
+                record.EnvTempC.ToString("0.0", CultureInfo.InvariantCulture) + " °C",
+                record.EnvHumiRh.ToString("0.0", CultureInfo.InvariantCulture) + " %RH",
+                record.EnvPressureKpa.ToString("0.0", CultureInfo.InvariantCulture) + " kPa");
+
+            string sensor = snapshot?.EnvironmentSensorId ?? string.Empty;
+            DateTimeOffset? sampledAt = snapshot?.EnvironmentSampledAt;
+            HasEnvironmentSampledInfo = !string.IsNullOrWhiteSpace(sensor) || sampledAt.HasValue;
+            EnvironmentSampledText = string.Join(" · ", new[]
+            {
+                string.IsNullOrWhiteSpace(sensor)
+                    ? string.Empty
+                    : Loc.F("HdEnvSensorFormat", "传感器：{0}", sensor),
+                sampledAt.HasValue
+                    ? Loc.F("HdEnvSampledFormat", "采集时间：{0}",
+                        sampledAt.Value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))
+                    : string.Empty
+            }.Where(x => x.Length > 0));
+
+            EnvironmentMeetsRequirement = snapshot?.EnvironmentMeetsRequirement == true;
+            EnvironmentMeetsRequirementText = snapshot?.EnvironmentMeetsRequirement switch
+            {
+                true => Loc.T("HdEnvMeetsRecipe", "满足配方环境要求"),
+                false => Loc.T("HdEnvNotMeetRecipe", "不满足配方环境要求"),
+                _ => string.Empty
+            };
+            HasEnvironmentMeetsRequirementInfo = !string.IsNullOrWhiteSpace(EnvironmentMeetsRequirementText);
+
             TemperatureText = HasEnvironment
                 ? record.EnvTempC.ToString("0.0", CultureInfo.InvariantCulture) + " °C"
                 : "—";
@@ -199,7 +334,10 @@ public partial class HistoryDetailViewModel : ObservableObject
                 ? record.EnvPressureKpa.ToString("0.0", CultureInfo.InvariantCulture) + " kPa"
                 : "—";
 
-            await LoadSameSnAsync(record, fallback, version, ct);
+            await LoadSameSnAsync(record, version, ct);
+            ct.ThrowIfCancellationRequested();
+            if (version != _loadVersion) return;
+            await LoadRawCurveAsync(record, version, ct);
             ct.ThrowIfCancellationRequested();
             if (version != _loadVersion) return;
             HasDetail = true;
@@ -221,9 +359,154 @@ public partial class HistoryDetailViewModel : ObservableObject
         }
     }
 
+    private async Task LoadRawCurveAsync(TestRecord record, int version, CancellationToken ct)
+    {
+        var data = await _repo.GetTestRunDataAsync(record.RecId, ct);
+        ct.ThrowIfCancellationRequested();
+        if (version != _loadVersion || data == null) return;
+
+        HasRawCurve = true;
+        foreach (var sample in data.Samples)
+        {
+            var point = new TestCurvePoint(
+                sample.Step, sample.Stage, sample.Sequence, sample.ElapsedMs,
+                sample.VoltageV, sample.CurrentA, sample.PowerW, sample.FrequencyHz,
+                sample.VacuumKpa, sample.FlowLps, sample.InletEfficiencyPct,
+                sample.Quality, sample.QualityReason);
+            if (sample.VoltageV.HasValue) VoltageCurve.Add(point);
+            if (sample.VacuumKpa.HasValue) VacuumCurve.Add(point);
+            if (sample.PowerW.HasValue) PowerCurve.Add(point);
+            if (!string.Equals(sample.Quality, "Ok", StringComparison.OrdinalIgnoreCase))
+                AbnormalSamples.Add(sample);
+        }
+
+        HasAbnormalSamples = AbnormalSamples.Count > 0;
+        foreach (var step in data.Steps)
+            StepRecords.Add(step);
+        PopulateDataQuality(data);
+
+        RawCurveSummaryText = Loc.F(
+            "HdRawCurveSummary",
+            "Samples: {0} (abnormal {1}) · archive {2} bytes",
+            data.Run.SampleCount, data.Run.AbnormalSampleCount, data.Run.ArchiveBytes);
+        CurveArchiveText = string.IsNullOrWhiteSpace(data.Run.ArchivePath)
+            ? Loc.T("HdArchiveNone", "Archive not saved")
+            : Loc.F("HdArchiveInfo", "Archive: {0} · {1} bytes · SHA256 {2}",
+                data.Run.ArchivePath, data.Run.ArchiveBytes, ShortHash(data.Run.ArchiveSha256));
+        StepStabilitySummaryText = string.Join(" | ", data.Steps.Select(s => Loc.F(
+            "HdStepStabilityItem",
+            "{0}: {1} ms, stable {2} ms ({3})",
+            s.Step, s.DurationMs, s.StabilityElapsedMs, s.StabilityMode)));
+
+        var candidate = await _repo.FindComparisonRunAsync(record, ct);
+        if (version != _loadVersion || candidate == null) return;
+        var other = await _repo.GetTestRunDataAsync(candidate.RecId, ct);
+        if (version != _loadVersion || other == null) return;
+
+        Comparison = TestRunComparer.Compare(data, other);
+        HasComparison = true;
+        ComparisonTargetText = Loc.F(
+            "HdCompareTarget", "Compared with {0} ({1}) · {2}",
+            other.Run.Sn, other.Run.TestValue, other.Run.RecId);
+        ComparisonSummaryText = Loc.F(
+            "HdCompareSummary",
+            "Voltage mean {0:0.##}/{1:0.##} V (max Δ {2:0.##} V) · Power mean {3:0.##}/{4:0.##} W (max Δ {5:0.##} W) · Vacuum mean {6:0.##}/{7:0.##} kPa (max Δ {8:0.##} kPa)",
+            Comparison.MeanVoltageA ?? 0, Comparison.MeanVoltageB ?? 0, Comparison.MaxVoltageDeltaV ?? 0,
+            Comparison.MeanPowerA ?? 0, Comparison.MeanPowerB ?? 0, Comparison.MaxPowerDeltaW ?? 0,
+            Comparison.MeanVacuumA ?? 0, Comparison.MeanVacuumB ?? 0, Comparison.MaxVacuumDeltaKpa ?? 0);
+    }
+
+    private void PopulateDataQuality(TestRunData data)
+    {
+        var report = data.DataQuality ?? DataQualityReportJson.Deserialize(data.Calculation?.DataQualityJson);
+
+        QualitySamples.Clear();
+        foreach (var sample in data.Samples)
+        {
+            string reason = string.Join(" | ", new[] { sample.QualityReason, sample.DiscardReason }
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.Ordinal));
+            bool abnormal = !string.Equals(sample.Quality, "Ok", StringComparison.OrdinalIgnoreCase)
+                            || sample.Discarded
+                            || !string.IsNullOrWhiteSpace(sample.DataQualityFlags);
+            bool hasProcessed = sample.ProcessedVoltageV.HasValue
+                                || sample.ProcessedCurrentA.HasValue
+                                || sample.ProcessedPowerW.HasValue
+                                || sample.ProcessedPressureKpa.HasValue
+                                || sample.ProcessedVacuumKpa.HasValue;
+            if (!abnormal && !hasProcessed) continue;
+
+            QualitySamples.Add(new DetailQualitySampleRow
+            {
+                Step = sample.Step,
+                Stage = sample.Stage,
+                Sequence = sample.Sequence,
+                RawVoltageV = FormatNumber(sample.VoltageV),
+                ProcessedVoltageV = FormatNumber(sample.ProcessedVoltageV),
+                RawPowerW = FormatNumber(sample.PowerW),
+                ProcessedPowerW = FormatNumber(sample.ProcessedPowerW),
+                RawVacuumKpa = FormatNumber(sample.VacuumKpa ?? sample.RawPressureKpa),
+                ProcessedVacuumKpa = FormatNumber(sample.ProcessedVacuumKpa ?? sample.ProcessedPressureKpa),
+                Quality = sample.Discarded ? $"{sample.Quality}(discarded)" : sample.Quality,
+                Reason = reason,
+                IsAbnormal = abnormal
+            });
+        }
+
+        QualityAlarms.Clear();
+        if (report != null)
+        {
+            HasDataQuality = true;
+            int rejected = report.Steps.Sum(s => s.Series.Sum(x => x.RejectedCount));
+            DataQualitySummaryText = Loc.F(
+                "HdDataQualitySummary",
+                "Method: {0} · valid judgement: {1} · rejected samples: {2} · alarms: {3}",
+                report.FormalMethod,
+                report.IsValidJudgement ? "Yes" : "No",
+                rejected,
+                report.Alarms.Count);
+            var o = report.Options;
+            DataQualityParamsText = Loc.F(
+                "HdDataQualityParams",
+                "medianWindow={0}, trim={1}, MAD={2}, rollingWindow={3}, rollingStd%={4}, slope%={5}, maxIdentical={6}, maxOutliers={7}, duplicateMs={8}, staleMs={9}",
+                o.MedianWindowSize,
+                o.TrimFraction.ToString("0.###", CultureInfo.InvariantCulture),
+                o.MadThreshold.ToString("0.###", CultureInfo.InvariantCulture),
+                o.RollingWindowSize,
+                o.RollingStdThresholdPct.ToString("0.###", CultureInfo.InvariantCulture),
+                o.SlopeThresholdPctPerSample.ToString("0.###", CultureInfo.InvariantCulture),
+                o.MaxConsecutiveIdentical,
+                o.MaxConsecutiveOutliers,
+                o.TimestampDuplicateWindowMs.ToString("0.##", CultureInfo.InvariantCulture),
+                o.TimestampStaleAfterMs.ToString("0.##", CultureInfo.InvariantCulture));
+            foreach (var alarm in report.Alarms)
+            {
+                QualityAlarms.Add(new DetailQualityAlarmItem
+                {
+                    Code = alarm.Code,
+                    Signal = alarm.Signal,
+                    Severity = alarm.Severity,
+                    Message = alarm.Message,
+                    Detail = alarm.Detail
+                });
+            }
+        }
+        else if (QualitySamples.Count > 0)
+        {
+            HasDataQuality = true;
+        }
+    }
+
+    private static string FormatNumber(double? value)
+        => value.HasValue && double.IsFinite(value.Value)
+            ? value.Value.ToString("0.###", CultureInfo.InvariantCulture)
+            : "—";
+
+    private static string ShortHash(string? hash)
+        => string.IsNullOrWhiteSpace(hash) ? "—" : hash.Length <= 12 ? hash : hash[..12] + "…";
+
     private async Task LoadSameSnAsync(
         TestRecord record,
-        VacuumModelSetting? fallbackModel,
         int version,
         CancellationToken ct)
     {
@@ -247,7 +530,7 @@ public partial class HistoryDetailViewModel : ObservableObject
         foreach (var item in list.Take(maxShown))
         {
             // 用与报告一致的测量项解析，未启用的步骤显示“—”，而不是把 0 当成实测值。
-            var items = _builder.BuildMeasuredItems(item, fallbackModel);
+            var items = _builder.BuildMeasuredItems(item);
             var flow = items.FirstOrDefault(x => x.Key == QualityStatisticsKeys.ItemFlow);
             var p2 = items.FirstOrDefault(x => x.Key == QualityStatisticsKeys.ItemP2);
             var eta = items.FirstOrDefault(x => x.Key == QualityStatisticsKeys.ItemEfficiency);
@@ -286,6 +569,22 @@ public partial class HistoryDetailViewModel : ObservableObject
             SameSnHint = Loc.T("HdSingleTest", "This SN has only one test record.");
         }
     }
+
+    private static string FormatNullable(double? value, string format, string unit)
+        => value.HasValue
+            ? value.Value.ToString(format, CultureInfo.InvariantCulture) + " " + unit
+            : "—";
+
+    private static string VerdictLabel(string verdict) => verdict switch
+    {
+        nameof(TestVerdict.Passed) => "OK",
+        nameof(TestVerdict.Failed) => "NG",
+        nameof(TestVerdict.NotTested) => Loc.T("TxtVerdictMeasurementOnly", "仅测量"),
+        nameof(TestVerdict.Invalid) => Loc.T("TxtVerdictInvalid", "数据无效"),
+        nameof(TestVerdict.Incomplete) => Loc.T("TxtVerdictIncomplete", "未完成"),
+        nameof(TestVerdict.EquipmentError) => Loc.T("TxtVerdictEquipmentError", "设备错误"),
+        _ => string.Empty
+    };
 
     private static string EnvironmentSourceLabel(string source) => source.ToLowerInvariant() switch
     {

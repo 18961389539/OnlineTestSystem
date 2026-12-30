@@ -211,7 +211,6 @@ public class QualityConclusionBuilderTests(WpfDispatcherFixture ui)
             Cpk: cpk,
             Pp: cpk,
             Ppk: cpk,
-            LimitsFromSnapshot: true,
             EnoughSamples: true);
 
     private static QualitySummary Summary(
