@@ -947,7 +947,9 @@ public partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            // 明细/归档落库失败必须让引擎看见：后台队列据此保留 Journal，下次启动重放。
             Log.Warning(ex, "Failed to persist raw test run data for {RecId}", data.Run.RecId);
+            throw;
         }
     }
 

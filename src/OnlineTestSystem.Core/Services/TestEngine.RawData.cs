@@ -5,16 +5,13 @@ namespace OnlineTestSystem.Core.Services;
 
 /// <summary>
 /// 测试原始数据记录（partial 拆分）：全过程采样点、步骤摘要、设备动作事件、
-/// 计算参数与设备快照，测试结束后写入压缩归档并通知宿主落库索引。
+/// 计算参数与设备快照。测量完成时冻结快照并交给后台队列写归档/入表，
+/// 不再阻塞主记录落库与放行收口；Journal 保存原始数据快照作为崩溃兜底。
 /// </summary>
 public sealed partial class TestEngine
 {
-    private static readonly JsonSerializerOptions RawDataJsonOptions = new()
-    {
-        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals
-    };
-
     private TestRunData _currentRunData = new();
+    private TestRunRawDataQueue? _rawDataQueue;
 
     /// <summary>原始数据归档存储；宿主可覆盖目录。</summary>
     public TestRunArchiveStore ArchiveStore { get; set; } = new();
@@ -24,6 +21,19 @@ public sealed partial class TestEngine
 
     /// <summary>测试原始数据完成事件；宿主用于把索引/摘要/明细写入数据库。</summary>
     public event Func<TestRunData, Task>? TestRunCompletedAsync;
+
+    /// <summary>
+    /// 等待后台原始数据持久化队列（归档写盘 + 明细入表）全部结束。
+    /// 仅测试与停机路径使用；正常测试收尾不等它。
+    /// </summary>
+    public async Task FlushRawDataAsync(CancellationToken ct = default)
+    {
+        TestRunRawDataQueue? queue = _rawDataQueue;
+        if (queue != null) await queue.DrainAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>测量完成时冻结的原始数据与同一份 JSON 文本（Journal 兜底与归档复用，避免重复序列化）。</summary>
+    private sealed record PreparedTestRunData(TestRunData Data, string RawJson);
 
     private void BeginTestRunData(string recId, string barcode, DateTime startedAtUtc, EnvironmentReading env)
     {
@@ -252,22 +262,26 @@ public sealed partial class TestEngine
         };
     }
 
-    private async Task CompleteTestRunDataAsync(
+    /// <summary>
+    /// 冻结测量完成时的原始运行数据：补齐 Run 摘要、计算/设备快照，并序列化一份 JSON。
+    /// 序列化结果随 TestRecord 一起写入 Journal（崩溃兜底），后台归档直接复用同一份文本。
+    /// 任何异常只记日志，绝不向上抛出中止已完成测量的测试收尾流程。
+    /// </summary>
+    private PreparedTestRunData? FinalizeTestRunData(
         TestRecord record, CalibrationProfile calibration, CalibrationSelection selection,
-        EnvironmentReading env, DateTime startedUtc, CancellationToken ct)
+        EnvironmentReading env, DateTime startedUtc)
     {
-        if (_currentRunData?.Run == null) return;
+        if (_currentRunData?.Run == null) return null;
 
-        var run = _currentRunData.Run;
-        run.Sn = record.Sn;
-        run.TestValue = record.TestValue;
-        run.EndedAt = DateTime.Now;
-        run.DurationMs = (long)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
-        run.StabilityTimedOut = _currentStabilityResults.Any(x => x.TimedOut);
-        // 原始数据归档属于旁路设施（与 Journal 同理）：任何快照/序列化/写盘异常都只记日志，
-        // 绝不能向上抛出中止已完成测量的测试与放行收口流程。
+        string? rawJson = null;
         try
         {
+            var run = _currentRunData.Run;
+            run.Sn = record.Sn;
+            run.TestValue = record.TestValue;
+            run.EndedAt = DateTime.Now;
+            run.DurationMs = (long)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
+            run.StabilityTimedOut = _currentStabilityResults.Any(x => x.TimedOut);
             run.SummaryJson = JsonSerializer.Serialize(new
             {
                 TestQ = FiniteOrNull(record.TestQ),
@@ -284,33 +298,62 @@ public sealed partial class TestEngine
 
             _currentRunData.DataQuality = _currentDataQuality;
             BuildTestCalculationSnapshot(record, calibration, selection, env);
-            await ArchiveStore.SaveAsync(_currentRunData, ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
+            rawJson = JsonSerializer.Serialize(_currentRunData, TestRunArchiveStore.JsonOptions);
         }
         catch (Exception ex)
         {
-            LogMessage?.Invoke($"[RawData] Archive write failed: {ex.Message}");
+            LogMessage?.Invoke($"[RawData] Snapshot failed: {ex.Message}");
         }
 
         LastTestRunData = _currentRunData;
+        return rawJson == null ? null : new PreparedTestRunData(_currentRunData, rawJson);
+    }
 
-        if (TestRunCompletedAsync != null)
+    /// <summary>
+    /// 把「归档写盘 + 宿主明细入表」放到后台队列，返回任务在该条数据持久化结束时完成。
+    /// completeJournalGate 由主流程在确定主记录已保存后置位：置 true 才会删除 Journal。
+    /// </summary>
+    private Task<bool> EnqueueRawDataPersistence(
+        string recId, TestRunData data, string rawJson, Task<bool> completeJournalGate)
+    {
+        TestRunArchiveStore archive = ArchiveStore;
+        TestRunRawDataQueue queue = _rawDataQueue
+            ??= new TestRunRawDataQueue(message => LogMessage?.Invoke(message));
+        return queue.Enqueue(async token =>
         {
-            foreach (Func<TestRunData, Task> handler in TestRunCompletedAsync.GetInvocationList()
-                         .Cast<Func<TestRunData, Task>>())
+            // 归档必须先于入表：数据库行记录归档路径/哈希/字节数，「行存在」即代表归档已落盘。
+            await archive.SaveJsonAsync(data, rawJson, token).ConfigureAwait(false);
+            await InvokeTestRunCompletedHandlersAsync(data).ConfigureAwait(false);
+            if (await completeJournalGate.ConfigureAwait(false))
             {
-                try
-                {
-                    await handler(_currentRunData);
-                }
-                catch (Exception ex)
-                {
-                    LogMessage?.Invoke($"Test run raw data callback failed: {ex.Message}");
-                }
+                await SafeJournalAsync(
+                    () => Journal!.MarkCompletedAsync(recId, CancellationToken.None), "complete").ConfigureAwait(false);
+            }
+        });
+    }
+
+    private async Task InvokeTestRunCompletedHandlersAsync(TestRunData data)
+    {
+        Func<TestRunData, Task>? handlers = TestRunCompletedAsync;
+        if (handlers == null) return;
+
+        List<Exception>? failures = null;
+        foreach (Func<TestRunData, Task> handler in handlers.GetInvocationList()
+                     .Cast<Func<TestRunData, Task>>())
+        {
+            try
+            {
+                await handler(data).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                (failures ??= new List<Exception>()).Add(ex);
+                LogMessage?.Invoke($"Test run raw data callback failed: {ex.Message}");
             }
         }
+
+        // 任一宿主回调失败都视为明细未落库：让队列项失败以保留 Journal，下次启动重放。
+        if (failures != null)
+            throw new AggregateException("Test run raw data persistence failed.", failures);
     }
 }

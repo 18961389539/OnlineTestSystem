@@ -35,6 +35,12 @@ public sealed class TestRunJournalEntry
     /// <summary>测量完成时的 TestRecord JSON 快照；只在 ResultPending 状态有效。</summary>
     public string? ResultJson { get; set; }
 
+    /// <summary>
+    /// 测量完成时的原始运行数据（TestRunData）JSON 快照；归档写盘与样本入表走后台队列，
+    /// 这份快照是崩溃兜底：后台尚未完成时进程退出，下次启动由恢复流程重放原始数据。
+    /// </summary>
+    public string? RawRunDataJson { get; set; }
+
     public string? AbortReason { get; set; }
     public int ProcessId { get; set; }
     public string AppVersion { get; set; } = string.Empty;
@@ -50,7 +56,7 @@ public interface ITestRunJournal
 
     Task UpdateProgressAsync(string recId, int stepIndex, int totalSteps, string stepMessage, CancellationToken ct = default);
 
-    Task MarkResultPendingAsync(TestRecord record, CancellationToken ct = default);
+    Task MarkResultPendingAsync(TestRecord record, string? rawRunDataJson = null, CancellationToken ct = default);
 
     Task MarkCompletedAsync(string recId, CancellationToken ct = default);
 
@@ -128,7 +134,7 @@ public sealed class TestRunJournal : ITestRunJournal
         await WriteAtomicAsync(recId, snapshot, ct);
     }
 
-    public async Task MarkResultPendingAsync(TestRecord record, CancellationToken ct = default)
+    public async Task MarkResultPendingAsync(TestRecord record, string? rawRunDataJson = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(record.RecId))
             throw new ArgumentException("TestRecord.RecId is required.", nameof(record));
@@ -152,6 +158,7 @@ public sealed class TestRunJournal : ITestRunJournal
             entry.Sn = record.Sn;
             entry.State = TestRunJournalState.ResultPending;
             entry.ResultJson = JsonSerializer.Serialize(record, JsonOptions);
+            entry.RawRunDataJson = rawRunDataJson ?? entry.RawRunDataJson;
             entry.UpdatedAt = DateTime.Now;
             snapshot = Clone(entry);
         }
@@ -263,6 +270,7 @@ public sealed class TestRunJournal : ITestRunJournal
         TotalSteps = entry.TotalSteps,
         StepMessage = entry.StepMessage,
         ResultJson = entry.ResultJson,
+        RawRunDataJson = entry.RawRunDataJson,
         AbortReason = entry.AbortReason,
         ProcessId = entry.ProcessId,
         AppVersion = entry.AppVersion

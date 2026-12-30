@@ -21,6 +21,7 @@ public sealed partial class TestEngine
         string? journalRecId = null;
         bool journalCompleted = false;
         bool journalResultPending = false;
+        TaskCompletionSource<bool>? rawJournalGate = null;
         try
         {
             var scopeFactory = BeginTestScope;
@@ -434,16 +435,16 @@ public sealed partial class TestEngine
                     : verdictStepMessage
             }, pendingApplied.Outcome, pendingApplied.Decision, pendingApplied.ReasonCode));
 
-            // 测量已经完成：先把完整记录冻结进 Journal，再去落库。
-            // 「数据库写不进去 + 进程随后崩溃」时，重启能从 Journal 快照重新入待补存队列。
+            // 测量已经完成：先把完整结果连同原始数据快照一起冻结进 Journal，再去落库。
+            // 「数据库写不进去 + 进程随后崩溃」时，重启能从 Journal 快照重新入待补存队列；
+            // 原始数据（采样/步骤/事件/快照）归档写盘与明细入表转入后台队列，不再阻塞放行。
+            var preparedRunData = FinalizeTestRunData(record, calib, calibrationSelection, env, startedAt);
             if (journalRecId != null)
             {
                 journalResultPending = true;
-                await SafeJournalAsync(() => Journal!.MarkResultPendingAsync(record, ct), "result-pending");
+                await SafeJournalAsync(
+                    () => Journal!.MarkResultPendingAsync(record, preparedRunData?.RawJson, ct), "result-pending");
             }
-
-            // 原始采样曲线、步骤稳定性、设备动作与计算/设备快照：写压缩归档并通知宿主落库索引。
-            await CompleteTestRunDataAsync(record, calib, calibrationSelection, env, startedAt, ct);
 
             string? persistFailure = null;
             if (TestCompletedAsync != null)
@@ -471,16 +472,27 @@ public sealed partial class TestEngine
                 ? DataSaveStatus.Pending
                 : persistFailure == null ? DataSaveStatus.Saved : DataSaveStatus.Failed);
 
-            var finalApplied = await ApplyReleaseOutcomeAsync(
-                pendingApplied.Outcome with { SaveStatus = saveStatus }, record, applyTowerLights: true, ct);
+            bool journalMayComplete = journalRecId != null && persistFailure == null && TestCompletedAsync != null
+                && (saveStatus == DataSaveStatus.Saved || isSimulation);
 
-            // 只有确认落库成功（或模拟模式无需落库）才收口 Journal；保存失败保留 ResultPending 供恢复对账。
-            if (journalRecId != null && persistFailure == null && TestCompletedAsync != null
-                && (saveStatus == DataSaveStatus.Saved || isSimulation))
+            // 主记录已落库（或确定不再重试）之后才启动后台原始数据持久化：
+            // 一是避免明细写入抢占主记录的数据库写锁，二是保证放行关键路径上只有主记录写。
+            if (preparedRunData != null)
             {
-                await SafeJournalAsync(() => Journal!.MarkCompletedAsync(journalRecId, ct), "complete");
+                rawJournalGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _ = EnqueueRawDataPersistence(
+                    recId, preparedRunData.Data, preparedRunData.RawJson, rawJournalGate.Task);
+                rawJournalGate.TrySetResult(journalMayComplete);
+            }
+            else if (journalMayComplete)
+            {
+                // 没有原始数据可写时维持原行为：主记录确认保存即可收口 Journal。
+                await SafeJournalAsync(() => Journal!.MarkCompletedAsync(journalRecId!, ct), "complete");
                 journalCompleted = true;
             }
+
+            var finalApplied = await ApplyReleaseOutcomeAsync(
+                pendingApplied.Outcome with { SaveStatus = saveStatus }, record, applyTowerLights: true, ct);
 
             bool finalOutputsSafe = finalApplied.Outcome.DeviceStatus == ReleaseDeviceStatus.Normal;
             string finalMessage = !finalOutputsSafe
@@ -535,6 +547,9 @@ public sealed partial class TestEngine
         }
         finally
         {
+            // 异常/取消路径下解除后台队列对 Journal 收口的等待，避免队列项挂住。
+            rawJournalGate?.TrySetResult(false);
+
             // 走到这里还没收口：测量中被打断或是异常路径。只对 Running 打 Aborted；
             // ResultPending 必须原样保留，里面的结果快照是恢复的唯一依据。
             if (journalRecId != null && !journalCompleted && !journalResultPending)

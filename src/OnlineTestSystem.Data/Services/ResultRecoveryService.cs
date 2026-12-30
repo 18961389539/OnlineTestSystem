@@ -46,17 +46,20 @@ public sealed class ResultRecoveryService
     private readonly OnlineTestRepository _repo;
     private readonly PendingResultStore _pending;
     private readonly TestRunJournal _journal;
+    private readonly TestRunArchiveStore _archive;
 
     public ResultRecoveryService(
         IDbContextFactory<Db.AppDbContext> factory,
         OnlineTestRepository repo,
         PendingResultStore pending,
-        TestRunJournal journal)
+        TestRunJournal journal,
+        TestRunArchiveStore? archive = null)
     {
         _factory = factory;
         _repo = repo;
         _pending = pending;
         _journal = journal;
+        _archive = archive ?? new TestRunArchiveStore();
     }
 
     public async Task<ResultRecoveryReport> RecoverAsync(CancellationToken ct = default)
@@ -77,6 +80,31 @@ public sealed class ResultRecoveryService
                 var record = JsonSerializer.Deserialize<TestRecord>(entry.ResultJson, JsonOptions);
                 if (record == null || string.IsNullOrWhiteSpace(record.RecId))
                     continue;
+
+                // 原始运行数据（采样曲线/步骤/事件/快照）走后台队列持久化：Journal 备份了完整 JSON，
+                // 后台未完成（或失败）就崩溃时在这里重放。必须先于主记录收口——收口会删除 Journal。
+                if (!string.IsNullOrWhiteSpace(entry.RawRunDataJson))
+                {
+                    bool rawPersisted;
+                    await using (var db = await _factory.CreateDbContextAsync(ct))
+                    {
+                        rawPersisted = await db.TestRuns.AsNoTracking()
+                            .AnyAsync(x => x.RecId == record.RecId, ct);
+                    }
+
+                    if (!rawPersisted)
+                    {
+                        var runData = JsonSerializer.Deserialize<TestRunData>(
+                            entry.RawRunDataJson, TestRunArchiveStore.JsonOptions);
+                        if (runData?.Run == null)
+                            throw new InvalidDataException("Journal raw run data snapshot is invalid.");
+                        if (string.IsNullOrWhiteSpace(runData.Run.RecId))
+                            runData.Run.RecId = record.RecId;
+                        // 归档先于入表：数据库行存在即代表归档文件与校验和已落盘。
+                        await _archive.SaveJsonAsync(runData, entry.RawRunDataJson, ct);
+                        await _repo.SaveTestRunAsync(runData, ct);
+                    }
+                }
 
                 // 先查库：覆盖「数据库写入成功但进程在删除 Journal 之前崩溃」的场景。
                 await using (var db = await _factory.CreateDbContextAsync(ct))

@@ -123,6 +123,7 @@ public partial class App : Application
         // 兼容旧入口：容器内两者指向同一个实例，避免两套待补存目录/两个重放器。
         services.AddSingleton<PendingTestRecordStore>(sp => sp.GetRequiredService<PendingResultStore>());
         services.AddSingleton<TestRunJournal>();
+        services.AddSingleton(_ => new OnlineTestSystem.Core.Services.TestRunArchiveStore());
         services.AddSingleton<ResultRecoveryService>();
         services.AddSingleton(sp => new DiskSpaceGuard(
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
@@ -172,6 +173,7 @@ public partial class App : Application
                 BeginTestScope = async ct => (IDisposable?)await hw.BeginTestScopeAsync(ct),
                 // 断电恢复：运行中写 Running、测量完成写 ResultPending，确认保存后删除。
                 Journal = sp.GetRequiredService<TestRunJournal>(),
+                ArchiveStore = sp.GetRequiredService<OnlineTestSystem.Core.Services.TestRunArchiveStore>(),
                 ReleasePolicy = sp.GetRequiredService<IProductReleasePolicy>(),
                 AllowExpiredCalibration = bool.TryParse(
                     config["Release:AllowExpiredCalibration"], out bool allowExpired) && allowExpired,

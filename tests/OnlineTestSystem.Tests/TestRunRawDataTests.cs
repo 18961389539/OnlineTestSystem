@@ -108,8 +108,13 @@ public class TestRunRawDataTests : IDisposable
         string path = Path.Combine(dir, data.Run.ArchivePath);
         Assert.True(File.Exists(path));
         // GZip 文件魔数 1F 8B
-        byte[] header = File.ReadAllBytes(path).Take(2).ToArray();
-        Assert.Equal(new byte[] { 0x1F, 0x8B }, header);
+        byte[] fileBytes = File.ReadAllBytes(path);
+        Assert.Equal(new byte[] { 0x1F, 0x8B }, fileBytes.Take(2).ToArray());
+        // 哈希与字节数是边写边算的，必须与落盘文件一致
+        Assert.Equal(fileBytes.Length, data.Run.ArchiveBytes);
+        Assert.Equal(
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fileBytes)).ToLowerInvariant(),
+            data.Run.ArchiveSha256);
 
         var loaded = await store.LoadAsync(data.Run.ArchivePath);
         Assert.NotNull(loaded);
@@ -191,6 +196,10 @@ public class TestRunRawDataTests : IDisposable
             CancellationToken.None);
 
         Assert.True(record != null, $"record null; phase={engine.CurrentSnapshot.Phase}; msg={engine.CurrentSnapshot.StepMessage}; logs={string.Join(" | ", logs)}");
+
+        // 原始数据归档与入表在后台队列：放行不等待它，测试断言前显式等队列清空。
+        await engine.FlushRawDataAsync();
+
         Assert.NotNull(engine.LastTestRunData);
         Assert.NotNull(callbackData);
         var data = callbackData!;
@@ -213,6 +222,50 @@ public class TestRunRawDataTests : IDisposable
         Assert.Equal("PA63000", data.Device!.SupplyDevice);
         Assert.False(string.IsNullOrWhiteSpace(data.Run.ArchivePath));
         Assert.True(File.Exists(Path.Combine(archiveDir, data.Run.ArchivePath)));
+    }
+
+    [Fact]
+    public async Task Repository_BatchInsertsManySamples_WithNullsAndTimestamps()
+    {
+        var data = BuildRun("BATCH-001", "SN-BATCH", "OK", 690, 10);
+        var started = new DateTime(2026, 12, 30, 9, 0, 0);
+        for (int i = 1; i <= 400; i++)
+        {
+            data.Samples.Add(new TestSample
+            {
+                Step = TestSteps.Open,
+                Stage = i % 3 == 0 ? "Stability" : "Formal",
+                Sequence = i,
+                ElapsedMs = i * 25,
+                VoltageV = i % 5 == 0 ? null : 220.5,
+                CurrentA = 3.45,
+                PowerW = 600 + i,
+                VacuumKpa = i % 7 == 0 ? null : 10.25,
+                Quality = i % 11 == 0 ? "Abnormal" : "Ok",
+                QualityReason = i % 11 == 0 ? "StabilityTimeout" : string.Empty,
+                Discarded = i % 11 == 0,
+                SampledAt = started.AddMilliseconds(i * 25)
+            });
+        }
+
+        await _repo.SaveTestRunAsync(data);
+
+        await using var db = await _factory.CreateDbContextAsync();
+        Assert.Equal(402, await db.TestSamples.CountAsync(x => x.RunRecId == "BATCH-001"));
+
+        var loaded = await _repo.GetTestRunDataAsync("BATCH-001");
+        Assert.NotNull(loaded);
+        Assert.Equal(402, loaded!.Samples.Count);
+        var sample = loaded.Samples.Single(x => x.Stage == "Formal" && x.Sequence == 5);
+        Assert.Null(sample.VoltageV); // null 必须原样落库，不能变成 0
+        Assert.Equal(3.45, sample.CurrentA);
+        Assert.Equal(started.AddMilliseconds(125), sample.SampledAt);
+        var abnormal = loaded.Samples.Where(x => x.Sequence % 11 == 0).ToList();
+        Assert.Equal(36, abnormal.Count);
+        Assert.All(abnormal, x => Assert.True(x.Discarded));
+        // 运行摘要计数由保存时重算，必须与批量写入的行数一致
+        Assert.Equal(402, loaded.Run.SampleCount);
+        Assert.Equal(36, loaded.Run.AbnormalSampleCount);
     }
 
     [Fact]

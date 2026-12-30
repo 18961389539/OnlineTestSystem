@@ -88,6 +88,7 @@ public partial class MainViewModel
         await _repo.SaveRuntimeSettingsAsync(RuntimeSettings);
         App.ApplyLanguage(language);
         CurrentLanguageLabel = LanguageLabel(language);
+        _lastWorkflowKey = null;
         RefreshWorkflowSteps(StepIndex, _engine.CurrentSnapshot.Phase, OverallStatus);
         UpdateHardwareConnectionStatus();
         UiNotifier.Info(Loc.T("MsgLanguageSwitched", "Language switched"));
@@ -129,6 +130,15 @@ public partial class MainViewModel
 
         await SaveSerialNumberAsync();
         await ReplayPendingRecordsAsync();
+        // 给后台原始数据持久化（归档 + 明细入表）一个有上限的收尾窗口；未完成的部分由 Journal 兜底。
+        try
+        {
+            await _engine.FlushRawDataAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Raw data background persistence did not finish before shutdown; Journal kept for recovery");
+        }
         await DrainBackgroundTasksAsync();
 
         if (safetyError != null)

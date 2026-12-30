@@ -124,6 +124,104 @@ public class ResultRecoveryTests : IDisposable
         Assert.Equal(1, pending.Count());
     }
 
+    [Fact]
+    public async Task JournalResultPending_WithRawRunData_RestoresArchiveAndSamples()
+    {
+        var record = Record("R-RAW-1", "OK");
+        await _repo.RecordTestResultAndUpdateStatsAsync(record);
+
+        var data = BuildRunData(record.RecId);
+        string rawJson = System.Text.Json.JsonSerializer.Serialize(data, TestRunArchiveStore.JsonOptions);
+        string archiveDir = Path.Combine(_directory, "archives");
+        var journal = new TestRunJournal(Path.Combine(_directory, "journal"));
+        await journal.BeginAsync(new TestRunJournalEntry
+        {
+            RecId = record.RecId,
+            ModelName = record.ModelName,
+            Sn = record.Sn,
+            TotalSteps = 1
+        });
+        await journal.MarkResultPendingAsync(record, rawJson);
+
+        var archive = new TestRunArchiveStore(archiveDir);
+        var service = new ResultRecoveryService(
+            _factory, _repo, new PendingResultStore(Path.Combine(_directory, "pending")), journal, archive);
+        var report = await service.RecoverAsync();
+
+        Assert.True(report.Error == null, report.Error);
+        Assert.Equal(1, report.JournalAlreadyPersisted);
+        Assert.Empty(journal.GetUnfinished());
+
+        var restored = await _repo.GetTestRunDataAsync(record.RecId);
+        Assert.NotNull(restored);
+        Assert.Equal(2, restored!.Samples.Count);
+        Assert.Single(restored.Steps);
+        Assert.False(string.IsNullOrWhiteSpace(restored.Run.ArchivePath));
+        Assert.True(File.Exists(Path.Combine(archiveDir, restored.Run.ArchivePath)));
+        var roundTrip = await archive.LoadAsync(restored.Run.ArchivePath);
+        Assert.NotNull(roundTrip);
+        Assert.Equal(2, roundTrip!.Samples.Count);
+
+        // 再次启动恢复：原始数据已落盘，不得重复写入或报错。
+        var second = await new ResultRecoveryService(
+            _factory, _repo, new PendingResultStore(Path.Combine(_directory, "pending")), journal, archive)
+            .RecoverAsync();
+        Assert.True(second.Error == null, second.Error);
+    }
+
+    private static TestRunData BuildRunData(string recId)
+    {
+        var started = new DateTime(2026, 12, 30, 10, 0, 0);
+        return new TestRunData
+        {
+            Run = new TestRun
+            {
+                RecId = recId,
+                Sn = "SN-" + recId,
+                ModelName = "C3003-B3",
+                LineNum = 1,
+                TestValue = "OK",
+                Standard = "CN",
+                StartedAt = started,
+                EndedAt = started.AddSeconds(3),
+                DurationMs = 3000,
+                StepCount = 1,
+                SampleCount = 2
+            },
+            Steps = new List<TestStepRecord>
+            {
+                new()
+                {
+                    Step = TestSteps.Open, StepOrder = 1, StartedAt = started,
+                    EndedAt = started.AddSeconds(3), DurationMs = 3000, SampleCount = 2
+                }
+            },
+            Samples = new List<TestSample>
+            {
+                new()
+                {
+                    Step = TestSteps.Open, Stage = "Stability", Sequence = 1, ElapsedMs = 200,
+                    VoltageV = 220, CurrentA = 3.4, PowerW = 690, VacuumKpa = 10, Quality = "Ok",
+                    SampledAt = started
+                },
+                new()
+                {
+                    Step = TestSteps.Open, Stage = "Formal", Sequence = 1, ElapsedMs = 1500,
+                    VoltageV = 220, CurrentA = 3.4, PowerW = 690, VacuumKpa = 10, Quality = "Ok",
+                    SampledAt = started.AddSeconds(1)
+                }
+            },
+            Events = new List<TestEvent>
+            {
+                new()
+                {
+                    Step = TestSteps.Open, ElapsedMs = 100, Category = "DeviceAction",
+                    Action = "IOChannel", Detail = "Y3=ON", OccurredAt = started
+                }
+            }
+        };
+    }
+
     private async Task<int> CountRecordsAsync(string? recId = null)
     {
         await using var db = await _factory.CreateDbContextAsync();

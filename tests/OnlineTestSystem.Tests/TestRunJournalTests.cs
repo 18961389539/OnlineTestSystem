@@ -32,7 +32,7 @@ public class TestRunJournalTests : IDisposable
             TestQ = 42.5,
             AddTime = DateTime.Now
         };
-        await journal.MarkResultPendingAsync(record);
+        await journal.MarkResultPendingAsync(record, "{\"Run\":{\"RecId\":\"" + recId + "\"},\"Samples\":[]}");
 
         // 新实例模拟进程重启：必须能从磁盘读出 ResultPending 与完整结果快照。
         var afterRestart = new TestRunJournal(_directory);
@@ -42,6 +42,9 @@ public class TestRunJournalTests : IDisposable
         Assert.Equal(recId, entry.RecId);
         Assert.Contains("SN-001", entry.ResultJson);
         Assert.Contains("42.5", entry.ResultJson);
+        // 原始数据快照也要跨重启保留：后台归档/入表未完成时靠它重放。
+        Assert.Contains(recId, entry.RawRunDataJson ?? string.Empty);
+        Assert.Contains("Samples", entry.RawRunDataJson ?? string.Empty);
     }
 
     [Fact]

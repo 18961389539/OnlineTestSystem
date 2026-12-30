@@ -1,4 +1,8 @@
+using System.Data.Common;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Db;
@@ -788,10 +792,15 @@ public sealed class OnlineTestRepository
 
     // ── 原始采样数据（TestRun / TestStepRecord / TestSample / TestEvent / 计算与设备快照）──
 
-    /// <summary>保存一次测试的原始运行数据。按 RecId 幂等：已存在则直接返回，不重复插入。</summary>
+    /// <summary>
+    /// 保存一次测试的原始运行数据。按 RecId 幂等：已存在则直接返回，不重复插入。
+    /// EF 的 SQLite Provider 批大小为 1（每行一次 INSERT 往返），样本上千行时会把测试收尾拖到秒级；
+    /// 这里改为单连接单事务、按 EF 模型元数据生成并预编译 INSERT，逐行只换参数值，一次提交。
+    /// </summary>
     public async Task SaveTestRunAsync(TestRunData data, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(data.Run);
         if (string.IsNullOrWhiteSpace(data.Run.RecId))
             throw new ArgumentException("TestRun.RecId is required.", nameof(data));
 
@@ -806,35 +815,95 @@ public sealed class OnlineTestRepository
         data.Run.AbnormalSampleCount = data.Samples.Count(x =>
             !string.Equals(x.Quality, "Ok", StringComparison.OrdinalIgnoreCase));
         data.Run.StepCount = data.Steps.Count;
-        db.TestRuns.Add(data.Run);
 
         foreach (var step in data.Steps)
-        {
             step.RunRecId = data.Run.RecId;
-            db.TestStepRecords.Add(step);
-        }
         foreach (var sample in data.Samples)
-        {
             sample.RunRecId = data.Run.RecId;
-            db.TestSamples.Add(sample);
-        }
         foreach (var ev in data.Events)
-        {
             ev.RunRecId = data.Run.RecId;
-            db.TestEvents.Add(ev);
-        }
         if (data.Calculation != null)
-        {
             data.Calculation.RunRecId = data.Run.RecId;
-            db.TestCalculationSnapshots.Add(data.Calculation);
-        }
         if (data.Device != null)
-        {
             data.Device.RunRecId = data.Run.RecId;
-            db.TestDeviceSnapshots.Add(data.Device);
-        }
 
-        await db.SaveChangesAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var connection = db.Database.GetDbConnection();
+        var tx = transaction.GetDbTransaction();
+
+        await InsertRowsAsync(db, connection, tx, new[] { data.Run }, ct);
+        await InsertRowsAsync(db, connection, tx, data.Steps, ct);
+        await InsertRowsAsync(db, connection, tx, data.Samples, ct);
+        await InsertRowsAsync(db, connection, tx, data.Events, ct);
+        if (data.Calculation != null)
+            await InsertRowsAsync(db, connection, tx, new[] { data.Calculation }, ct);
+        if (data.Device != null)
+            await InsertRowsAsync(db, connection, tx, new[] { data.Device }, ct);
+
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// 生成并预编译一条 INSERT，复用同一个连接/事务逐行执行；列名与列序取自 EF 模型，
+    /// 与查询侧映射保持同源，新增列时不会悄悄写漏。只跳过数据库生成的整型主键。
+    /// </summary>
+    private static async Task InsertRowsAsync<TEntity>(
+        AppDbContext db, DbConnection connection, DbTransaction transaction,
+        IEnumerable<TEntity> rows, CancellationToken ct)
+        where TEntity : class
+    {
+        var entityType = db.Model.FindEntityType(typeof(TEntity))
+            ?? throw new InvalidOperationException($"Entity type {typeof(TEntity).Name} is not configured in the model.");
+        string table = entityType.GetTableName()
+            ?? throw new InvalidOperationException($"Entity type {typeof(TEntity).Name} has no table mapping.");
+
+        var properties = entityType.GetProperties()
+            .Where(p => p.PropertyInfo != null && !IsStoreGeneratedKey(p))
+            .ToList();
+        if (properties.Count == 0) return;
+
+        string columns = string.Join(", ", properties.Select(p => $"\"{p.GetColumnName()}\""));
+        string parameters = string.Join(", ", properties.Select((_, index) => $"$p{index}"));
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"INSERT INTO \"{table}\" ({columns}) VALUES ({parameters})";
+
+        var values = new DbParameter[properties.Count];
+        for (int i = 0; i < properties.Count; i++)
+        {
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = $"$p{i}";
+            command.Parameters.Add(parameter);
+            values[i] = parameter;
+        }
+        await command.PrepareAsync(ct);
+
+        foreach (var row in rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            for (int i = 0; i < properties.Count; i++)
+            {
+                var property = properties[i];
+                object? value = property.PropertyInfo!.GetValue(row);
+                if (value != null)
+                {
+                    var converter = property.GetValueConverter();
+                    if (converter != null) value = converter.ConvertToProvider(value);
+                    if (value is Enum) value = Convert.ToInt64(value, CultureInfo.InvariantCulture);
+                }
+                values[i].Value = value ?? DBNull.Value;
+            }
+            await command.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    private static bool IsStoreGeneratedKey(IProperty property)
+    {
+        if (!property.IsPrimaryKey()) return false;
+        var type = property.ClrType;
+        bool integral = type == typeof(long) || type == typeof(int)
+                        || type == typeof(short) || type == typeof(byte);
+        return integral && property.ValueGenerated.HasFlag(ValueGenerated.OnAdd);
     }
 
     public async Task<TestRun?> GetTestRunAsync(string recId, CancellationToken ct = default)

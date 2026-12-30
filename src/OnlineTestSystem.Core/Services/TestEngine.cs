@@ -312,6 +312,8 @@ public sealed partial class TestEngine : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopMonitorAsync().ConfigureAwait(false);
+        TestRunRawDataQueue? queue = _rawDataQueue;
+        if (queue != null) await queue.DisposeAsync().ConfigureAwait(false);
         _sequenceGate.Dispose();
     }
 
