@@ -338,6 +338,9 @@ public class AdaptiveStabilityTests
         var pressure = new SequencePressureMeter(() => 10.0);
         var engine = new TestEngine(hw.IO, pressure, electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b());
+        // 本用例的「功率 500/900 交替」只为触发自适应不稳定；正式采样沿用同一交替序列时，
+        // 数据质量层的离群检测会随稳定阶段样本数的奇偶变化而偶发判整步无效，与用例意图无关，故关闭。
+        engine.DataQualityOptions = engine.DataQualityOptions with { Enabled = false };
 
         var record = await engine.RunSingleTestSequenceAsync(
             new ElectricReading(220, 3.45, 690, 50),
