@@ -20,6 +20,23 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 /// </summary>
 public partial class MainViewModel
 {
+    /// <summary>
+    /// 自动 SPC 预警扫描的节流窗口。每台测试完成都会触发一次，而一次扫描要拉近 7 天记录、
+    /// 逐机型逐测量项重建控制线；生产节拍快时逐台全量扫会反复占用数据库和 CPU。
+    /// 同一机型在窗口内只扫一次，窗口内再来的触发直接跳过（下一次会带上最新记录）；
+    /// 手动「立即扫描」在质量页走 EvaluateAsync，不受这里节流影响。
+    /// </summary>
+    private static readonly TimeSpan AlertScanMinInterval = TimeSpan.FromSeconds(60);
+
+    private readonly object _alertScanGate = new();
+    private readonly Dictionary<string, AlertScanState> _alertScans = new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed class AlertScanState
+    {
+        public bool InFlight;
+        public DateTime LastStartedUtc;
+    }
+
     private async Task OnTestCompletedAsync(TestRecord record)
     {
         if (IsMockMode)
@@ -104,9 +121,12 @@ public partial class MainViewModel
     /// <summary>
     /// 测试落库后触发一次主动质量预警扫描（仅覆盖近 7 天与当前机型）。
     /// 扫描是幂等的，只有真正新开/复现的预警才提示，避免每条记录都弹提示。
+    /// 按机型节流：同机型最多每 60 秒扫一次，且同一时刻只允许一个扫描在跑。
     /// </summary>
     private async Task ScanQualityAlertsAsync(string? modelName)
     {
+        if (!TryBeginAlertScan(modelName)) return;
+
         try
         {
             var query = new QualityQuery(
@@ -140,6 +160,38 @@ public partial class MainViewModel
         catch (Exception ex)
         {
             Log.Warning(ex, "Auto quality alert scan failed");
+        }
+        finally
+        {
+            EndAlertScan(modelName);
+        }
+    }
+
+    private bool TryBeginAlertScan(string? modelName)
+    {
+        string key = modelName?.Trim() ?? string.Empty;
+        var now = DateTime.UtcNow;
+        lock (_alertScanGate)
+        {
+            if (!_alertScans.TryGetValue(key, out var state))
+            {
+                state = new AlertScanState();
+                _alertScans[key] = state;
+            }
+            if (state.InFlight) return false;
+            if (state.LastStartedUtc != default && now - state.LastStartedUtc < AlertScanMinInterval) return false;
+            state.InFlight = true;
+            state.LastStartedUtc = now;
+            return true;
+        }
+    }
+
+    private void EndAlertScan(string? modelName)
+    {
+        string key = modelName?.Trim() ?? string.Empty;
+        lock (_alertScanGate)
+        {
+            if (_alertScans.TryGetValue(key, out var state)) state.InFlight = false;
         }
     }
 

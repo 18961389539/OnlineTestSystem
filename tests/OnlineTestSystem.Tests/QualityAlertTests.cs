@@ -130,6 +130,35 @@ public class QualityAlertTests : IDisposable
         Assert.True(alert.Ucl > alert.CenterLine);
     }
 
+    /// <summary>
+    /// 一条记录只解析一次规格快照、只摊平一次实测项，随后各测量项都从同一份摊平结果建序列。
+    /// 这里用两个同时越界的测量项，确保重构后每个测量项仍能取到自己的值并独立判异。
+    /// </summary>
+    [Fact]
+    public async Task MultipleMeasurementItems_EachBuiltFromSameFlattenedRecord()
+    {
+        var baseTime = new DateTime(2026, 12, 4, 8, 0, 0);
+        var records = Enumerable.Range(0, 12)
+            .Select(i =>
+            {
+                var record = Record($"R{i}", baseTime.AddMinutes(i), ok: true, i % 2 == 0 ? 50.0 : 50.2);
+                record.TestOpenPower = i % 2 == 0 ? 400.0 : 400.2;
+                return record;
+            })
+            .ToList();
+        var last = Record("R12", baseTime.AddMinutes(12), ok: true, 55.0);
+        last.TestOpenPower = 470.0;
+        records.Add(last);
+        await SeedAsync(records.ToArray());
+
+        var result = await _service.EvaluateAsync(Query(baseTime.Date, baseTime.Date));
+
+        Assert.Contains(result.Alerts, a =>
+            a.Kind == QualityAlertKind.BeyondLimits && a.ItemKey == QualityStatisticsKeys.ItemFlow);
+        Assert.Contains(result.Alerts, a =>
+            a.Kind == QualityAlertKind.BeyondLimits && a.ItemKey == QualityStatisticsKeys.ItemPower);
+    }
+
     [Fact]
     public async Task SustainedShiftOnOneSide_RaisesWarningAlert()
     {

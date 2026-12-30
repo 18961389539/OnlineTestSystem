@@ -35,7 +35,11 @@ internal static class QualityAnalysisShared
 
     /// <summary>把一条记录的实测值摊平成「指标键 → 测量项」，限值取自记录冻结的规格快照。</summary>
     public static IReadOnlyDictionary<string, MeasuredItem> BuildItemMap(TestRecord record)
-        => Builder.BuildMeasuredItems(record)
+        => BuildItemMap(record, SpecSnapshot.TryParse(record.SpecSnapshotJson));
+
+    /// <summary>同上；调用方已解析过快照时传进来，避免同一条记录重复反序列化 SpecSnapshotJson。</summary>
+    public static IReadOnlyDictionary<string, MeasuredItem> BuildItemMap(TestRecord record, SpecSnapshot? snapshot)
+        => Builder.BuildMeasuredItems(record, snapshot)
             .ToDictionary(item => item.Key, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>

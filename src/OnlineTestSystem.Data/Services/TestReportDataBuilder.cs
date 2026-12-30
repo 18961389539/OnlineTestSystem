@@ -286,8 +286,14 @@ public sealed class TestReportDataBuilder
     /// 报告排版与质量统计共用这一份结果。
     /// </summary>
     public IReadOnlyList<MeasuredItem> BuildMeasuredItems(TestRecord record)
+        => BuildMeasuredItems(record, SpecSnapshot.TryParse(record.SpecSnapshotJson));
+
+    /// <summary>
+    /// 同 <see cref="BuildMeasuredItems(TestRecord)"/>；调用方已经解析过快照时直接传入，
+    /// 避免同一条记录的 SpecSnapshotJson 被反复反序列化。
+    /// </summary>
+    public IReadOnlyList<MeasuredItem> BuildMeasuredItems(TestRecord record, SpecSnapshot? snapshot)
     {
-        var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
         if (snapshot == null) return Array.Empty<MeasuredItem>();
 
         var steps = StepsFrom(snapshot);

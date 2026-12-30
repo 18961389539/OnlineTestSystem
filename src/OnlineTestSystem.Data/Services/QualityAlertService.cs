@@ -30,7 +30,6 @@ public sealed class QualityAlertService
     private const string InvalidVersionKey = "__invalid__";
 
     private readonly IDbContextFactory<AppDbContext> _factory;
-    private readonly TestReportDataBuilder _builder = new();
 
     public QualityAlertService(IDbContextFactory<AppDbContext> factory) => _factory = factory;
 
@@ -102,20 +101,18 @@ public sealed class QualityAlertService
 
         await using var db = await _factory.CreateDbContextAsync(ct);
         // 控制图只使用正式过程数据：模拟/演示数据与设备异常记录不得进入控制限或判异。
-        var records = (await LoadRecordsAsync(db, new QualityQuery(from, to, modelName, null, QualityGroupBy.Day), ct))
-            .Where(QualityRecordData.IsFormalProcessData)
-            .ToList();
-        if (records.Count == 0) return null;
+        var rows = FlattenFormal(
+            await LoadRecordsAsync(db, new QualityQuery(from, to, modelName, null, QualityGroupBy.Day), ct));
+        if (rows.Count == 0) return null;
 
-        var ordered = records.OrderBy(x => x.AddTime).ToList();
-        string latestVersion = VersionKey(ordered[^1]);
-        var versionRecords = ordered.Where(x => VersionKey(x) == latestVersion).ToList();
+        var ordered = rows.OrderBy(x => x.Record.AddTime).ToList();
+        string latestVersion = ordered[^1].VersionKey;
+        var versionRows = ordered.Where(x => x.VersionKey == latestVersion).ToList();
 
-        var series = BuildSeries(versionRecords, itemKey);
+        var series = BuildSeries(versionRows, itemKey);
         if (series.Count < 2) return null;
 
-        var snapshot = SpecSnapshot.TryParse(versionRecords[0].SpecSnapshotJson);
-        return BuildChart(modelName, itemKey, series, snapshot, settings);
+        return BuildChart(modelName, itemKey, series, versionRows[0].Snapshot, settings);
     }
 
     // ── 查询与处置 ─────────────────────────────────────────────────────────
@@ -222,20 +219,22 @@ public sealed class QualityAlertService
         var candidates = new List<AlertCandidate>();
 
         // 模拟/演示数据与设备异常记录不参与正式 SPC 判异（NG 连发也只看正式过程数据）。
-        var formal = records.Where(QualityRecordData.IsFormalProcessData).ToList();
+        // 每条记录只解析一次规格快照、只摊平一次实测项；后续 6 个测量项建序列时直接复用，
+        // 不再对同一批记录反复反序列化 SpecSnapshotJson、反复重建 MeasuredItem。
+        var formal = FlattenFormal(records);
         if (formal.Count == 0) return candidates;
 
         foreach (var modelGroup in formal
-            .GroupBy(x => x.ModelName ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(x => x.Record.ModelName ?? string.Empty, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
-            var ordered = modelGroup.OrderBy(x => x.AddTime).ToList();
+            var ordered = modelGroup.OrderBy(x => x.Record.AddTime).ToList();
 
             // 同一区间内改过限值时，按规格版本分别建控制线，避免用一套控制线解释两批数据。
-            foreach (var versionGroup in ordered.GroupBy(VersionKey).OrderBy(g => g.Min(r => r.AddTime)))
+            foreach (var versionGroup in ordered.GroupBy(x => x.VersionKey).OrderBy(g => g.Min(r => r.Record.AddTime)))
             {
-                var versionRecords = versionGroup.OrderBy(x => x.AddTime).ToList();
-                var snapshot = SpecSnapshot.TryParse(versionRecords[0].SpecSnapshotJson);
+                var versionRecords = versionGroup.OrderBy(x => x.Record.AddTime).ToList();
+                var snapshot = versionRecords[0].Snapshot;
                 foreach (var itemKey in QualityStatisticsKeys.ItemOrder)
                 {
                     var series = BuildSeries(versionRecords, itemKey);
@@ -244,7 +243,7 @@ public sealed class QualityAlertService
                 }
             }
 
-            var ng = EvaluateNgRun(modelGroup.Key, ordered, settings);
+            var ng = EvaluateNgRun(modelGroup.Key, ordered.Select(x => x.Record).ToList(), settings);
             if (ng != null) candidates.Add(ng);
         }
 
@@ -664,28 +663,50 @@ public sealed class QualityAlertService
             .ToListAsync(ct);
     }
 
-    private List<(DateTime Time, double Value)> BuildSeries(
-        IReadOnlyList<TestRecord> records,
+    /// <summary>
+    /// 一条记录 + 已解析的规格快照 + 已摊平的实测项。SPC 判异时需要按 6 个测量项分别建序列，
+    /// 逐项重新解析快照/重建测量项既慢又浪费，所以记录进入判异前统一先摊平一次。
+    /// </summary>
+    private sealed record FlattenedRecord(
+        RecordWithItems Row,
+        SpecSnapshot? Snapshot,
+        string VersionKey)
+    {
+        public TestRecord Record => Row.Record;
+        public IReadOnlyDictionary<string, MeasuredItem> Items => Row.Items;
+    }
+
+    /// <summary>只保留正式过程数据（模拟/设备异常记录不参与控制限与判异），并逐条摊平一次。</summary>
+    private static List<FlattenedRecord> FlattenFormal(IReadOnlyList<TestRecord> records)
+    {
+        var result = new List<FlattenedRecord>(records.Count);
+        foreach (var record in records)
+        {
+            var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
+            if (QualityRecordData.ClassifyProcessData(record, snapshot) != QualityFormalExclusion.None) continue;
+            result.Add(new FlattenedRecord(
+                new RecordWithItems(record, BuildItemMap(record, snapshot)),
+                snapshot,
+                VersionKey(snapshot)));
+        }
+        return result;
+    }
+
+    private static List<(DateTime Time, double Value)> BuildSeries(
+        IReadOnlyList<FlattenedRecord> records,
         string itemKey)
     {
         var series = new List<(DateTime, double)>(records.Count);
         foreach (var record in records)
         {
-            foreach (var item in _builder.BuildMeasuredItems(record))
-            {
-                if (!string.Equals(item.Key, itemKey, StringComparison.Ordinal)) continue;
-                series.Add((record.AddTime, item.Value));
-                break;
-            }
+            if (!record.Items.TryGetValue(itemKey, out var item)) continue;
+            series.Add((record.Record.AddTime, item.Value));
         }
         return series;
     }
 
-    private static string VersionKey(TestRecord record)
-    {
-        var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
-        return snapshot == null ? InvalidVersionKey : QualityStatisticsService.SnapshotKey(snapshot);
-    }
+    private static string VersionKey(SpecSnapshot? snapshot)
+        => snapshot == null ? InvalidVersionKey : QualityStatisticsService.SnapshotKey(snapshot);
 
     private static string UnitFor(string itemKey, SpecSnapshot? snapshot) => itemKey switch
     {
