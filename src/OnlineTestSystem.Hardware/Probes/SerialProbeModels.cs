@@ -1,0 +1,37 @@
+using System.IO.Ports;
+using OnlineTestSystem.Core.Models;
+
+namespace OnlineTestSystem.Hardware.Probes;
+
+/// <summary>
+/// 一台设备实际使用的串口连接参数。既是自动探测的命中结果，
+/// 也是运行期覆盖驱动波特率/停止位的载体（无需新增数据库列或 EF 迁移）。
+/// </summary>
+public sealed record SerialConnectionParams(
+    string PortName,
+    int BaudRate,
+    Parity Parity = System.IO.Ports.Parity.None,
+    int DataBits = 8,
+    StopBits StopBits = System.IO.Ports.StopBits.One,
+    byte SlaveAddress = 0x01)
+{
+    /// <summary>按设备既有协议默认值构造参数（218A 为两停止位，其余为一停止位）。</summary>
+    public static SerialConnectionParams FromSettings(DeviceKind kind, string portName) => kind switch
+    {
+        DeviceKind.Pressure => new(portName, 9600, StopBits: System.IO.Ports.StopBits.Two),
+        _ => new(portName, 9600)
+    };
+
+    public string Describe() => $"{PortName} @ {BaudRate},{Parity},{DataBits},{StopBits}";
+}
+
+/// <summary>自动探测命中结果：设备类型、完整连接参数、原始应答与一句话摘要。</summary>
+public sealed record SerialProbeResult(
+    DeviceKind Device,
+    SerialConnectionParams Parameters,
+    string ResponseHex,
+    string Summary)
+{
+    public string Describe() =>
+        $"{Device}: {Parameters.Describe()} (slave=0x{Parameters.SlaveAddress:X2}) — {Summary}";
+}

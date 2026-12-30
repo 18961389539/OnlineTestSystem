@@ -2,7 +2,7 @@ using System.IO.Ports;
 
 namespace OnlineTestSystem.Hardware.Serial;
 
-public sealed class SerialPortChannel : ISerialChannel
+public sealed class SerialPortChannel : ISerialChannel, ISerialProbeChannel
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
     private SerialPort? _port;
@@ -269,6 +269,12 @@ public sealed class SerialPortChannel : ISerialChannel
             _lock.Release();
         }
     }
+
+    public Task<byte[]?> ProbeBytesAsync(byte[] request, int minBytes, int timeoutMs, CancellationToken ct = default)
+        => SendAndReceiveBytesAsync(request, minBytes, initialDelayMs: 15, timeoutMs, ct);
+
+    public Task<string?> ProbeLineAsync(string command, int timeoutMs, CancellationToken ct = default)
+        => SendAndReadLineAsync(command, timeoutMs, ct);
 
     public async ValueTask DisposeAsync()
     {

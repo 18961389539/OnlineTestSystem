@@ -2,6 +2,7 @@ using OnlineTestSystem.Core.Interfaces;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Hardware.Drivers;
 using OnlineTestSystem.Hardware.Mock;
+using OnlineTestSystem.Hardware.Probes;
 
 namespace OnlineTestSystem.Hardware;
 
@@ -11,6 +12,15 @@ public sealed class HardwareManager : IAsyncDisposable
     private readonly Const218APressureMeter _realPressure = new();
     private readonly Zwd415ElectricMeter _realElectric = new();
     private readonly BdswlTempHumiSensor _realTempHumi = new();
+
+    /// <summary>每台设备当前生效的串口参数（自动探测命中后覆盖默认波特率/停止位，无需改数据库）。</summary>
+    private readonly Dictionary<DeviceKind, SerialConnectionParams> _runtimeParams = new();
+
+    public SerialDeviceDetector Detector { get; }
+    public IReadOnlyDictionary<DeviceKind, SerialConnectionParams> RuntimeParams => _runtimeParams;
+
+    /// <summary>最近一次自动探测实际生效的设备参数摘要，供设置页透明展示。</summary>
+    public string LastAutoDetectSummary { get; private set; } = string.Empty;
 
     private readonly MockIOController _mockIo;
     private readonly MockPressureMeter _mockPressure;
@@ -33,8 +43,9 @@ public sealed class HardwareManager : IAsyncDisposable
 
     public event Action<string>? FrameLogged;
 
-    public HardwareManager()
+    public HardwareManager(SerialDeviceDetector? detector = null)
     {
+        Detector = detector ?? new SerialDeviceDetector();
         _mockIo = new MockIOController(MockState);
         _mockPressure = new MockPressureMeter(MockState);
         _mockElectric = new MockElectricMeter(MockState);
@@ -65,26 +76,44 @@ public sealed class HardwareManager : IAsyncDisposable
         await DisconnectAllAsync();
         UseMock = settings.UseMockHardware;
         _lastSettings = settings;
+        _runtimeParams.Clear();
+        LastAutoDetectSummary = string.Empty;
         MockState.RatedVoltage = ratedVoltage > 0 ? ratedVoltage : 220;
 
         var errors = new List<string>();
+        bool includeTempHumi = settings.EnableTempHumiSensor || connectTempHumiEvenIfDisabled;
+        InitializeRuntimeParams(settings);
+
+        // 真实模式先做只读参数探测：已配置端口/波特率不对时自动纠正
+        // （如模块实际在 COM2@38400，而配置仍是 COM1@9600）。全部命中时只走快路径。
+        if (!UseMock)
+        {
+            var hits = await Detector.DetectAllAsync(BuildPreferredParams(includeTempHumi), includeTempHumi, ct);
+            ApplyProbeResults(hits, settings, errors);
+            SyncDriverParams();
+        }
+
+        var ioPort = GetPort(DeviceKind.Io);
+        var pressurePort = GetPort(DeviceKind.Pressure);
+        var electricPort = GetPort(DeviceKind.Electric);
+        var tempHumiPort = GetPort(DeviceKind.TempHumi);
 
         var plan = new List<(string Device, string Port, Func<Task> Connect)>
         {
-            ("4I4D", settings.Com4I4D, () => ActiveIo.ConnectAsync(settings.Com4I4D, ct)),
-            ("218A", settings.Com218A, async () =>
+            ("4I4D", ioPort, () => ActiveIo.ConnectAsync(ioPort, ct)),
+            ("218A", pressurePort, async () =>
             {
-                await ActivePressure.ConnectAsync(settings.Com218A, ct);
+                await ActivePressure.ConnectAsync(pressurePort, ct);
                 // 启动必须强制 kPa：VB6 从不设置单位，调试窗还能切成 inH2O（frmDebug.frm:632），
                 // 一旦单位不是 kPa，后续全部气动量都会错且无任何告警。
                 if (!await ActivePressure.SwitchUnitAsync(PressureUnit.KPa, ct))
                     throw new InvalidOperationException("切换单位到 kPa 失败");
             }),
-            ("871XC", settings.Com871XC, () => ActiveElectric.ConnectAsync(settings.Com871XC, ct))
+            ("871XC", electricPort, () => ActiveElectric.ConnectAsync(electricPort, ct))
         };
 
-        if (settings.EnableTempHumiSensor || connectTempHumiEvenIfDisabled)
-            plan.Add(("BDSWL", settings.ComDwsp, () => ActiveTempHumi.ConnectAsync(settings.ComDwsp, ct)));
+        if (includeTempHumi)
+            plan.Add(("BDSWL", tempHumiPort, () => ActiveTempHumi.ConnectAsync(tempHumiPort, ct)));
 
         var pending = new List<(string Device, string Port, Func<Task> Connect)>();
         if (UseMock)
@@ -135,14 +164,130 @@ public sealed class HardwareManager : IAsyncDisposable
         }
     }
 
-    public string GetPort(DeviceKind device) => device switch
+    public string GetPort(DeviceKind device) => _runtimeParams.TryGetValue(device, out var p)
+        ? p.PortName
+        : device switch
+        {
+            DeviceKind.Io => _lastSettings?.Com4I4D ?? string.Empty,
+            DeviceKind.Pressure => _lastSettings?.Com218A ?? string.Empty,
+            DeviceKind.Electric => _lastSettings?.Com871XC ?? string.Empty,
+            DeviceKind.TempHumi => _lastSettings?.ComDwsp ?? string.Empty,
+            _ => string.Empty
+        };
+
+    private void InitializeRuntimeParams(AppRuntimeSettings settings)
     {
-        DeviceKind.Io => _lastSettings?.Com4I4D ?? string.Empty,
-        DeviceKind.Pressure => _lastSettings?.Com218A ?? string.Empty,
-        DeviceKind.Electric => _lastSettings?.Com871XC ?? string.Empty,
-        DeviceKind.TempHumi => _lastSettings?.ComDwsp ?? string.Empty,
-        _ => string.Empty
-    };
+        _runtimeParams[DeviceKind.Io] = SerialConnectionParams.FromSettings(DeviceKind.Io, settings.Com4I4D);
+        _runtimeParams[DeviceKind.Pressure] = SerialConnectionParams.FromSettings(DeviceKind.Pressure, settings.Com218A);
+        _runtimeParams[DeviceKind.Electric] = SerialConnectionParams.FromSettings(DeviceKind.Electric, settings.Com871XC);
+        _runtimeParams[DeviceKind.TempHumi] = SerialConnectionParams.FromSettings(DeviceKind.TempHumi, settings.ComDwsp);
+    }
+
+    private SerialConnectionParams GetRuntimeParam(DeviceKind device)
+        => _runtimeParams.TryGetValue(device, out var p)
+            ? p
+            : SerialConnectionParams.FromSettings(device, GetPort(device));
+
+    private Dictionary<DeviceKind, SerialConnectionParams> BuildPreferredParams(bool includeTempHumi)
+    {
+        var map = new Dictionary<DeviceKind, SerialConnectionParams>
+        {
+            [DeviceKind.Io] = GetRuntimeParam(DeviceKind.Io),
+            [DeviceKind.Pressure] = GetRuntimeParam(DeviceKind.Pressure),
+            [DeviceKind.Electric] = GetRuntimeParam(DeviceKind.Electric)
+        };
+        if (includeTempHumi)
+            map[DeviceKind.TempHumi] = GetRuntimeParam(DeviceKind.TempHumi);
+        return map;
+    }
+
+    /// <summary>把探测命中的端口与参数同步到运行期配置与驱动，并回填内存中的 settings.Com*。</summary>
+    private void ApplyProbeResults(
+        IReadOnlyList<SerialProbeResult> hits,
+        AppRuntimeSettings settings,
+        List<string>? errors = null)
+    {
+        var claimed = new Dictionary<string, DeviceKind>(StringComparer.OrdinalIgnoreCase);
+        var applied = new List<string>();
+        foreach (var hit in hits)
+        {
+            var port = hit.Parameters.PortName;
+            if (claimed.TryGetValue(port, out var owner))
+            {
+                var conflict = $"{hit.Device}({port}): 探测端口与 {owner} 冲突，未采用";
+                errors?.Add(conflict);
+                FrameLogged?.Invoke($"AUTO_DETECT_CONFLICT[{hit.Device}]: {conflict}");
+                continue;
+            }
+
+            claimed[port] = hit.Device;
+            _runtimeParams[hit.Device] = hit.Parameters;
+            SetSettingsPort(settings, hit.Device, port);
+            applied.Add(hit.Describe());
+            FrameLogged?.Invoke($"AUTO_DETECT[{hit.Device}]: {hit.Describe()}");
+        }
+        if (applied.Count > 0)
+            LastAutoDetectSummary = string.Join(" | ", applied);
+    }
+
+    private static void SetSettingsPort(AppRuntimeSettings settings, DeviceKind device, string port)
+    {
+        switch (device)
+        {
+            case DeviceKind.Io: settings.Com4I4D = port; break;
+            case DeviceKind.Pressure: settings.Com218A = port; break;
+            case DeviceKind.Electric: settings.Com871XC = port; break;
+            case DeviceKind.TempHumi: settings.ComDwsp = port; break;
+        }
+    }
+
+    private void SyncDriverParams()
+    {
+        if (_runtimeParams.TryGetValue(DeviceKind.Io, out var io))
+        {
+            _realIo.BaudRate = io.BaudRate;
+            _realIo.StopBits = io.StopBits;
+        }
+        if (_runtimeParams.TryGetValue(DeviceKind.Pressure, out var pressure))
+        {
+            _realPressure.BaudRate = pressure.BaudRate;
+            _realPressure.StopBits = pressure.StopBits;
+        }
+        if (_runtimeParams.TryGetValue(DeviceKind.Electric, out var electric))
+        {
+            _realElectric.BaudRate = electric.BaudRate;
+            _realElectric.StopBits = electric.StopBits;
+        }
+        if (_runtimeParams.TryGetValue(DeviceKind.TempHumi, out var tempHumi))
+        {
+            _realTempHumi.BaudRate = tempHumi.BaudRate;
+            _realTempHumi.StopBits = tempHumi.StopBits;
+        }
+    }
+
+    /// <summary>供设置页主动触发全量探测；命中后更新运行期参数与内存中的端口配置。</summary>
+    public async Task<IReadOnlyList<SerialProbeResult>> AutoDetectAsync(
+        bool includeTempHumi = true,
+        CancellationToken ct = default)
+    {
+        if (UseMock) return Array.Empty<SerialProbeResult>();
+
+        var hits = await Detector.DetectAllAsync(BuildPreferredParams(includeTempHumi), includeTempHumi, ct);
+        if (_lastSettings != null)
+        {
+            ApplyProbeResults(hits, _lastSettings);
+        }
+        else
+        {
+            foreach (var hit in hits)
+            {
+                _runtimeParams[hit.Device] = hit.Parameters;
+                FrameLogged?.Invoke($"AUTO_DETECT[{hit.Device}]: {hit.Describe()}");
+            }
+        }
+        SyncDriverParams();
+        return hits;
+    }
 
     public bool IsConnected(DeviceKind device) => device switch
     {
@@ -188,22 +333,28 @@ public sealed class HardwareManager : IAsyncDisposable
                 switch (device)
                 {
                     case DeviceKind.Io:
-                        await _realIo.ConnectAsync(_lastSettings.Com4I4D, ct);
+                        await TryConnectWithAutoDetectAsync(
+                            DeviceKind.Io, () => _realIo.ConnectAsync(GetPort(DeviceKind.Io), ct), ct);
                         break;
 
                     case DeviceKind.Pressure:
-                        await _realPressure.ConnectAsync(_lastSettings.Com218A, ct);
-                        // 单位必须回到 kPa，否则气动量全部错且无告警
-                        if (!await _realPressure.SwitchUnitAsync(PressureUnit.KPa, ct))
-                            throw new InvalidOperationException("Switch unit to kPa failed");
+                        await TryConnectWithAutoDetectAsync(DeviceKind.Pressure, async () =>
+                        {
+                            await _realPressure.ConnectAsync(GetPort(DeviceKind.Pressure), ct);
+                            // 单位必须回到 kPa，否则气动量全部错且无告警
+                            if (!await _realPressure.SwitchUnitAsync(PressureUnit.KPa, ct))
+                                throw new InvalidOperationException("Switch unit to kPa failed");
+                        }, ct);
                         break;
 
                     case DeviceKind.Electric:
-                        await _realElectric.ConnectAsync(_lastSettings.Com871XC, ct);
+                        await TryConnectWithAutoDetectAsync(
+                            DeviceKind.Electric, () => _realElectric.ConnectAsync(GetPort(DeviceKind.Electric), ct), ct);
                         break;
 
                     case DeviceKind.TempHumi:
-                        await _realTempHumi.ConnectAsync(_lastSettings.ComDwsp, ct);
+                        await TryConnectWithAutoDetectAsync(
+                            DeviceKind.TempHumi, () => _realTempHumi.ConnectAsync(GetPort(DeviceKind.TempHumi), ct), ct);
                         break;
                 }
 
@@ -220,6 +371,32 @@ public sealed class HardwareManager : IAsyncDisposable
         {
             _testGate.Release();
         }
+    }
+
+    /// <summary>当前参数连不上时，对该设备定向做一次端口+波特率探测并重试。</summary>
+    private async Task TryConnectWithAutoDetectAsync(
+        DeviceKind device, Func<Task> connect, CancellationToken ct)
+    {
+        try
+        {
+            await connect();
+            return;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            FrameLogged?.Invoke($"RECONNECT_TRY[{device}]: {ex.Message}");
+        }
+
+        var hit = await Detector.DetectAsync(device, GetRuntimeParam(device), ct);
+        if (hit == null) return;
+
+        if (_lastSettings != null)
+            ApplyProbeResults(new[] { hit }, _lastSettings);
+        else
+            _runtimeParams[hit.Device] = hit.Parameters;
+        SyncDriverParams();
+
+        await connect();
     }
 
     private sealed class TestScope(HardwareManager owner) : IDisposable

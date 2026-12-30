@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
+using OnlineTestSystem.Hardware.Probes;
 using OnlineTestSystem.Wpf.Services;
 using Serilog;
 
@@ -15,6 +16,7 @@ public partial class SystemSettingsViewModel : ObservableObject
 {
     private readonly OnlineTestRepository _repo;
     private readonly HardwareManager? _hardware;
+    private readonly SerialDeviceDetector _detector;
     private readonly LabelPrintService? _labelPrinter;
     private readonly AuditLogger? _audit;
     private readonly HashSet<string> _detectedPorts = new(StringComparer.OrdinalIgnoreCase);
@@ -48,6 +50,12 @@ public partial class SystemSettingsViewModel : ObservableObject
     [ObservableProperty] private string _connectionSummary = string.Empty;
     [ObservableProperty] private string _connectionErrorTip = string.Empty;
     [ObservableProperty] private Brush _connectionSummaryBrush = Brushes.Gray;
+    [ObservableProperty] private bool _isAutoDetecting;
+    [ObservableProperty] private string _autoDetectSummary = string.Empty;
+    [ObservableProperty] private Brush _autoDetectSummaryBrush = Brushes.Gray;
+
+    public bool HasAutoDetectSummary => !string.IsNullOrWhiteSpace(AutoDetectSummary);
+    partial void OnAutoDetectSummaryChanged(string value) => OnPropertyChanged(nameof(HasAutoDetectSummary));
 
     [ObservableProperty] private int _selectedCategoryIndex;
     [ObservableProperty] private string _detectedPortsSummary = string.Empty;
@@ -68,10 +76,12 @@ public partial class SystemSettingsViewModel : ObservableObject
         OnlineTestRepository repo,
         HardwareManager? hardware = null,
         LabelPrintService? labelPrinter = null,
-        AuditLogger? audit = null)
+        AuditLogger? audit = null,
+        SerialDeviceDetector? detector = null)
     {
         _repo = repo;
         _hardware = hardware;
+        _detector = detector ?? hardware?.Detector ?? new SerialDeviceDetector();
         _labelPrinter = labelPrinter;
         _audit = audit;
 
@@ -98,6 +108,8 @@ public partial class SystemSettingsViewModel : ObservableObject
                 nameof(HasDevicesIssue) or nameof(HasPortValidationMessage) or
                 nameof(CurrentModeText) or nameof(CurrentLanguageText) or
                 nameof(CurrentThemeText) or nameof(CurrentPrinterText) or
+                nameof(IsAutoDetecting) or nameof(AutoDetectSummary) or nameof(HasAutoDetectSummary)
+                or nameof(AutoDetectSummaryBrush) or
                 nameof(IsResultSoundEnabled) or nameof(IsDirty)))
             {
                 IsDirty = true;
@@ -124,6 +136,12 @@ public partial class SystemSettingsViewModel : ObservableObject
             RefreshDetectedPorts();
             RefreshPrinters();
             RefreshPortDiagnostics();
+            var detected = _hardware?.LastAutoDetectSummary;
+            if (!string.IsNullOrWhiteSpace(detected))
+            {
+                AutoDetectSummary = Loc.F("MsgRuntimeAutoDetected", "Effective auto-detected parameters: {0}", detected);
+                AutoDetectSummaryBrush = OkBrush;
+            }
             IsDirty = false;
             OnPropertyChanged(nameof(IsDirty));
         }
@@ -342,6 +360,82 @@ public partial class SystemSettingsViewModel : ObservableObject
         RefreshPortDiagnostics();
         if (succeeded)
             SetStatusNotice(Loc.F("MsgPortsRefreshed", "Serial ports refreshed: {0} detected.", _detectedPorts.Count));
+    }
+
+    /// <summary>
+    /// 只读探测所有 COM 口与常见串口参数，识别设备后回填端口名；
+    /// 波特率/停止位同时写入运行期驱动参数，无需重启即可生效。
+    /// </summary>
+    [RelayCommand]
+    public async Task AutoDetectPortsAsync()
+    {
+        if (UseMockHardware)
+        {
+            AutoDetectSummary = Loc.T("MsgAutoDetectMock", "Auto detection is not needed in mock mode.");
+            AutoDetectSummaryBrush = IdleBrush;
+            return;
+        }
+
+        if (IsAutoDetecting) return;
+        IsAutoDetecting = true;
+        AutoDetectSummary = Loc.T("MsgAutoDetectRunning", "Probing serial ports (read-only)...");
+        AutoDetectSummaryBrush = IdleBrush;
+
+        try
+        {
+            IReadOnlyList<SerialProbeResult> hits;
+            if (_hardware != null)
+            {
+                hits = await _hardware.AutoDetectAsync(EnableTempHumiSensor);
+            }
+            else
+            {
+                var preferred = new Dictionary<DeviceKind, SerialConnectionParams>
+                {
+                    [DeviceKind.Io] = SerialConnectionParams.FromSettings(DeviceKind.Io, Com4I4D),
+                    [DeviceKind.Electric] = SerialConnectionParams.FromSettings(DeviceKind.Electric, Com871XC),
+                    [DeviceKind.Pressure] = SerialConnectionParams.FromSettings(DeviceKind.Pressure, Com218A),
+                    [DeviceKind.TempHumi] = SerialConnectionParams.FromSettings(DeviceKind.TempHumi, ComDwsp)
+                };
+                hits = await _detector.DetectAllAsync(preferred, EnableTempHumiSensor);
+            }
+
+            RefreshDetectedPorts();
+            foreach (var hit in hits)
+            {
+                switch (hit.Device)
+                {
+                    case DeviceKind.Io: Com4I4D = hit.Parameters.PortName; break;
+                    case DeviceKind.Electric: Com871XC = hit.Parameters.PortName; break;
+                    case DeviceKind.Pressure: Com218A = hit.Parameters.PortName; break;
+                    case DeviceKind.TempHumi: ComDwsp = hit.Parameters.PortName; break;
+                }
+            }
+            RefreshPortDiagnostics();
+
+            if (hits.Count == 0)
+            {
+                AutoDetectSummary = Loc.T("MsgAutoDetectNone", "No device responded. Check wiring and port drivers.");
+                AutoDetectSummaryBrush = WarnBrush;
+                SetStatusNotice(AutoDetectSummary, isError: true);
+                return;
+            }
+
+            var details = string.Join(" | ", hits.Select(h => h.Describe()));
+            AutoDetectSummary = Loc.F("MsgAutoDetectDone", "Detected {0} device(s): {1}", hits.Count, details);
+            AutoDetectSummaryBrush = OkBrush;
+            SetStatusNotice(AutoDetectSummary);
+        }
+        catch (Exception ex)
+        {
+            AutoDetectSummary = Loc.F("MsgAutoDetectFailed", "Auto detection failed: {0}", ex.Message);
+            AutoDetectSummaryBrush = ErrorBrush;
+            SetStatusNotice(AutoDetectSummary, isError: true);
+        }
+        finally
+        {
+            IsAutoDetecting = false;
+        }
     }
 
     public void RefreshLocalizedText()

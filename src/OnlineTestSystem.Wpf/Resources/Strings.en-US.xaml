@@ -443,6 +443,14 @@
     <sys:String x:Key="ValNumericAtMost">Value must be at most {0}.</sys:String>
     <sys:String x:Key="MsgRecipeInputInvalid">Fix the highlighted numeric fields before continuing.</sys:String>
     <sys:String x:Key="BtnRefreshPorts">Refresh Ports</sys:String>
+    <sys:String x:Key="BtnAutoDetectPorts">Auto Detect Ports</sys:String>
+    <sys:String x:Key="TipSysAutoDetectDetail">Read-only scan of COM ports, baud rates, stop bits and slave addresses. Detected ports are filled in automatically; relays and meter units are never changed.</sys:String>
+    <sys:String x:Key="MsgAutoDetectRunning">Probing serial ports (read-only)...</sys:String>
+    <sys:String x:Key="MsgAutoDetectDone">Detected {0} device(s): {1}</sys:String>
+    <sys:String x:Key="MsgAutoDetectNone">No device responded. Check wiring and port drivers.</sys:String>
+    <sys:String x:Key="MsgAutoDetectFailed">Auto detection failed: {0}</sys:String>
+    <sys:String x:Key="MsgAutoDetectMock">Auto detection is not needed in mock mode.</sys:String>
+    <sys:String x:Key="MsgRuntimeAutoDetected">Effective auto-detected parameters: {0}</sys:String>
     <sys:String x:Key="LblConnectionStatus">Connection</sys:String>
     <sys:String x:Key="LblPortHint">Ports are locked while a test is running. Changes take effect after saving.</sys:String>
     <sys:String x:Key="LblSystemTips">Notes</sys:String>

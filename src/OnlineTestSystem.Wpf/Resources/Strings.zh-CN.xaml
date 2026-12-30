@@ -443,6 +443,14 @@
     <sys:String x:Key="ValNumericAtMost">数值必须小于或等于 {0}。</sys:String>
     <sys:String x:Key="MsgRecipeInputInvalid">继续操作前请修正标红的数值字段。</sys:String>
     <sys:String x:Key="BtnRefreshPorts">刷新串口</sys:String>
+    <sys:String x:Key="BtnAutoDetectPorts">自动探测串口</sys:String>
+    <sys:String x:Key="TipSysAutoDetectDetail">只读探测所有 COM 口的波特率、停止位与从站地址，识别设备后自动回填端口；不会切换继电器或改变仪表单位。</sys:String>
+    <sys:String x:Key="MsgAutoDetectRunning">正在只读探测串口参数…</sys:String>
+    <sys:String x:Key="MsgAutoDetectDone">已识别 {0} 台设备：{1}</sys:String>
+    <sys:String x:Key="MsgAutoDetectNone">未探测到设备，请检查接线与串口驱动。</sys:String>
+    <sys:String x:Key="MsgAutoDetectFailed">自动探测失败：{0}</sys:String>
+    <sys:String x:Key="MsgAutoDetectMock">仿真模式下无需探测串口。</sys:String>
+    <sys:String x:Key="MsgRuntimeAutoDetected">本次运行实际生效的自动探测参数：{0}</sys:String>
     <sys:String x:Key="LblConnectionStatus">连接状态</sys:String>
     <sys:String x:Key="LblPortHint">测试进行中会锁定串口；修改后需保存才生效。</sys:String>
     <sys:String x:Key="LblSystemTips">说明</sys:String>

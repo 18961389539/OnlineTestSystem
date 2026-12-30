@@ -18,6 +18,11 @@ public sealed class Const218APressureMeter : IPressureMeter
     /// 测试传入模拟通道即可验证协议层，不必插硬件。
     /// </summary>
     public Const218APressureMeter(ISerialChannel? channel = null) => _channel = channel ?? new SerialPortChannel();
+
+    /// <summary>运行期串口参数；由 HardwareManager 按自动探测结果同步，默认保持原厂 9600,N,8,2。</summary>
+    public int BaudRate { get; set; } = 9600;
+    public StopBits StopBits { get; set; } = StopBits.Two;
+
     public bool IsConnected => _channel.IsOpen;
     public event Action<string>? FrameLogged
     {
@@ -26,7 +31,7 @@ public sealed class Const218APressureMeter : IPressureMeter
     }
 
     public Task ConnectAsync(string portName, CancellationToken ct = default)
-        => _channel.OpenAsync(portName, 9600, Parity.None, 8, StopBits.Two, ct);
+        => _channel.OpenAsync(portName, BaudRate, Parity.None, 8, StopBits, ct);
 
     public Task DisconnectAsync() => _channel.CloseAsync();
 

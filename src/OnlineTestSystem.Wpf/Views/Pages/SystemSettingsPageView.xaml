@@ -327,26 +327,39 @@
                                 </Grid>
                             </Border>
 
-                            <!-- 串口配置标题与刷新 -->
-                            <Grid Margin="0,0,0,10">
+                            <!-- 串口配置标题、自动探测与刷新 -->
+                            <Grid Margin="0,0,0,6">
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{DynamicResource SysPortSectionTitle}" FontSize="{DynamicResource FontSize.Body}"
                                                FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" />
                                     <TextBlock Text="{Binding DetectedPortsSummary}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.TextMuted}" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <Button HorizontalAlignment="Right" VerticalAlignment="Center" Height="32" Padding="12,0"
-                                        controls:ToolTipAssistant.Title="{DynamicResource BtnRefreshPorts}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipSysRefreshPortsDetail}"
-                                        Style="{StaticResource DialogButton}" Command="{Binding RefreshPortsCommand}"
-                                        IsEnabled="{Binding UseMockHardware, Converter={StaticResource InverseBoolConverter}}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Data="{DynamicResource Icon.Refresh}" Width="13" Height="13" Stretch="Uniform"
-                                              Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                        <TextBlock Text="{DynamicResource BtnRefreshPorts}" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button Height="32" Padding="12,0" Margin="0,0,8,0"
+                                            controls:ToolTipAssistant.Title="{DynamicResource BtnAutoDetectPorts}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipSysAutoDetectDetail}"
+                                            Style="{StaticResource DialogButton}" Command="{Binding AutoDetectPortsCommand}"
+                                            IsEnabled="{Binding IsAutoDetecting, Converter={StaticResource InverseBoolConverter}}">
+                                        <TextBlock Text="{DynamicResource BtnAutoDetectPorts}" VerticalAlignment="Center" />
+                                    </Button>
+                                    <Button Height="32" Padding="12,0"
+                                            controls:ToolTipAssistant.Title="{DynamicResource BtnRefreshPorts}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipSysRefreshPortsDetail}"
+                                            Style="{StaticResource DialogButton}" Command="{Binding RefreshPortsCommand}"
+                                            IsEnabled="{Binding UseMockHardware, Converter={StaticResource InverseBoolConverter}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{DynamicResource Icon.Refresh}" Width="13" Height="13" Stretch="Uniform"
+                                                  Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource BtnRefreshPorts}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
                             </Grid>
+                            <TextBlock Text="{Binding AutoDetectSummary}" TextWrapping="Wrap"
+                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{Binding AutoDetectSummaryBrush}" Margin="0,0,0,10"
+                                       Visibility="{Binding HasAutoDetectSummary, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                             <!-- 实机模式：2x2 串口卡片网格 -->
                             <StackPanel x:Name="RealPortPanel">

@@ -442,6 +442,14 @@
     <sys:String x:Key="ValNumericAtMost">Der Wert darf höchstens {0} sein.</sys:String>
     <sys:String x:Key="MsgRecipeInputInvalid">Vor dem Fortfahren die markierten Zahlenfelder korrigieren.</sys:String>
     <sys:String x:Key="BtnRefreshPorts">Ports aktualisieren</sys:String>
+    <sys:String x:Key="BtnAutoDetectPorts">Ports automatisch erkennen</sys:String>
+    <sys:String x:Key="TipSysAutoDetectDetail">Lesender Scan aller COM-Ports, Baudraten, Stoppbits und Slave-Adressen. Erkannte Ports werden automatisch übernommen; Relais und Geräteeinheiten bleiben unverändert.</sys:String>
+    <sys:String x:Key="MsgAutoDetectRunning">Serielle Ports werden gelesen...</sys:String>
+    <sys:String x:Key="MsgAutoDetectDone">{0} Gerät(e) erkannt: {1}</sys:String>
+    <sys:String x:Key="MsgAutoDetectNone">Kein Gerät geantwortet. Verkabelung und Porttreiber prüfen.</sys:String>
+    <sys:String x:Key="MsgAutoDetectFailed">Automatische Erkennung fehlgeschlagen: {0}</sys:String>
+    <sys:String x:Key="MsgAutoDetectMock">Im Simulationsmodus ist keine Port-Erkennung nötig.</sys:String>
+    <sys:String x:Key="MsgRuntimeAutoDetected">Aktive automatisch erkannte Parameter: {0}</sys:String>
     <sys:String x:Key="LblConnectionStatus">Verbindung</sys:String>
     <sys:String x:Key="LblPortHint">Ports sind während einer Prüfung gesperrt. Änderungen werden nach dem Speichern wirksam.</sys:String>
     <sys:String x:Key="LblSystemTips">Hinweise</sys:String>

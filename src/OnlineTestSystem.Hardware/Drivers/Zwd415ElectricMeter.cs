@@ -20,6 +20,10 @@ public sealed class Zwd415ElectricMeter : IElectricMeter
     /// </summary>
     public Zwd415ElectricMeter(ISerialChannel? channel = null) => _channel = channel ?? new SerialPortChannel();
 
+    /// <summary>运行期串口参数；由 HardwareManager 按自动探测结果同步，默认保持原厂 9600,N,8,1。</summary>
+    public int BaudRate { get; set; } = 9600;
+    public StopBits StopBits { get; set; } = StopBits.One;
+
     public bool IsConnected => _channel.IsOpen;
     public event Action<string>? FrameLogged
     {
@@ -28,7 +32,7 @@ public sealed class Zwd415ElectricMeter : IElectricMeter
     }
 
     public Task ConnectAsync(string portName, CancellationToken ct = default)
-        => _channel.OpenAsync(portName, 9600, Parity.None, 8, StopBits.One, ct);
+        => _channel.OpenAsync(portName, BaudRate, Parity.None, 8, StopBits, ct);
 
     public Task DisconnectAsync() => _channel.CloseAsync();
 
