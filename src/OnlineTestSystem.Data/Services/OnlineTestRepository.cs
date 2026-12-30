@@ -531,8 +531,8 @@ public sealed class OnlineTestRepository
     }
 
     /// <summary>
-    /// 分页查询并一次返回全量 OK/NG 计数。测量项或规格版本过滤需要复用同一套
-    /// TestReportDataBuilder 口径，因此这类查询会在内存中解析一次候选记录。
+    /// 分页查询并一次返回全量 OK/NG 计数。所有条件（含测量项与规格版本）都下推为 SQL 谓词：
+    /// 测量项命中保存时写入的位掩码列，规格版本命中 SpecVersionKey 列，不再全量拉内存解析 JSON。
     /// </summary>
     public async Task<HistoryRecordPage> QueryRecordsPageAsync(
         HistoryRecordQuery query,
@@ -545,32 +545,15 @@ public sealed class OnlineTestRepository
         int pageSize = Math.Clamp(maxRows, 1, 5000);
         int offset = Math.Max(0, skipRows);
 
-        if (RequiresRecordAnalysis(query))
-        {
-            var matching = await FilterAnalyzedRecordsAsync(db, q, query, ct);
-            matching = matching
+        var (total, ok, ng) = await CountRecordsAsync(q, ct);
+        var rows = total == 0
+            ? new List<TestRecord>()
+            : await q
                 .OrderByDescending(x => x.AddTime)
                 .ThenByDescending(x => x.RecId)
-                .ToList();
-
-            return new HistoryRecordPage(
-                matching.Skip(offset).Take(pageSize).ToList(),
-                matching.Count,
-                CountResult(matching, "OK"),
-                CountResult(matching, "NG"));
-        }
-
-        int total = await q.CountAsync(ct);
-        int ok = await q.CountAsync(
-            x => EF.Functions.Collate(x.TestValue, "NOCASE") == "OK", ct);
-        int ng = await q.CountAsync(
-            x => EF.Functions.Collate(x.TestValue, "NOCASE") == "NG", ct);
-        var rows = await q
-            .OrderByDescending(x => x.AddTime)
-            .ThenByDescending(x => x.RecId)
-            .Skip(offset)
-            .Take(pageSize)
-            .ToListAsync(ct);
+                .Skip(offset)
+                .Take(pageSize)
+                .ToListAsync(ct);
 
         return new HistoryRecordPage(rows, total, ok, ng);
     }
@@ -594,15 +577,6 @@ public sealed class OnlineTestRepository
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
         var q = BuildRecordQuery(db, query);
-        if (RequiresRecordAnalysis(query))
-        {
-            var matching = await FilterAnalyzedRecordsAsync(db, q, query, ct);
-            return matching
-                .OrderByDescending(x => x.AddTime)
-                .ThenByDescending(x => x.RecId)
-                .ToList();
-        }
-
         return await q
             .OrderByDescending(x => x.AddTime)
             .ThenByDescending(x => x.RecId)
@@ -629,19 +603,7 @@ public sealed class OnlineTestRepository
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
         var q = BuildRecordQuery(db, query);
-        if (RequiresRecordAnalysis(query))
-        {
-            var matching = await FilterAnalyzedRecordsAsync(db, q, query, ct);
-            return (
-                matching.Count,
-                CountResult(matching, "OK"),
-                CountResult(matching, "NG"));
-        }
-
-        int total = await q.CountAsync(ct);
-        int ok = await q.CountAsync(x => EF.Functions.Collate(x.TestValue, "NOCASE") == "OK", ct);
-        int ng = await q.CountAsync(x => EF.Functions.Collate(x.TestValue, "NOCASE") == "NG", ct);
-        return (total, ok, ng);
+        return await CountRecordsAsync(q, ct);
     }
 
     /// <summary>按 SN 精确查询测试记录，用于详情抽屉中的同 SN 复测链。</summary>
@@ -663,8 +625,9 @@ public sealed class OnlineTestRepository
         string value = (sn ?? string.Empty).Trim();
         if (value.Length == 0) return new List<TestRecord>();
 
+        // 列级 COLLATE NOCASE 让等值比较直接命中 Sn 索引，不再包 Collate 导致索引失效。
         return await db.TestRecords.AsNoTracking()
-            .Where(x => EF.Functions.Collate(x.Sn, "NOCASE") == value)
+            .Where(x => x.Sn == value)
             .OrderByDescending(x => x.AddTime)
             .ThenByDescending(x => x.RecId)
             .Take(Math.Clamp(maxRows, 1, 500))
@@ -718,18 +681,26 @@ public sealed class OnlineTestRepository
             case HistoryQueryType.ByRecId when !string.IsNullOrEmpty(term):
                 q = q.Where(x => x.RecId == term);
                 break;
+            // 关键字改前缀匹配：SQLite 只能对 `LIKE '前缀%'`（单参数）走 NOCASE 索引，
+            // `Contains` 生成的 `%x%` 无论怎么建索引都是全表扫描。
             case HistoryQueryType.BySn when !string.IsNullOrEmpty(term):
-                q = q.Where(x => x.Sn.Contains(term));
+            {
+                string pattern = PrefixLikePattern(term);
+                q = q.Where(x => EF.Functions.Like(x.Sn, pattern, "\\"));
                 break;
+            }
             case HistoryQueryType.ByModelName when !string.IsNullOrEmpty(term):
-                q = q.Where(x => x.ModelName.Contains(term));
+            {
+                string pattern = PrefixLikePattern(term);
+                q = q.Where(x => EF.Functions.Like(x.ModelName, pattern, "\\"));
                 break;
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(query.ModelName))
         {
             string modelName = query.ModelName.Trim();
-            q = q.Where(x => EF.Functions.Collate(x.ModelName, "NOCASE") == modelName);
+            q = q.Where(x => x.ModelName == modelName);
         }
         if (query.LineNum.HasValue)
             q = q.Where(x => x.LineNum == query.LineNum.Value);
@@ -740,7 +711,7 @@ public sealed class OnlineTestRepository
         if (!string.IsNullOrWhiteSpace(query.Result))
         {
             string result = query.Result.Trim();
-            q = q.Where(x => EF.Functions.Collate(x.TestValue, "NOCASE") == result);
+            q = q.Where(x => x.TestValue == result);
         }
         if (!string.IsNullOrWhiteSpace(query.Standard))
         {
@@ -752,8 +723,34 @@ public sealed class OnlineTestRepository
             string recId = query.RecId.Trim();
             q = q.Where(x => x.RecId == recId);
         }
+        if (!string.IsNullOrWhiteSpace(query.SpecVersionKey))
+        {
+            string versionKey = query.SpecVersionKey;
+            q = q.Where(x => x.SpecVersionKey == versionKey);
+        }
+        if (!string.IsNullOrWhiteSpace(query.ItemKey))
+        {
+            if (string.Equals(query.ItemKey, QualityStatisticsKeys.UnknownReason, StringComparison.Ordinal))
+            {
+                // NG 但定位不到任何超差项
+                q = q.Where(x => x.TestValue == "NG" && (x.NgItemMask ?? 0) == 0);
+            }
+            else
+            {
+                int bit = TestRecordItemIndex.BitOf(query.ItemKey);
+                if (bit == 0)
+                    return q.Where(_ => false);
+                q = query.ItemMustBeNg
+                    ? q.Where(x => ((x.NgItemMask ?? 0) & bit) != 0)
+                    : q.Where(x => ((x.MeasuredItemMask ?? 0) & bit) != 0);
+            }
+        }
         return q;
     }
+
+    /// <summary>生成 LIKE 前缀模式并转义通配符，保证用户输入的 % _ \ 按字面量匹配。</summary>
+    private static string PrefixLikePattern(string term)
+        => term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
 
     private static HistoryRecordQuery LegacyQuery(
         HistoryQueryType queryType,
@@ -768,76 +765,25 @@ public sealed class OnlineTestRepository
             ToExclusive: toDate.HasValue ? toDate.Value.Date.AddDays(1) : null,
             Result: ngOnly ? "NG" : null);
 
-    private static bool RequiresRecordAnalysis(HistoryRecordQuery query)
-        => !string.IsNullOrWhiteSpace(query.ItemKey)
-           || !string.IsNullOrWhiteSpace(query.SpecVersionKey);
-
-    private static async Task<List<TestRecord>> FilterAnalyzedRecordsAsync(
-        AppDbContext db,
-        IQueryable<TestRecord> candidates,
-        HistoryRecordQuery query,
+    /// <summary>
+    /// 一次查询同时拿到总数与 OK/NG 计数：SUM(CASE WHEN ...) 只扫一遍命中集合，替代三次全表 COUNT。
+    /// TestValue 列是 COLLATE NOCASE，因此大小写混合的 "ok"/"Ok" 与此前内存统计口径一致。
+    /// 空集合时 GroupBy 无行返回，按 (0,0,0) 处理。
+    /// </summary>
+    private static async Task<(int Total, int Ok, int Ng)> CountRecordsAsync(
+        IQueryable<TestRecord> query,
         CancellationToken ct)
     {
-        var records = await candidates.ToListAsync(ct);
-        if (records.Count == 0) return records;
-
-        var builder = new TestReportDataBuilder();
-
-        var filtered = new List<TestRecord>(records.Count);
-        foreach (var record in records)
-        {
-            var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
-            if (!string.IsNullOrWhiteSpace(query.SpecVersionKey))
+        var row = await query
+            .GroupBy(_ => 1)
+            .Select(g => new
             {
-                if (snapshot == null
-                    || !string.Equals(
-                        QualityStatisticsService.SnapshotKey(snapshot),
-                        query.SpecVersionKey,
-                        StringComparison.Ordinal))
-                    continue;
-            }
-
-            if (!string.IsNullOrWhiteSpace(query.ItemKey))
-            {
-                var items = builder.BuildMeasuredItems(record);
-                if (string.Equals(
-                        query.ItemKey,
-                        QualityStatisticsKeys.UnknownReason,
-                        StringComparison.Ordinal))
-                {
-                    if (!string.Equals(record.TestValue, "NG", StringComparison.OrdinalIgnoreCase)
-                        || items.Any(x => x.Status == JudgementStatus.Ng))
-                        continue;
-                }
-                else if (query.ItemMustBeNg)
-                {
-                    if (!items.Any(x =>
-                            string.Equals(x.Key, query.ItemKey, StringComparison.Ordinal)
-                            && x.Status == JudgementStatus.Ng))
-                        continue;
-                }
-                else if (!items.Any(x =>
-                             string.Equals(x.Key, query.ItemKey, StringComparison.Ordinal)))
-                {
-                    continue;
-                }
-            }
-
-            filtered.Add(record);
-        }
-
-        return filtered;
-    }
-
-    private static int CountResult(IEnumerable<TestRecord> records, string result)
-    {
-        int count = 0;
-        foreach (var record in records)
-        {
-            if (string.Equals(record.TestValue, result, StringComparison.OrdinalIgnoreCase))
-                count++;
-        }
-        return count;
+                Total = g.Count(),
+                Ok = g.Sum(x => x.TestValue == "OK" ? 1 : 0),
+                Ng = g.Sum(x => x.TestValue == "NG" ? 1 : 0)
+            })
+            .FirstOrDefaultAsync(ct);
+        return row == null ? (0, 0, 0) : (row.Total, row.Ok, row.Ng);
     }
 
     // ── 原始采样数据（TestRun / TestStepRecord / TestSample / TestEvent / 计算与设备快照）──

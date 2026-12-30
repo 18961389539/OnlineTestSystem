@@ -218,6 +218,34 @@ public static class DatabaseInitializer
         }
 
         await db.SaveChangesAsync(ct);
+        await BackfillTestRecordIndexAsync(db, ct);
+    }
+
+    /// <summary>
+    /// 老库升级后回填 testrecord 的查询派生列（规格版本键 + 测量项位掩码）。
+    /// 幂等：只处理 MeasuredItemMask 为 null 的行；全部回填完成后每次启动只剩一次空查询。
+    /// </summary>
+    private static async Task BackfillTestRecordIndexAsync(AppDbContext db, CancellationToken ct)
+    {
+        const int batchSize = 500;
+        while (true)
+        {
+            var batch = await db.TestRecords
+                .Where(x => x.MeasuredItemMask == null)
+                .OrderBy(x => x.AddTime)
+                .ThenBy(x => x.RecId)
+                .Take(batchSize)
+                .ToListAsync(ct);
+            if (batch.Count == 0) return;
+
+            foreach (var record in batch)
+                TestRecordItemIndex.ApplyTo(record);
+            await db.SaveChangesAsync(ct);
+
+            foreach (var record in batch)
+                db.Entry(record).State = EntityState.Detached;
+            if (batch.Count < batchSize) return;
+        }
     }
 
     /// <summary>
@@ -479,8 +507,31 @@ public static class DatabaseInitializer
         ("AddDataQualitySampling", async (conn, ct) =>
             await ColumnExistsAsync(conn, "test_sample", "ProcessedVoltageV", ct)
             && await ColumnExistsAsync(conn, "test_sample", "DataQualityFlags", ct)
-            && await ColumnExistsAsync(conn, "test_calculation_snapshot", "DataQualityJson", ct))
+            && await ColumnExistsAsync(conn, "test_calculation_snapshot", "DataQualityJson", ct)),
+        // 历史查询索引：测量项掩码/规格版本键派生列 + (AddTime, RecId) 复合索引
+        ("AddTestRecordQueryIndexes", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "testrecord", "SpecVersionKey", ct)
+            && await ColumnExistsAsync(conn, "testrecord", "MeasuredItemMask", ct)
+            && await ColumnExistsAsync(conn, "testrecord", "NgItemMask", ct)
+            && await IndexExistsAsync(conn, "testrecord", "IX_testrecord_AddTime_RecId", ct))
     };
+
+    private static async Task<bool> IndexExistsAsync(
+        System.Data.Common.DbConnection connection,
+        string table,
+        string indexName,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA index_list(\"{table}\");";
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            if (string.Equals(reader.GetString(1), indexName, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
 
     private static async Task<bool> IndexIsUniqueAsync(
         System.Data.Common.DbConnection connection,

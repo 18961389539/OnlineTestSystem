@@ -588,6 +588,16 @@ public class TestRecord
     /// <summary>步骤采样点（JSON），用于报告原始曲线与事后追溯。</summary>
     public string SamplePointsJson { get; set; } = string.Empty;
 
+    // ── 查询派生列（由 TestRecordItemIndex.ApplyTo 在保存/回填时写入）──────
+    // 历史查询与质量下钻按规格版本、测量项筛选时直接命中这些列，
+    // 不再把候选记录全量拉进内存逐条解析 SpecSnapshotJson / SamplePointsJson。
+    /// <summary>规格版本键（QualityStatisticsService.SnapshotKey）；无快照为 null。</summary>
+    public string? SpecVersionKey { get; set; }
+    /// <summary>该记录包含的测量项位掩码；null 表示老记录尚未回填。</summary>
+    public int? MeasuredItemMask { get; set; }
+    /// <summary>判定为 NG 的测量项位掩码。</summary>
+    public int? NgItemMask { get; set; }
+
     public DateTime? TestStartedAt { get; set; }
     public DateTime? TestEndedAt { get; set; }
 }

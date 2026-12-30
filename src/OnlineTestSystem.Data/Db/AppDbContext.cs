@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Data.Services;
 
 namespace OnlineTestSystem.Data.Db;
 
@@ -67,9 +68,11 @@ public sealed class AppDbContext : DbContext
             e.ToTable("testrecord");
             e.HasKey(x => x.RecId);
             e.Property(x => x.RecId).HasMaxLength(20);
-            e.Property(x => x.Sn).HasMaxLength(45);
-            e.Property(x => x.ModelName).HasMaxLength(50);
-            e.Property(x => x.TestValue).HasMaxLength(10);
+            // 列级 COLLATE NOCASE：等值与 LIKE 前缀比较默认继承列排序规则，
+            // 索引（也按打开列 collation）才能真正被使用；不再在查询里包 EF.Functions.Collate。
+            e.Property(x => x.Sn).HasMaxLength(45).UseCollation("NOCASE");
+            e.Property(x => x.ModelName).HasMaxLength(50).UseCollation("NOCASE");
+            e.Property(x => x.TestValue).HasMaxLength(10).UseCollation("NOCASE");
             e.Property(x => x.ExportEta).HasMaxLength(45);
             e.Property(x => x.Unit).HasMaxLength(45);
             e.Property(x => x.Standard).HasMaxLength(10);
@@ -83,10 +86,14 @@ public sealed class AppDbContext : DbContext
             e.Property(x => x.ReasonCode).HasMaxLength(40);
             // 每步 3 个采样点 × 最多 5 步，单条记录通常 < 4KB；SQLite TEXT 不强制长度。
             e.Property(x => x.SamplePointsJson).HasMaxLength(8000);
+            e.Property(x => x.SpecVersionKey).HasMaxLength(1000);
             e.HasIndex(x => x.Sn);
             e.HasIndex(x => x.ModelName);
-            e.HasIndex(x => x.AddTime);
+            // 历史页固定 ORDER BY AddTime DESC, RecId DESC + 时间范围过滤，复合索引可同时消掉排序与回表。
+            e.HasIndex(x => new { x.AddTime, x.RecId });
             e.HasIndex(x => x.ReportNo);
+            // 结果筛选（OK/NG）与顶部汇总计数走索引。
+            e.HasIndex(x => x.TestValue);
         });
 
         modelBuilder.Entity<CalibrationProfile>(e =>
@@ -299,5 +306,33 @@ public sealed class AppDbContext : DbContext
             e.HasIndex(x => x.Severity);
             e.HasIndex(x => x.DetectedAt);
         });
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        IndexTestRecords();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        IndexTestRecords();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>
+    /// 保存前刷新 testrecord 的查询派生列（规格版本键、测量项位掩码）。
+    /// 放在 DbContext 层而不是某个 Repository 方法里，保证所有写入路径
+    /// （测试引擎、演示数据、测试用例直接 Add）都能得到与记录内容一致的索引。
+    /// </summary>
+    private void IndexTestRecords()
+    {
+        foreach (var entry in ChangeTracker.Entries<TestRecord>())
+        {
+            if (entry.State is EntityState.Added or EntityState.Modified)
+                TestRecordItemIndex.ApplyTo(entry.Entity);
+        }
     }
 }

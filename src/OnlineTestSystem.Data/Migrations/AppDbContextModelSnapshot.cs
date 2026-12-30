@@ -953,10 +953,17 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<int>("LineNum")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("MeasuredItemMask")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("ModelName")
                         .IsRequired()
                         .HasMaxLength(50)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.Property<int?>("NgItemMask")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("OperatorDisplayName")
                         .IsRequired()
@@ -997,11 +1004,16 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<string>("Sn")
                         .IsRequired()
                         .HasMaxLength(45)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
 
                     b.Property<string>("SpecSnapshotJson")
                         .IsRequired()
                         .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SpecVersionKey")
+                        .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Standard")
@@ -1108,7 +1120,8 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<string>("TestValue")
                         .IsRequired()
                         .HasMaxLength(10)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
 
                     b.Property<string>("TestVerdict")
                         .IsRequired()
@@ -1125,13 +1138,15 @@ namespace OnlineTestSystem.Data.Migrations
 
                     b.HasKey("RecId");
 
-                    b.HasIndex("AddTime");
-
                     b.HasIndex("ModelName");
 
                     b.HasIndex("ReportNo");
 
                     b.HasIndex("Sn");
+
+                    b.HasIndex("TestValue");
+
+                    b.HasIndex("AddTime", "RecId");
 
                     b.ToTable("testrecord", (string)null);
                 });
