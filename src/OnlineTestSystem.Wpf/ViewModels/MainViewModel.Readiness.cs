@@ -39,13 +39,18 @@ public sealed partial class MainViewModel
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null || dispatcher.CheckAccess())
         {
+            UpdateHardwareConnectionStatus();
             RefreshReadiness();
             return;
         }
 
         // 后台健康循环直接改绑定集合会抛"另一个线程拥有该集合"，
         // 这里必须排队回 UI 线程。
-        dispatcher.BeginInvoke(new Action(RefreshReadiness));
+        dispatcher.BeginInvoke(new Action(() =>
+        {
+            UpdateHardwareConnectionStatus();
+            RefreshReadiness();
+        }));
     }
 
     /// <summary>

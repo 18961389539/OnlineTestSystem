@@ -27,6 +27,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="OnlineTestSystem.Wpf.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="Assets\app.ico" />
     <None Update="Report\IEC.xlsx">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

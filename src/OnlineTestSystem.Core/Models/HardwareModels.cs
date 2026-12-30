@@ -290,6 +290,11 @@ public sealed record TestSnapshot
     public TestPhase Phase { get; init; } = TestPhase.Idle;
     public string StepMessage { get; init; } = "Waiting Test ……";
     public int ElapsedSeconds { get; init; }
+    /// <summary>
+    /// 发布该快照时的实时信号版本号。界面据此判断结构快照与高频实时帧的新旧，
+    /// 避免较旧的实时帧覆盖较新的结构快照。
+    /// </summary>
+    public long LiveRevision { get; init; }
     public DateTimeOffset? LiveElectricUpdatedAt { get; init; }
     public bool? IsLiveElectricAvailable { get; init; }
     /// <summary>
@@ -372,3 +377,15 @@ public sealed record TestSnapshot
     /// <summary>放行结论原因码（见 <see cref="ReleaseReasonCodes"/>）。</summary>
     public string ReleaseReasonCode { get; init; } = ReleaseReasonCodes.MeasurementNotJudged;
 }
+
+/// <summary>
+/// 高频实时信号：电表读数、测试计时与电表可用性（约 250ms 一拍）。
+/// 与低频结构快照 <see cref="TestSnapshot"/> 分开发布，避免每拍复制整份快照记录，
+/// 也避免界面每拍重算与实时量无关的判定、流程和环境状态。
+/// </summary>
+public readonly record struct LiveSnapshot(
+    ElectricReading Electric,
+    DateTimeOffset? UpdatedAt,
+    int ElapsedSeconds,
+    bool? IsAvailable,
+    long Revision);

@@ -20,117 +20,299 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 /// </summary>
 public partial class MainViewModel
 {
-    private void OnSnapshotUpdated(TestSnapshot snap)
+    // ── 快照合并与变更检测（高频帧不重复做格式化/重算）───────────────────
+    private readonly object _snapshotFrameGate = new();
+    private TestSnapshot? _pendingSnapshot;
+    private LiveSnapshot? _pendingLive;
+    private int _snapshotDispatchScheduled;
+    private int _pendingResultPersistenceReset;
+    private long _lastAppliedLiveRevision = -1;
+
+    private EnvironmentReading? _lastAppliedEnvironment;
+    private ElectricReading? _lastAppliedElectric;
+    private long _lastMeterTextSecond = long.MinValue;
+    private int _lastAppliedElapsedSeconds = -1;
+    private string? _lastAppliedInletLimitStep;
+    private JudgementStatus _lastNgStatus = JudgementStatus.NotTested;
+    private IReadOnlyList<StepJudgement>? _lastNgJudgements;
+    private (int StepIndex, int TotalSteps, int Remaining)? _lastProgressKey;
+    private (int StepIndex, TestPhase Phase, JudgementStatus Status, bool IsTesting)? _lastWorkflowKey;
+    private JudgementStatus _lastReleaseOverallStatus = (JudgementStatus)(-1);
+    private ResultSaveState _lastReleaseSaveState = (ResultSaveState)(-1);
+
+    internal void OnSnapshotUpdated(TestSnapshot snap)
     {
         bool justStarted = snap.Phase == TestPhase.StartingStep && _lastSnapshotPhase != TestPhase.StartingStep;
         if (justStarted)
+        {
             _activeShiftSerialNumber = SerialNumber;
+            Interlocked.Exchange(ref _pendingResultPersistenceReset, 1);
+        }
         bool justCompleted = snap.Phase == TestPhase.Completed && _lastSnapshotPhase != TestPhase.Completed;
         _lastSnapshotPhase = snap.Phase;
         if (justCompleted)
             // 只有真正允许放行才播「合格提示音」；测量 OK 但未保存/模拟/禁止放行不播合格音，避免误导操作工。
             App.PlayResultSound(snap.ReleaseDecision == ReleaseDecision.Allowed);
 
-        Application.Current?.Dispatcher.BeginInvoke(() =>
-        {
-            CurrentPhase = snap.Phase;
-            if (justStarted)
-                ResultPersistenceStatus = ResultSaveState.None;
-            TemperatureText = snap.Environment.Temperature.ToString("0.0");
-            HumidityText = snap.Environment.Humidity.ToString("0.0");
-            PressureText = snap.Environment.AtmosphericPressure.ToString("0.0");
-            // 默认值/混合值参与计算时在环境条直接警示，避免操作员把默认环境当成实测。
-            bool envFallback = snap.Environment.Quality is EnvironmentDataQuality.Default
-                    or EnvironmentDataQuality.Mixed or EnvironmentDataQuality.Invalid
-                || !string.IsNullOrWhiteSpace(snap.Environment.FallbackFields);
-            IsEnvironmentFallback = envFallback;
-            EnvironmentQualityHint = envFallback
-                ? Loc.F("TxtEnvFallbackActive", "默认环境值参与计算（{0}）",
-                    string.IsNullOrWhiteSpace(snap.Environment.FallbackReason)
-                        ? snap.Environment.Quality.ToString()
-                        : snap.Environment.FallbackReason)
-                : string.Empty;
-            TestTimeText = snap.ElapsedSeconds.ToString();
+        lock (_snapshotFrameGate)
+            _pendingSnapshot = snap;
+        ScheduleSnapshotDrain();
+    }
 
-            RtVoltage = snap.LiveElectric.Voltage.ToString("0.00");
-            RtCurrent = snap.LiveElectric.Current.ToString("0.00");
-            RtPower = snap.LiveElectric.Power.ToString("0.00");
-            RtFrequency = snap.LiveElectric.Frequency.ToString("0");
-            IsLiveElectricAvailable = snap.IsLiveElectricAvailable;
-            if (snap.LiveElectricUpdatedAt is DateTimeOffset updatedAt)
+    internal void OnLiveUpdated(LiveSnapshot live)
+    {
+        lock (_snapshotFrameGate)
+        {
+            if (_pendingLive is null || live.Revision > _pendingLive.Value.Revision)
+                _pendingLive = live;
+        }
+        ScheduleSnapshotDrain();
+    }
+
+    /// <summary>
+    /// UI 线程尚未排上时只保留最新一帧（结构一份 + 实时一份），
+    /// 避免界面卡顿时 250ms 一拍的 BeginInvoke 积压。
+    /// </summary>
+    private void ScheduleSnapshotDrain()
+    {
+        if (Interlocked.Exchange(ref _snapshotDispatchScheduled, 1) == 1) return;
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted)
+        {
+            Volatile.Write(ref _snapshotDispatchScheduled, 0);
+            return;
+        }
+
+        dispatcher.BeginInvoke(DrainPendingFrames);
+    }
+
+    private void DrainPendingFrames()
+    {
+        // 先释放排空标记，排空期间到达的新帧会重新排一次，不会漏帧。
+        Volatile.Write(ref _snapshotDispatchScheduled, 0);
+
+        TestSnapshot? snap;
+        LiveSnapshot? live;
+        lock (_snapshotFrameGate)
+        {
+            snap = _pendingSnapshot;
+            _pendingSnapshot = null;
+            live = _pendingLive;
+            _pendingLive = null;
+        }
+
+        if (Interlocked.Exchange(ref _pendingResultPersistenceReset, 0) == 1)
+            ResultPersistenceStatus = ResultSaveState.None;
+
+        if (snap is not null)
+            ApplySnapshot(snap);
+
+        // 结构快照已携带发布时的实时版本；只有更新的实时帧才覆盖它，避免旧帧回退显示。
+        if (live is { } latest && latest.Revision > _lastAppliedLiveRevision)
+        {
+            ApplyLive(latest);
+            _lastAppliedLiveRevision = latest.Revision;
+        }
+    }
+
+    private void ApplySnapshot(TestSnapshot snap)
+    {
+        CurrentPhase = snap.Phase;
+        ApplyEnvironment(snap.Environment);
+        ApplyInletLimit(snap.InletLimitStep);
+
+        if (!MeasuredFieldEquals(OpenFlow, snap.OpenFlow)) OpenFlow = snap.OpenFlow;
+        if (!MeasuredFieldEquals(OpenPower, snap.OpenPower)) OpenPower = snap.OpenPower;
+        if (!MeasuredFieldEquals(OpenCurrent, snap.OpenCurrent)) OpenCurrent = snap.OpenCurrent;
+        if (!MeasuredFieldEquals(InletPower, snap.InletPower)) InletPower = snap.InletPower;
+        if (!MeasuredFieldEquals(InletEfficiency, snap.InletEfficiency)) InletEfficiency = snap.InletEfficiency;
+        if (!MeasuredFieldEquals(MaxVacuum, snap.MaxVacuum)) MaxVacuum = snap.MaxVacuum;
+
+        HasLiveMeasurements = snap.OpenFlow.Status != JudgementStatus.NotTested
+            || snap.OpenPower.Status != JudgementStatus.NotTested
+            || snap.OpenCurrent.Status != JudgementStatus.NotTested
+            || snap.InletPower.Status != JudgementStatus.NotTested
+            || snap.InletEfficiency.Status != JudgementStatus.NotTested
+            || snap.MaxVacuum.Status != JudgementStatus.NotTested;
+
+        OverallDisplay = snap.OverallDisplay;
+        CurrentTestVerdict = snap.TestVerdict;
+        OverallStatus = snap.OverallStatus;
+        ApplyReleaseSnapshot(snap);
+
+        bool wasUnsafe = _isUnsafeState;
+        _isUnsafeState = snap.Phase == TestPhase.Unsafe;
+        if (wasUnsafe != _isUnsafeState)
+        {
+            OnPropertyChanged(nameof(OverallVerdictText));
+            NotifyOperatorStateChanged();
+        }
+        if (_isUnsafeState)
+        {
+            HasHardwareWarning = true;
+            if (HardwareWarning != snap.StepMessage) HardwareWarning = snap.StepMessage;
+            if (HardwareWarningDetail != snap.StepMessage) HardwareWarningDetail = snap.StepMessage;
+        }
+        else if (wasUnsafe)
+        {
+            UpdateHardwareWarning(_lastHardwareErrors);
+        }
+
+        string stepMessage = snap.Phase == TestPhase.Completed && !string.IsNullOrEmpty(_completionStepMessage)
+            ? _completionStepMessage
+            : snap.StepMessage;
+        if (StepMessage != stepMessage) StepMessage = stepMessage;
+        if (StartBlockReason != snap.StartBlockReason) StartBlockReason = snap.StartBlockReason;
+        if (StartBlockReasonCode != snap.StartBlockReasonCode) StartBlockReasonCode = snap.StartBlockReasonCode;
+        if (snap.Phase == TestPhase.Completed)
+            _completionStepMessage = string.Empty;
+
+        ApplyNgReason(snap);
+
+        IsTesting = snap.Phase is TestPhase.StartingStep
+            or TestPhase.WaitingStabilize
+            or TestPhase.Sampling
+            or TestPhase.SwitchingStep
+            or TestPhase.Finalizing;
+        IsWaitingPowerOff = snap.IsWaitingPowerOff;
+
+        if (StepIndex != snap.StepIndex) StepIndex = snap.StepIndex;
+        if (TotalSteps != snap.TotalSteps) TotalSteps = snap.TotalSteps;
+        if (StepRemainingSeconds != snap.StepRemainingSeconds) StepRemainingSeconds = snap.StepRemainingSeconds;
+        HasProgress = IsTesting && snap.TotalSteps > 0;
+        OverallProgress = HasProgress
+            ? ((snap.StepIndex - 1) + snap.StepProgress) / snap.TotalSteps
+            // 流程已结束：合并后的进度条常驻显示，完成态应显示 100% 而不是回到 0%
+            : snap.OverallStatus is JudgementStatus.Ok or JudgementStatus.Ng ? 1 : 0;
+        ApplyProgressText(snap);
+
+        RefreshWorkflowSteps(snap.StepIndex, snap.Phase, snap.OverallStatus);
+
+        if (snap.LiveRevision >= _lastAppliedLiveRevision)
+        {
+            ApplyLive(new LiveSnapshot(
+                snap.LiveElectric,
+                snap.LiveElectricUpdatedAt,
+                snap.ElapsedSeconds,
+                snap.IsLiveElectricAvailable,
+                snap.LiveRevision));
+            _lastAppliedLiveRevision = snap.LiveRevision;
+        }
+    }
+
+    private static bool MeasuredFieldEquals(MeasuredField current, MeasuredField next)
+        => ReferenceEquals(current, next)
+           || (current.Status == next.Status && current.RawValue.Equals(next.RawValue));
+
+    private void ApplyEnvironment(EnvironmentReading env)
+    {
+        if (_lastAppliedEnvironment is { } last && last.Equals(env)) return;
+        _lastAppliedEnvironment = env;
+
+        string temperature = env.Temperature.ToString("0.0");
+        if (TemperatureText != temperature) TemperatureText = temperature;
+        string humidity = env.Humidity.ToString("0.0");
+        if (HumidityText != humidity) HumidityText = humidity;
+        string pressure = env.AtmosphericPressure.ToString("0.0");
+        if (PressureText != pressure) PressureText = pressure;
+
+        // 默认值/混合值参与计算时在环境条直接警示，避免操作员把默认环境当成实测。
+        bool envFallback = env.Quality is EnvironmentDataQuality.Default
+                or EnvironmentDataQuality.Mixed or EnvironmentDataQuality.Invalid
+            || !string.IsNullOrWhiteSpace(env.FallbackFields);
+        if (IsEnvironmentFallback != envFallback) IsEnvironmentFallback = envFallback;
+        string hint = envFallback
+            ? Loc.F("TxtEnvFallbackActive", "默认环境值参与计算（{0}）",
+                string.IsNullOrWhiteSpace(env.FallbackReason)
+                    ? env.Quality.ToString()
+                    : env.FallbackReason)
+            : string.Empty;
+        if (EnvironmentQualityHint != hint) EnvironmentQualityHint = hint;
+    }
+
+    private void ApplyInletLimit(string step)
+    {
+        if (string.IsNullOrEmpty(step)) return;
+        if (string.Equals(_lastAppliedInletLimitStep, step, StringComparison.Ordinal)) return;
+        _lastAppliedInletLimitStep = step;
+        ApplyInletLimits(ActiveModel.GetStepLimit(step));
+    }
+
+    private void ApplyNgReason(TestSnapshot snap)
+    {
+        if (snap.OverallStatus != JudgementStatus.Ng)
+        {
+            _lastNgStatus = snap.OverallStatus;
+            _lastNgJudgements = null;
+            if (NgReasonText.Length > 0) NgReasonText = string.Empty;
+            return;
+        }
+
+        // 判定列表引用未变就不必重新拼接超差项文案。
+        if (_lastNgStatus == JudgementStatus.Ng && ReferenceEquals(_lastNgJudgements, snap.StepJudgements))
+            return;
+
+        _lastNgStatus = snap.OverallStatus;
+        _lastNgJudgements = snap.StepJudgements;
+        string text = BuildNgReasonText(snap);
+        if (NgReasonText != text) NgReasonText = text;
+    }
+
+    private void ApplyProgressText(TestSnapshot snap)
+    {
+        var key = (snap.StepIndex, snap.TotalSteps, snap.StepRemainingSeconds);
+        if (_lastProgressKey == key) return;
+        _lastProgressKey = key;
+        string text = BuildProgressText(snap);
+        if (ProgressText != text) ProgressText = text;
+    }
+
+    /// <summary>应用高频实时量：原始值没变就不格式化字符串、不赋值、不重算硬件连接状态。</summary>
+    private void ApplyLive(LiveSnapshot live)
+    {
+        if (_lastAppliedElectric is not { } lastElectric || !lastElectric.Equals(live.Electric))
+        {
+            _lastAppliedElectric = live.Electric;
+            string voltage = live.Electric.Voltage.ToString("0.00");
+            if (RtVoltage != voltage) RtVoltage = voltage;
+            string current = live.Electric.Current.ToString("0.00");
+            if (RtCurrent != current) RtCurrent = current;
+            string power = live.Electric.Power.ToString("0.00");
+            if (RtPower != power) RtPower = power;
+            string frequency = live.Electric.Frequency.ToString("0");
+            if (RtFrequency != frequency) RtFrequency = frequency;
+            AppendWaveformSample(live.Electric);
+        }
+
+        if (live.ElapsedSeconds != _lastAppliedElapsedSeconds)
+        {
+            _lastAppliedElapsedSeconds = live.ElapsedSeconds;
+            string elapsed = live.ElapsedSeconds.ToString();
+            if (TestTimeText != elapsed) TestTimeText = elapsed;
+        }
+
+        if (live.UpdatedAt is DateTimeOffset updatedAt)
+        {
+            _lastMeterUpdatedAt = updatedAt;
+            // 文案只精确到秒：同一秒内的多拍实时帧不重复格式化与本地化。
+            long second = updatedAt.ToUnixTimeSeconds();
+            if (second != _lastMeterTextSecond)
             {
-                _lastMeterUpdatedAt = updatedAt;
-                LastMeterUpdateText = Loc.F(
+                _lastMeterTextSecond = second;
+                string meterText = Loc.F(
                     "TxtLastMeterUpdate",
                     "Meter updated {0}",
                     updatedAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture));
+                if (LastMeterUpdateText != meterText) LastMeterUpdateText = meterText;
             }
+        }
+
+        if (IsLiveElectricAvailable != live.IsAvailable)
+        {
+            IsLiveElectricAvailable = live.IsAvailable;
             UpdateHardwareConnectionStatus();
-
-            OpenFlow = snap.OpenFlow;
-            OpenPower = snap.OpenPower;
-            OpenCurrent = snap.OpenCurrent;
-            InletPower = snap.InletPower;
-            InletEfficiency = snap.InletEfficiency;
-            MaxVacuum = snap.MaxVacuum;
-            if (!string.IsNullOrEmpty(snap.InletLimitStep))
-                ApplyInletLimits(ActiveModel.GetStepLimit(snap.InletLimitStep));
-            HasLiveMeasurements = snap.OpenFlow.Status != JudgementStatus.NotTested
-                || snap.OpenPower.Status != JudgementStatus.NotTested
-                || snap.OpenCurrent.Status != JudgementStatus.NotTested
-                || snap.InletPower.Status != JudgementStatus.NotTested
-                || snap.InletEfficiency.Status != JudgementStatus.NotTested
-                || snap.MaxVacuum.Status != JudgementStatus.NotTested;
-
-            OverallDisplay = snap.OverallDisplay;
-            CurrentTestVerdict = snap.TestVerdict;
-            OverallStatus = snap.OverallStatus;
-            ApplyReleaseSnapshot(snap);
-            bool wasUnsafe = _isUnsafeState;
-            _isUnsafeState = snap.Phase == TestPhase.Unsafe;
-            if (wasUnsafe != _isUnsafeState)
-            {
-                OnPropertyChanged(nameof(OverallVerdictText));
-                NotifyOperatorStateChanged();
-            }
-            if (_isUnsafeState)
-            {
-                HasHardwareWarning = true;
-                HardwareWarning = snap.StepMessage;
-                HardwareWarningDetail = snap.StepMessage;
-            }
-            else if (wasUnsafe)
-            {
-                UpdateHardwareWarning(_lastHardwareErrors);
-            }
-            StepMessage = snap.Phase == TestPhase.Completed && !string.IsNullOrEmpty(_completionStepMessage)
-                ? _completionStepMessage
-                : snap.StepMessage;
-            StartBlockReason = snap.StartBlockReason;
-            StartBlockReasonCode = snap.StartBlockReasonCode;
-            if (snap.Phase == TestPhase.Completed)
-                _completionStepMessage = string.Empty;
-            NgReasonText = BuildNgReasonText(snap);
-            IsTesting = snap.Phase is TestPhase.StartingStep
-                or TestPhase.WaitingStabilize
-                or TestPhase.Sampling
-                or TestPhase.SwitchingStep
-                or TestPhase.Finalizing;
-            IsWaitingPowerOff = snap.IsWaitingPowerOff;
-
-            StepIndex = snap.StepIndex;
-            TotalSteps = snap.TotalSteps;
-            StepRemainingSeconds = snap.StepRemainingSeconds;
-            HasProgress = IsTesting && snap.TotalSteps > 0;
-            OverallProgress = HasProgress
-                ? ((snap.StepIndex - 1) + snap.StepProgress) / snap.TotalSteps
-                // 流程已结束：合并后的进度条常驻显示，完成态应显示 100% 而不是回到 0%
-                : snap.OverallStatus is JudgementStatus.Ok or JudgementStatus.Ng ? 1 : 0;
-            ProgressText = BuildProgressText(snap);
-
-            RefreshWorkflowSteps(snap.StepIndex, snap.Phase, snap.OverallStatus);
-            AppendWaveformSample(snap.LiveElectric);
-        });
+        }
     }
 
     private void AppendWaveformSample(ElectricReading reading)
@@ -150,11 +332,22 @@ public partial class MainViewModel
         CurrentLanguageLabel = LanguageLabel(RuntimeSettings.Language);
 
         UpdateHardwareWarning(_lastHardwareErrors);
+
+        // 语言切换后所有本地化派生文案缓存都要失效重算，否则会停在旧语言。
+        _lastAppliedEnvironment = null;
+        ApplyEnvironment(_engine.CurrentSnapshot.Environment);
+        _lastProgressKey = null;
+        ApplyProgressText(_engine.CurrentSnapshot);
+        _lastNgStatus = JudgementStatus.NotTested;
+        _lastNgJudgements = null;
+        ApplyNgReason(_engine.CurrentSnapshot);
+
         LastMeterUpdateText = _lastMeterUpdatedAt is DateTimeOffset t
             ? Loc.F("TxtLastMeterUpdate", "Meter updated {0}", t.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture))
             : Loc.T("TxtMeterWaiting", "Waiting for meter data");
         UpdateLastTestFromRecord(_lastTestRecord);
         _engine.RefreshLocalizedWaitingMessage();
+        _lastWorkflowKey = null;
         RefreshWorkflowSteps(StepIndex, _engine.CurrentSnapshot.Phase, OverallStatus);
         OnPropertyChanged(nameof(OverallDisplay));
         OnPropertyChanged(nameof(OverallVerdictText));
@@ -267,6 +460,11 @@ public partial class MainViewModel
 
     public void RefreshWorkflowSteps(int activeStepIndex, TestPhase phase, JudgementStatus overallStatus)
     {
+        // 输入没变就不必重建步骤列表（Select/ToList/比较都是每帧的固定开销）。
+        var key = (activeStepIndex, phase, overallStatus, IsTesting);
+        if (_lastWorkflowKey == key) return;
+        _lastWorkflowKey = key;
+
         // 必须跟引擎同源：引擎按 EffectiveStepOrder 跑，主页面若还按写死的
         // 全开→效率1→效率2→效率3→全堵 显示，自定义顺序时进度会指错步骤。
         var defs = ActiveModel.EffectiveStepOrder

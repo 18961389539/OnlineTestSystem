@@ -110,8 +110,16 @@ public partial class MainViewModel
         ProductReleaseDecision = snap.ReleaseDecision;
         ProductDeviceStatus = snap.DeviceStatus;
         ReleaseReasonCode = snap.ReleaseReasonCode;
-        OnPropertyChanged(nameof(MeasurementJudgementText));
-        OnPropertyChanged(nameof(DataSaveStatusText));
+
+        // 两个派生文案只在底层状态真的变化时通知，避免每帧重复触发绑定刷新。
+        if (_lastReleaseOverallStatus != snap.OverallStatus
+            || _lastReleaseSaveState != ResultPersistenceStatus)
+        {
+            _lastReleaseOverallStatus = snap.OverallStatus;
+            _lastReleaseSaveState = ResultPersistenceStatus;
+            OnPropertyChanged(nameof(MeasurementJudgementText));
+            OnPropertyChanged(nameof(DataSaveStatusText));
+        }
     }
 
     private void RefreshReleaseLocalization()

@@ -82,7 +82,72 @@ public sealed partial class TestEngine : IAsyncDisposable
     /// <summary>测试流程是否正在跑：自动重连必须避开这段窗口，否则会打断采样。</summary>
     public bool IsTesting => Volatile.Read(ref _isExecuting) != 0;
 
-    public event Action<TestSnapshot>? SnapshotUpdated;
+    /// <summary>低频结构/判定/环境快照更新：只在阶段、判定或环境等状态变化时触发。</summary>
+    public event Action<TestSnapshot>? SnapshotUpdated
+    {
+        add
+        {
+            if (value is null) return;
+            lock (_handlerGate)
+            {
+                _snapshotUpdatedHandlers += value;
+                _snapshotUpdatedCache = FlattenHandlers(_snapshotUpdatedHandlers);
+            }
+        }
+        remove
+        {
+            if (value is null) return;
+            lock (_handlerGate)
+            {
+                _snapshotUpdatedHandlers -= value;
+                _snapshotUpdatedCache = FlattenHandlers(_snapshotUpdatedHandlers);
+            }
+        }
+    }
+
+    /// <summary>高频实时信号更新（电表读数 / 测试计时，约 250ms 一拍），与结构快照分开发布。</summary>
+    public event Action<LiveSnapshot>? LiveUpdated
+    {
+        add
+        {
+            if (value is null) return;
+            lock (_handlerGate)
+            {
+                _liveUpdatedHandlers += value;
+                _liveUpdatedCache = FlattenHandlers(_liveUpdatedHandlers);
+            }
+        }
+        remove
+        {
+            if (value is null) return;
+            lock (_handlerGate)
+            {
+                _liveUpdatedHandlers -= value;
+                _liveUpdatedCache = FlattenHandlers(_liveUpdatedHandlers);
+            }
+        }
+    }
+
+    /// <summary>实时信号版本号；每次发布实时信号自增，结构快照发布时携带当前值。</summary>
+    private long _liveRevision;
+    private ElectricReading _latestLiveElectric;
+    private DateTimeOffset? _latestLiveUpdatedAt;
+    private bool? _latestLiveAvailable;
+    private readonly object _handlerGate = new();
+    private Action<TestSnapshot>? _snapshotUpdatedHandlers;
+    private Action<TestSnapshot>[] _snapshotUpdatedCache = Array.Empty<Action<TestSnapshot>>();
+    private Action<LiveSnapshot>? _liveUpdatedHandlers;
+    private Action<LiveSnapshot>[] _liveUpdatedCache = Array.Empty<Action<LiveSnapshot>>();
+
+    private static Action<T>[] FlattenHandlers<T>(Action<T>? handlers)
+    {
+        if (handlers is null) return Array.Empty<Action<T>>();
+        Delegate[] list = handlers.GetInvocationList();
+        var result = new Action<T>[list.Length];
+        for (int i = 0; i < list.Length; i++)
+            result[i] = (Action<T>)list[i];
+        return result;
+    }
     public event Func<Task<string?>>? RequestBarcodeAsync;
     public event Func<TestRecord, Task>? TestCompletedAsync;
     public event Action<string>? LogMessage;
@@ -404,13 +469,36 @@ public sealed partial class TestEngine : IAsyncDisposable
 
     private void Publish(TestSnapshot snapshot)
     {
+        // 调用方显式改了实时字段（采样、进入待机等）就以新值推进版本；
+        // 否则（如只改 StartBlockReason）从最新实时状态补齐，避免把待机期间
+        // 未逐拍写入 CurrentSnapshot 的旧电表值带回界面。
+        bool liveExplicitlyChanged =
+            !snapshot.LiveElectric.Equals(CurrentSnapshot.LiveElectric)
+            || snapshot.LiveElectricUpdatedAt != CurrentSnapshot.LiveElectricUpdatedAt
+            || snapshot.IsLiveElectricAvailable != CurrentSnapshot.IsLiveElectricAvailable;
+        if (liveExplicitlyChanged)
+        {
+            _latestLiveElectric = snapshot.LiveElectric;
+            _latestLiveUpdatedAt = snapshot.LiveElectricUpdatedAt;
+            _latestLiveAvailable = snapshot.IsLiveElectricAvailable;
+            Interlocked.Increment(ref _liveRevision);
+        }
+
+        // 结构快照携带发布时的实时版本号；界面据此丢弃比结构快照更旧的实时帧。
+        snapshot = snapshot with
+        {
+            LiveElectric = _latestLiveElectric,
+            LiveElectricUpdatedAt = _latestLiveUpdatedAt,
+            IsLiveElectricAvailable = _latestLiveAvailable,
+            LiveRevision = Volatile.Read(ref _liveRevision)
+        };
         CurrentSnapshot = snapshot;
-        foreach (Action<TestSnapshot> handler in SnapshotUpdated?.GetInvocationList()
-                     .Cast<Action<TestSnapshot>>() ?? Array.Empty<Action<TestSnapshot>>())
+        var handlers = Volatile.Read(ref _snapshotUpdatedCache);
+        for (int i = 0; i < handlers.Length; i++)
         {
             try
             {
-                handler(snapshot);
+                handlers[i](snapshot);
             }
             catch (Exception ex)
             {
@@ -418,6 +506,66 @@ public sealed partial class TestEngine : IAsyncDisposable
             }
         }
     }
+
+    /// <summary>
+    /// 发布高频实时信号：不复制 TestSnapshot 记录，只分配一个轻量值类型帧。
+    /// 调用方保证实时量在单线程（监控循环）内按拍推进。
+    /// </summary>
+    private void PublishLive(ElectricReading electric, DateTimeOffset? updatedAt, bool? isAvailable, int elapsedSeconds)
+    {
+        _latestLiveElectric = electric;
+        _latestLiveUpdatedAt = updatedAt;
+        _latestLiveAvailable = isAvailable;
+        var live = new LiveSnapshot(
+            electric, updatedAt, elapsedSeconds, isAvailable, Interlocked.Increment(ref _liveRevision));
+        var handlers = Volatile.Read(ref _liveUpdatedCache);
+        for (int i = 0; i < handlers.Length; i++)
+        {
+            try
+            {
+                handlers[i](live);
+            }
+            catch (Exception ex)
+            {
+                LogMessage?.Invoke($"Live subscriber failed: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// 电表不可用：只有可用性真正翻转时才发布结构快照，其余按拍只推进轻量实时帧，
+    /// 避免每 250ms 复制整份 TestSnapshot。
+    /// </summary>
+    private void PublishLiveUnavailable()
+    {
+        if (CurrentSnapshot.IsLiveElectricAvailable != false)
+            Publish(CurrentSnapshot with
+            {
+                LiveElectric = _latestLiveElectric,
+                LiveElectricUpdatedAt = _latestLiveUpdatedAt,
+                IsLiveElectricAvailable = false
+            });
+        PublishLive(
+            _latestLiveElectric,
+            _latestLiveUpdatedAt,
+            false,
+            CurrentSnapshot.ElapsedSeconds);
+    }
+
+    /// <summary>
+    /// 比较两次环境读数的展示/判定内容。SampledAt 每拍都会变，不能参与比较，
+    /// 否则会退化成每 250ms 发布一次结构快照。
+    /// </summary>
+    private static bool EnvironmentContentEquals(in EnvironmentReading a, in EnvironmentReading b)
+        => a.Temperature.Equals(b.Temperature)
+           && a.Humidity.Equals(b.Humidity)
+           && a.AtmosphericPressure.Equals(b.AtmosphericPressure)
+           && a.Quality == b.Quality
+           && a.FallbackReason == b.FallbackReason
+           && a.FallbackFields == b.FallbackFields
+           && a.Source == b.Source
+           && a.MeetsRequirement == b.MeetsRequirement
+           && a.Policy == b.Policy;
 
     private async Task MonitorLoopAsync(CancellationToken ct)
     {
@@ -449,7 +597,7 @@ public sealed partial class TestEngine : IAsyncDisposable
                 catch (Exception ex)
                 {
                     LogMessage?.Invoke($"Electric meter read failed: {ex.Message}");
-                    Publish(CurrentSnapshot with { IsLiveElectricAvailable = false });
+                    PublishLiveUnavailable();
                     await Task.Delay(300, ct);
                     continue;
                 }
@@ -458,20 +606,30 @@ public sealed partial class TestEngine : IAsyncDisposable
 
                 if (rawElec is null)
                 {
-                    Publish(CurrentSnapshot with { IsLiveElectricAvailable = false });
+                    PublishLiveUnavailable();
                     await Task.Delay(300, ct);
                     continue;
                 }
 
                 var liveElec = rawElec.Value;
+                var liveUpdatedAt = DateTimeOffset.UtcNow;
 
-                Publish(CurrentSnapshot with
+                // 只有刷新出不同的环境读数（或电表可用性翻转）才发布结构快照；
+                // 其余 250ms 拍只发轻量实时帧。
+                bool envChanged = !EnvironmentContentEquals(env, CurrentSnapshot.Environment);
+                bool availabilityChanged = CurrentSnapshot.IsLiveElectricAvailable != true;
+                if (envChanged || availabilityChanged)
                 {
-                    LiveElectric = liveElec,
-                    Environment = env,
-                    LiveElectricUpdatedAt = DateTimeOffset.UtcNow,
-                    IsLiveElectricAvailable = true
-                });
+                    Publish(CurrentSnapshot with
+                    {
+                        LiveElectric = liveElec,
+                        Environment = env,
+                        LiveElectricUpdatedAt = liveUpdatedAt,
+                        IsLiveElectricAvailable = true
+                    });
+                }
+
+                PublishLive(liveElec, liveUpdatedAt, true, CurrentSnapshot.ElapsedSeconds);
 
                 if (CurrentSnapshot.Phase == TestPhase.Unsafe)
                 {

@@ -578,6 +578,7 @@ public partial class MainViewModel : ObservableObject
         _hw.FrameLogged += msg => Log.Information("{HardwareFrame}", msg);
         _engine.LogMessage += msg => Log.Warning("{EngineLog}", msg);
         _engine.SnapshotUpdated += OnSnapshotUpdated;
+        _engine.LiveUpdated += OnLiveUpdated;
         _engine.GetCurrentBarcode = () => BarcodeInput;
         _engine.IsUseBarcodeEnabled = () => UseBarcode;
         _engine.AugmentStartContext = ctx => ctx with
@@ -835,6 +836,9 @@ public partial class MainViewModel : ObservableObject
         PLo = openLimit.PowerLo.ToString("0.##");
         IUp = openLimit.CurHi.ToString("0.##");
         ILo = openLimit.CurLo.ToString("0.##");
+        // 配方变了：吸入上下限与步骤标题不能沿用旧配方的变更检测缓存。
+        _lastAppliedInletLimitStep = null;
+        _lastWorkflowKey = null;
         ApplyInletLimits(ActiveModel.GetStepLimit(TestSteps.Eta1));
         VacUp = vacLimit.VacHi.ToString("0.##");
         VacLo = vacLimit.VacLo.ToString("0.##");
@@ -1014,8 +1018,40 @@ public partial class MainViewModel : ObservableObject
         UpdateHardwareConnectionStatus();
     }
 
+    private readonly record struct ConnectionFingerprint(
+        bool UseMock,
+        bool Io,
+        bool Pressure,
+        bool Electric,
+        bool TempHumi,
+        bool PowerSupply,
+        bool AcSource,
+        bool TempHumiEnabled,
+        bool PowerSupplyEnabled,
+        bool AcSourceEnabled,
+        bool? LiveAvailable,
+        string Language);
+    private ConnectionFingerprint? _lastConnectionFingerprint;
+
     private void UpdateHardwareConnectionStatus()
     {
+        // 串口状态/实时可用性/语言都没变时直接返回，避免每帧重建文案与供电方案。
+        var fingerprint = new ConnectionFingerprint(
+            _hw.UseMock,
+            _hw.IO.IsConnected,
+            _hw.Pressure.IsConnected,
+            _hw.Electric.IsConnected,
+            _hw.TempHumi.IsConnected,
+            _hw.PowerSupply.IsConnected,
+            _hw.AcPowerSource.IsConnected,
+            RuntimeSettings.EnableTempHumiSensor,
+            RuntimeSettings.EnablePowerSupply,
+            RuntimeSettings.EnableAcPowerSource,
+            IsLiveElectricAvailable,
+            RuntimeSettings.Language ?? string.Empty);
+        if (_lastConnectionFingerprint == fingerprint) return;
+        _lastConnectionFingerprint = fingerprint;
+
         if (_hw.UseMock)
         {
             AreHardwarePortsConnected = false;

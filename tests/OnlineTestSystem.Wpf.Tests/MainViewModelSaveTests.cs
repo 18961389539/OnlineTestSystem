@@ -245,7 +245,8 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
             var polled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             int updates = 0;
-            engine.SnapshotUpdated += _ =>
+            // 待机监控每拍发的是轻量实时帧；这里等同几次轮询，确认轮询不会清掉保存失败提示。
+            engine.LiveUpdated += _ =>
             {
                 if (Interlocked.Increment(ref updates) >= 3)
                     polled.TrySetResult();
