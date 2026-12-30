@@ -380,10 +380,14 @@
                             <TextBlock Text="{DynamicResource GrpOutputNode}" Style="{StaticResource CardTitle}" />
                             <Grid>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="40" />
-                                    <RowDefinition Height="40" />
-                                    <RowDefinition Height="40" />
-                                    <RowDefinition Height="40" />
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -391,10 +395,10 @@
                                     <ColumnDefinition Width="68" />
                                 </Grid.ColumnDefinitions>
 
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblCh1}" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource LblCh1}" />
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Channel1Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel1Label}" />
                                 <ToggleButton Grid.Row="0" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
-                                              controls:ToolTipAssistant.Title="{DynamicResource LblCh1}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel1Label}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
                                               IsChecked="{Binding IsChannel1On, Mode=OneWay}"
                                               IsEnabled="{Binding IsIoConnected}"
@@ -407,10 +411,10 @@
                                                FontWeight="Bold" TextAlignment="Center" />
                                 </Border>
 
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblCh2}" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource LblCh2}" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Channel2Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel2Label}" />
                                 <ToggleButton Grid.Row="1" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
-                                              controls:ToolTipAssistant.Title="{DynamicResource LblCh2}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel2Label}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
                                               IsChecked="{Binding IsChannel2On, Mode=OneWay}"
                                               IsEnabled="{Binding IsIoConnected}"
@@ -423,10 +427,10 @@
                                                FontWeight="Bold" TextAlignment="Center" />
                                 </Border>
 
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblCh3}" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource LblCh3}" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Channel3Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel3Label}" />
                                 <ToggleButton Grid.Row="2" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
-                                              controls:ToolTipAssistant.Title="{DynamicResource LblCh3}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel3Label}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
                                               IsChecked="{Binding IsChannel3On, Mode=OneWay}"
                                               IsEnabled="{Binding IsIoConnected}"
@@ -439,10 +443,10 @@
                                                FontWeight="Bold" TextAlignment="Center" />
                                 </Border>
 
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource LblCh4}" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource LblCh4}" />
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Channel4Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel4Label}" />
                                 <ToggleButton Grid.Row="3" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
-                                              controls:ToolTipAssistant.Title="{DynamicResource LblCh4}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel4Label}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
                                               IsChecked="{Binding IsChannel4On, Mode=OneWay}"
                                               IsEnabled="{Binding IsIoConnected}"
@@ -454,6 +458,146 @@
                                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                FontWeight="Bold" TextAlignment="Center" />
                                 </Border>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding Channel5Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel5Label}" />
+                                <ToggleButton Grid.Row="4" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel5Label}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
+                                              IsChecked="{Binding IsChannel5On, Mode=OneWay}"
+                                              IsEnabled="{Binding IsIoConnected}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="5" />
+                                <Border Grid.Row="4" Grid.Column="2" Style="{StaticResource ChannelStateBadge}"
+                                        Tag="{Binding Channel5State}">
+                                    <TextBlock Text="{Binding Channel5State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Channel5State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="Bold" TextAlignment="Center" />
+                                </Border>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding Channel6Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel6Label}" />
+                                <ToggleButton Grid.Row="5" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel6Label}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
+                                              IsChecked="{Binding IsChannel6On, Mode=OneWay}"
+                                              IsEnabled="{Binding IsIoConnected}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="6" />
+                                <Border Grid.Row="5" Grid.Column="2" Style="{StaticResource ChannelStateBadge}"
+                                        Tag="{Binding Channel6State}">
+                                    <TextBlock Text="{Binding Channel6State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Channel6State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="Bold" TextAlignment="Center" />
+                                </Border>
+
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding Channel7Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel7Label}" />
+                                <ToggleButton Grid.Row="6" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel7Label}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
+                                              IsChecked="{Binding IsChannel7On, Mode=OneWay}"
+                                              IsEnabled="{Binding IsIoConnected}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="7" />
+                                <Border Grid.Row="6" Grid.Column="2" Style="{StaticResource ChannelStateBadge}"
+                                        Tag="{Binding Channel7State}">
+                                    <TextBlock Text="{Binding Channel7State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Channel7State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="Bold" TextAlignment="Center" />
+                                </Border>
+
+                                <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding Channel8Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel8Label}" />
+                                <ToggleButton Grid.Row="7" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel8Label}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
+                                              IsChecked="{Binding IsChannel8On, Mode=OneWay}"
+                                              IsEnabled="{Binding IsIoConnected}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="8" />
+                                <Border Grid.Row="7" Grid.Column="2" Style="{StaticResource ChannelStateBadge}"
+                                        Tag="{Binding Channel8State}">
+                                    <TextBlock Text="{Binding Channel8State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Channel8State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="Bold" TextAlignment="Center" />
+                                </Border>
+                            </Grid>
+
+                            <!-- 输入通道状态（FC02）与输出回读（FC01） -->
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource GrpInputNode}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
+                                <UniformGrid Grid.Row="0" Grid.Column="1" Columns="2" Margin="10,0,0,0">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,8,3">
+                                        <TextBlock Text="{Binding Input1Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Input1State, Converter={StaticResource ChannelStateTextConverter}}"
+                                                   Foreground="{Binding Input1State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                                   FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,8,3">
+                                        <TextBlock Text="{Binding Input2Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Input2State, Converter={StaticResource ChannelStateTextConverter}}"
+                                                   Foreground="{Binding Input2State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                                   FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,8,3">
+                                        <TextBlock Text="{Binding Input3Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Input3State, Converter={StaticResource ChannelStateTextConverter}}"
+                                                   Foreground="{Binding Input3State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                                   FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,8,3">
+                                        <TextBlock Text="{Binding Input4Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Input4State, Converter={StaticResource ChannelStateTextConverter}}"
+                                                   Foreground="{Binding Input4State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                                   FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding Input5Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Input5State, Converter={StaticResource ChannelStateTextConverter}}"
+                                                   Foreground="{Binding Input5State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                                   FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding Input6Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Input6State, Converter={StaticResource ChannelStateTextConverter}}"
+                                                   Foreground="{Binding Input6State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                                   FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding Input7Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Input7State, Converter={StaticResource ChannelStateTextConverter}}"
+                                                   Foreground="{Binding Input7State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                                   FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding Input8Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Input8State, Converter={StaticResource ChannelStateTextConverter}}"
+                                                   Foreground="{Binding Input8State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                                   FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </UniformGrid>
+                                <Button Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Right" Margin="0,8,0,0"
+                                        Content="{DynamicResource BtnReadIoState}" Height="30" Padding="10,0"
+                                        Style="{StaticResource DialogButton}"
+                                        Command="{Binding ReadIoStateCommand}" />
                             </Grid>
 
                             <TextBlock Text="{DynamicResource TipCalChannelDisabledHint}" Margin="0,8,0,0" TextWrapping="Wrap"

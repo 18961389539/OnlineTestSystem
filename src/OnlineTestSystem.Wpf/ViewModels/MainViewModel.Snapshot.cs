@@ -180,6 +180,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(ShowResultPersistenceStatus));
         OnPropertyChanged(nameof(ShowIdleWorkflowGuidance));
         OnPropertyChanged(nameof(OperatorActionTone));
+        OnPropertyChanged(nameof(IsProgrammableSupplyActive));
         OnPropertyChanged(nameof(OperatorActionStateText));
         OnPropertyChanged(nameof(OperatorActionTitle));
         OnPropertyChanged(nameof(OperatorActionDetail));

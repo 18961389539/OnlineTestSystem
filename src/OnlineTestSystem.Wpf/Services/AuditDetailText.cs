@@ -44,6 +44,22 @@ public static class AuditDetailText
         ["VacTime"] = "ColVacTime",
         ["RotateVol"] = "LblRatedVoltage",
         ["UnitIsLiterPerSec"] = "LblFlowUnit",
+        ["UnitIsCfm"] = "LblFlowUnit",
+        ["FlowUnit"] = "LblFlowUnit",
+        ["Standard"] = "LblStandard",
+        ["RatedFrequencyHz"] = "LblRatedFrequency",
+        ["VoltageTolerancePct"] = "LblVoltageTolerance",
+        ["FrequencyTolerancePct"] = "LblFrequencyTolerance",
+        ["CurrentLimitA"] = "LblCurrentLimit",
+        ["SupplyMode"] = "LblSupplyMode",
+        ["DeclaredInputPowerW"] = "LblDeclaredInputPower",
+        ["DeclaredSuctionPowerW"] = "LblDeclaredSuctionPower",
+        ["DeclaredEfficiencyPct"] = "LblDeclaredEfficiency",
+        ["DeclaredVerificationTolerancePct"] = "LblDeclaredTolerance",
+        ["DeclaredValuesParticipateInJudgement"] = "LblDeclaredInJudgement",
+        ["IsBatteryProduct"] = "LblBatteryProduct",
+        ["RatedVoltageMin"] = "LblVoltageRange",
+        ["RatedVoltageMax"] = "LblVoltageRange",
         ["NgTime"] = "LblAlarmDuration",
         ["AddTime"] = "ColAddTime",
         ["ActiveModelName"] = "AuditFieldActiveModel",
@@ -72,6 +88,7 @@ public static class AuditDetailText
         ["DefaultPressureKpa"] = "AuditFieldDefaultPressure",
         ["DcVoltageThreshold"] = "AuditFieldDcThreshold",
         ["DcSeriesMultiplier"] = "AuditFieldDcMultiplier",
+        ["PowerSupplyType"] = "AuditFieldPowerSupplyType",
         ["UseBarcode"] = "AuditFieldUseBarcode",
         ["CalibrationProfileKey"] = "LblCalibrationProfile",
         ["ProfileKey"] = "AuditFieldCalibrationProfile",
@@ -185,6 +202,41 @@ public static class AuditDetailText
 
         if (field == "UnitIsLiterPerSec")
             return IsTrue(value) ? "L/s" : "m³/min";
+
+        if (field == "UnitIsCfm")
+            return IsTrue(value) ? "CFM" : "—";
+
+        if (field == "FlowUnit")
+        {
+            return value switch
+            {
+                "0" or "LiterPerSecond" => "L/s",
+                "1" or "CubicMeterPerMinute" => "m³/min",
+                "2" or "Cfm" => "CFM",
+                _ => value
+            };
+        }
+
+        if (field == "Standard")
+        {
+            return value switch
+            {
+                "0" or "CN" => "CN (GB/T 20291.1)",
+                "1" or "EU" => "EU (EN 60312-1 / EN IEC 62885-2)",
+                "2" or "US" => "US (ASTM F558)",
+                _ => value
+            };
+        }
+
+        if (field == "SupplyMode")
+        {
+            return value switch
+            {
+                "1" or "Programmable" => Loc.T("SupplyModeProgrammable", "Programmable supply"),
+                "2" or "Relay" => Loc.T("SupplyModeRelay", "IO relay"),
+                _ => Loc.T("SupplyModeAuto", "Auto")
+            };
+        }
 
         if (value is "True" or "False")
             return IsTrue(value) ? Loc.T("BtnYes", "Yes") : Loc.T("BtnNo", "No");

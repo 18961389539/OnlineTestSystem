@@ -1,3 +1,4 @@
+using System.Globalization;
 using OnlineTestSystem.Core.Interfaces;
 using OnlineTestSystem.Core.Models;
 
@@ -47,6 +48,7 @@ public sealed partial class TestEngine
             }
 
             var calib = ResolveCalibrationProfile(initialElec.Voltage);
+            _supply.ResetTelemetry();
 
             var snap = new TestSnapshot
             {
@@ -63,22 +65,24 @@ public sealed partial class TestEngine
 
             if (!await InitCylindersAsync(ct))
             {
-                await AbortTestAsync(L("ErrCylinderInit", "Cylinder Init Error - Test Fail"), ct);
+                await AbortTestAsync(_lastSampleFailure ?? L("ErrCylinderInit", "Cylinder Init Error - Test Fail"), ct);
                 return null;
             }
 
+            var spec = SpecSnapshot.From(_model, calib, env);
             var record = new TestRecord
             {
                 RecId = recId,
                 ModelName = _model.ModelName,
                 LineNum = _model.LineNum,
-                Unit = _model.UnitIsLiterPerSec ? "L/s" : "m³/min",
+                Unit = _model.FlowUnitLabel,
+                Standard = TestStandardCatalog.CodeOf(_model.Standard),
                 AddTime = DateTime.Now,
                 // 测试条件与规格随记录冻结：报告要能自证，参数后来改了也不影响历史判定
                 EnvTempC = env.Temperature,
                 EnvHumiRh = env.Humidity,
                 EnvPressureKpa = env.AtmosphericPressure,
-                SpecSnapshotJson = SpecSnapshot.From(_model, calib, env).ToJson()
+                SpecSnapshotJson = spec.ToJson()
             };
 
             // 顺序可配（v3.4）：按配方的 EffectiveStepOrder 依次执行，未启用的步骤跳过。
@@ -112,11 +116,31 @@ public sealed partial class TestEngine
 
             // 总判定改为「任一判定项 NG 即 NG」：v3 起每个步骤按自己的限值判六项，
             // 只看六个汇总字段会漏掉效率 2 的功率超差这类情况。
-            bool isNg = judgements.Any(j => j.IsNg);
-
-            var overall = isNg ? JudgementStatus.Ng : JudgementStatus.Ok;
             record.ExportP = Math.Round(exportP, 2);
             record.ExportEta = Math.Round(exportEta, 2).ToString("0.##");
+            record.ExportAirWatts = Math.Round(state.ExportAirWatts, 2);
+            bool isNg = judgements.Any(j => j.IsNg);
+
+            // 欧标申报值核查：仅当配方开启「申报值参与判定」时纳入总判定；
+            // 与报告核查共用 DeclaredValueVerifier，避免报告与记录结论不一致。
+            if (_model.DeclaredValuesParticipateInJudgement)
+            {
+                double measuredEta = double.TryParse(
+                    record.ExportEta, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedEta)
+                    ? parsedEta
+                    : 0;
+                var declared = DeclaredValueVerifier.Verify(
+                    _model.DeclaredInputPowerW,
+                    _model.DeclaredSuctionPowerW,
+                    _model.DeclaredEfficiencyPct,
+                    _model.DeclaredVerificationTolerancePct,
+                    record.TestOpenPower,
+                    record.ExportP,
+                    measuredEta);
+                if (declared.Any(x => !x.Passed)) isNg = true;
+            }
+
+            var overall = isNg ? JudgementStatus.Ng : JudgementStatus.Ok;
             record.TestValue = isNg ? "NG" : "OK";
 
             if (isNg)
@@ -125,15 +149,21 @@ public sealed partial class TestEngine
                 _redLightCts?.Dispose();
                 _redLightCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 // 指示灯失败只记日志：此刻测量已完成、记录有效，不能因为灯没亮就丢弃结果
-                await TrySetChannelAsync(3, true, ct);
-                await TrySetChannelAsync(4, false, ct);
+                await TrySetChannelAsync(_ioMap.RedLight, true, ct);
+                await TrySetChannelAsync(_ioMap.GreenLight, false, ct);
                 _redLightTask = TurnOffRedLightAfterDelayAsync(_model.NgTime, _redLightCts.Token);
             }
             else
             {
-                await TrySetChannelAsync(3, false, ct);
-                await TrySetChannelAsync(4, true, ct);
+                await TrySetChannelAsync(_ioMap.RedLight, false, ct);
+                await TrySetChannelAsync(_ioMap.GreenLight, true, ct);
             }
+
+            // 测试结束自动切断供电（程控电源输出 + 两路 IO 供电），等待产品电流回落
+            await TurnOffSupplyAsync(ct);
+            // 供电设定与闭环监控结果随规格快照冻结，报告可追溯试验供电条件
+            spec.Supply = _supply.BuildSnapshot();
+            record.SpecSnapshotJson = spec.ToJson();
 
             string sn = barcodeAtStart;
             if (useBarcode)
@@ -256,6 +286,9 @@ public sealed partial class TestEngine
         public double ExportP { get; set; }
         public double ExportEta { get; set; }
         public string ExportStep { get; set; } = string.Empty;
+
+        /// <summary>各效率档中空气瓦特的最大值（美标 ASTM F558）。</summary>
+        public double ExportAirWatts { get; set; }
     }
 
     /// <summary>
@@ -266,7 +299,7 @@ public sealed partial class TestEngine
     {
         // 与配方页「预演执行计划」共用同一份通道表：现场看到的次序/气路就是机器要跑的。
         // foreach 里提前返回保留了原来的 && 短路语义（某路失败就不再继续设后面的路）。
-        foreach (var (channel, on) in TestSteps.Channels(step))
+        foreach (var (channel, on) in TestSteps.Channels(step, _ioMap))
         {
             if (!await TrySetChannelAsync(channel, on, ct)) return false;
         }
@@ -302,17 +335,17 @@ public sealed partial class TestEngine
         var res = AirParaCalculator.ComputeIec(new IecComputeInput(
             TestSteps.HoleSize(_model, TestSteps.Open),
             avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
-            _model.RotateVol, ctx.Environment.Temperature, ctx.Environment.Humidity,
+            _model.EffectiveTestVoltage, ctx.Environment.Temperature, ctx.Environment.Humidity,
             ctx.Environment.AtmosphericPressure));
 
         double rawEta = AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power);
 
         // 系数作用点统一走 CalibrationMath：标定页的试算预览用的是同一份实现，
         // 界面另写一遍必然与实际判定漂移。
-        double qVal = CalibrationMath.ApplyFlow(ctx.Calibration, res.TestQ_Ls, res.TestQ_M3Min, _model.UnitIsLiterPerSec);
+        double qVal = CalibrationMath.ApplyFlow(ctx.Calibration, res.TestQ_Ls, res.TestQ_M3Min, _model.FlowUnit);
         double pVal = CalibrationMath.ApplyPower(ctx.Calibration, avgElec.Power);
         double curVal = CalibrationMath.ApplyCurrent(ctx.Calibration, avgElec.Current);
-        double vacVal = CalibrationMath.ApplyVacuum(res.CorrectH);
+        double vacVal = CalibrationMath.ApplyVacuum(res.CorrectH, _model.VacuumUnit);
         // 全开阶段同样能算出吸入功率与效率（同一组压力/功率/孔径），以前只是没记录。
         double openP2 = CalibrationMath.ApplyInletPower(ctx.Calibration, res.TestP2);
         double openEta = CalibrationMath.ApplyEfficiency(ctx.Calibration, rawEta);
@@ -326,7 +359,8 @@ public sealed partial class TestEngine
             RawP2: res.TestP2,
             RawEta: rawEta,
             CorrectH: res.CorrectH,
-            UnitIsLiterPerSec: _model.UnitIsLiterPerSec);
+            UnitIsLiterPerSec: _model.UnitIsLiterPerSec,
+            FlowUnit: _model.FlowUnit);
 
         var limits = _model.GetStepLimit(TestSteps.Open);
         var qStatus = JudgeIf(ctx.Judgements, limits, JudgeItemKeys.Flow, qVal, limits.QLo, limits.QHi);
@@ -401,8 +435,16 @@ public sealed partial class TestEngine
             ctx.Calibration, AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power));
         double power = Math.Round(avgElec.Power, 2);
         double current = Math.Round(avgElec.Current, 2);
-        double flow = Math.Round(res.TestQ_Ls, 2);
-        double vacuum = Math.Round(avgH, 2);
+        // 效率档风量按配方单位（L/s / m³/min / CFM）换算；KOpenQ 是全开风量专属系数，不作用于效率档。
+        // 真空度按标准单位（国标/欧标 kPa，美标 inH₂O）换算后记录与判定。
+        double flow = Math.Round(FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, _model.FlowUnit), 2);
+        double vacuum = Math.Round(FlowUnitConverter.VacuumFromKpa(avgH, _model.VacuumUnit), 2);
+
+        // 美标 ASTM F558 空气瓦特 = CFM × inH₂O ÷ 8.5，取各效率档最大值
+        double airWatts = FlowUnitConverter.AirWatts(
+            FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, FlowUnit.Cfm),
+            FlowUnitConverter.VacuumFromKpa(avgH, PressureUnit.InH2O));
+        ctx.ExportAirWatts = Math.Max(ctx.ExportAirWatts, airWatts);
 
         AssignEfficiencyRecord(ctx.Record, step, p2, eta, power, current, flow, vacuum);
 
@@ -467,11 +509,11 @@ public sealed partial class TestEngine
         var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, _model.LegacyDivideMaxHBy3);
         var res = AirParaCalculator.ComputeIec(new IecComputeInput(
             0, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
-            _model.RotateVol, ctx.Environment.Temperature, ctx.Environment.Humidity,
+            _model.EffectiveTestVoltage, ctx.Environment.Temperature, ctx.Environment.Humidity,
             ctx.Environment.AtmosphericPressure));
 
-        double hVal = Math.Round(res.CorrectH, 2);
-        double vacQ = Math.Round(res.TestQ_Ls, 2);
+        double hVal = CalibrationMath.ApplyVacuum(res.CorrectH, _model.VacuumUnit);
+        double vacQ = Math.Round(FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, _model.FlowUnit), 2);
         double vacP2 = CalibrationMath.ApplyInletPower(ctx.Calibration, res.TestP2);
         double vacEta = CalibrationMath.ApplyEfficiency(
             ctx.Calibration, AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power));
@@ -565,7 +607,7 @@ public sealed partial class TestEngine
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, seconds)), ct);
-            await TrySetChannelAsync(3, false, ct);
+            await TrySetChannelAsync(_ioMap.RedLight, false, ct);
         }
         catch (OperationCanceledException) { }
     }

@@ -138,11 +138,15 @@ public partial class App : Application
             enforcePasswordChange: ForcePasswordChangeOnLogin));
         services.AddSingleton<SessionService>();
         services.AddSingleton<AuditLogger>();
-        services.AddSingleton<HardwareManager>();
+        services.AddSingleton(_ => new HardwareManager
+        {
+            // 与 TestEngine 同机制：按 key 动态查当前语言字典，连接错误提示随界面语言切换。
+            Localize = key => Current?.TryFindResource(key) as string
+        });
         services.AddSingleton(sp =>
         {
             var hw = sp.GetRequiredService<HardwareManager>();
-            return new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi)
+            return new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource)
             {
                 // Core 不引用 WPF 资源；按 key 动态查当前语言字典，切换语言后立即生效。
                 Localize = key => Current?.TryFindResource(key) as string,
@@ -514,8 +518,9 @@ public partial class App : Application
         string normalized = language switch
         {
             "zh-CN" => "zh-CN",
+            "en-US" => "en-US",
             "de-DE" => "de-DE",
-            _ => "en-US"
+            _ => "zh-CN"
         };
 
         var dictUri = normalized switch

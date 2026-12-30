@@ -30,6 +30,16 @@ public sealed record ReportRow(
 }
 
 /// <summary>
+/// 欧标生态设计（如 (EU) 666/2013）申报值核查的一行：实测值 vs 申报值 vs 允许范围。
+/// </summary>
+public sealed record ReportDeclaredRow(
+    string Key,
+    string Measured,
+    string Declared,
+    string Allowed,
+    bool Passed);
+
+/// <summary>
 /// 单台报告的全部展示数据。刻意做成纯数据记录：Core 不引用 WPF，
 /// PDF 生成与界面预览共用同一份数据，避免两处各算一遍导致数字不一致。
 /// </summary>
@@ -49,9 +59,26 @@ public sealed record TestReportData(
     IReadOnlyList<ReportRow> Rows,
     IReadOnlyList<string> NgItems,
     DateTime GeneratedAt,
-    string SoftwareVersion)
+    string SoftwareVersion,
+    // ── 适用标准与供电条件（v3.5）────────────────────────────────────
+    string Standard = "CN",
+    string? StandardMethod = null,
+    string? SupplySummary = null,
+    IReadOnlyList<ReportDeclaredRow>? DeclaredRows = null,
+    // ── 电池产品 / 额定电压范围 / 申报值判定（v3.6）──────────────────
+    bool IsBatteryProduct = false,
+    double? RatedVoltageMin = null,
+    double? RatedVoltageMax = null,
+    double? TestVoltage = null,
+    bool DeclaredInJudgement = false)
 {
     public bool IsOk => string.Equals(Result, "OK", StringComparison.OrdinalIgnoreCase);
+
+    public bool HasDeclaredValues => DeclaredRows is { Count: > 0 };
+
+    public bool? DeclaredWithinTolerance => DeclaredRows is { Count: > 0 }
+        ? DeclaredRows.All(x => x.Passed)
+        : null;
 }
 
 /// <summary>
@@ -113,8 +140,45 @@ public sealed record ReportTexts(
     string ItemVacCurrent = "Closed Current",
     string ItemVacQ = "Closed Air Flow",
     string ItemVacP2 = "Closed Inlet Power",
-    string ItemVacEta = "Closed Efficiency")
+    string ItemVacEta = "Closed Efficiency",
+    // ── 美标 / 标准与供电条件（v3.5）────────────────────────────────
+    string ItemAirWatts = "Air watts",
+    string UnitInH2O = "inH2O",
+    string UnitAirWatt = "AW",
+    string Standard = "Standard",
+    string Supply = "Power supply",
+    string DeclaredTitle = "Declared value verification",
+    string DeclaredInputPower = "Input power",
+    string DeclaredSuctionPower = "Suction power",
+    string DeclaredEfficiency = "Efficiency",
+    string DeclaredMeasured = "Measured",
+    string DeclaredValue = "Declared",
+    string DeclaredAllowed = "Allowed",
+    string DeclaredOk = "OK",
+    string DeclaredFail = "FAIL",
+    // ── 试验供电说明（v3.5 本地化拼接）──────────────────────────────
+    string SupplyRelay = "relay",
+    string SupplyMaxVoltageDeviation = "max ΔV",
+    string SupplyMaxFrequencyDeviation = "max Δf",
+    string SupplyWithinTolerance = "within tolerance",
+    string SupplyOutOfTolerance = "OUT OF TOLERANCE",
+    string SupplySerialNumber = "SN",
+    // ── 电池产品 / 电压范围 / 申报值判定（v3.6）──────────────────────
+    string BatteryProduct = "Battery product",
+    string BatteryProductYes = "Yes",
+    string RatedVoltage = "Rated voltage",
+    string SupplyBatterySubstitute = "PSU battery substitute",
+    string DeclaredInJudgementNote = "Declared values are included in the OK/NG judgement.")
 {
+    /// <summary>申报值核查行的本地化名称（报告表与结论 NG 明细共用）。</summary>
+    public string DeclaredLabel(string key) => key switch
+    {
+        "DeclaredInputPower" => DeclaredInputPower,
+        "DeclaredSuctionPower" => DeclaredSuctionPower,
+        "DeclaredEfficiency" => DeclaredEfficiency,
+        _ => key
+    };
+
     public static ReportTexts Default { get; } = new(
         Title: "Product Performance Test Report",
         ReportNo: "Report No.",

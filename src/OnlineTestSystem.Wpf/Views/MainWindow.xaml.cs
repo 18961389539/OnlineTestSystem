@@ -520,6 +520,33 @@ public partial class MainWindow : Window
         new RecordDetailWindow(detailVm, record) { Owner = this }.ShowDialog();
     }
 
+    /// <summary>
+    /// 调试页离开/切主题/退出前的输出安全提示：气缸或程控电源任一仍开启都需要拦截。
+    /// </summary>
+    private bool TryGetDebugOutputWarning(out string title, out string body)
+    {
+        title = string.Empty;
+        body = string.Empty;
+        if (_debugVm == null) return false;
+
+        bool cylinderOn = _debugVm.IsCylinderChannelOn();
+        bool supplyOn = _debugVm.IsSupplyOutputOn;
+        if (!cylinderOn && !supplyOn) return false;
+
+        if (supplyOn && !cylinderOn)
+        {
+            title = Loc.T("MsgDebugSupplyExitTitle", "Supply output still on");
+            body = Loc.T("MsgDebugSupplyExitBody",
+                "Programmable supply output is still ON. Turn it off before leaving.");
+            return true;
+        }
+
+        title = Loc.T("MsgDebugExitTitle", "Cylinder still on");
+        body = Loc.T("MsgDebugExitBody",
+            "Cylinder channel is still ON. Make sure the bench is safe before leaving.");
+        return true;
+    }
+
     private static bool IsTextInputFocused()
     {
         DependencyObject? element = Keyboard.FocusedElement as DependencyObject;
@@ -540,6 +567,17 @@ public partial class MainWindow : Window
                 && ShortcutCatalog.TryMatch(ShortcutScope.Quality, e, out shortcut)))
         {
             HandleShortcut(shortcut, e);
+            return;
+        }
+
+        // 主测试台：F9 请求启动（程控供电模式下产品开测前不带电，无法靠电流触发）
+        if (_vm.CurrentPage == WorkbenchPage.TestBench
+            && !IsTextInputFocused()
+            && ShortcutCatalog.TryMatch(ShortcutScope.TestBench, e, out var benchShortcut)
+            && benchShortcut.Id == ShortcutIds.StartTest)
+        {
+            _vm.RequestStart();
+            e.Handled = true;
         }
     }
 
@@ -582,12 +620,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_vm.CurrentPage == WorkbenchPage.CalibrationDebug && _debugVm != null &&
-            (_debugVm.Channel1State == DebugChannelState.On || _debugVm.Channel2State == DebugChannelState.On))
+        if (_vm.CurrentPage == WorkbenchPage.CalibrationDebug
+            && TryGetDebugOutputWarning(out _, out var debugWarningBody))
         {
             UiNotifier.ShowDialog(
                 this,
-                Loc.T("MsgThemeBlockedCylinder", "调试气缸仍在开启状态，请先关闭气缸再切换主题。"),
+                debugWarningBody,
                 Loc.T("MsgThemeRestartTitle", "切换主题"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -714,12 +752,12 @@ public partial class MainWindow : Window
 
         if (_vm.CurrentPage == WorkbenchPage.CalibrationDebug && _debugVm != null)
         {
-            if (_debugVm.Channel1State == DebugChannelState.On || _debugVm.Channel2State == DebugChannelState.On)
+            if (TryGetDebugOutputWarning(out var debugTitle, out var debugBody))
             {
                 var leave = UiNotifier.ShowDialog(
                     this,
-                    Loc.T("MsgDebugExitBody", "Cylinder channel is still ON. Make sure the bench is safe before leaving this page."),
-                    Loc.T("MsgDebugExitTitle", "Cylinder still on"),
+                    debugBody,
+                    debugTitle,
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning,
                     MessageBoxResult.No);
@@ -1148,12 +1186,12 @@ public partial class MainWindow : Window
 
         if (_vm.CurrentPage == WorkbenchPage.CalibrationDebug && _debugVm != null)
         {
-            if (_debugVm.Channel1State == DebugChannelState.On || _debugVm.Channel2State == DebugChannelState.On)
+            if (TryGetDebugOutputWarning(out var debugTitle, out var debugBody))
             {
                 var confirmLeave = UiNotifier.ShowDialog(
                     this,
-                    Loc.T("MsgDebugExitBody", "Cylinder channel is still ON. Make sure the bench is safe before leaving."),
-                    Loc.T("MsgDebugExitTitle", "Cylinder still on"),
+                    debugBody,
+                    debugTitle,
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning,
                     MessageBoxResult.No);

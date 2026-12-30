@@ -14,7 +14,8 @@ public sealed record CalibrationRawSample(
     double RawP2,
     double RawEta,
     double CorrectH,
-    bool UnitIsLiterPerSec);
+    bool UnitIsLiterPerSec,
+    FlowUnit? FlowUnit = null);
 
 /// <summary>按某个标定档换算后的结果（与测试记录里落库的口径一致，含各自的小数位）。</summary>
 public sealed record CalibrationApplied(
@@ -46,7 +47,20 @@ public static class CalibrationMath
 {
     /// <summary>全开风量：原始风量按配置单位取三位后再乘系数。</summary>
     public static double ApplyFlow(CalibrationProfile profile, double flowLs, double flowM3Min, bool unitIsLiterPerSec)
-        => profile.KOpenQ * Math.Round(unitIsLiterPerSec ? flowLs : flowM3Min, 3);
+        => ApplyFlow(profile, flowLs, flowM3Min,
+            unitIsLiterPerSec ? FlowUnit.LiterPerSecond : FlowUnit.CubicMeterPerMinute);
+
+    /// <summary>全开风量（支持 L/s、m³/min、CFM）：先换算到配方单位取三位，再乘 KOpenQ。</summary>
+    public static double ApplyFlow(CalibrationProfile profile, double flowLs, double flowM3Min, FlowUnit unit)
+    {
+        double raw = unit switch
+        {
+            FlowUnit.CubicMeterPerMinute => flowM3Min,
+            FlowUnit.Cfm => FlowUnitConverter.FromLitersPerSecond(flowLs, FlowUnit.Cfm),
+            _ => flowLs
+        };
+        return profile.KOpenQ * Math.Round(raw, 3);
+    }
 
     /// <summary>全开功率：原始功率取三位后乘系数。</summary>
     public static double ApplyPower(CalibrationProfile profile, double power)
@@ -67,14 +81,20 @@ public static class CalibrationMath
     /// <summary>真空度：系数不参与（KShutH 已在采集阶段生效），只做两位取整。</summary>
     public static double ApplyVacuum(double correctH) => Math.Round(correctH, 2);
 
+    /// <summary>真空度（按标准/配方单位）：内部 kPa 换算到 kPa 或 inH₂O 后取两位。</summary>
+    public static double ApplyVacuum(double correctHkpa, PressureUnit unit)
+        => Math.Round(FlowUnitConverter.VacuumFromKpa(correctHkpa, unit), 2);
+
     /// <summary>把一个完整样本按某个标定档换算一遍，供试算预览使用。</summary>
     public static CalibrationApplied Apply(CalibrationProfile profile, CalibrationRawSample sample)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(sample);
 
+        var unit = sample.FlowUnit
+                   ?? (sample.UnitIsLiterPerSec ? FlowUnit.LiterPerSecond : FlowUnit.CubicMeterPerMinute);
         return new CalibrationApplied(
-            Flow: ApplyFlow(profile, sample.Flow_Ls, sample.Flow_M3Min, sample.UnitIsLiterPerSec),
+            Flow: ApplyFlow(profile, sample.Flow_Ls, sample.Flow_M3Min, unit),
             Power: ApplyPower(profile, sample.Power),
             Current: ApplyCurrent(profile, sample.Current),
             InletPower: ApplyInletPower(profile, sample.RawP2),

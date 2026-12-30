@@ -77,7 +77,15 @@ namespace OnlineTestSystem.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ComAcPowerSource")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ComDwsp")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ComPowerSupply")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
@@ -90,8 +98,18 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<double>("DefaultTempC")
                         .HasColumnType("REAL");
 
+                    b.Property<bool>("EnableAcPowerSource")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("EnablePowerSupply")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("EnableTempHumiSensor")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("IoChannelMapJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("LabelPrinterName")
                         .IsRequired()
@@ -100,6 +118,9 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<string>("Language")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("PowerSupplyProtocol")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("SessionTimeoutMinutes")
                         .HasColumnType("INTEGER");
@@ -526,6 +547,9 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<double>("EnvTempC")
                         .HasColumnType("REAL");
 
+                    b.Property<double>("ExportAirWatts")
+                        .HasColumnType("REAL");
+
                     b.Property<string>("ExportEta")
                         .IsRequired()
                         .HasMaxLength(45)
@@ -553,6 +577,11 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<string>("SpecSnapshotJson")
                         .IsRequired()
                         .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Standard")
+                        .IsRequired()
+                        .HasMaxLength(10)
                         .HasColumnType("TEXT");
 
                     b.Property<double>("TestCur1")
@@ -683,10 +712,28 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
+                    b.Property<double>("CurrentLimitA")
+                        .HasColumnType("REAL");
+
                     b.Property<double>("DcSeriesMultiplier")
                         .HasColumnType("REAL");
 
                     b.Property<double>("DcVoltageThreshold")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("DeclaredEfficiencyPct")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("DeclaredInputPowerW")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("DeclaredSuctionPowerW")
+                        .HasColumnType("REAL");
+
+                    b.Property<bool>("DeclaredValuesParticipateInJudgement")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("DeclaredVerificationTolerancePct")
                         .HasColumnType("REAL");
 
                     b.Property<double>("EfficHi")
@@ -717,6 +764,12 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("EtaTime3")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("FrequencyTolerancePct")
+                        .HasColumnType("REAL");
+
+                    b.Property<bool>("IsBatteryProduct")
                         .HasColumnType("INTEGER");
 
                     b.Property<double>("LabelHeightMm")
@@ -775,6 +828,9 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<double>("PHosize3")
                         .HasColumnType("REAL");
 
+                    b.Property<int>("PowerSupplyType")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double>("QHi")
                         .HasColumnType("REAL");
 
@@ -784,12 +840,30 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<int>("QTime")
                         .HasColumnType("INTEGER");
 
+                    b.Property<double>("RatedFrequencyHz")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("RatedVoltageMax")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("RatedVoltageMin")
+                        .HasColumnType("REAL");
+
                     b.Property<double>("RotateVol")
                         .HasColumnType("REAL");
+
+                    b.Property<int>("Standard")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("StepOrder")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("SupplyMode")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("UnitIsCfm")
+                        .HasColumnType("INTEGER");
 
                     b.Property<bool>("UnitIsLiterPerSec")
                         .HasColumnType("INTEGER");
@@ -804,6 +878,9 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasColumnType("REAL");
 
                     b.Property<double>("VacuumLo")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("VoltageTolerancePct")
                         .HasColumnType("REAL");
 
                     b.HasKey("Id");

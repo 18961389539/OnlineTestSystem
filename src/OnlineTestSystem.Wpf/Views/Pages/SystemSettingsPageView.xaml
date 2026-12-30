@@ -292,14 +292,8 @@
                             <Border Background="{DynamicResource Brush.SurfaceMuted}"
                                     BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
                                     CornerRadius="{StaticResource Radius.Md}" Padding="14,12" Margin="0,0,0,16">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="16" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <UniformGrid Columns="2">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,10">
                                         <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding UseMockHardware}"
                                                       Margin="0,0,10,0" VerticalAlignment="Center"
                                                       controls:ToolTipAssistant.Title="{DynamicResource ChkUseMock}"
@@ -312,7 +306,7 @@
                                         </StackPanel>
                                     </StackPanel>
 
-                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
                                         <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding EnableTempHumiSensor}"
                                                       Margin="0,0,10,0" VerticalAlignment="Center"
                                                       controls:ToolTipAssistant.Title="{DynamicResource ChkEnableTempHumi}"
@@ -324,7 +318,33 @@
                                                        Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                     </StackPanel>
-                                </Grid>
+
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                        <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding EnablePowerSupply}"
+                                                      Margin="0,0,10,0" VerticalAlignment="Center"
+                                                      controls:ToolTipAssistant.Title="{DynamicResource ChkEnablePowerSupply}"
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPowerSupplyDetail}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{DynamicResource ChkEnablePowerSupply}" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Brush.TextPrimary}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{DynamicResource SysPowerSupplyHint}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding EnableAcPowerSource}"
+                                                      Margin="0,0,10,0" VerticalAlignment="Center"
+                                                      controls:ToolTipAssistant.Title="{DynamicResource ChkEnableAcPowerSource}"
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysAcPowerSourceDetail}" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{DynamicResource ChkEnableAcPowerSource}" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Brush.TextPrimary}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{DynamicResource SysAcPowerSourceHint}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </UniformGrid>
                             </Border>
 
                             <!-- 串口配置标题、自动探测与刷新 -->
@@ -415,7 +435,7 @@
 
                                     <!-- 218A -->
                                     <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Divider}"
-                                            BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,10,0">
+                                            BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,10,10">
                                         <StackPanel>
                                             <Grid Margin="0,0,0,8">
                                                 <TextBlock Text="{DynamicResource DevPressure}" FontWeight="SemiBold"
@@ -434,7 +454,7 @@
 
                                     <!-- BDSWL -->
                                     <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Divider}"
-                                            BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10">
+                                            BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,0,10">
                                         <StackPanel>
                                             <Grid Margin="0,0,0,8">
                                                 <TextBlock Text="{DynamicResource DevTempHumi}" FontWeight="SemiBold"
@@ -448,6 +468,53 @@
                                                       IsEditable="True" Height="34" VerticalContentAlignment="Center"
                                                       IsEnabled="{Binding EnableTempHumiSensor}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource TipSysPortDwspTitle}"
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- PSU 数控直流电源 -->
+                                    <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Divider}"
+                                            BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,10,0">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,8">
+                                                <TextBlock Text="{DynamicResource DevPowerSupply}" FontWeight="SemiBold"
+                                                           FontSize="{DynamicResource FontSize.Caption}"
+                                                           Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
+                                                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                           Text="{Binding ComPowerSupplyStatus.Text}" Foreground="{Binding ComPowerSupplyStatus.Brush}"
+                                                           FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
+                                            </Grid>
+                                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComPowerSupply}"
+                                                      IsEditable="True" Height="34" VerticalContentAlignment="Center"
+                                                      IsEnabled="{Binding EnablePowerSupply}"
+                                                      controls:ToolTipAssistant.Title="{DynamicResource TipSysPortPowerSupplyTitle}"
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
+                                            <ComboBox SelectedIndex="{Binding PowerSupplyProtocolIndex}" Height="32" Margin="0,6,0,0"
+                                                      VerticalContentAlignment="Center" IsEnabled="{Binding EnablePowerSupply}"
+                                                      controls:ToolTipAssistant.Title="{DynamicResource LblPowerSupplyProtocol}"
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPowerSupplyProtocolDetail}">
+                                                <ComboBoxItem Content="{DynamicResource PowerSupplyProtocolRtu}" />
+                                                <ComboBoxItem Content="{DynamicResource PowerSupplyProtocolScpi}" />
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- PA63000 变频电源 -->
+                                    <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Divider}"
+                                            BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,8">
+                                                <TextBlock Text="{DynamicResource DevAcPowerSource}" FontWeight="SemiBold"
+                                                           FontSize="{DynamicResource FontSize.Caption}"
+                                                           Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
+                                                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                           Text="{Binding ComAcPowerSourceStatus.Text}" Foreground="{Binding ComAcPowerSourceStatus.Brush}"
+                                                           FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
+                                            </Grid>
+                                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComAcPowerSource}"
+                                                      IsEditable="True" Height="34" VerticalContentAlignment="Center"
+                                                      IsEnabled="{Binding EnableAcPowerSource}"
+                                                      controls:ToolTipAssistant.Title="{DynamicResource TipSysPortAcPowerSourceTitle}"
                                                       controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
                                         </StackPanel>
                                     </Border>
@@ -506,6 +573,108 @@
                                     <TextBlock Text="{DynamicResource SettingsMockPortsBody}" TextWrapping="Wrap"
                                                FontSize="{DynamicResource FontSize.Caption}"
                                                Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- IO 通道映射（功能 → Y/X 通道号，可配置） -->
+                            <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Md}" Padding="14,12" Margin="0,14,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource LblIoChannelMap}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.TextPrimary}" />
+                                    <TextBlock Text="{DynamicResource TipIoChannelMap}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,3,0,8" />
+                                    <UniformGrid Columns="2">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <TextBlock Text="{DynamicResource IoFuncDcPower}" Width="86" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncDcPower}" />
+                                            <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoDcPowerChannel}"
+                                                      ItemStringFormat="Y{0}" Height="30" Width="78" VerticalContentAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <TextBlock Text="{DynamicResource IoFuncAcPower}" Width="86" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncAcPower}" />
+                                            <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoAcPowerChannel}"
+                                                      ItemStringFormat="Y{0}" Height="30" Width="78" VerticalContentAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <TextBlock Text="{DynamicResource IoFuncOpenCylinder}" Width="86" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncOpenCylinder}" />
+                                            <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoOpenCylinderChannel}"
+                                                      ItemStringFormat="Y{0}" Height="30" Width="78" VerticalContentAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <TextBlock Text="{DynamicResource IoFuncEtaCylinder}" Width="86" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncEtaCylinder}" />
+                                            <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoEtaCylinderChannel}"
+                                                      ItemStringFormat="Y{0}" Height="30" Width="78" VerticalContentAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <TextBlock Text="{DynamicResource IoFuncYellowLight}" Width="86" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncYellowLight}" />
+                                            <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoYellowLightChannel}"
+                                                      ItemStringFormat="Y{0}" Height="30" Width="78" VerticalContentAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <TextBlock Text="{DynamicResource IoFuncGreenLight}" Width="86" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncGreenLight}" />
+                                            <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoGreenLightChannel}"
+                                                      ItemStringFormat="Y{0}" Height="30" Width="78" VerticalContentAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <TextBlock Text="{DynamicResource IoFuncRedLight}" Width="86" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncRedLight}" />
+                                            <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoRedLightChannel}"
+                                                      ItemStringFormat="Y{0}" Height="30" Width="78" VerticalContentAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <TextBlock Text="{DynamicResource IoFuncBuzzer}" Width="86" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncBuzzer}" />
+                                            <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoBuzzerChannel}"
+                                                      ItemStringFormat="Y{0}" Height="30" Width="78" VerticalContentAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <TextBlock Text="{DynamicResource IoFuncEmergencyStop}" Width="86" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncEmergencyStop}" />
+                                            <ComboBox ItemsSource="{Binding IoInputChannelNumbers}" SelectedItem="{Binding IoEmergencyStopChannel}"
+                                                      ItemStringFormat="X{0}" Height="30" Width="78" VerticalContentAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <TextBlock Text="{DynamicResource IoFuncLeftStart}" Width="86" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncLeftStart}" />
+                                            <ComboBox ItemsSource="{Binding IoInputChannelNumbers}" SelectedItem="{Binding IoLeftStartChannel}"
+                                                      ItemStringFormat="X{0}" Height="30" Width="78" VerticalContentAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <TextBlock Text="{DynamicResource IoFuncRightStart}" Width="86" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncRightStart}" />
+                                            <ComboBox ItemsSource="{Binding IoInputChannelNumbers}" SelectedItem="{Binding IoRightStartChannel}"
+                                                      ItemStringFormat="X{0}" Height="30" Width="78" VerticalContentAlignment="Center" />
+                                        </StackPanel>
+                                    </UniformGrid>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -929,7 +1098,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- 四路设备摘要 -->
+                            <!-- 设备摘要 -->
                             <Grid Margin="0,4,0,6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -970,6 +1139,28 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="{DynamicResource DevTempHumi}" Style="{StaticResource OverviewRowLabel}" />
                                 <TextBlock Grid.Column="1" Text="{Binding ComDwspStatus.Text}" Foreground="{Binding ComDwspStatus.Brush}"
+                                           Style="{StaticResource OverviewRowValue}" />
+                            </Grid>
+                            <Border Height="1" Background="{DynamicResource Brush.Divider}" />
+
+                            <Grid Margin="0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource DevPowerSupply}" Style="{StaticResource OverviewRowLabel}" />
+                                <TextBlock Grid.Column="1" Text="{Binding ComPowerSupplyStatus.Text}" Foreground="{Binding ComPowerSupplyStatus.Brush}"
+                                           Style="{StaticResource OverviewRowValue}" />
+                            </Grid>
+                            <Border Height="1" Background="{DynamicResource Brush.Divider}" />
+
+                            <Grid Margin="0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource DevAcPowerSource}" Style="{StaticResource OverviewRowLabel}" />
+                                <TextBlock Grid.Column="1" Text="{Binding ComAcPowerSourceStatus.Text}" Foreground="{Binding ComAcPowerSourceStatus.Brush}"
                                            Style="{StaticResource OverviewRowValue}" />
                             </Grid>
 

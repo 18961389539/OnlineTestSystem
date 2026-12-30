@@ -32,8 +32,30 @@ public partial class SystemSettingsViewModel : ObservableObject
     [ObservableProperty] private string _com871XC = "COM2";
     [ObservableProperty] private string _com218A = "COM3";
     [ObservableProperty] private string _comDwsp = "COM4";
+    [ObservableProperty] private string _comPowerSupply = "COM5";
+    [ObservableProperty] private string _comAcPowerSource = "COM6";
     [ObservableProperty] private bool _enableTempHumiSensor;
-    [ObservableProperty] private string _selectedLanguage = "en-US";
+    [ObservableProperty] private bool _enablePowerSupply;
+    [ObservableProperty] private bool _enableAcPowerSource;
+
+    // ── IO 卡通道映射（功能 → Y/X 通道号，1..8）──
+    public IReadOnlyList<int> IoOutputChannelNumbers { get; } = Enumerable.Range(1, IoChannelMapping.OutputChannelCount).ToArray();
+    public IReadOnlyList<int> IoInputChannelNumbers { get; } = Enumerable.Range(1, IoChannelMapping.InputChannelCount).ToArray();
+
+    [ObservableProperty] private int _ioDcPowerChannel = 1;
+    [ObservableProperty] private int _ioAcPowerChannel = 2;
+    [ObservableProperty] private int _ioOpenCylinderChannel = 3;
+    [ObservableProperty] private int _ioEtaCylinderChannel = 4;
+    [ObservableProperty] private int _ioYellowLightChannel = 5;
+    [ObservableProperty] private int _ioGreenLightChannel = 6;
+    [ObservableProperty] private int _ioRedLightChannel = 7;
+    [ObservableProperty] private int _ioBuzzerChannel = 8;
+    [ObservableProperty] private int _ioEmergencyStopChannel = 1;
+    [ObservableProperty] private int _ioLeftStartChannel = 2;
+    [ObservableProperty] private int _ioRightStartChannel = 3;
+    /// <summary>0 = Modbus RTU，1 = SCPI（对应界面下拉项顺序）。</summary>
+    [ObservableProperty] private int _powerSupplyProtocolIndex;
+    [ObservableProperty] private string _selectedLanguage = "zh-CN";
     [ObservableProperty] private string _labelPrinterName = string.Empty;
     [ObservableProperty] private bool _isResultSoundEnabled = App.IsResultSoundEnabled;
 
@@ -45,6 +67,8 @@ public partial class SystemSettingsViewModel : ObservableObject
     [ObservableProperty] private PortStatus _com871XCStatus = new(string.Empty, Brushes.Gray);
     [ObservableProperty] private PortStatus _com218AStatus = new(string.Empty, Brushes.Gray);
     [ObservableProperty] private PortStatus _comDwspStatus = new(string.Empty, Brushes.Gray);
+    [ObservableProperty] private PortStatus _comPowerSupplyStatus = new(string.Empty, Brushes.Gray);
+    [ObservableProperty] private PortStatus _comAcPowerSourceStatus = new(string.Empty, Brushes.Gray);
     [ObservableProperty] private string _portValidationMessage = string.Empty;
     [ObservableProperty] private Brush _portValidationBrush = Brushes.Gray;
     [ObservableProperty] private string _connectionSummary = string.Empty;
@@ -88,7 +112,9 @@ public partial class SystemSettingsViewModel : ObservableObject
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(Com4I4D) or nameof(Com871XC) or nameof(Com218A)
-                or nameof(ComDwsp) or nameof(EnableTempHumiSensor) or nameof(UseMockHardware))
+                or nameof(ComDwsp) or nameof(ComPowerSupply) or nameof(ComAcPowerSource)
+                or nameof(EnableTempHumiSensor) or nameof(EnablePowerSupply) or nameof(EnableAcPowerSource)
+                or nameof(UseMockHardware))
             {
                 RefreshPortDiagnostics();
             }
@@ -101,7 +127,8 @@ public partial class SystemSettingsViewModel : ObservableObject
                 nameof(StatusNotice) or nameof(StatusNoticeBrush) or
                 nameof(PortValidationMessage) or nameof(PortValidationBrush) or
                 nameof(ConnectionSummary) or nameof(ConnectionErrorTip) or nameof(ConnectionSummaryBrush) or
-                nameof(Com4I4DStatus) or nameof(Com871XCStatus) or nameof(Com218AStatus) or nameof(ComDwspStatus) or
+                nameof(Com4I4DStatus) or nameof(Com871XCStatus) or nameof(Com218AStatus) or nameof(ComDwspStatus)
+                or nameof(ComPowerSupplyStatus) or nameof(ComAcPowerSourceStatus) or
                 nameof(SelectedCategoryIndex) or nameof(DetectedPortsSummary) or
                 nameof(PortOverviewState) or nameof(OverviewBadgeText) or
                 nameof(ReadyDevicesFractionText) or nameof(ReadyDevicesRatio) or
@@ -129,7 +156,25 @@ public partial class SystemSettingsViewModel : ObservableObject
             Com871XC = runtime.Com871XC;
             Com218A = runtime.Com218A;
             ComDwsp = runtime.ComDwsp;
+            ComPowerSupply = runtime.ComPowerSupply;
+            ComAcPowerSource = runtime.ComAcPowerSource;
             EnableTempHumiSensor = runtime.EnableTempHumiSensor;
+            EnablePowerSupply = runtime.EnablePowerSupply;
+            EnableAcPowerSource = runtime.EnableAcPowerSource;
+            PowerSupplyProtocolIndex = runtime.PowerSupplyProtocol == PowerSupplyProtocol.Scpi ? 1 : 0;
+
+            var ioMap = IoChannelMapping.FromJson(runtime.IoChannelMapJson);
+            IoDcPowerChannel = ioMap.DcPower;
+            IoAcPowerChannel = ioMap.AcPower;
+            IoOpenCylinderChannel = ioMap.OpenCylinder;
+            IoEtaCylinderChannel = ioMap.EtaCylinder;
+            IoYellowLightChannel = ioMap.YellowLight;
+            IoGreenLightChannel = ioMap.GreenLight;
+            IoRedLightChannel = ioMap.RedLight;
+            IoBuzzerChannel = ioMap.Buzzer;
+            IoEmergencyStopChannel = ioMap.EmergencyStop;
+            IoLeftStartChannel = ioMap.LeftStart;
+            IoRightStartChannel = ioMap.RightStart;
             SelectedLanguage = runtime.Language;
             LabelPrinterName = runtime.LabelPrinterName ?? string.Empty;
 
@@ -180,6 +225,12 @@ public partial class SystemSettingsViewModel : ObservableObject
     [RelayCommand]
     public async Task<bool> SaveAsync()
     {
+        if (!ValidateIoChannelMapping(out var ioError))
+        {
+            ShowValidationNotice(ioError);
+            return false;
+        }
+
         if (!ValidatePortSettings(out var portError))
         {
             ShowValidationNotice(portError);
@@ -213,6 +264,38 @@ public partial class SystemSettingsViewModel : ObservableObject
 
     public void ShowValidationNotice(string message) => SetStatusNotice(message, isError: true);
 
+    private IoChannelMapping BuildIoChannelMapping() => new()
+    {
+        DcPower = IoDcPowerChannel,
+        AcPower = IoAcPowerChannel,
+        OpenCylinder = IoOpenCylinderChannel,
+        EtaCylinder = IoEtaCylinderChannel,
+        YellowLight = IoYellowLightChannel,
+        GreenLight = IoGreenLightChannel,
+        RedLight = IoRedLightChannel,
+        Buzzer = IoBuzzerChannel,
+        EmergencyStop = IoEmergencyStopChannel,
+        LeftStart = IoLeftStartChannel,
+        RightStart = IoRightStartChannel
+    };
+
+    private bool ValidateIoChannelMapping(out string error)
+    {
+        var map = BuildIoChannelMapping();
+        if (map.TryFindOutputConflict(out int y))
+        {
+            error = Loc.F("ValIoOutputDuplicate", "IO output channel Y{0} is assigned more than once.", y);
+            return false;
+        }
+        if (map.TryFindInputConflict(out int x))
+        {
+            error = Loc.F("ValIoInputDuplicate", "IO input channel X{0} is assigned more than once.", x);
+            return false;
+        }
+        error = string.Empty;
+        return true;
+    }
+
     private void ApplyFieldsTo(AppRuntimeSettings settings)
     {
         settings.UseMockHardware = UseMockHardware;
@@ -220,7 +303,13 @@ public partial class SystemSettingsViewModel : ObservableObject
         settings.Com871XC = Com871XC.Trim();
         settings.Com218A = Com218A.Trim();
         settings.ComDwsp = ComDwsp.Trim();
+        settings.ComPowerSupply = ComPowerSupply.Trim();
+        settings.ComAcPowerSource = ComAcPowerSource.Trim();
         settings.EnableTempHumiSensor = EnableTempHumiSensor;
+        settings.EnablePowerSupply = EnablePowerSupply;
+        settings.EnableAcPowerSource = EnableAcPowerSource;
+        settings.PowerSupplyProtocol = CurrentPowerSupplyProtocol;
+        settings.IoChannelMapJson = BuildIoChannelMapping().ToJson();
         settings.Language = SelectedLanguage;
         settings.LabelPrinterName = LabelPrinterName.Trim();
     }
@@ -258,16 +347,21 @@ public partial class SystemSettingsViewModel : ObservableObject
     private static bool ContainsPort(IEnumerable<string> source, string port) =>
         source.Any(x => string.Equals(x, port, StringComparison.OrdinalIgnoreCase));
 
+    private PowerSupplyProtocol CurrentPowerSupplyProtocol =>
+        PowerSupplyProtocolIndex == 1 ? PowerSupplyProtocol.Scpi : PowerSupplyProtocol.ModbusRtu;
+
     private List<PortCheck> CheckPorts()
     {
-        var result = new List<PortCheck>(4);
+        var result = new List<PortCheck>(6);
         var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var defs = new (string Device, string Value, bool Required)[]
         {
             ("4I4D", Com4I4D, true),
             ("871XC", Com871XC, true),
             ("218A", Com218A, true),
-            ("BDSWL", ComDwsp, EnableTempHumiSensor)
+            ("BDSWL", ComDwsp, EnableTempHumiSensor),
+            ("PSU", ComPowerSupply, EnablePowerSupply),
+            ("PA63000", ComAcPowerSource, EnableAcPowerSource)
         };
 
         foreach (var (device, value, required) in defs)
@@ -330,7 +424,7 @@ public partial class SystemSettingsViewModel : ObservableObject
         foreach (var port in detected)
             if (!string.IsNullOrWhiteSpace(port)) _detectedPorts.Add(port.Trim());
 
-        var configured = new[] { Com4I4D, Com871XC, Com218A, ComDwsp }
+        var configured = new[] { Com4I4D, Com871XC, Com218A, ComDwsp, ComPowerSupply, ComAcPowerSource }
             .Where(port => !string.IsNullOrWhiteSpace(port))
             .Select(port => port.Trim())
             .ToArray();
@@ -386,7 +480,7 @@ public partial class SystemSettingsViewModel : ObservableObject
             IReadOnlyList<SerialProbeResult> hits;
             if (_hardware != null)
             {
-                hits = await _hardware.AutoDetectAsync(EnableTempHumiSensor);
+                hits = await _hardware.AutoDetectAsync(EnableTempHumiSensor, EnablePowerSupply, EnableAcPowerSource);
             }
             else
             {
@@ -395,9 +489,13 @@ public partial class SystemSettingsViewModel : ObservableObject
                     [DeviceKind.Io] = SerialConnectionParams.FromSettings(DeviceKind.Io, Com4I4D),
                     [DeviceKind.Electric] = SerialConnectionParams.FromSettings(DeviceKind.Electric, Com871XC),
                     [DeviceKind.Pressure] = SerialConnectionParams.FromSettings(DeviceKind.Pressure, Com218A),
-                    [DeviceKind.TempHumi] = SerialConnectionParams.FromSettings(DeviceKind.TempHumi, ComDwsp)
+                    [DeviceKind.TempHumi] = SerialConnectionParams.FromSettings(DeviceKind.TempHumi, ComDwsp),
+                    [DeviceKind.PowerSupply] = SerialConnectionParams.FromSettings(
+                        DeviceKind.PowerSupply, ComPowerSupply, CurrentPowerSupplyProtocol),
+                    [DeviceKind.AcPowerSource] = SerialConnectionParams.FromSettings(
+                        DeviceKind.AcPowerSource, ComAcPowerSource)
                 };
-                hits = await _detector.DetectAllAsync(preferred, EnableTempHumiSensor);
+                hits = await _detector.DetectAllAsync(preferred, EnableTempHumiSensor, EnablePowerSupply, EnableAcPowerSource);
             }
 
             RefreshDetectedPorts();
@@ -409,6 +507,11 @@ public partial class SystemSettingsViewModel : ObservableObject
                     case DeviceKind.Electric: Com871XC = hit.Parameters.PortName; break;
                     case DeviceKind.Pressure: Com218A = hit.Parameters.PortName; break;
                     case DeviceKind.TempHumi: ComDwsp = hit.Parameters.PortName; break;
+                    case DeviceKind.PowerSupply:
+                        ComPowerSupply = hit.Parameters.PortName;
+                        PowerSupplyProtocolIndex = hit.Parameters.Protocol == PowerSupplyProtocol.Scpi ? 1 : 0;
+                        break;
+                    case DeviceKind.AcPowerSource: ComAcPowerSource = hit.Parameters.PortName; break;
                 }
             }
             RefreshPortDiagnostics();
@@ -474,16 +577,18 @@ public partial class SystemSettingsViewModel : ObservableObject
             Com871XCStatus = mockStatus;
             Com218AStatus = mockStatus;
             ComDwspStatus = mockStatus;
-            PortValidationMessage = Loc.T("MsgMockPortConfig", "Mock hardware is active — all four devices are simulated; no wiring or serial ports are required.");
+            ComPowerSupplyStatus = mockStatus;
+            ComAcPowerSourceStatus = mockStatus;
+            PortValidationMessage = Loc.T("MsgMockPortConfig", "Mock hardware is active — all six devices are simulated; no wiring or serial ports are required.");
             PortValidationBrush = OkBrush;
             HasPortValidationMessage = !string.IsNullOrWhiteSpace(PortValidationMessage);
-            DetectedPortsSummary = Loc.T("MockConnectionSummary", "4 simulated devices online");
+            DetectedPortsSummary = Loc.T("MockConnectionSummary", "6 simulated devices online");
             PortOverviewState = "Mock";
             OverviewBadgeText = Loc.T("SysOverviewMockBadge", "Mock mode");
-            ReadyDevicesFractionText = "4 / 4";
+            ReadyDevicesFractionText = "6 / 6";
             ReadyDevicesRatio = 100;
             HasDevicesIssue = false;
-            ConnectionSummary = Loc.T("MockConnectionSummary", "4 simulated devices online");
+            ConnectionSummary = Loc.T("MockConnectionSummary", "6 simulated devices online");
             ConnectionSummaryBrush = OkBrush;
             ConnectionErrorTip = string.Empty;
             return;
@@ -494,6 +599,8 @@ public partial class SystemSettingsViewModel : ObservableObject
         Com871XCStatus = StatusFor(checks[1]);
         Com218AStatus = StatusFor(checks[2]);
         ComDwspStatus = StatusFor(checks[3]);
+        ComPowerSupplyStatus = StatusFor(checks[4]);
+        ComAcPowerSourceStatus = StatusFor(checks[5]);
 
         var enabledChecks = checks.Where(c => c.State != "Disabled").ToList();
         int okCount = enabledChecks.Count(c => c.State == "Ok");
@@ -544,13 +651,17 @@ public partial class SystemSettingsViewModel : ObservableObject
             : connected ? Loc.T("PortOnlineMark", "● online") : Loc.T("PortOfflineMark", "○ offline");
 
         bool allOnline = _hardware.IO.IsConnected && _hardware.Pressure.IsConnected && _hardware.Electric.IsConnected
-                         && (!EnableTempHumiSensor || _hardware.TempHumi.IsConnected);
+                         && (!EnableTempHumiSensor || _hardware.TempHumi.IsConnected)
+                         && (!EnablePowerSupply || _hardware.PowerSupply.IsConnected)
+                         && (!EnableAcPowerSource || _hardware.AcPowerSource.IsConnected);
         var parts = new[]
         {
             $"4I4D {Mark(_hardware.IO.IsConnected)}",
             $"218A {Mark(_hardware.Pressure.IsConnected)}",
             $"871XC {Mark(_hardware.Electric.IsConnected)}",
-            $"BDSWL {Mark(_hardware.TempHumi.IsConnected, EnableTempHumiSensor)}"
+            $"BDSWL {Mark(_hardware.TempHumi.IsConnected, EnableTempHumiSensor)}",
+            $"PSU {Mark(_hardware.PowerSupply.IsConnected, EnablePowerSupply)}",
+            $"PA63000 {Mark(_hardware.AcPowerSource.IsConnected, EnableAcPowerSource)}"
         };
         string prefix = _hardware.UseMock ? Loc.T("MockStatusPrefix", "Mock: ") : string.Empty;
         ConnectionSummary = prefix + string.Join("   ", parts);

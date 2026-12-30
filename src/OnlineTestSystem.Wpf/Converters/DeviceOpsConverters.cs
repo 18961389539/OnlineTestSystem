@@ -13,6 +13,8 @@ public sealed class DeviceNameConverter : IValueConverter
             "Pressure" => Loc.T("DevPressure", "Vacuum gauge (218A)"),
             "Electric" => Loc.T("DevElectric", "Power meter (871XC)"),
             "TempHumi" => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),
+            "PowerSupply" => Loc.T("DevPowerSupply", "DC power supply (PSU)"),
+            "AcPowerSource" => Loc.T("DevAcPowerSource", "AC power source (PA63000)"),
             var other => other ?? string.Empty
         };
 
@@ -53,15 +55,49 @@ public sealed class DeviceEventMessageConverter : IValueConverter
             return Loc.T("EvtMsgOffline", "Device offline");
 
         if (lower.StartsWith("auto reconnect failed:"))
-            return Loc.F("EvtMsgAutoReconnectFailed", "Auto-reconnect failed: {0}", text[(text.IndexOf(':') + 1)..].Trim());
+            return Loc.F("EvtMsgAutoReconnectFailed", "Auto-reconnect failed: {0}", ReconnectStatusText.Translate(text[(text.IndexOf(':') + 1)..].Trim()));
         if (lower.StartsWith("auto reconnect:"))
-            return Loc.F("EvtMsgAutoReconnect", "Auto-reconnect: {0}", text[(text.IndexOf(':') + 1)..].Trim());
+            return Loc.F("EvtMsgAutoReconnect", "Auto-reconnect: {0}", ReconnectStatusText.Translate(text[(text.IndexOf(':') + 1)..].Trim()));
         if (lower.StartsWith("self-test:"))
-            return Loc.F("EvtMsgSelfTest", "Self-test: {0}", text[(text.IndexOf(':') + 1)..].Trim());
+            return Loc.F("EvtMsgSelfTest", "Self-test: {0}", ReconnectStatusText.Translate(text[(text.IndexOf(':') + 1)..].Trim()));
+
+        const string noDataPrefix = "no data for over ";
+        const string noDataSuffix = "s during test";
+        if (lower.StartsWith(noDataPrefix) && lower.EndsWith(noDataSuffix)
+            && text.Length > noDataPrefix.Length + noDataSuffix.Length)
+        {
+            string seconds = text[noDataPrefix.Length..^noDataSuffix.Length].Trim();
+            return Loc.F("EvtMsgNoData", "No data for over {0}s during test", seconds);
+        }
 
         return text;
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         => throw new NotSupportedException();
+}
+
+/// <summary>
+/// 把硬件层返回的稳定英文状态标签翻成当前语言，用于重连/自检弹窗与事件表；
+/// 未知内容（如驱动异常原文）保持原样，与审计入库的稳定编码分离。
+/// </summary>
+public static class ReconnectStatusText
+{
+    public static string Translate(string? message)
+    {
+        string text = message?.Trim() ?? string.Empty;
+        if (text.Length == 0) return string.Empty;
+
+        return text.ToLowerInvariant() switch
+        {
+            "mock" => Loc.T("ReconnectStatusMock", "Simulation mode"),
+            "settings not applied" => Loc.T("ReconnectStatusSettingsNotApplied", "Settings not applied"),
+            "already connected" => Loc.T("ReconnectStatusAlreadyConnected", "Already connected"),
+            "test in progress" => Loc.T("ReconnectStatusTestInProgress", "Test in progress"),
+            "disabled" => Loc.T("ReconnectStatusDisabled", "Disabled"),
+            "reconnected" => Loc.T("ReconnectStatusReconnected", "Reconnected"),
+            "no response" => Loc.T("ReconnectStatusNoResponse", "No response"),
+            _ => text
+        };
+    }
 }

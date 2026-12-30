@@ -230,6 +230,17 @@
                             controls:ToolTipAssistant.Title="{DynamicResource ChipThisMonth}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryQuickRangeDetail}"
                             Command="{Binding QuickThisMonthCommand}" />
+                    <Border Width="1" Height="18" Background="{DynamicResource Brush.Divider}" Margin="14,0,14,0" />
+                    <TextBlock Text="{DynamicResource LblStandardFilter}" Style="{StaticResource FieldLabel}" Margin="0,0,6,0" />
+                    <ComboBox Width="118" Height="30" VerticalContentAlignment="Center"
+                              SelectedIndex="{Binding StandardFilterIndex}"
+                              controls:ToolTipAssistant.Title="{DynamicResource LblStandardFilter}"
+                              controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryStandardFilterDetail}">
+                        <ComboBoxItem Content="{DynamicResource StandardFilterAll}" />
+                        <ComboBoxItem Content="{DynamicResource StandardCN}" />
+                        <ComboBoxItem Content="{DynamicResource StandardEU}" />
+                        <ComboBoxItem Content="{DynamicResource StandardUS}" />
+                    </ComboBox>
                 </WrapPanel>
 
                 <Border Background="{DynamicResource Brush.InfoSurface}"

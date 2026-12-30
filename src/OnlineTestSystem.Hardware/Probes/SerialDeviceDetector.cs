@@ -73,6 +73,8 @@ public sealed class SerialDeviceDetector
     public async Task<IReadOnlyList<SerialProbeResult>> DetectAllAsync(
         IReadOnlyDictionary<DeviceKind, SerialConnectionParams>? preferred = null,
         bool includeTempHumi = true,
+        bool includePowerSupply = false,
+        bool includeAcPowerSource = false,
         CancellationToken ct = default)
     {
         var devices = new[]
@@ -80,8 +82,12 @@ public sealed class SerialDeviceDetector
             DeviceKind.Io,
             DeviceKind.Electric,
             DeviceKind.Pressure,
-            DeviceKind.TempHumi
-        }.Where(d => includeTempHumi || d != DeviceKind.TempHumi).ToArray();
+            DeviceKind.TempHumi,
+            DeviceKind.PowerSupply,
+            DeviceKind.AcPowerSource
+        }.Where(d => (includeTempHumi || d != DeviceKind.TempHumi)
+                     && (includePowerSupply || d != DeviceKind.PowerSupply)
+                     && (includeAcPowerSource || d != DeviceKind.AcPowerSource)).ToArray();
 
         var results = new List<SerialProbeResult>(devices.Length);
         var found = new HashSet<DeviceKind>();
@@ -107,7 +113,7 @@ public sealed class SerialDeviceDetector
         var hints = preferred?.Values
             .Where(p => !string.IsNullOrWhiteSpace(p.PortName))
             .Select(p => p.PortName)
-            .ToArray();
+            .ToArray() ?? Array.Empty<string>();
 
         byte? preferredSlave = preferred != null && preferred.Count > 0
             ? preferred.Values.First().SlaveAddress
@@ -121,7 +127,14 @@ public sealed class SerialDeviceDetector
                 if (claimed.Contains(port)) continue;
 
                 var remaining = devices.Where(d => !found.Contains(d)).ToArray();
-                var hit = await ScanPortAsync(port, remaining, preferred, slaves, ct);
+                // 全量扫描时多台设备共用一次串口打开，只有剩单台时才套用它的首选参数排序；
+                // 传字典会与 ScanPortAsync 的串口参数形参类型不符（HEAD 遗留编译错误）。
+                SerialConnectionParams? preferredForScan = remaining.Length == 1
+                                                           && preferred != null
+                                                           && preferred.TryGetValue(remaining[0], out var singlePreferred)
+                    ? singlePreferred
+                    : null;
+                var hit = await ScanPortAsync(port, remaining, preferredForScan, slaves, ct);
                 if (hit == null) continue;
 
                 results.Add(hit);
@@ -237,6 +250,8 @@ public sealed class SerialDeviceDetector
                 DeviceKind.Electric => await ProbeElectricAsync(channel, p, ct),
                 DeviceKind.TempHumi => await ProbeTempHumiAsync(channel, p, ct),
                 DeviceKind.Pressure => await ProbePressureAsync(channel, p, ct),
+                DeviceKind.PowerSupply => await ProbePowerSupplyAsync(channel, p, ct),
+                DeviceKind.AcPowerSource => await ProbeAcPowerSourceAsync(channel, p, ct),
                 _ => null
             };
         }
@@ -247,11 +262,13 @@ public sealed class SerialDeviceDetector
         }
     }
 
-    /// <summary>HHC-R4I4D：FC01 读 0x0010 起 4 路线圈（只读，不影响继电器状态）。</summary>
+    /// <summary>
+    /// HHC-R4I4D：FC01 读 0x0000 起 8 路线圈（手册表 2.1，通道 1 = 0x0000；只读，不影响继电器状态）。
+    /// </summary>
     private static async Task<SerialProbeResult?> ProbeIoAsync(
         ISerialProbeChannel channel, SerialConnectionParams p, CancellationToken ct)
     {
-        var request = BuildModbusFrame(p.SlaveAddress, 0x01, 0x0010, 0x0004);
+        var request = BuildModbusFrame(p.SlaveAddress, 0x01, 0x0000, 0x0008);
         var resp = await channel.ProbeBytesAsync(request, minBytes: 6, BinaryTimeoutMs, ct);
         if (resp == null || resp.Length < 6) return null;
         if (resp[0] != p.SlaveAddress || resp[1] != 0x01 || resp[2] != 0x01) return null;
@@ -329,6 +346,86 @@ public sealed class SerialDeviceDetector
             p,
             raw.Trim().Replace('\r', ' ').Replace('\n', ' '),
             $"SCPI pressure={pressure.Value:F3} kPa");
+    }
+
+    /// <summary>
+    /// 数控型直流电源：先按 Modbus RTU 读 1000 起 2 个输入寄存器（FC04），
+    /// 帧不合法再按 SCPI 查询 MEAS:VOLT? / MEAS:CURR?。所有探针都是只读命令。
+    /// </summary>
+    private static async Task<SerialProbeResult?> ProbePowerSupplyAsync(
+        ISerialProbeChannel channel, SerialConnectionParams p, CancellationToken ct)
+    {
+        var request = BuildModbusFrame(p.SlaveAddress, 0x04, 0x03E8, 0x0002);
+        var resp = await channel.ProbeBytesAsync(request, minBytes: 9, BinaryTimeoutMs, ct);
+        if (resp != null
+            && resp.Length >= 9
+            && resp[0] == p.SlaveAddress
+            && resp[1] == 0x04
+            && resp[2] == 0x04
+            && Crc16Helper.VerifyModbusCrc(resp.AsSpan(0, 9)))
+        {
+            int vRaw = (resp[3] << 8) | resp[4];
+            int iRaw = (resp[5] << 8) | resp[6];
+            if (vRaw < 0xFFFF && iRaw < 0xFFFF)
+            {
+                return new SerialProbeResult(
+                    DeviceKind.PowerSupply,
+                    p with { Protocol = PowerSupplyProtocol.ModbusRtu },
+                    Crc16Helper.BytesToHex(resp.AsSpan(0, 9)),
+                    $"FC04 Vraw={vRaw} Iraw={iRaw} (RTU)");
+            }
+        }
+
+        var voltRaw = await channel.ProbeLineAsync("MEAS:VOLT?", LineTimeoutMs, ct);
+        if (!DcPowerSupply.TryParseScpiNumber(voltRaw, out double voltage) || voltage < 0 || voltage > 2000)
+            return null;
+
+        var currRaw = await channel.ProbeLineAsync("MEAS:CURR?", LineTimeoutMs, ct);
+        if (!DcPowerSupply.TryParseScpiNumber(currRaw, out double current) || current < 0 || current > 2000)
+            return null;
+
+        return new SerialProbeResult(
+            DeviceKind.PowerSupply,
+            p with { Protocol = PowerSupplyProtocol.Scpi },
+            $"{voltRaw?.Trim()} | {currRaw?.Trim()}",
+            $"SCPI V={voltage:0.###} I={current:0.###}");
+    }
+
+    /// <summary>
+    /// PA63000 变频电源：只读 0x30 输出状态 + 0x67 频率，校验 8 字节帧、累加和与状态字节合法性。
+    /// </summary>
+    private static async Task<SerialProbeResult?> ProbeAcPowerSourceAsync(
+        ISerialProbeChannel channel, SerialConnectionParams p, CancellationToken ct)
+    {
+        var statusRequest = Pa63000AcPowerSource.BuildFrame(
+            p.SlaveAddress, Pa63000AcPowerSource.CommandRead, Pa63000AcPowerSource.OpOutputStatus, 0);
+        var statusResp = await channel.ProbeBytesAsync(statusRequest, minBytes: 8, BinaryTimeoutMs, ct);
+        if (statusResp == null
+            || !Pa63000AcPowerSource.TryParseResponse(
+                statusResp, p.SlaveAddress, Pa63000AcPowerSource.CommandRead,
+                Pa63000AcPowerSource.OpOutputStatus, out uint status))
+            return null;
+
+        // 状态 4 个字节只应为 0/1，避免其他自定义协议帧被误认成变频电源
+        if ((status & 0xFF) > 1 || ((status >> 8) & 0xFF) > 1
+            || ((status >> 16) & 0xFF) > 1 || ((status >> 24) & 0xFF) > 1)
+            return null;
+
+        var freqRequest = Pa63000AcPowerSource.BuildFrame(
+            p.SlaveAddress, Pa63000AcPowerSource.CommandRead, Pa63000AcPowerSource.OpFreq, 0);
+        var freqResp = await channel.ProbeBytesAsync(freqRequest, minBytes: 8, BinaryTimeoutMs, ct);
+        if (freqResp == null
+            || !Pa63000AcPowerSource.TryParseResponse(
+                freqResp, p.SlaveAddress, Pa63000AcPowerSource.CommandRead,
+                Pa63000AcPowerSource.OpFreq, out uint freqRaw)
+            || freqRaw > 2000)
+            return null;
+
+        return new SerialProbeResult(
+            DeviceKind.AcPowerSource,
+            p,
+            $"{Crc16Helper.BytesToHex(statusResp.AsSpan(0, 8))} | {Crc16Helper.BytesToHex(freqResp.AsSpan(0, 8))}",
+            $"PA63000 out={(status >> 24) & 1} range={(status >> 16) & 1} freq={freqRaw / 10.0:0.0}Hz");
     }
 
     private static byte[] BuildModbusFrame(byte slave, byte function, ushort address, ushort count)

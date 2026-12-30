@@ -1,4 +1,5 @@
 using OnlineTestSystem.Core.Interfaces;
+using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Hardware;
 
@@ -70,6 +71,14 @@ public class TestEngineShutdownTests
             return true; // 不可达，仅满足返回类型
         }
 
+        public Task<bool> SetAllAsync(bool on, CancellationToken ct = default) => SetAllOffAsync(ct);
+        public Task<bool> SetBitmaskAsync(int bitmask, CancellationToken ct = default) => Task.FromResult(false);
+        public Task<bool[]?> ReadOutputsAsync(CancellationToken ct = default) => Task.FromResult<bool[]?>(null);
+        public Task<bool[]?> ReadInputsAsync(CancellationToken ct = default) => Task.FromResult<bool[]?>(null);
+        public Task<bool> SetChannelModeAsync(int channel, IoChannelMode mode, CancellationToken ct = default) => Task.FromResult(false);
+        public Task<IoChannelMode?> ReadChannelModeAsync(int channel, CancellationToken ct = default) => Task.FromResult<IoChannelMode?>(null);
+        public Task<bool> SetCommTimeoutAsync(double seconds, CancellationToken ct = default) => Task.FromResult(false);
+        public Task<bool> SetInputUploadAsync(int mode, CancellationToken ct = default) => Task.FromResult(false);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

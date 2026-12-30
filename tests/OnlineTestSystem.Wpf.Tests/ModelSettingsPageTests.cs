@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using ClosedXML.Excel;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -239,6 +240,48 @@ public class ModelSettingsPageTests : IDisposable
             // Auto 在落库时必须是空串（引擎据此按实测电压自动选档）
             vm.CalibrationProfileKey = ModelSettingsViewModel.AutoCalibrationKey;
             Assert.Equal(string.Empty, vm.BuildModelFromFields().CalibrationProfileKey);
+        });
+
+    /// <summary>电池产品自动切直流；额定电压范围自动取中值作为试验电压；字段随配方落库。</summary>
+    [Fact]
+    public Task ModelSettings_BatteryVoltageRangeAndDeclaredJudgement()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            Assert.False(vm.IsBatteryProduct);
+            Assert.Equal(0, vm.PowerSupplyTypeIndex);
+
+            vm.IsBatteryProduct = true;
+            Assert.Equal(1, vm.PowerSupplyTypeIndex);
+            Assert.True(vm.ValidateModelFields(out _));
+
+            // 只填下限不合法；补上上限后自动取中值 230 V 作为试验电压
+            vm.RatedVoltageMin = 220;
+            Assert.False(vm.ValidateModelFields(out _));
+            vm.RatedVoltageMax = 240;
+            Assert.True(vm.ValidateModelFields(out _));
+            Assert.Equal(230, vm.RotateVol);
+
+            vm.DeclaredValuesParticipateInJudgement = true;
+            var model = vm.BuildModelFromFields();
+            Assert.True(model.IsBatteryProduct);
+            Assert.Equal(220, model.RatedVoltageMin);
+            Assert.Equal(240, model.RatedVoltageMax);
+            Assert.Equal(230, model.RotateVol);
+            Assert.True(model.DeclaredValuesParticipateInJudgement);
+            Assert.Equal(PowerSupplyType.Dc, model.PowerSupplyType);
+
+            await repo.SaveOrUpdateModelAsync(model);
+            var saved = await repo.GetModelByNameAsync(model.ModelName);
+            Assert.NotNull(saved);
+            Assert.True(saved!.IsBatteryProduct);
+            Assert.Equal(230, saved.RotateVol);
+            Assert.Equal(220, saved.RatedVoltageMin);
+            Assert.Equal(240, saved.RatedVoltageMax);
+            Assert.True(saved.DeclaredValuesParticipateInJudgement);
         });
 
     [Fact]
@@ -1546,7 +1589,10 @@ public class ModelSettingsPageTests : IDisposable
             var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
-            Assert.Equal(3, vm.RecipeTemplates.Count);
+            // 国标/欧标/美标模板 + 低压直流 + 空白配方
+            Assert.Equal(5, vm.RecipeTemplates.Count);
+            Assert.Contains(vm.RecipeTemplates, t => t.Key == "NEW-EU-230");
+            Assert.Contains(vm.RecipeTemplates, t => t.Key == "NEW-US-120");
             var ac220 = vm.RecipeTemplates.Single(t => t.Key == "NEW-AC-220");
             string name = vm.ApplyRecipeTemplate(ac220);
 
@@ -1571,6 +1617,118 @@ public class ModelSettingsPageTests : IDisposable
 
             vm.DismissPostSaveActivateHintCommand.Execute(null);
             Assert.False(vm.ShowPostSaveActivateHint);
+        });
+
+    /// <summary>切换适用标准自动带出默认试验条件，新字段能完整落库/回填。</summary>
+    [Fact]
+    public Task StandardSwitch_AppliesDefaultsAndRoundTrips()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            vm.StandardIndex = 2; // US
+            Assert.Equal(120, vm.RotateVol);
+            Assert.Equal(60, vm.RatedFrequencyHz);
+            Assert.Equal(FlowUnit.Cfm, vm.FlowUnit);
+            Assert.Equal("CFM", vm.FlowUnitLabel);
+            Assert.Contains("CFM", vm.FlowColumnHeader);
+            Assert.Equal("ASTM F558", vm.StandardMethodText);
+
+            vm.StandardIndex = 1; // EU
+            Assert.Equal(230, vm.RotateVol);
+            Assert.Equal(50, vm.RatedFrequencyHz);
+            Assert.Equal(FlowUnit.LiterPerSecond, vm.FlowUnit);
+
+            vm.StandardIndex = 0; // CN
+            Assert.Equal(220, vm.RotateVol);
+            Assert.Equal(50, vm.RatedFrequencyHz);
+            Assert.Equal(FlowUnit.LiterPerSecond, vm.FlowUnit);
+
+            vm.StandardIndex = 2;
+            vm.VoltageTolerancePct = 0.5;
+            vm.FrequencyTolerancePct = 0.5;
+            vm.CurrentLimitA = 15;
+            vm.SupplyModeIndex = 1;
+            vm.DeclaredInputPowerW = 650;
+            vm.DeclaredSuctionPowerW = 400;
+            vm.DeclaredEfficiencyPct = 30;
+            vm.DeclaredVerificationTolerancePct = 8;
+            var built = vm.BuildModelFromFields();
+            Assert.Equal(TestStandard.US, built.Standard);
+            Assert.Equal(FlowUnit.Cfm, built.FlowUnit);
+            Assert.Equal(60, built.RatedFrequencyHz);
+            Assert.Equal(0.5, built.VoltageTolerancePct);
+            Assert.Equal(0.5, built.FrequencyTolerancePct);
+            Assert.Equal(15, built.CurrentLimitA);
+            Assert.Equal(SupplyMode.Programmable, built.SupplyMode);
+            Assert.Equal(650, built.DeclaredInputPowerW);
+            Assert.Equal(400, built.DeclaredSuctionPowerW);
+            Assert.Equal(30, built.DeclaredEfficiencyPct);
+            Assert.Equal(8, built.DeclaredVerificationTolerancePct);
+
+            var vm2 = new ModelSettingsViewModel(repo);
+            vm2.ApplyModelToFields(built);
+            Assert.Equal(2, vm2.StandardIndex);
+            Assert.Equal(FlowUnit.Cfm, vm2.FlowUnit);
+            Assert.Equal(60, vm2.RatedFrequencyHz);
+            Assert.Equal(15, vm2.CurrentLimitA);
+            Assert.Equal(1, vm2.SupplyModeIndex);
+            Assert.Equal(650, vm2.DeclaredInputPowerW);
+            Assert.Equal(8, vm2.DeclaredVerificationTolerancePct);
+        });
+
+    /// <summary>L/s → CFM 切换必须提示并可按标准换算系数 2.11888 换算限值。</summary>
+    [Fact]
+    public Task FlowUnitSwitch_ToCfm_ConvertsLimitsByStandardFactor()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            vm.ApplyModelToFields(new VacuumModelSetting
+            {
+                ModelName = "CFM-CONV",
+                FlowUnit = FlowUnit.LiterPerSecond
+            });
+
+            var row = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            row.QLo = 10;
+            row.QHi = 100;
+
+            vm.UnitIsCfm = true;
+
+            Assert.Equal(FlowUnit.Cfm, vm.FlowUnit);
+            Assert.Equal("CFM", vm.FlowUnitLabel);
+            Assert.True(vm.ShowFlowUnitConversionHint);
+
+            vm.ConvertFlowLimitsCommand.Execute(null);
+
+            Assert.False(vm.ShowFlowUnitConversionHint);
+            Assert.Equal(Math.Round(10 * FlowUnitConverter.LiterPerSecondToCfm, 2), row.QLo, 2);
+            Assert.Equal(Math.Round(100 * FlowUnitConverter.LiterPerSecondToCfm, 2), row.QHi, 2);
+        });
+
+    /// <summary>欧标/美标模板预填对应电压、频率与风量单位。</summary>
+    [Fact]
+    public Task MarketTemplates_PrefillStandardVoltageFrequencyAndUnit()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            vm.ApplyRecipeTemplate(vm.RecipeTemplates.Single(t => t.Key == "NEW-EU-230"));
+            Assert.Equal(TestStandard.EU, vm.Standard);
+            Assert.Equal(230, vm.RotateVol);
+            Assert.Equal(50, vm.RatedFrequencyHz);
+            Assert.Equal(FlowUnit.LiterPerSecond, vm.FlowUnit);
+
+            vm.ApplyRecipeTemplate(vm.RecipeTemplates.Single(t => t.Key == "NEW-US-120"));
+            Assert.Equal(TestStandard.US, vm.Standard);
+            Assert.Equal(120, vm.RotateVol);
+            Assert.Equal(60, vm.RatedFrequencyHz);
+            Assert.Equal(FlowUnit.Cfm, vm.FlowUnit);
         });
 
     /// <summary>业务校验要一次列全，不能改一条才发现下一条。</summary>
@@ -1688,6 +1846,12 @@ public class ModelSettingsPageTests : IDisposable
         {
             var repo = new OnlineTestRepository(_factory);
             var model = await repo.GetActiveModelAsync();
+            model.Standard = TestStandard.US;
+            model.RatedFrequencyHz = 60;
+            model.FlowUnit = FlowUnit.Cfm;
+            model.SupplyMode = SupplyMode.Programmable;
+            model.DeclaredInputPowerW = 650;
+            model.DeclaredEfficiencyPct = 30;
 
             var stepLabels = TestSteps.All.ToDictionary(x => x, x => x, StringComparer.OrdinalIgnoreCase);
             var itemLabels = TestSteps.ItemOrder.ToDictionary(x => x, x => x, StringComparer.OrdinalIgnoreCase);
@@ -1707,6 +1871,16 @@ public class ModelSettingsPageTests : IDisposable
 
             Assert.True(new FileInfo(pdf).Length > 1000, "PDF 工艺卡不应为空");
             Assert.True(new FileInfo(xlsx).Length > 1000, "Excel 工艺卡不应为空");
+
+            using var workbook = new XLWorkbook(xlsx);
+            var values = workbook.Worksheet(1).CellsUsed().Select(c => c.GetString()).ToList();
+            Assert.Contains(values, v => v.Contains("ASTM F558"));
+            Assert.Contains(values, v => v.Contains("CFM"));
+            Assert.Contains(values, v => v.Contains("60 Hz"));
+            Assert.Contains(values, v => v.Contains("Programmable"));
+            Assert.Contains(values, v => v.Contains("650 W"));
+            Assert.Contains(values, v => v.Contains("30 %"));
+            Assert.Contains(values, v => v.Contains("±10%"));
         });
 
     /// <summary>
@@ -1740,6 +1914,29 @@ public class ModelSettingsPageTests : IDisposable
             };
 
             foreach (var window in windows) window.Close();
+        });
+
+    /// <summary>历史实测参考弹窗：真空度项必须按报告冻结/目标单位标注（美标 inH₂O / 公制 kPa）。</summary>
+    [Fact]
+    public Task ModelReferenceWindow_ShowsVacuumUnitFromReport()
+        => _ui.RunAsync(() =>
+        {
+            var report = new ModelReferenceReport(
+                "REF-US", 1, DateTime.Today, DateTime.Today, false,
+                new[] { new ReferenceStat(TestSteps.Open, JudgeItemKeys.Vacuum, 1, 20, 22.5, 25, 1.2) },
+                FlowUnit.Cfm, PressureUnit.InH2O);
+            var window = new ModelReferenceWindow("REF-US", report, _ => 0);
+            try
+            {
+                var list = Assert.IsType<ListBox>(window.FindName("StatList"));
+                var row = Assert.IsType<ReferenceStatRow>(list.Items[0]);
+                Assert.Contains("inH2O", row.ItemLabel);
+            }
+            finally
+            {
+                window.Close();
+            }
+            return Task.CompletedTask;
         });
 
     /// <summary>

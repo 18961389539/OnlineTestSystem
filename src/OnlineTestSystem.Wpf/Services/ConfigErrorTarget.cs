@@ -111,6 +111,8 @@ public sealed record ConfigErrorTarget(WorkbenchPage Page, string SectionKey, st
         {
             nameof(VacuumModelSetting.ModelName) => SectionKeys.ModelBasic,
             nameof(VacuumModelSetting.RotateVol) => SectionKeys.ModelBasic,
+            nameof(VacuumModelSetting.RatedVoltageMin) => SectionKeys.ModelBasic,
+            nameof(VacuumModelSetting.RatedVoltageMax) => SectionKeys.ModelBasic,
             nameof(VacuumModelSetting.CalibrationProfileKey) => SectionKeys.ModelBasic,
             nameof(VacuumModelSetting.DcVoltageThreshold) => SectionKeys.ModelOutput,
             nameof(VacuumModelSetting.DcSeriesMultiplier) => SectionKeys.ModelOutput,

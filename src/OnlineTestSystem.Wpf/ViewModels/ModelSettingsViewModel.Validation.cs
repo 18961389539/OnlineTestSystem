@@ -41,6 +41,68 @@ public partial class ModelSettingsViewModel
         if (!double.IsFinite(RotateVol) || RotateVol <= 0)
             Add(issues, Loc.T("ValRatedVoltage", "Rated Voltage must be greater than 0."), SectionKeys.ModelBasic);
 
+        // v3.6 额定电压范围：两项都填 0 表示按单值额定电压；否则必须成对有效且下限不大于上限
+        bool hasAnyVoltageRangeBound = RatedVoltageMin != 0 || RatedVoltageMax != 0;
+        if (!double.IsFinite(RatedVoltageMin) || !double.IsFinite(RatedVoltageMax)
+            || RatedVoltageMin < 0 || RatedVoltageMax < 0
+            || (hasAnyVoltageRangeBound && !(RatedVoltageMin > 0 && RatedVoltageMax >= RatedVoltageMin)))
+        {
+            Add(issues, Loc.T("ValVoltageRange", "Rated voltage range requires both bounds > 0 and min <= max."),
+                SectionKeys.ModelBasic);
+        }
+
+        if (IsBatteryProduct && PowerSupplyTypeIndex == 0)
+        {
+            Add(issues, Loc.T("ValBatteryNeedsDc", "Battery products must use the DC power supply type."),
+                SectionKeys.ModelBasic);
+        }
+
+        // 适用标准与试验电源参数（v3.5）
+        if (!double.IsFinite(RatedFrequencyHz) || RatedFrequencyHz <= 0)
+        {
+            Add(issues, Loc.T("ValRatedFrequency", "Rated frequency must be greater than 0 Hz."),
+                SectionKeys.ModelBasic);
+        }
+        else if (PowerSupplyTypeIndex == 0 && (RatedFrequencyHz < 45 || RatedFrequencyHz > 120))
+        {
+            Add(issues, Loc.T("ValRatedFrequencyRange", "AC power source supports 45-120 Hz."),
+                SectionKeys.ModelBasic);
+        }
+
+        if (!double.IsFinite(VoltageTolerancePct) || VoltageTolerancePct < 0 || VoltageTolerancePct > 20)
+            Add(issues, Loc.T("ValVoltageTolerance", "Voltage tolerance must be between 0 and 20 %."),
+                SectionKeys.ModelBasic);
+
+        if (!double.IsFinite(FrequencyTolerancePct) || FrequencyTolerancePct < 0 || FrequencyTolerancePct > 20)
+            Add(issues, Loc.T("ValFrequencyTolerance", "Frequency tolerance must be between 0 and 20 %."),
+                SectionKeys.ModelBasic);
+
+        if (!double.IsFinite(CurrentLimitA) || CurrentLimitA < 0
+            || (PowerSupplyTypeIndex == 0 && CurrentLimitA > 30))
+        {
+            Add(issues, Loc.T("ValCurrentLimit", "Current limit must be between 0 and 30 A."),
+                SectionKeys.ModelBasic);
+        }
+
+        if (PowerSupplyTypeIndex == 0 && !IsBatteryProduct && RotateVol > 300)
+            Add(issues, Loc.T("ValAcVoltageRange", "AC power source voltage must not exceed 300 V."),
+                SectionKeys.ModelBasic);
+
+        if (!double.IsFinite(DeclaredInputPowerW) || DeclaredInputPowerW < 0
+            || !double.IsFinite(DeclaredSuctionPowerW) || DeclaredSuctionPowerW < 0
+            || !double.IsFinite(DeclaredEfficiencyPct) || DeclaredEfficiencyPct < 0)
+        {
+            Add(issues, Loc.T("ValDeclaredValues", "Declared values must not be negative."),
+                SectionKeys.ModelBasic);
+        }
+
+        if (!double.IsFinite(DeclaredVerificationTolerancePct)
+            || DeclaredVerificationTolerancePct < 0 || DeclaredVerificationTolerancePct > 100)
+        {
+            Add(issues, Loc.T("ValDeclaredTolerance", "Declared verification tolerance must be between 0 and 100 %."),
+                SectionKeys.ModelBasic);
+        }
+
         // 停用步骤不参与测试：旧数据里留下的 0 不该拦住保存。
         foreach (var row in StepRows.Where(r => r.IsEnabled))
         {

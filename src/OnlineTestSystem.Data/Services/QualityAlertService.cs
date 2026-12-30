@@ -700,11 +700,11 @@ public sealed class QualityAlertService
 
     private static string UnitFor(string itemKey, VacuumModelSetting? model) => itemKey switch
     {
-        QualityStatisticsKeys.ItemFlow => (model?.UnitIsLiterPerSec ?? true) ? "L/s" : "m³/min",
+        QualityStatisticsKeys.ItemFlow => model != null ? FlowUnitConverter.Label(model.FlowUnit) : "L/s",
         QualityStatisticsKeys.ItemPower or QualityStatisticsKeys.ItemP2 => "W",
         QualityStatisticsKeys.ItemCurrent => "A",
         QualityStatisticsKeys.ItemEfficiency => "%",
-        QualityStatisticsKeys.ItemVacuum => "kPa",
+        QualityStatisticsKeys.ItemVacuum => model?.VacuumUnitLabel ?? "kPa",
         _ => string.Empty
     };
 

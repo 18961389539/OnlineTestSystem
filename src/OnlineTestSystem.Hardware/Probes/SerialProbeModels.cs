@@ -13,12 +13,20 @@ public sealed record SerialConnectionParams(
     Parity Parity = System.IO.Ports.Parity.None,
     int DataBits = 8,
     StopBits StopBits = System.IO.Ports.StopBits.One,
-    byte SlaveAddress = 0x01)
+    byte SlaveAddress = 0x01,
+    PowerSupplyProtocol Protocol = PowerSupplyProtocol.ModbusRtu)
 {
-    /// <summary>按设备既有协议默认值构造参数（218A 为两停止位，其余为一停止位）。</summary>
-    public static SerialConnectionParams FromSettings(DeviceKind kind, string portName) => kind switch
+    /// <summary>
+    /// 按设备既有协议默认值构造参数（218A 为两停止位；IO 模块按手册默认 38400，S/X 外壳型号为 9600，由自动探测覆盖）。
+    /// </summary>
+    public static SerialConnectionParams FromSettings(
+        DeviceKind kind,
+        string portName,
+        PowerSupplyProtocol protocol = PowerSupplyProtocol.ModbusRtu) => kind switch
     {
         DeviceKind.Pressure => new(portName, 9600, StopBits: System.IO.Ports.StopBits.Two),
+        DeviceKind.PowerSupply => new(portName, 9600, Protocol: protocol),
+        DeviceKind.Io => new(portName, 38400),
         _ => new(portName, 9600)
     };
 

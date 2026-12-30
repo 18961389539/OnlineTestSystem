@@ -1,0 +1,96 @@
+using System.IO;
+using Microsoft.EntityFrameworkCore;
+using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Data.Db;
+using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Hardware;
+using OnlineTestSystem.Wpf.ViewModels;
+
+namespace OnlineTestSystem.Wpf.Tests;
+
+/// <summary>
+/// 设备调试页程控电源面板：PSU / PA63000 设定、输出切换、互锁与清理兜底关断。
+/// </summary>
+[Collection(WpfCollection.Name)]
+public class DeviceDebugSupplyTests : IDisposable
+{
+    private readonly WpfDispatcherFixture _ui;
+    private readonly string _tempDir;
+    private readonly TestDbFactory _factory;
+
+    public DeviceDebugSupplyTests(WpfDispatcherFixture ui)
+    {
+        _ui = ui;
+        _tempDir = Path.Combine(Path.GetTempPath(), $"ots_debug_supply_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempDir);
+
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite($"Data Source={Path.Combine(_tempDir, "debug.db")}")
+            .Options;
+        _factory = new TestDbFactory(options);
+
+        using var db = _factory.CreateDbContext();
+        DatabaseInitializer.InitializeAsync(db).GetAwaiter().GetResult();
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_tempDir, recursive: true); } catch { }
+    }
+
+    [Fact]
+    public Task DebugSupplyPanel_TogglesPsuAndAcWithInterlockAndCleanup()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var settings = await repo.GetRuntimeSettingsAsync();
+            settings.UseMockHardware = true;
+            settings.EnablePowerSupply = true;
+            settings.EnableAcPowerSource = true;
+            await repo.SaveRuntimeSettingsAsync(settings);
+
+            await using var hw = new HardwareManager();
+            var vm = new DeviceDebugViewModel(hw, repo);
+            vm.ConfirmSupplyOutputHandler = _ => Task.FromResult(true);
+            await vm.InitializeAsync();
+
+            Assert.True(vm.IsPowerSupplyConnected);
+            Assert.True(vm.IsAcPowerSourceConnected);
+
+            vm.SupplyVoltageSetpoint = "24";
+            vm.SupplyCurrentLimit = "5";
+            await vm.ToggleSupplyCommand.ExecuteAsync("psu");
+            Assert.True(vm.IsSupplyOutputOn);
+            Assert.True(hw.MockState.PowerSupplyOutputOn);
+            Assert.False(hw.MockState.AcOutputOn);
+            Assert.Equal(24, hw.MockState.PowerSupplyVoltageSetpoint);
+            Assert.Contains("ON", vm.PowerSupplyReadout);
+
+            // 开启交流电源前必须先把 PSU 输出断开（互锁）
+            vm.SupplyVoltageSetpoint = "230";
+            vm.SupplyFrequencySetpoint = "50";
+            vm.SupplyCurrentLimit = "10";
+            await vm.ToggleSupplyCommand.ExecuteAsync("ac");
+            Assert.True(hw.MockState.AcOutputOn);
+            Assert.False(hw.MockState.PowerSupplyOutputOn);
+            Assert.Equal(230, hw.MockState.AcVoltageSetpoint);
+            Assert.Equal(50, hw.MockState.AcFrequencySetpoint);
+            Assert.Contains("ON", vm.AcPowerSourceReadout);
+
+            await vm.ToggleSupplyCommand.ExecuteAsync("ac");
+            Assert.False(vm.IsSupplyOutputOn);
+            Assert.False(hw.MockState.AcOutputOn);
+
+            // 离开调试页时 CleanupAsync 必须兜底关闭仍开启的输出
+            await vm.ToggleSupplyCommand.ExecuteAsync("psu");
+            Assert.True(vm.IsSupplyOutputOn);
+            await vm.CleanupAsync();
+            Assert.False(hw.MockState.PowerSupplyOutputOn);
+            Assert.False(vm.IsSupplyOutputOn);
+        });
+
+    private sealed class TestDbFactory(DbContextOptions<AppDbContext> options) : IDbContextFactory<AppDbContext>
+    {
+        public AppDbContext CreateDbContext() => new(options);
+    }
+}

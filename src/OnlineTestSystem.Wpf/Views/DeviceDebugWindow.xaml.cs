@@ -21,7 +21,7 @@ public partial class DeviceDebugWindow : Window
         vm.ConfirmChannelChangeHandler = (channel, on) =>
             Dispatcher.InvokeAsync(() =>
             {
-                string label = Application.Current?.TryFindResource($"LblCh{channel}") as string ?? $"Channel {channel}";
+                string label = _vm.GetChannelLabel(channel);
                 string action = Application.Current?.TryFindResource(on ? "BtnOpen" : "BtnClose") as string ?? (on ? "ON" : "OFF");
                 string body = Loc.T("MsgDebugChannelBody", "Confirm: {0} (channel {1}) - {2}? This will drive the output physically.");
                 string title = Loc.T("MsgDebugChannelTitle", "Confirm channel action");
@@ -34,19 +34,41 @@ public partial class DeviceDebugWindow : Window
                     MessageBoxResult.No) == MessageBoxResult.Yes;
             }).Task;
 
+        vm.ConfirmSupplyOutputHandler = _ =>
+            Dispatcher.InvokeAsync(() =>
+            {
+                string body = Loc.T("MsgDebugSupplyConfirmBody",
+                    "Confirm: turn ON the programmable supply output? This will energize the product.");
+                string title = Loc.T("MsgDebugSupplyConfirmTitle", "Confirm supply output");
+                return UiNotifier.ShowDialog(
+                    this,
+                    body,
+                    title,
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No) == MessageBoxResult.Yes;
+            }).Task;
+
         Closing += OnWindowClosing;
         Loaded += async (_, _) => await vm.InitializeAsync();
     }
 
     private void OnWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (_vm.Channel1State != DebugChannelState.On && _vm.Channel2State != DebugChannelState.On)
+        bool cylinderOn = _vm.IsCylinderChannelOn();
+        bool supplyOn = _vm.IsSupplyOutputOn;
+        if (!cylinderOn && !supplyOn)
             return;
 
+        bool supplyOnly = supplyOn && !cylinderOn;
         var result = UiNotifier.ShowDialog(
             this,
-            Loc.T("MsgDebugExitBody", "Cylinder channel is still ON. Make sure the bench is safe before leaving this window."),
-            Loc.T("MsgDebugExitTitle", "Cylinder still on"),
+            Loc.T(supplyOnly ? "MsgDebugSupplyExitBody" : "MsgDebugExitBody",
+                supplyOnly
+                    ? "Programmable supply output is still ON. Turn it off before leaving this window."
+                    : "Cylinder channel is still ON. Make sure the bench is safe before leaving this window."),
+            Loc.T(supplyOnly ? "MsgDebugSupplyExitTitle" : "MsgDebugExitTitle",
+                supplyOnly ? "Supply output still on" : "Cylinder still on"),
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning,
             MessageBoxResult.No);

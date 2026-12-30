@@ -39,13 +39,31 @@ public class TestPlanTests
     [Fact]
     public void Channels_MatchLegacyEngineBitForBit()
     {
-        // 这几个组合是从旧版 VB 引擎逐位搬过来的，不能凭直觉「修正」：
-        // Eta2 与 Open 同为 1 关 2 通；Eta3 会额外动到 3/4 路。
-        Assert.Equal([(1, false), (2, true)], TestSteps.Channels(TestSteps.Open));
-        Assert.Equal([(1, true), (2, false)], TestSteps.Channels(TestSteps.Eta1));
-        Assert.Equal([(1, false), (2, true)], TestSteps.Channels(TestSteps.Eta2));
-        Assert.Equal([(1, false), (2, false), (3, false), (4, true)], TestSteps.Channels(TestSteps.Eta3));
-        Assert.Equal([(1, true), (2, true)], TestSteps.Channels(TestSteps.Vac));
+        // 默认 8 进 8 出接线：Y3 全开气缸、Y4 效率气缸、Y6 绿灯、Y7 红灯。
+        // 旧版引擎 1/2/3/4 路的动作逐位映射到 3/4/7/6：
+        // Eta2 与 Open 同为 Y3 关 Y4 通；Eta3 会额外动到红灯关、绿灯通。
+        Assert.Equal([(3, false), (4, true)], TestSteps.Channels(TestSteps.Open));
+        Assert.Equal([(3, true), (4, false)], TestSteps.Channels(TestSteps.Eta1));
+        Assert.Equal([(3, false), (4, true)], TestSteps.Channels(TestSteps.Eta2));
+        Assert.Equal([(3, false), (4, false), (7, false), (6, true)], TestSteps.Channels(TestSteps.Eta3));
+        Assert.Equal([(3, true), (4, true)], TestSteps.Channels(TestSteps.Vac));
+    }
+
+    [Fact]
+    public void Channels_FollowCustomIoChannelMapping()
+    {
+        var map = new IoChannelMapping
+        {
+            OpenCylinder = 1,
+            EtaCylinder = 2,
+            GreenLight = 3,
+            RedLight = 4
+        };
+
+        Assert.Equal([(1, false), (2, true)], TestSteps.Channels(TestSteps.Open, map));
+        Assert.Equal([(1, true), (2, false)], TestSteps.Channels(TestSteps.Eta1, map));
+        Assert.Equal([(1, false), (2, false), (4, false), (3, true)], TestSteps.Channels(TestSteps.Eta3, map));
+        Assert.Equal([(1, true), (2, true)], TestSteps.Channels(TestSteps.Vac, map));
     }
 
     [Fact]

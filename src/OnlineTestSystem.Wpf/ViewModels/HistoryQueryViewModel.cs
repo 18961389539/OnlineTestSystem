@@ -54,6 +54,19 @@ public partial class HistoryQueryViewModel : ObservableObject
     [ObservableProperty] private int _visibleOkCount;
     [ObservableProperty] private int _visibleNgCount;
     [ObservableProperty] private bool _filterNgOnly;
+
+    /// <summary>标准筛选下拉索引：0 = 全部，1 = CN，2 = EU，3 = US。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StandardFilterCode))]
+    private int _standardFilterIndex;
+
+    public string? StandardFilterCode => StandardFilterIndex switch
+    {
+        1 => "CN",
+        2 => "EU",
+        3 => "US",
+        _ => null
+    };
     [ObservableProperty] private bool _hasQualityDrilldown;
     [ObservableProperty] private string _qualityDrilldownText = string.Empty;
     [ObservableProperty] private bool _isNgOnlyLocked;
@@ -298,6 +311,7 @@ public partial class HistoryQueryViewModel : ObservableObject
             FromDate = DateTime.Today.AddDays(-6);
             ToDate = DateTime.Today;
             FilterNgOnly = false;
+            StandardFilterIndex = 0;
             RecordFilter = string.Empty;
             ExportAllMatching = false;
             Records.Clear();
@@ -330,8 +344,8 @@ public partial class HistoryQueryViewModel : ObservableObject
         };
         string? kw = string.IsNullOrWhiteSpace(Keyword) ? null : Keyword.Trim();
 
-        // 空关键词、未勾选时间范围且未勾选仅看 NG 时，明确提示而不是静默查全部。
-        if (kw == null && !UseTimeRange && !FilterNgOnly)
+        // 空关键词、未勾选时间范围、未勾选仅看 NG 且未选标准时，明确提示而不是静默查全部。
+        if (kw == null && !UseTimeRange && !FilterNgOnly && StandardFilterCode == null)
         {
             SetStatus(Loc.T("MsgQueryNeedConditionNg", "Enter a keyword, enable the time range, or enable NG-only."), isError: true);
             HasQueried = false;
@@ -361,7 +375,8 @@ public partial class HistoryQueryViewModel : ObservableObject
             Keyword: kw,
             FromInclusive: UseTimeRange ? FromDate.Date : null,
             ToExclusive: UseTimeRange ? ToDate.Date.AddDays(1) : null,
-            Result: FilterNgOnly ? "NG" : null);
+            Result: FilterNgOnly ? "NG" : null,
+            Standard: StandardFilterCode);
         await ExecuteQueryAsync(query);
     }
 
@@ -441,6 +456,13 @@ public partial class HistoryQueryViewModel : ObservableObject
             FromDate = request.FromInclusive.Date;
             ToDate = request.ToExclusive.AddTicks(-1).Date;
             FilterNgOnly = string.Equals(request.Result, "NG", StringComparison.OrdinalIgnoreCase);
+            StandardFilterIndex = request.Standard?.Trim().ToUpperInvariant() switch
+            {
+                "CN" => 1,
+                "EU" => 2,
+                "US" => 3,
+                _ => 0
+            };
             RecordFilter = string.Empty;
             QualityDrilldownText = BuildQualityDrilldownText(request);
 
@@ -453,7 +475,8 @@ public partial class HistoryQueryViewModel : ObservableObject
                 ItemKey: request.ItemKey,
                 ItemMustBeNg: request.ItemMustBeNg,
                 SpecVersionKey: request.SpecVersionKey,
-                LegacySpecOnly: request.LegacySpecOnly);
+                LegacySpecOnly: request.LegacySpecOnly,
+                Standard: string.IsNullOrWhiteSpace(request.Standard) ? null : request.Standard.Trim());
             await ExecuteQueryAsync(query, ct);
         }
         finally
@@ -535,6 +558,8 @@ public partial class HistoryQueryViewModel : ObservableObject
             parts.Add(Loc.F("QaDrillModel", "Model {0}", request.ModelName));
         if (request.LineNum.HasValue)
             parts.Add(Loc.F("QaDrillLine", "Line {0}", request.LineNum.Value));
+        if (!string.IsNullOrWhiteSpace(request.Standard))
+            parts.Add(Loc.F("QaDrillStandard", "Standard {0}", request.Standard.Trim()));
         if (!string.IsNullOrWhiteSpace(request.Result))
             parts.Add(Loc.F("QaDrillResult", "Result {0}", request.Result));
         if (!string.IsNullOrWhiteSpace(request.ItemKey))
@@ -661,7 +686,7 @@ public partial class HistoryQueryViewModel : ObservableObject
             return null;
         }
 
-        string template = Path.Combine(AppContext.BaseDirectory, "Report", "IEC.xlsx");
+        string reportDirectory = Path.Combine(AppContext.BaseDirectory, "Report");
         // 默认导出到可写目录（App 启动时解析）；单测等未启动 App 的场景回退到安装目录下的 Exports。
         string exportDir = string.IsNullOrWhiteSpace(App.ExportDirectory)
             ? Path.Combine(AppContext.BaseDirectory, "Exports")
@@ -669,6 +694,7 @@ public partial class HistoryQueryViewModel : ObservableObject
         Directory.CreateDirectory(exportDir);
         string target = customSavePath ?? Path.Combine(exportDir, $"{DateTime.Now:yyyyMMddHHmmss}.xlsx");
         string sheetName = Loc.T("XlsxSheetRawRecords", "Raw Records");
+        string astmRawSheetName = Loc.T("XlsxSheetAstmRawRecords", "ASTM Raw Records");
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _exportCts = linked;
@@ -698,7 +724,7 @@ public partial class HistoryQueryViewModel : ObservableObject
                 if (list.Count == 0) return list;
                 linked.Token.ThrowIfCancellationRequested();
                 UpdateExportProgress(60, Loc.F("MsgExportWriting", "Writing {0} record(s) to Excel...", list.Count));
-                _exporter.ExportRecords(list, template, target, sheetName);
+                _exporter.ExportRecordsRouted(list, reportDirectory, target, sheetName, astmRawSheetName);
                 return list;
             }, linked.Token);
 

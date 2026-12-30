@@ -55,7 +55,34 @@ public static class ReportTextsProvider
         UnitWatt: Loc.T("RptUnitWatt", "W"),
         UnitAmp: Loc.T("RptUnitAmp", "A"),
         UnitPercent: Loc.T("RptUnitPercent", "%"),
-        UnitKpa: Loc.T("RptUnitKpa", "kPa"));
+        UnitKpa: Loc.T("RptUnitKpa", "kPa"),
+        ItemAirWatts: Loc.T("RptItemAirWatts", "Air watts"),
+        UnitInH2O: Loc.T("RptUnitInH2O", "inH2O"),
+        UnitAirWatt: Loc.T("RptUnitAirWatt", "AW"),
+        Standard: Loc.T("RptStandard", "Standard"),
+        Supply: Loc.T("RptSupply", "Test supply"),
+        DeclaredTitle: Loc.T("RptDeclaredTitle", "Declared value verification"),
+        DeclaredInputPower: Loc.T("RptDeclaredInputPower", "Input power"),
+        DeclaredSuctionPower: Loc.T("RptDeclaredSuctionPower", "Suction power"),
+        DeclaredEfficiency: Loc.T("RptDeclaredEfficiency", "Efficiency"),
+        DeclaredMeasured: Loc.T("RptDeclaredMeasured", "Measured"),
+        DeclaredValue: Loc.T("RptDeclaredValue", "Declared"),
+        DeclaredAllowed: Loc.T("RptDeclaredAllowed", "Allowed"),
+        DeclaredOk: Loc.T("RptDeclaredOk", "OK"),
+        DeclaredFail: Loc.T("RptDeclaredFail", "FAIL"),
+        SupplyRelay: Loc.T("RptSupplyRelay", "relay"),
+        SupplyMaxVoltageDeviation: Loc.T("RptSupplyMaxVoltageDeviation", "max ΔV"),
+        SupplyMaxFrequencyDeviation: Loc.T("RptSupplyMaxFrequencyDeviation", "max Δf"),
+        SupplyWithinTolerance: Loc.T("RptSupplyWithinTolerance", "within tolerance"),
+        SupplyOutOfTolerance: Loc.T("RptSupplyOutOfTolerance", "OUT OF TOLERANCE"),
+        SupplySerialNumber: Loc.T("RptSupplySerialNumber", "SN"),
+        BatteryProduct: Loc.T("RptBatteryProduct", "Battery product"),
+        BatteryProductYes: Loc.T("RptYes", "Yes"),
+        RatedVoltage: Loc.T("LblRatedVoltage", "Rated voltage"),
+        SupplyBatterySubstitute: Loc.T("RptSupplyBatterySubstitute", "PSU battery substitute"),
+        DeclaredInJudgementNote: Loc.T(
+            "RptDeclaredInJudgementNote",
+            "Declared values are included in the OK/NG judgement."));
 
     public static string SoftwareVersion
         => typeof(App).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";

@@ -32,6 +32,8 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
             page.UpdateLayout();
 
             Assert.Equal(4, viewModel.GroupOptions.Count);
+            Assert.Equal(4, viewModel.StandardOptions.Count);
+            Assert.Equal(string.Empty, viewModel.SelectedStandard?.Value);
             Assert.True(viewModel.HasData);
             Assert.Equal("10", viewModel.TotalText);
             Assert.Equal("80.0%", viewModel.YieldText);
@@ -295,6 +297,7 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
             Assert.Equal(QualityDrilldownSource.Bucket, request.Source);
             Assert.Equal(new DateTime(2026, 12, 4, 8, 0, 0), request.FromInclusive);
             Assert.Equal(new DateTime(2026, 12, 5, 8, 0, 0), request.ToExclusive);
+            Assert.Equal("US", request.Standard);
 
             await viewModel.DrillDownNgReasonCommand.ExecuteAsync(viewModel.NgReasons[0]);
             Assert.NotNull(request);
@@ -302,6 +305,7 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
             Assert.Equal("NG", request.Result);
             Assert.Equal(QualityStatisticsKeys.ItemFlow, request.ItemKey);
             Assert.True(request.ItemMustBeNg);
+            Assert.Equal("US", request.Standard);
 
             await viewModel.DrillDownCapabilityCommand.ExecuteAsync(Assert.Single(viewModel.Capability));
             Assert.NotNull(request);
@@ -309,6 +313,7 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
             Assert.Equal("C3003-B3", request.ModelName);
             Assert.Equal("SPEC-1", request.SpecVersionKey);
             Assert.False(request.LegacySpecOnly);
+            Assert.Equal("US", request.Standard);
 
             var alertStart = new DateTime(2026, 12, 4, 9, 0, 0);
             var alert = new QualityAlert
@@ -330,6 +335,7 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
             Assert.NotNull(request);
             Assert.Equal(QualityDrilldownSource.Alert, request.Source);
             Assert.Equal("NG", request.Result);
+            Assert.Equal("US", request.Standard);
             Assert.Equal(alertStart, request.FromInclusive);
             Assert.True(request.ToExclusive > alert.WindowEnd);
         });
@@ -435,7 +441,8 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
                 Previous: new QualityPeriodMetrics(
                     start.AddDays(-7), start.AddDays(-6), 8, 6, 2, 1.00, 34, 1),
                 YearAgo: new QualityPeriodMetrics(
-                    new DateTime(2025, 12, 4), new DateTime(2025, 12, 5), 10, 10, 0, 1.80, 28, 1))
+                    new DateTime(2025, 12, 4), new DateTime(2025, 12, 5), 10, 10, 0, 1.80, 28, 1)),
+            Standard = "US"
         };
     }
 

@@ -163,7 +163,10 @@ public sealed class DiagnosticsExporter
         sb.AppendLine();
         sb.AppendLine("Active model : " + settings.ActiveModelName);
         sb.AppendLine("Ports        : 4I4D=" + settings.Com4I4D + "  218A=" + settings.Com218A
-                      + "  871XC=" + settings.Com871XC + "  BDSWL=" + settings.ComDwsp);
+                      + "  871XC=" + settings.Com871XC + "  BDSWL=" + settings.ComDwsp
+                      + "  PSU=" + settings.ComPowerSupply + (settings.EnablePowerSupply ? " (" + settings.PowerSupplyProtocol + ")" : " (disabled)")
+                      + "  PA63000=" + settings.ComAcPowerSource + (settings.EnableAcPowerSource ? "" : " (disabled)"));
+        sb.AppendLine("IO map       : " + (string.IsNullOrWhiteSpace(settings.IoChannelMapJson) ? "default" : settings.IoChannelMapJson));
         sb.AppendLine("Mock         : " + settings.UseMockHardware);
         sb.AppendLine("AutoReconnect: " + settings.AutoReconnect);
         sb.AppendLine("AutoBackup   : " + settings.AutoBackup + " (keep " + settings.BackupRetention + ")");

@@ -25,7 +25,20 @@ public sealed record RecipeCraftCardTexts(
     string Yes,
     string No,
     IReadOnlyDictionary<string, string> StepLabels,
-    IReadOnlyDictionary<string, string> ItemLabels);
+    IReadOnlyDictionary<string, string> ItemLabels,
+    string Standard = "Standard",
+    string Frequency = "Frequency",
+    string Supply = "Supply",
+    string VoltageTolerance = "Voltage tolerance",
+    string FrequencyTolerance = "Frequency tolerance",
+    string Declared = "Declared values",
+    string DeclaredInputPower = "Declared input power",
+    string DeclaredSuctionPower = "Declared suction power",
+    string DeclaredEfficiency = "Declared efficiency",
+    string DeclaredTolerance = "Declared tolerance",
+    string SupplyAuto = "Auto",
+    string SupplyProgrammable = "Programmable",
+    string SupplyRelay = "Relay");
 
 /// <summary>
 /// 单配方工艺卡：把步骤流程、孔板、分步限值与口径排版成一页可张贴/签字的确认单。
@@ -56,8 +69,11 @@ public sealed class RecipeCraftCardGenerator
                 {
                     col.Item().Text(texts.Title).FontSize(18).Bold();
                     col.Item().PaddingTop(5).Text(
-                        $"{texts.Model}: {model.ModelName}    {texts.Line}: {model.LineNum}    {texts.Voltage}: {model.RotateVol:0.#} V");
-                    col.Item().Text($"{texts.FlowUnit}: {(model.UnitIsLiterPerSec ? "L/s" : "m³/min")}");
+                        $"{texts.Model}: {model.ModelName}    {texts.Line}: {model.LineNum}    {texts.Voltage}: {model.RotateVol:0.#} V    {texts.Frequency}: {model.RatedFrequencyHz:0.#} Hz");
+                    col.Item().Text(StandardLine(model, texts));
+                    col.Item().Text(SupplyLine(model, texts));
+                    string? declared = DeclaredLine(model, texts);
+                    if (declared != null) col.Item().Text(declared);
                 });
 
                 page.Content().PaddingVertical(10).Column(col =>
@@ -132,8 +148,18 @@ public sealed class RecipeCraftCardGenerator
         sheet.Cell(r, 5).Value = $"{texts.Voltage}: {model.RotateVol:0.#} V";
         r++;
 
-        sheet.Cell(r, 1).Value = $"{texts.FlowUnit}: {(model.UnitIsLiterPerSec ? "L/s" : "m³/min")}";
+        sheet.Cell(r, 1).Value = $"{texts.Frequency}: {model.RatedFrequencyHz:0.#} Hz";
+        sheet.Cell(r, 3).Value = StandardLine(model, texts);
+        sheet.Cell(r, 5).Value = SupplyLine(model, texts);
         r++;
+
+        string? declared = DeclaredLine(model, texts);
+        if (declared != null)
+        {
+            sheet.Cell(r, 1).Value = declared;
+            sheet.Range(r, 1, r, 6).Merge();
+            r++;
+        }
 
         sheet.Cell(r, 1).Value = FlowText(model, texts);
         sheet.Range(r, 1, r, 6).Merge();
@@ -220,6 +246,43 @@ public sealed class RecipeCraftCardGenerator
         if (!limit.IsJudged(itemKey)) return;
         string label = texts.ItemLabels.GetValueOrDefault(itemKey, itemKey);
         parts.Add($"{label} {lo:0.##}~{hi:0.##}");
+    }
+
+    /// <summary>适用标准（方法名）与风量单位：现场按工艺卡核对测试口径。</summary>
+    private static string StandardLine(VacuumModelSetting model, RecipeCraftCardTexts texts)
+        => $"{texts.Standard}: {TestStandardCatalog.Get(model.Standard).MethodName}    " +
+           $"{texts.FlowUnit}: {FlowUnitConverter.Label(model.FlowUnit)}";
+
+    /// <summary>供电方式与电压/频率容差。</summary>
+    private static string SupplyLine(VacuumModelSetting model, RecipeCraftCardTexts texts)
+    {
+        string mode = model.SupplyMode switch
+        {
+            SupplyMode.Programmable => texts.SupplyProgrammable,
+            SupplyMode.Relay => texts.SupplyRelay,
+            _ => texts.SupplyAuto
+        };
+        return $"{texts.Supply}: {mode}    " +
+               $"{texts.VoltageTolerance}: ±{model.VoltageTolerancePct:0.##}%    " +
+               $"{texts.FrequencyTolerance}: ±{model.FrequencyTolerancePct:0.##}%";
+    }
+
+    /// <summary>欧标生态设计申报值；未配置任何申报值时返回 null（工艺卡不出该行）。</summary>
+    private static string? DeclaredLine(VacuumModelSetting model, RecipeCraftCardTexts texts)
+    {
+        var parts = new List<string>();
+        if (model.DeclaredInputPowerW > 0)
+            parts.Add($"{texts.DeclaredInputPower} {model.DeclaredInputPowerW:0.##} W");
+        if (model.DeclaredSuctionPowerW > 0)
+            parts.Add($"{texts.DeclaredSuctionPower} {model.DeclaredSuctionPowerW:0.##} W");
+        if (model.DeclaredEfficiencyPct > 0)
+            parts.Add($"{texts.DeclaredEfficiency} {model.DeclaredEfficiencyPct:0.##} %");
+        if (parts.Count == 0) return null;
+
+        string line = $"{texts.Declared}: {string.Join(" · ", parts)}";
+        if (model.DeclaredVerificationTolerancePct > 0)
+            line += $"    {texts.DeclaredTolerance}: ±{model.DeclaredVerificationTolerancePct:0.##}%";
+        return line;
     }
 
     private static string FlowText(VacuumModelSetting model, RecipeCraftCardTexts texts)

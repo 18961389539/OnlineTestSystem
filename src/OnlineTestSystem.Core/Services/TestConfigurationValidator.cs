@@ -30,8 +30,27 @@ public static class TestConfigurationValidator
         ValidatePositive(model.VacTime, nameof(model.VacTime), model.ModelName);
         ValidatePositive(model.OpenHosize, nameof(model.OpenHosize), model.ModelName);
         ValidatePositive(model.PHosize, nameof(model.PHosize), model.ModelName);
-        ValidatePositive(model.RotateVol, nameof(model.RotateVol), model.ModelName);
+        ValidatePositive(model.EffectiveTestVoltage, nameof(model.RotateVol), model.ModelName);
         ValidatePositive(model.DcVoltageThreshold, nameof(model.DcVoltageThreshold), model.ModelName);
+        ValidatePositive(model.RatedFrequencyHz, nameof(model.RatedFrequencyHz), model.ModelName);
+        if (!double.IsFinite(model.RatedVoltageMin) || !double.IsFinite(model.RatedVoltageMax)
+            || model.RatedVoltageMin < 0 || model.RatedVoltageMax < 0
+            || ((model.RatedVoltageMin > 0 || model.RatedVoltageMax > 0) && !model.HasRatedVoltageRange))
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                $"Model '{model.ModelName}' has an invalid rated voltage range.",
+                model.ModelName, nameof(model.RatedVoltageMin));
+        if (!double.IsFinite(model.VoltageTolerancePct) || model.VoltageTolerancePct < 0
+            || !double.IsFinite(model.FrequencyTolerancePct) || model.FrequencyTolerancePct < 0)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                $"Model '{model.ModelName}' has an invalid supply tolerance.",
+                model.ModelName, nameof(model.VoltageTolerancePct));
+        if (!double.IsFinite(model.CurrentLimitA) || model.CurrentLimitA < 0)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                $"Model '{model.ModelName}' has an invalid current limit.",
+                model.ModelName, nameof(model.CurrentLimitA));
 
         // 步骤专属参数只在该步骤启用时才有意义：旧版配置或历史配方可能保留
         // Eta2/Eta3 的 0 值。未启用时这是合法占位；启用时必须由页面或配置导入提供有效值。

@@ -168,7 +168,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
             await vm.InitializeAsync();
             vm.SerialNumber = "42";
-            hardware.MockState.Channel1Closed = true;
+            hardware.MockState.OpenCylinderOn = true;
             engine.StartMonitor();
 
             await lifetime.PrepareForExitAsync();
@@ -176,7 +176,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             Assert.True(lifetime.IsPrepared);
             Assert.False(engine.IsTesting);
             Assert.False(hardware.IO.IsConnected);
-            Assert.False(hardware.MockState.Channel1Closed);
+            Assert.False(hardware.MockState.OpenCylinderOn);
             await using (var db = factory.CreateDbContext())
                 Assert.Equal("42", (await db.ShiftStatistics.SingleAsync()).SerialNumber);
         });

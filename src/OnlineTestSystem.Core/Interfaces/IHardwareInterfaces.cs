@@ -7,8 +7,36 @@ public interface IIOController : IAsyncDisposable
     bool IsConnected { get; }
     Task ConnectAsync(string portName, CancellationToken ct = default);
     Task DisconnectAsync();
+
+    /// <summary>写单个线圈开关输出通道 1~8（Y1~Y8，FC05）。</summary>
     Task<bool> SetChannelAsync(int channel, bool on, CancellationToken ct = default);
+
+    /// <summary>批量全关（FC0F 写 8 路线圈，并用 FC01 回读确认）。</summary>
     Task<bool> SetAllOffAsync(CancellationToken ct = default);
+
+    /// <summary>批量全开/全关（FC0F 写 8 路线圈，并用 FC01 回读确认）。</summary>
+    Task<bool> SetAllAsync(bool on, CancellationToken ct = default);
+
+    /// <summary>按位控制输出通道 1~8（保持寄存器 0x0035，低 8 位有效）。</summary>
+    Task<bool> SetBitmaskAsync(int bitmask, CancellationToken ct = default);
+
+    /// <summary>读 8 路线圈（输出 Y1~Y8）实际状态（FC01）。</summary>
+    Task<bool[]?> ReadOutputsAsync(CancellationToken ct = default);
+
+    /// <summary>读 8 路离散输入（X1~X8）实际状态（FC02）。</summary>
+    Task<bool[]?> ReadInputsAsync(CancellationToken ct = default);
+
+    /// <summary>设置通道工作模式（FC06 写保持寄存器 0x0096 + 通道偏移）。</summary>
+    Task<bool> SetChannelModeAsync(int channel, IoChannelMode mode, CancellationToken ct = default);
+
+    /// <summary>读通道工作模式（FC03 读保持寄存器 0x0096 + 通道偏移）。</summary>
+    Task<IoChannelMode?> ReadChannelModeAsync(int channel, CancellationToken ct = default);
+
+    /// <summary>通讯超时检测（保持寄存器 0x0030，N×0.1s，0 关闭）。</summary>
+    Task<bool> SetCommTimeoutAsync(double seconds, CancellationToken ct = default);
+
+    /// <summary>输入主动上传（保持寄存器 0x0031：0 关闭，1 变化上传，&gt;1 间隔 (N-1)×0.01s）。</summary>
+    Task<bool> SetInputUploadAsync(int mode, CancellationToken ct = default);
 }
 
 public interface IPressureMeter : IAsyncDisposable
@@ -34,4 +62,40 @@ public interface ITempHumiSensor : IAsyncDisposable
     Task ConnectAsync(string portName, CancellationToken ct = default);
     Task DisconnectAsync();
     Task<EnvironmentReading?> ReadAsync(CancellationToken ct = default);
+}
+
+/// <summary>
+/// 数控型直流电源：读输出电压/电流/状态，设定电压/电流，控制输出开关与过压过流保护。
+/// 具体走 Modbus RTU 还是 SCPI 由实现类按配置决定，接口层不感知。
+/// </summary>
+public interface IPowerSupply : IAsyncDisposable
+{
+    bool IsConnected { get; }
+    Task ConnectAsync(string portName, CancellationToken ct = default);
+    Task DisconnectAsync();
+    Task<PowerSupplyReading?> ReadAsync(CancellationToken ct = default);
+    Task<bool> SetVoltageAsync(double voltage, CancellationToken ct = default);
+    Task<bool> SetCurrentAsync(double current, CancellationToken ct = default);
+    Task<bool> ApplyAsync(double voltage, double current, CancellationToken ct = default);
+    Task<bool> SetOutputAsync(bool on, CancellationToken ct = default);
+    Task<bool> SetProtectionAsync(double overVoltage, double overCurrent, CancellationToken ct = default);
+}
+
+/// <summary>
+/// PA63000 系列变频电源（自定义 8 字节帧协议，RS232）：
+/// 读输出状态与测量量，设定频率/电压/最大电流，控制输出开关与清除故障。
+/// </summary>
+public interface IAcPowerSource : IAsyncDisposable
+{
+    bool IsConnected { get; }
+    Task ConnectAsync(string portName, CancellationToken ct = default);
+    Task DisconnectAsync();
+    Task<AcPowerReading?> ReadAsync(CancellationToken ct = default);
+    Task<bool> SetFrequencyAsync(double hertz, CancellationToken ct = default);
+    Task<bool> SetVoltageAsync(double volts, CancellationToken ct = default);
+    Task<bool> SetHighRangeVoltageAsync(double volts, CancellationToken ct = default);
+    Task<bool> SetMaxCurrentAsync(double amps, CancellationToken ct = default);
+    Task<bool> SetOutputAsync(bool on, CancellationToken ct = default);
+    Task<bool> ClearFaultAsync(CancellationToken ct = default);
+    Task<uint?> ReadSerialNumberAsync(CancellationToken ct = default);
 }

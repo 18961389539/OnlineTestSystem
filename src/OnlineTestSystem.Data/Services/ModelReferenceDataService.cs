@@ -21,7 +21,9 @@ public sealed record ModelReferenceReport(
     DateTime? Oldest,
     DateTime? Newest,
     bool UnitIsLiterPerSec,
-    IReadOnlyList<ReferenceStat> Stats);
+    IReadOnlyList<ReferenceStat> Stats,
+    FlowUnit? FlowUnit = null,
+    PressureUnit? VacuumUnit = null);
 
 /// <summary>
 /// 从最近 N 台实测记录里汇总各步骤/指标的 Min/Mean/Max/σ。
@@ -44,7 +46,9 @@ public sealed class ModelReferenceDataService
         await using var db = await _factory.CreateDbContextAsync(ct);
         var model = await db.VacuumSettings.AsNoTracking()
             .FirstOrDefaultAsync(x => x.ModelName == modelName, ct);
-        bool targetLiterPerSec = model?.UnitIsLiterPerSec ?? true;
+        var targetUnit = model?.FlowUnit ?? FlowUnit.LiterPerSecond;
+        var targetVacuumUnit = model?.VacuumUnit ?? PressureUnit.KPa;
+        bool targetLiterPerSec = targetUnit == FlowUnit.LiterPerSecond;
 
         var records = await db.TestRecords.AsNoTracking()
             .Where(x => x.ModelName == modelName)
@@ -58,7 +62,7 @@ public sealed class ModelReferenceDataService
             foreach (string item in TestSteps.ItemOrder)
             {
                 var values = records
-                    .Select(r => ReadValue(r, step, item, targetLiterPerSec))
+                    .Select(r => ReadValue(r, step, item, targetUnit, targetVacuumUnit))
                     .Where(v => v is > 0 && double.IsFinite(v.Value))
                     .Select(v => v!.Value)
                     .ToList();
@@ -84,10 +88,28 @@ public sealed class ModelReferenceDataService
             records.Count == 0 ? null : records.Min(x => x.AddTime),
             records.Count == 0 ? null : records.Max(x => x.AddTime),
             targetLiterPerSec,
-            stats);
+            stats,
+            targetUnit,
+            targetVacuumUnit);
     }
 
-    private static double? ReadValue(TestRecord r, string step, string item, bool targetLiterPerSec)
+    /// <summary>记录真空度的单位：优先取冻结快照的标准，老记录回退记录列（默认 CN → kPa）。</summary>
+    private static PressureUnit RecordVacuumUnit(TestRecord record)
+    {
+        var standard = TestStandardCatalog.Parse(
+            SpecSnapshot.TryParse(record.SpecSnapshotJson)?.Standard ?? record.Standard);
+        return TestStandardCatalog.VacuumUnit(standard);
+    }
+
+    private static FlowUnit ParseRecordFlowUnit(string? label)
+    {
+        if (string.Equals(label, "CFM", StringComparison.OrdinalIgnoreCase)) return FlowUnit.Cfm;
+        if (string.Equals(label, "m³/min", StringComparison.OrdinalIgnoreCase)) return FlowUnit.CubicMeterPerMinute;
+        return FlowUnit.LiterPerSecond;
+    }
+
+    private static double? ReadValue(
+        TestRecord r, string step, string item, FlowUnit targetFlowUnit, PressureUnit targetVacuumUnit)
     {
         double? raw = (step, item) switch
         {
@@ -130,12 +152,21 @@ public sealed class ModelReferenceDataService
 
         if (raw is not > 0) return raw;
 
-        // 历史记录自带单位；参考面板统一按当前配方单位展示，避免差 16.67 倍。
+        // 历史记录自带单位；参考面板统一按当前配方单位展示（L/s / m³/min / CFM）
         if (item == JudgeItemKeys.Flow)
         {
-            bool recordLiterPerSec = !string.Equals(r.Unit, "m³/min", StringComparison.OrdinalIgnoreCase);
-            if (recordLiterPerSec != targetLiterPerSec && raw is > 0)
-                return targetLiterPerSec ? raw * 16.6666667 : raw * 0.06;
+            var recordUnit = ParseRecordFlowUnit(r.Unit);
+            if (recordUnit != targetFlowUnit && raw is > 0)
+                return FlowUnitConverter.Convert(raw.Value, recordUnit, targetFlowUnit);
+            return raw;
+        }
+
+        // 真空度同理：旧国标/欧标记录为 kPa，美标记录为 inH₂O，混在一起会差约 4 倍
+        if (item == JudgeItemKeys.Vacuum)
+        {
+            var recordVacuumUnit = RecordVacuumUnit(r);
+            if (recordVacuumUnit != targetVacuumUnit && raw is > 0)
+                return FlowUnitConverter.ConvertVacuum(raw.Value, recordVacuumUnit, targetVacuumUnit);
         }
 
         return raw;

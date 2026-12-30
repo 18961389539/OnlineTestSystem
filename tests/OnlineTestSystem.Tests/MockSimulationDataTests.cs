@@ -12,8 +12,8 @@ public class MockSimulationDataTests
         var meter = new MockPressureMeter(state);
 
         state.CleanerPoweredOn = true;
-        state.Channel1Closed = true;
-        state.Channel2Closed = true;
+        state.OpenCylinderOn = true;
+        state.EtaCylinderOn = true;
 
         var firstCycle = new List<double>();
         for (int i = 0; i < 30; i++)
@@ -42,8 +42,8 @@ public class MockSimulationDataTests
         var state = new MockHardwareState();
         var meter = new MockElectricMeter(state);
         state.CleanerPoweredOn = true;
-        state.Channel1Closed = false;
-        state.Channel2Closed = true;
+        state.OpenCylinderOn = false;
+        state.EtaCylinderOn = true;
 
         var readings = new List<ElectricReading>();
         for (int i = 0; i < 20; i++)

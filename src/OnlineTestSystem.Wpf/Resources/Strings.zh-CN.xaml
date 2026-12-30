@@ -117,6 +117,7 @@
     <sys:String x:Key="ErrElectricRead">电参数仪读取失败 - 测试中止</sys:String>
     <sys:String x:Key="ErrVacuumRead">真空表读取失败 - 测试中止</sys:String>
     <sys:String x:Key="ErrTestSequence">测试流程异常 - 输出已复位</sys:String>
+    <sys:String x:Key="ErrResultNotSaved">测试已完成，但结果未保存 - 请联系维护</sys:String>
     <sys:String x:Key="ErrOutputsUnsafe">输出复位未确认安全。请保持测试台断电并联系维护人员。</sys:String>
 
     <!-- SplashWindow -->
@@ -125,6 +126,7 @@
     <sys:String x:Key="SplashInitDatabase">正在初始化数据库…</sys:String>
     <sys:String x:Key="SplashLoadConfig">正在加载配置…</sys:String>
     <sys:String x:Key="SplashRetryPending">正在补存未保存的测试结果…</sys:String>
+    <sys:String x:Key="SplashRetryingPending">正在重试补存未保存的测试结果…</sys:String>
     <sys:String x:Key="SplashConnectHardware">正在连接硬件…</sys:String>
     <sys:String x:Key="SplashReady">准备就绪</sys:String>
     <sys:String x:Key="SplashVersion">版本：v{0}</sys:String>
@@ -196,6 +198,9 @@
     <sys:String x:Key="LblFlowUnitHint">影响风量的录入、显示与导出单位。</sys:String>
     <sys:String x:Key="LblSearchPlaceholder">按机种名或产线筛选…</sys:String>
     <sys:String x:Key="LblRatedVoltage">额定电压</sys:String>
+    <sys:String x:Key="LblPowerSupplyType">供电类型</sys:String>
+    <sys:String x:Key="LblSupplyAc">交流供电</sys:String>
+    <sys:String x:Key="LblSupplyDc">直流供电</sys:String>
     <sys:String x:Key="LblVacuum">最大真空度</sys:String>
     <sys:String x:Key="GrpTestCombination">测试项目组合</sys:String>
     <sys:String x:Key="ChkFullOpenTest">全开测试</sys:String>
@@ -244,6 +249,8 @@
     <sys:String x:Key="LblFlowUnit">风量单位</sys:String>
     <sys:String x:Key="ChkUseMock">使用模拟硬件（无台架）</sys:String>
     <sys:String x:Key="ChkEnableTempHumi">启用温湿度气压传感器</sys:String>
+    <sys:String x:Key="ChkEnablePowerSupply">启用数控直流电源</sys:String>
+    <sys:String x:Key="ChkEnableAcPowerSource">启用变频电源</sys:String>
     <sys:String x:Key="ChkLegacyVacDiv3">兼容旧版负压（÷3）</sys:String>
     <sys:String x:Key="LblLanguageColon">界面语言:</sys:String>
 
@@ -404,15 +411,29 @@
     <sys:String x:Key="BtnReadElectric">读取电参数</sys:String>
     <sys:String x:Key="GrpDigitalIo">开关量输入输出板卡</sys:String>
     <sys:String x:Key="BtnLinkCard">连接板卡</sys:String>
+    <sys:String x:Key="BtnReadIoState">读取 IO 状态</sys:String>
     <sys:String x:Key="GrpOutputNode">输出通道控制</sys:String>
+    <sys:String x:Key="GrpInputNode">输入通道</sys:String>
     <sys:String x:Key="LblChannelUnknown">未知</sys:String>
     <sys:String x:Key="LblChannelOn">开</sys:String>
     <sys:String x:Key="LblChannelOff">关</sys:String>
     <sys:String x:Key="TipCalChannelDisabledHint">连接板卡后才能操作输出通道。</sys:String>
-    <sys:String x:Key="LblCh1">第一路（全开气缸）</sys:String>
-    <sys:String x:Key="LblCh2">第二路（效率1气缸）</sys:String>
-    <sys:String x:Key="LblCh3">第三路（红灯）</sys:String>
-    <sys:String x:Key="LblCh4">第四路（绿灯）</sys:String>
+    <sys:String x:Key="IoFuncDcPower">直流供电</sys:String>
+    <sys:String x:Key="IoFuncAcPower">交流供电</sys:String>
+    <sys:String x:Key="IoFuncOpenCylinder">全开气缸</sys:String>
+    <sys:String x:Key="IoFuncEtaCylinder">效率气缸</sys:String>
+    <sys:String x:Key="IoFuncYellowLight">黄灯</sys:String>
+    <sys:String x:Key="IoFuncGreenLight">绿灯</sys:String>
+    <sys:String x:Key="IoFuncRedLight">红灯</sys:String>
+    <sys:String x:Key="IoFuncBuzzer">蜂鸣器</sys:String>
+    <sys:String x:Key="IoFuncEmergencyStop">急停</sys:String>
+    <sys:String x:Key="IoFuncLeftStart">左手启动</sys:String>
+    <sys:String x:Key="IoFuncRightStart">右手启动</sys:String>
+    <sys:String x:Key="IoFuncSpare">备用</sys:String>
+    <sys:String x:Key="LblIoChannelMap">IO 通道映射</sys:String>
+    <sys:String x:Key="TipIoChannelMap">按现场接线设置各功能对应的 Y/X 通道；保存后测试流程、预演计划与调试页同步生效。</sys:String>
+    <sys:String x:Key="ValIoOutputDuplicate">IO 输出通道 Y{0} 被重复分配。</sys:String>
+    <sys:String x:Key="ValIoInputDuplicate">IO 输入通道 X{0} 被重复分配。</sys:String>
     <sys:String x:Key="BtnOpen">打开</sys:String>
     <sys:String x:Key="BtnClose">关闭</sys:String>
     <sys:String x:Key="MsgDebugWarning">调试模式：通道动作会直接驱动硬件，请先确认现场安全。ON=带电，OFF=断电，N/A=状态未知（板卡未连接）。</sys:String>
@@ -470,8 +491,8 @@
     <sys:String x:Key="MsgPortConfigWarning">⚠ {0} 个端口未检测到，请检查接线或点击刷新</sys:String>
     <sys:String x:Key="MsgPortConfigOk">✓ 串口配置检查通过</sys:String>
     <sys:String x:Key="PortStatusMock">● 仿真端口</sys:String>
-    <sys:String x:Key="MsgMockPortConfig">仿真硬件已启用，四台设备均为模拟设备，无需接线或串口。</sys:String>
-    <sys:String x:Key="MockConnectionSummary">4 台模拟设备在线</sys:String>
+    <sys:String x:Key="MsgMockPortConfig">仿真硬件已启用，六台设备均为模拟设备，无需接线或串口。</sys:String>
+    <sys:String x:Key="MockConnectionSummary">6 台模拟设备在线</sys:String>
     <sys:String x:Key="MsgMockPortsRefreshed">当前为仿真硬件，无需扫描串口。</sys:String>
     <sys:String x:Key="SettingsUnsaved">未保存</sys:String>
     <sys:String x:Key="SettingsMockPortsTitle">模拟端口，无需接线</sys:String>
@@ -546,6 +567,10 @@
     <sys:String x:Key="MsgMeterReadError">871XC/ZWD415 读取错误：{0}</sys:String>
     <sys:String x:Key="MsgLinkCardFirst">请先连接 4I4D 板卡。</sys:String>
     <sys:String x:Key="MsgChannelSet">通道 {0} 已置为 {1}。</sys:String>
+    <sys:String x:Key="MsgIoStateRead">IO 状态已读取。</sys:String>
+    <sys:String x:Key="MsgIoStateReadFail">IO 状态读取失败。</sys:String>
+    <sys:String x:Key="MsgIoStateReadError">IO 状态读取错误：{0}</sys:String>
+    <sys:String x:Key="MsgSupplyInterlock">直流供电与交流供电互锁：请先关闭另一路供电。</sys:String>
     <sys:String x:Key="MsgChannelSetFail">通道 {0} 置为 {1} 失败。</sys:String>
 
     <!-- 弹窗文案 -->
@@ -635,11 +660,11 @@
     <sys:String x:Key="ColTestQ">实测风量</sys:String>
     <sys:String x:Key="ColTestP2">入口功率 (W)</sys:String>
     <sys:String x:Key="ColTestEta">实测效率 (%)</sys:String>
-    <sys:String x:Key="ColTestVacuum">实测真空 (kPa)</sys:String>
+    <sys:String x:Key="ColTestVacuum">实测真空</sys:String>
     <sys:String x:Key="ColCur1">电流1 (A)</sys:String>
     <sys:String x:Key="ColPow1">功率1 (W)</sys:String>
     <sys:String x:Key="ColQ1">风量1</sys:String>
-    <sys:String x:Key="ColVac1">真空1 (kPa)</sys:String>
+    <sys:String x:Key="ColVac1">真空1</sys:String>
     <sys:String x:Key="ColResult">判定</sys:String>
     <sys:String x:Key="ColAddTime">记录时间</sys:String>
     <sys:String x:Key="ColUnit">单位</sys:String>
@@ -827,6 +852,8 @@
     <sys:String x:Key="SysCatMaintenanceDesc">导出当前工位配置用于备份或克隆，或从配置包合并导入。</sys:String>
     <sys:String x:Key="SysMockHint">用于脱机调试与功能演示</sys:String>
     <sys:String x:Key="SysTempHumiHint">环境数据参与当前测试</sys:String>
+    <sys:String x:Key="SysPowerSupplyHint">按设定值供电并回读电压电流</sys:String>
+    <sys:String x:Key="SysAcPowerSourceHint">设定频率电压并读取测量值</sys:String>
     <sys:String x:Key="SysPortSectionTitle">串口配置</sys:String>
     <sys:String x:Key="SysDetectedPortsCount">已检测到 {0} 个可用端口</sys:String>
     <sys:String x:Key="SysOverviewTitle">连接概览</sys:String>
@@ -906,6 +933,8 @@
     <sys:String x:Key="DevPressure">真空表 (218A)</sys:String>
     <sys:String x:Key="DevElectric">电参数仪 (871XC)</sys:String>
     <sys:String x:Key="DevTempHumi">温湿度 (BDSWL)</sys:String>
+    <sys:String x:Key="DevPowerSupply">直流电源 (PSU)</sys:String>
+    <sys:String x:Key="DevAcPowerSource">变频电源 (PA63000)</sys:String>
     <sys:String x:Key="OpsOnline">在线</sys:String>
     <sys:String x:Key="OpsOffline">离线</sys:String>
     <sys:String x:Key="OpsLastFrame">最后应答：{0}</sys:String>
@@ -1006,6 +1035,7 @@
     <sys:String x:Key="ActLoadData">加载数据</sys:String>
     <sys:String x:Key="ActSaveRecipe">保存配方</sys:String>
     <sys:String x:Key="ActCopyRecipe">复制新配方</sys:String>
+    <sys:String x:Key="ActNewBlankRecipe">正在创建配方</sys:String>
     <sys:String x:Key="ActDiscardRecipe">放弃配方修改</sys:String>
     <sys:String x:Key="ActActivateRecipe">启用配方</sys:String>
     <sys:String x:Key="ActDeleteRecipe">删除配方</sys:String>
@@ -1048,6 +1078,13 @@
     <sys:String x:Key="BtnOpenLogFileLocation">打开日志位置</sys:String>
     <sys:String x:Key="MsgReconnectOk">{0} 已重新连接。</sys:String>
     <sys:String x:Key="MsgReconnectFail">{0} 仍离线：{1}</sys:String>
+    <sys:String x:Key="ReconnectStatusMock">模拟模式</sys:String>
+    <sys:String x:Key="ReconnectStatusSettingsNotApplied">设置尚未应用</sys:String>
+    <sys:String x:Key="ReconnectStatusAlreadyConnected">已连接</sys:String>
+    <sys:String x:Key="ReconnectStatusTestInProgress">测试进行中</sys:String>
+    <sys:String x:Key="ReconnectStatusDisabled">未启用</sys:String>
+    <sys:String x:Key="ReconnectStatusReconnected">已重连</sys:String>
+    <sys:String x:Key="ReconnectStatusNoResponse">无应答</sys:String>
     <sys:String x:Key="MsgSelfTestResult">自检完成：{0}/{1} 台设备在线。&#10;{2}</sys:String>
     <sys:String x:Key="EvtDisconnected">断线</sys:String>
     <sys:String x:Key="EvtReconnected">恢复</sys:String>
@@ -1058,6 +1095,7 @@
     <sys:String x:Key="EvtMsgAutoReconnectFailed">自动重连失败：{0}</sys:String>
     <sys:String x:Key="EvtMsgAutoReconnect">自动重连：{0}</sys:String>
     <sys:String x:Key="EvtMsgSelfTest">自检：{0}</sys:String>
+    <sys:String x:Key="EvtMsgNoData">测试中超过 {0} 秒无数据</sys:String>
 
     <!-- ── 质量统计 ─────────────────────────────────────────────────────── -->
     <sys:String x:Key="NavQuality">质量统计</sys:String>
@@ -1439,6 +1477,7 @@
     <sys:String x:Key="QaDrillPrefix">来自质量统计：{0}</sys:String>
     <sys:String x:Key="QaDrillModel">机型 {0}</sys:String>
     <sys:String x:Key="QaDrillLine">产线 {0}</sys:String>
+    <sys:String x:Key="QaDrillStandard">标准 {0}</sys:String>
     <sys:String x:Key="QaDrillResult">结果 {0}</sys:String>
     <sys:String x:Key="QaDrillFailedItem">超差项目 {0}</sys:String>
     <sys:String x:Key="QaDrillMeasuredItem">测量项目 {0}</sys:String>
@@ -1547,6 +1586,10 @@
     <sys:String x:Key="AuditActionPrintReport">打印报告</sys:String>
     <sys:String x:Key="AuditActionPrintLabel">打印标签</sys:String>
     <sys:String x:Key="AuditActionExportRecords">导出记录</sys:String>
+    <sys:String x:Key="AuditActionAcknowledgeQualityAlert">确认质量预警</sys:String>
+    <sys:String x:Key="AuditActionResolveQualityAlert">处置质量预警</sys:String>
+    <sys:String x:Key="AuditActionStartTrainingSession">进入培训演练</sys:String>
+    <sys:String x:Key="AuditActionEndTrainingSession">退出培训演练</sys:String>
     <sys:String x:Key="UaOk">成功</sys:String>
     <sys:String x:Key="UaFailed">失败</sys:String>
     <sys:String x:Key="UaChangedFields">{0} 个字段变化</sys:String>
@@ -1632,6 +1675,7 @@
     <sys:String x:Key="AuditFieldDefaultPressure">默认气压</sys:String>
     <sys:String x:Key="AuditFieldDcThreshold">直流电压阈值</sys:String>
     <sys:String x:Key="AuditFieldDcMultiplier">直流串联倍数</sys:String>
+    <sys:String x:Key="AuditFieldPowerSupplyType">供电类型</sys:String>
     <sys:String x:Key="AuditFieldCalibrationProfile">校准档</sys:String>
     <sys:String x:Key="AuditFieldUseBarcode">条码</sys:String>
     <sys:String x:Key="AuditFieldMustChangePassword">需修改口令</sys:String>
@@ -1773,6 +1817,7 @@
     <sys:String x:Key="CraftCardExportedAt">导出时间</sys:String>
     <sys:String x:Key="CraftCardYes">是</sys:String>
     <sys:String x:Key="CraftCardNo">否</sys:String>
+    <sys:String x:Key="CraftCardDeclared">申报值</sys:String>
     <sys:String x:Key="BtnPreviewLabel">试打样张</sys:String>
     <sys:String x:Key="TipPreviewLabel">按当前标签尺寸生成样张预览；可当场试打。</sys:String>
     <sys:String x:Key="OpsEventsEmptyTitle">暂无运维事件</sys:String>
@@ -1953,6 +1998,14 @@
     <sys:String x:Key="TipSysPort871XCTitle">电参数表端口</sys:String>
     <sys:String x:Key="TipSysPort218ATitle">负压表端口</sys:String>
     <sys:String x:Key="TipSysPortDwspTitle">温湿度传感器端口</sys:String>
+    <sys:String x:Key="TipSysPortPowerSupplyTitle">数控直流电源端口</sys:String>
+    <sys:String x:Key="TipSysPowerSupplyDetail">启用后连接数控型直流电源，参与设备监控与自检。</sys:String>
+    <sys:String x:Key="LblPowerSupplyProtocol">通讯协议</sys:String>
+    <sys:String x:Key="TipSysPowerSupplyProtocolDetail">需与电源面板 COMMU 菜单一致（RTU 或 SCPI）。</sys:String>
+    <sys:String x:Key="PowerSupplyProtocolRtu">Modbus RTU</sys:String>
+    <sys:String x:Key="PowerSupplyProtocolScpi">SCPI</sys:String>
+    <sys:String x:Key="TipSysPortAcPowerSourceTitle">变频电源端口</sys:String>
+    <sys:String x:Key="TipSysAcPowerSourceDetail">启用后连接 PA63000 系列变频电源，参与设备监控与自检。</sys:String>
     <!-- ===== Tooltip：设备运维 ===== -->
     <sys:String x:Key="TipOpsSelfTestDetail">对全部设备执行一次通信自检，结果显示在设备卡与事件表。</sys:String>
     <sys:String x:Key="TipOpsReconnectDetail">重新连接该设备；测试进行中不可重连。</sys:String>
@@ -1975,6 +2028,8 @@
     <sys:String x:Key="TipModelSaveDetail">保存当前表单；不会自动设为当前生产机种。</sys:String>
     <sys:String x:Key="TipModelDeleteDetail">删除选中配方，操作不可恢复；需要管理员权限。</sys:String>
     <sys:String x:Key="TipModelSelectDetail">将选中且已保存的配方设为当前生产机种；不会保存当前未保存修改。</sys:String>
+    <sys:String x:Key="TipActivateNoSelection">请先在列表中选择一个配方。</sys:String>
+    <sys:String x:Key="TipActivateAlreadyActive">该配方已是当前生产配方。</sys:String>
     <sys:String x:Key="TipModelNameDetail">配方或机种名称，用于记录与报表标识。</sys:String>
     <sys:String x:Key="TipModelLineDetail">产线编号。</sys:String>
     <sys:String x:Key="TipModelTimeDetail">该测试项的持续时间（秒）。</sys:String>
@@ -1983,6 +2038,7 @@
     <sys:String x:Key="TipModelHoleDetail">测试孔尺寸（mm），用于计算风量。</sys:String>
     <sys:String x:Key="TipModelNgTimeDetail">不合格报警的持续时间（秒）。</sys:String>
     <sys:String x:Key="TipModelRatedVoltageDetail">额定电压（V），用于效率计算。</sys:String>
+    <sys:String x:Key="TipModelPowerSupplyTypeDetail">产品供电类型：交流供电接通 Y2、直流供电接通 Y1（通道以 IO 通道映射为准）。两路软件互锁，测试开始时先断另一路再通目标路；测试结束、中止或停止输出时两路同时断开。</sys:String>
     <sys:String x:Key="TipModelTabSetupDetail">配置测试组合与流量单位；全部修改由顶部“保存配方”一次保存。</sys:String>
     <sys:String x:Key="TipModelOpenTestDetail">启用全开测试项。</sys:String>
     <sys:String x:Key="TipModelEtaTestDetail">启用效率测试项。</sys:String>
@@ -2059,6 +2115,10 @@
     <sys:String x:Key="CfgErrNoActiveModel">当前没有激活的配方，请先在配方页新增并选中一个机种。</sys:String>
     <sys:String x:Key="HwErrOutputsUnsafe">控制器未确认全部输出已关闭，请保持测试台断电并联系维护。</sys:String>
     <sys:String x:Key="HwErrResumeBlocked">输出未确认关闭，自动恢复已被阻止，请先排除硬件问题。</sys:String>
+    <sys:String x:Key="HwErrPortNotConfigured">{0}：端口未配置</sys:String>
+    <sys:String x:Key="HwErrPortDuplicate">{0}({1})：与 {2} 端口重复，未连接</sys:String>
+    <sys:String x:Key="HwErrProbePortConflict">{0}({1})：探测端口与 {2} 冲突，未采用</sys:String>
+    <sys:String x:Key="HwErrSwitchUnitKpaFailed">切换单位到 kPa 失败</sys:String>
     <sys:String x:Key="RstErrBackupMissing">备份文件不存在。</sys:String>
     <sys:String x:Key="RstErrBackupEmpty">备份文件为空。</sys:String>
     <sys:String x:Key="RstErrIntegrity">SQLite 完整性检查返回「{0}」。</sys:String>
@@ -2081,6 +2141,8 @@
     <sys:String x:Key="TitleTrainingSession">培训演练</sys:String>
     <sys:String x:Key="ActStartTraining">进入培训演练</sys:String>
     <sys:String x:Key="ActEndTraining">退出培训演练</sys:String>
+    <sys:String x:Key="AuditTrainingStarted">培训演练已开始 — 硬件切换为模拟读数，结果不落库。</sys:String>
+    <sys:String x:Key="AuditTrainingEnded">培训演练已结束 — 硬件恢复为已保存的配置。</sys:String>
     <sys:String x:Key="MsgTrainingStarted">已进入培训演练，结果不会落库。</sys:String>
     <sys:String x:Key="MsgTrainingStopped">已退出培训演练，硬件恢复为已保存的配置。</sys:String>
     <sys:String x:Key="MsgTrainingNotStarted">无法进入演练（正在测试或缺少权限）。</sys:String>
@@ -2200,4 +2262,114 @@
     <sys:String x:Key="SysInstantBadge">即时生效</sys:String>
     <sys:String x:Key="SysInstantPreviewBadge">即时预览 · 需保存生效</sys:String>
     <sys:String x:Key="SysRequiresSaveBadge">需点保存生效</sys:String>
+    <!-- 欧标/国标/美标支持（v3.5） -->
+    <sys:String x:Key="LblStandard">适用标准</sys:String>
+    <sys:String x:Key="TipModelStandardDetail">配方适用的性能测试标准与市场；切换标准会自动带出默认电压、频率与风量单位（仍可手动调整）。</sys:String>
+    <sys:String x:Key="StandardCN">国标 (GB/T 20291.1)</sys:String>
+    <sys:String x:Key="StandardEU">欧标 (EN 60312-1 / EN IEC 62885-2)</sys:String>
+    <sys:String x:Key="StandardUS">美标 (ASTM F558)</sys:String>
+    <sys:String x:Key="LblRatedFrequency">额定频率</sys:String>
+    <sys:String x:Key="TipModelRatedFrequencyDetail">试验供电频率（Hz）：国标/欧标 50，美标 60。</sys:String>
+    <sys:String x:Key="LblVoltageTolerance">电压容差</sys:String>
+    <sys:String x:Key="TipModelVoltageToleranceDetail">程控电源闭环监控允许的电压偏差百分比（默认 ±1%），超差中止测试。</sys:String>
+    <sys:String x:Key="LblFrequencyTolerance">频率容差</sys:String>
+    <sys:String x:Key="TipModelFrequencyToleranceDetail">程控电源闭环监控允许的频率偏差百分比（默认 ±1%）。</sys:String>
+    <sys:String x:Key="LblCurrentLimit">限流</sys:String>
+    <sys:String x:Key="TipModelCurrentLimitDetail">程控电源限流值（A）；0 表示按供电类型自动取安全上限。</sys:String>
+    <sys:String x:Key="LblSupplyMode">供电方式</sys:String>
+    <sys:String x:Key="TipModelSupplyModeDetail">自动：已启用且已连接的程控电源优先，否则回退 IO 继电器；程控：强制使用程控电源；继电器：强制走 IO 继电器。</sys:String>
+    <sys:String x:Key="SupplyModeAuto">自动（程控优先）</sys:String>
+    <sys:String x:Key="SupplyModeProgrammable">程控电源</sys:String>
+    <sys:String x:Key="SupplyModeRelay">IO 继电器</sys:String>
+    <sys:String x:Key="ValRatedFrequency">额定频率必须大于 0 Hz。</sys:String>
+    <sys:String x:Key="ValRatedFrequencyRange">交流变频电源支持的频率范围为 45-120 Hz。</sys:String>
+    <sys:String x:Key="ValVoltageTolerance">电压容差必须在 0-20% 之间。</sys:String>
+    <sys:String x:Key="ValFrequencyTolerance">频率容差必须在 0-20% 之间。</sys:String>
+    <sys:String x:Key="ValCurrentLimit">限流必须在 0-30 A 之间。</sys:String>
+    <sys:String x:Key="ValAcVoltageRange">交流变频电源电压不能超过 300 V。</sys:String>
+    <sys:String x:Key="TemplateEu230Name">欧标 230V 交流机种</sys:String>
+    <sys:String x:Key="TemplateEu230Desc">全开 + 效率1 + 全闭；230V / 50Hz，风量单位 L/s，适用 EN 60312-1 / EN IEC 62885-2。限值需按工艺单确认。</sys:String>
+    <sys:String x:Key="TemplateUs120Name">美标 120V 交流机种</sys:String>
+    <sys:String x:Key="TemplateUs120Desc">全开 + 效率1 + 全闭；120V / 60Hz，风量单位 CFM，真空度单位 inH2O，适用 ASTM F558。限值需按工艺单确认。</sys:String>
+    <sys:String x:Key="TipModelFlowUnitCfmDetail">美标 ASTM F558 使用 CFM 风量与 inH2O 真空度，程序按标准自动换算 Air Watts。</sys:String>
+    <sys:String x:Key="ErrSupplyNotReady">程控电源未启用或未连接 - 测试中止</sys:String>
+    <sys:String x:Key="ErrSupplyInterlock">供电互锁未确认断开 - 测试中止</sys:String>
+    <sys:String x:Key="ErrSupplySelect">供电选通失败 - 测试中止</sys:String>
+    <sys:String x:Key="ErrSupplySetpoint">电源设定值下发失败 - 测试中止</sys:String>
+    <sys:String x:Key="ErrSupplyOutputOn">电源输出开启失败 - 测试中止</sys:String>
+    <sys:String x:Key="ErrSupplyRead">电源回读失败 - 测试中止</sys:String>
+    <sys:String x:Key="ErrSupplyDropped">电源输出异常断开 - 测试中止</sys:String>
+    <sys:String x:Key="ErrSupplyFault">电源故障保护触发 - 测试中止</sys:String>
+    <sys:String x:Key="ErrSupplyVoltageTolerance">供电电压超出容差 - 测试中止</sys:String>
+    <sys:String x:Key="ErrSupplyFrequencyTolerance">供电频率超出容差 - 测试中止</sys:String>
+    <sys:String x:Key="ShortcutStartTest">开始测试（程控供电模式）</sys:String>
+    <sys:String x:Key="ActionStateReadyStart">可以开始测试</sys:String>
+    <sys:String x:Key="ActionTitleStart">按 F9 开始测试</sys:String>
+    <sys:String x:Key="ActionDetailProgrammableStart">程控供电模式：按 F9 开始测试，系统将按配方自动设定电压/频率并给产品上电。</sys:String>
+    <sys:String x:Key="ActionDetailProgrammableStartBarcode">条码 {0} 已就绪。按 F9 开始测试，系统将按配方自动设定电压/频率并上电。</sys:String>
+    <sys:String x:Key="ActionMetricReadyStart">等待启动 (F9)</sys:String>
+    <sys:String x:Key="LblDeclaredInputPower">申报输入功率</sys:String>
+    <sys:String x:Key="LblDeclaredSuctionPower">申报吸入功率</sys:String>
+    <sys:String x:Key="LblDeclaredEfficiency">申报吸入效率</sys:String>
+    <sys:String x:Key="LblDeclaredTolerance">申报核查容差</sys:String>
+    <sys:String x:Key="TipModelDeclaredDetail">欧标生态设计申报值（0 表示不核查）；报告按核查容差给出实测值与申报值核查结论。</sys:String>
+    <sys:String x:Key="TipModelDeclaredToleranceDetail">申报值核查允许的偏差百分比（默认 10%）；按法规或客户要求调整。</sys:String>
+    <sys:String x:Key="ValDeclaredValues">申报值不能为负数。</sys:String>
+    <sys:String x:Key="ValDeclaredTolerance">申报核查容差必须在 0-100% 之间。</sys:String>
+    <sys:String x:Key="RptItemAirWatts">空气瓦特</sys:String>
+    <sys:String x:Key="RptUnitInH2O">inH2O</sys:String>
+    <sys:String x:Key="RptUnitAirWatt">AW</sys:String>
+    <sys:String x:Key="RptStandard">适用标准</sys:String>
+    <sys:String x:Key="RptSupply">试验供电</sys:String>
+    <sys:String x:Key="RptDeclaredTitle">申报值核查</sys:String>
+    <sys:String x:Key="RptDeclaredInputPower">输入功率</sys:String>
+    <sys:String x:Key="RptDeclaredSuctionPower">吸入功率</sys:String>
+    <sys:String x:Key="RptDeclaredEfficiency">吸入效率</sys:String>
+    <sys:String x:Key="RptDeclaredMeasured">实测</sys:String>
+    <sys:String x:Key="RptDeclaredValue">申报</sys:String>
+    <sys:String x:Key="RptDeclaredAllowed">允许范围</sys:String>
+    <sys:String x:Key="RptDeclaredOk">合格</sys:String>
+    <sys:String x:Key="RptDeclaredFail">超差</sys:String>
+    <sys:String x:Key="RptSupplyRelay">继电器</sys:String>
+    <sys:String x:Key="RptSupplyMaxVoltageDeviation">最大电压偏差</sys:String>
+    <sys:String x:Key="RptSupplyMaxFrequencyDeviation">最大频率偏差</sys:String>
+    <sys:String x:Key="RptSupplyWithinTolerance">在容差内</sys:String>
+    <sys:String x:Key="RptSupplyOutOfTolerance">超出容差</sys:String>
+    <sys:String x:Key="RptSupplySerialNumber">序列号</sys:String>
+    <sys:String x:Key="LblStandardFilter">标准</sys:String>
+    <sys:String x:Key="StandardFilterAll">全部标准</sys:String>
+    <sys:String x:Key="TipHistoryStandardFilterDetail">按记录冻结的适用标准筛选（国标 CN / 欧标 EU / 美标 US）。</sys:String>
+    <sys:String x:Key="GrpProgrammableSupply">程控电源</sys:String>
+    <sys:String x:Key="LblSupplyVoltage">电压 V</sys:String>
+    <sys:String x:Key="LblSupplyFrequency">频率 Hz</sys:String>
+    <sys:String x:Key="LblSupplyCurrent">电流 A</sys:String>
+    <sys:String x:Key="BtnToggleSupply">切换输出</sys:String>
+    <sys:String x:Key="BtnReadSupply">读取电源</sys:String>
+    <sys:String x:Key="MsgSupplyNotConnected">未连接程控电源。</sys:String>
+    <sys:String x:Key="MsgSupplyInvalidSetpoint">请输入有效的电压/频率/电流设定值。</sys:String>
+    <sys:String x:Key="MsgSupplyOnOk">程控电源输出已开启。</sys:String>
+    <sys:String x:Key="MsgSupplyOffOk">程控电源输出已关闭。</sys:String>
+    <sys:String x:Key="MsgSupplyOnFailed">程控电源控制失败。</sys:String>
+    <sys:String x:Key="MsgSupplyControlError">程控电源控制异常：{0}</sys:String>
+    <sys:String x:Key="MsgDebugSupplyConfirmTitle">确认开启程控电源</sys:String>
+    <sys:String x:Key="MsgDebugSupplyConfirmBody">确认开启程控电源输出？这会给产品上电。</sys:String>
+    <sys:String x:Key="MsgDebugSupplyExitTitle">程控电源仍开启</sys:String>
+    <sys:String x:Key="MsgDebugSupplyExitBody">程控电源输出仍处于开启状态，离开前请先关闭输出。</sys:String>
+    <sys:String x:Key="TipDebugToggleSupplyDetail">仅在对应电源已连接时可用；开启前会二次确认并先断开另一台电源。</sys:String>
+    <sys:String x:Key="XlsxSheetAstmRawRecords">ASTM 原始记录</sys:String>
+    <!-- 电池产品 / 额定电压范围 / 申报值判定（v3.6） -->
+    <sys:String x:Key="LblBatteryProduct">电池产品</sys:String>
+    <sys:String x:Key="TipModelBatteryProductDetail">电池供电产品按直流/满电口径测试（自动切为直流供电）；用程控直流电源（PSU）替代电池时，快照与报告会标注“PSU 替代电池”。</sys:String>
+    <sys:String x:Key="LblVoltageRange">额定电压范围</sys:String>
+    <sys:String x:Key="LblVoltageRangeMin">电压下限</sys:String>
+    <sys:String x:Key="LblVoltageRangeMax">电压上限</sys:String>
+    <sys:String x:Key="TipModelVoltageRangeDetail">填写额定电压范围（如 220–240 V）后自动取中值 230 V 作为试验电压；两项都填 0 表示按单值额定电压试验。</sys:String>
+    <sys:String x:Key="ValVoltageRange">额定电压范围需上下限都大于 0 且下限不大于上限。</sys:String>
+    <sys:String x:Key="ValBatteryNeedsDc">电池产品必须使用直流供电类型。</sys:String>
+    <sys:String x:Key="LblDeclaredInJudgement">申报值参与判定</sys:String>
+    <sys:String x:Key="TipModelDeclaredInJudgementDetail">开启后申报值核查超差会直接判为 NG；关闭时仅在报告中展示核查结果，不影响 OK/NG。</sys:String>
+    <sys:String x:Key="RptBatteryProduct">电池产品</sys:String>
+    <sys:String x:Key="RptYes">是</sys:String>
+    <sys:String x:Key="RptSupplyBatterySubstitute">PSU 替代电池</sys:String>
+    <sys:String x:Key="RptDeclaredInJudgementNote">申报值参与 OK/NG 判定。</sys:String>
 </ResourceDictionary>

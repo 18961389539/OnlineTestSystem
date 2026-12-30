@@ -193,7 +193,10 @@ public sealed class ConfigPackageService
                 || model.OpenHosize <= 0)
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelHoles, name));
 
-            if (model.RotateVol <= 0)
+            if (model.EffectiveTestVoltage <= 0
+                || !double.IsFinite(model.RatedVoltageMin) || !double.IsFinite(model.RatedVoltageMax)
+                || model.RatedVoltageMin < 0 || model.RatedVoltageMax < 0
+                || ((model.RatedVoltageMin > 0 || model.RatedVoltageMax > 0) && !model.HasRatedVoltageRange))
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelVoltage, name));
 
             // 标签尺寸与 DC 口径自 v2 起按机型存放，校验也必须逐机型做，不能再只看全局。

@@ -62,6 +62,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _modelNameText = "C3003-B3";
     [ObservableProperty] private string _testTimeText = "0";
     [ObservableProperty] private string _flowUnitText = "L/s";
+    [ObservableProperty] private string _vacuumUnitText = "kPa";
 
     // 上下限标签
     [ObservableProperty] private string _qUp = "100";
@@ -196,6 +197,25 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// 当前配方是否会由程控电源供电：产品在开测前不带电，不能靠电流自动触发，
+    /// 需要操作员按 F9 / 点击开始请求启动。
+    /// </summary>
+    public bool IsProgrammableSupplyActive
+    {
+        get
+        {
+            if (ActiveModel.SupplyMode == SupplyMode.Relay) return false;
+            bool available = ActiveModel.PowerSupplyType == PowerSupplyType.Dc
+                ? RuntimeSettings.EnablePowerSupply && _hw.PowerSupply.IsConnected
+                : RuntimeSettings.EnableAcPowerSource && _hw.AcPowerSource.IsConnected;
+            return ActiveModel.SupplyMode == SupplyMode.Programmable || available;
+        }
+    }
+
+    /// <summary>请求引擎启动一次测试（仅程控供电模式生效）。</summary>
+    public void RequestStart() => _engine.RequestStart();
+
     public string OperatorActionStateText
     {
         get
@@ -212,6 +232,8 @@ public partial class MainViewModel : ObservableObject
                     : Loc.T("ActionStateCompleteNg", "Test NG");
             if (UseBarcode && !HasBarcode)
                 return Loc.T("ActionStateScan", "Scan barcode");
+            if (IsProgrammableSupplyActive)
+                return Loc.T("ActionStateReadyStart", "Ready to start");
             return Loc.T("ActionStatePowerOn", "Ready to power on");
         }
     }
@@ -237,6 +259,8 @@ public partial class MainViewModel : ObservableObject
             }
             if (UseBarcode && !HasBarcode)
                 return Loc.T("ActionTitleScan", "Scan the product barcode");
+            if (IsProgrammableSupplyActive)
+                return Loc.T("ActionTitleStart", "Start the test (F9)");
             return Loc.T("ActionTitlePowerOn", "Power on the product");
         }
     }
@@ -283,11 +307,18 @@ public partial class MainViewModel : ObservableObject
                 return Loc.T("ActionDetailScan",
                     "Scan or type the barcode. It will be locked automatically when the test starts.");
             if (UseBarcode)
-                return Loc.F("ActionDetailBarcodeReady",
-                    "Barcode {0} is ready. Power on the unit to start automatically; do not scan another product.",
-                    BarcodeInput.Trim());
-            return Loc.T("ActionDetailNoBarcode",
-                "This recipe does not require a barcode. Power on the unit to start automatically.");
+                return IsProgrammableSupplyActive
+                    ? Loc.F("ActionDetailProgrammableStartBarcode",
+                        "Barcode {0} is ready. Press F9 to start; the programmable supply will apply the rated voltage/frequency.",
+                        BarcodeInput.Trim())
+                    : Loc.F("ActionDetailBarcodeReady",
+                        "Barcode {0} is ready. Power on the unit to start automatically; do not scan another product.",
+                        BarcodeInput.Trim());
+            return IsProgrammableSupplyActive
+                ? Loc.T("ActionDetailProgrammableStart",
+                    "Programmable supply mode: press F9 to start; the system applies the rated voltage/frequency and powers the unit.")
+                : Loc.T("ActionDetailNoBarcode",
+                    "This recipe does not require a barcode. Power on the unit to start automatically.");
         }
     }
 
@@ -309,6 +340,8 @@ public partial class MainViewModel : ObservableObject
                 return Loc.T("ActionMetricWaitingBarcode", "Barcode not scanned");
             if (UseBarcode)
                 return Loc.T("ActionMetricBarcodeReady", "Barcode ready");
+            if (IsProgrammableSupplyActive)
+                return Loc.T("ActionMetricReadyStart", "Waiting for start (F9)");
             return Loc.T("ActionMetricWaitingPower", "Waiting for power");
         }
     }
@@ -652,7 +685,8 @@ public partial class MainViewModel : ObservableObject
         IsMockMode = RuntimeSettings.UseMockHardware;
         IsMockPoweredOn = _hw.MockState.CleanerPoweredOn;
         ModelNameText = ActiveModel.ModelName;
-        FlowUnitText = ActiveModel.UnitIsLiterPerSec ? "L/s" : "m³/min";
+        FlowUnitText = FlowUnitConverter.Label(ActiveModel.FlowUnit);
+        VacuumUnitText = ActiveModel.VacuumUnitLabel;
 
         // 配方一换，就绪灯里的"当前机种/条码/自动打印"三项都要跟着变
         RefreshReadiness();
@@ -673,6 +707,7 @@ public partial class MainViewModel : ObservableObject
         VacLo = vacLimit.VacLo.ToString("0.##");
         CurrentLanguageLabel = LanguageLabel(RuntimeSettings.Language);
         IsDarkTheme = App.IsDarkTheme;
+        NotifyOperatorStateChanged();
     }
 
     /// <summary>
@@ -788,7 +823,9 @@ public partial class MainViewModel : ObservableObject
             (Loc.T("DevIo", "IO board (4I4D)"), _hw.IO.IsConnected, true),
             (Loc.T("DevPressure", "Vacuum gauge (218A)"), _hw.Pressure.IsConnected, true),
             (Loc.T("DevElectric", "Power meter (871XC)"), _hw.Electric.IsConnected, true),
-            (Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"), _hw.TempHumi.IsConnected, RuntimeSettings.EnableTempHumiSensor)
+            (Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"), _hw.TempHumi.IsConnected, RuntimeSettings.EnableTempHumiSensor),
+            (Loc.T("DevPowerSupply", "DC power supply (PSU)"), _hw.PowerSupply.IsConnected, RuntimeSettings.EnablePowerSupply),
+            (Loc.T("DevAcPowerSource", "AC power source (PA63000)"), _hw.AcPowerSource.IsConnected, RuntimeSettings.EnableAcPowerSource)
         };
 
         AreHardwarePortsConnected = ports

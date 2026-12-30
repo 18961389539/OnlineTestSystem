@@ -18,6 +18,8 @@ public sealed class TestReportDataBuilder
     {
         var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
         bool limitsFromSnapshot = snapshot != null;
+        var standard = TestStandardCatalog.Parse(snapshot?.Standard ?? record.Standard);
+        string vacuumUnit = TestStandardCatalog.VacuumUnitLabel(standard);
 
         var items = BuildMeasuredItems(record, fallbackModel);
 
@@ -26,16 +28,30 @@ public sealed class TestReportDataBuilder
                 item.Key,
                 LabelFor(item.Key, texts),
                 item.Value.ToString(FormatFor(item.Key), CultureInfo.InvariantCulture),
-                UnitFor(item.Key, item.Unit, record.Unit, texts),
+                UnitFor(item.Key, item.Unit, record.Unit, vacuumUnit, texts),
                 item.HasLimits ? item.Lo.ToString("0.###", CultureInfo.InvariantCulture) : null,
                 item.HasLimits ? item.Hi.ToString("0.###", CultureInfo.InvariantCulture) : null,
                 item.Status))
             .ToList();
 
+        bool declaredInJudgement = snapshot?.DeclaredValuesParticipateInJudgement == true;
+        var declaredRows = BuildDeclaredRows(snapshot, record);
+
         var ngItems = rows
             .Where(x => x.Status == JudgementStatus.Ng)
             .Select(x => $"{x.Label} {x.Value}{x.Unit} ({x.RangeText})")
             .ToList();
+        // 申报值参与判定时，把超差的申报项也列入结论 NG 明细，
+        // 否则会出现 Result=NG 但结论写着“全部在限值内”的自相矛盾。
+        if (declaredInJudgement && declaredRows != null)
+        {
+            foreach (var item in declaredRows.Where(x => !x.Passed))
+            {
+                ngItems.Add(
+                    $"{texts.DeclaredLabel(item.Key)} {item.Measured} " +
+                    $"({texts.DeclaredValue} {item.Declared}, {texts.DeclaredAllowed} {item.Allowed})");
+            }
+        }
 
         bool envNonZero = record.EnvTempC != 0 || record.EnvHumiRh != 0 || record.EnvPressureKpa != 0;
         bool envDefaultOrInvalid = string.Equals(snapshot?.EnvironmentSource, "Default", StringComparison.OrdinalIgnoreCase)
@@ -60,7 +76,74 @@ public sealed class TestReportDataBuilder
             Rows: rows,
             NgItems: ngItems,
             GeneratedAt: DateTime.Now,
-            SoftwareVersion: softwareVersion);
+            SoftwareVersion: softwareVersion,
+            Standard: TestStandardCatalog.CodeOf(standard),
+            StandardMethod: TestStandardCatalog.Get(standard).MethodName,
+            SupplySummary: BuildSupplySummary(snapshot?.Supply, texts),
+            DeclaredRows: declaredRows,
+            IsBatteryProduct: snapshot?.IsBatteryProduct == true,
+            RatedVoltageMin: snapshot?.RatedVoltageMin,
+            RatedVoltageMax: snapshot?.RatedVoltageMax,
+            TestVoltage: snapshot?.TestVoltage,
+            DeclaredInJudgement: declaredInJudgement);
+    }
+
+    /// <summary>
+    /// 欧标生态设计申报值核查：输入功率不得高于申报值 + 容差，吸入功率/效率不得低于申报值 - 容差。
+    /// 配方未配置任何申报值时返回 null（报告不出该节）。
+    /// </summary>
+    private static IReadOnlyList<ReportDeclaredRow>? BuildDeclaredRows(SpecSnapshot? snapshot, TestRecord record)
+    {
+        if (snapshot == null) return null;
+
+        var results = DeclaredValueVerifier.Verify(
+            snapshot.DeclaredInputPowerW ?? 0,
+            snapshot.DeclaredSuctionPowerW ?? 0,
+            snapshot.DeclaredEfficiencyPct ?? 0,
+            snapshot.DeclaredVerificationTolerancePct ?? DeclaredValueVerifier.DefaultTolerancePct,
+            record.TestOpenPower,
+            record.ExportP,
+            ParseOrZero(record.ExportEta));
+        if (results.Count == 0) return null;
+
+        return results
+            .Select(r => new ReportDeclaredRow(
+                r.Key,
+                r.Measured.ToString("0.##", CultureInfo.InvariantCulture),
+                r.Declared.ToString("0.##", CultureInfo.InvariantCulture),
+                r.Key switch
+                {
+                    DeclaredValueVerifier.InputPowerKey =>
+                        $"≤ {r.Allowed.ToString("0.##", CultureInfo.InvariantCulture)} W",
+                    DeclaredValueVerifier.EfficiencyKey =>
+                        $"≥ {r.Allowed.ToString("0.##", CultureInfo.InvariantCulture)} %",
+                    _ => $"≥ {r.Allowed.ToString("0.##", CultureInfo.InvariantCulture)} W"
+                },
+                r.Passed))
+            .ToList();
+    }
+
+    /// <summary>把供电快照压成一行报告文案；老记录没有供电快照时返回 null（报告不显示该行）。</summary>
+    private static string? BuildSupplySummary(SupplySnapshot? supply, ReportTexts texts)
+    {
+        if (supply == null) return null;
+        if (string.Equals(supply.Mode, "Relay", StringComparison.OrdinalIgnoreCase))
+            return $"{supply.Device} ({texts.SupplyRelay})";
+
+        string text = $"{supply.Device} {supply.SetVoltage:0.##} V / {supply.SetFrequencyHz:0.##} Hz / {supply.SetCurrentLimitA:0.##} A";
+        if (supply.MaxVoltageDeviationPct.HasValue)
+            text += $", {texts.SupplyMaxVoltageDeviation} {supply.MaxVoltageDeviationPct.Value:0.##}%";
+        if (supply.MaxFrequencyDeviationPct.HasValue)
+            text += $", {texts.SupplyMaxFrequencyDeviation} {supply.MaxFrequencyDeviationPct.Value:0.##}%";
+        if (supply.WithinTolerance.HasValue)
+            text += supply.WithinTolerance.Value
+                ? $" ({texts.SupplyWithinTolerance})"
+                : $" ({texts.SupplyOutOfTolerance})";
+        if (supply.BatterySubstitute)
+            text += $" ({texts.SupplyBatterySubstitute})";
+        if (!string.IsNullOrWhiteSpace(supply.SerialNumber))
+            text += $", {texts.SupplySerialNumber} {supply.SerialNumber}";
+        return text;
     }
 
     /// <summary>
@@ -98,6 +181,13 @@ public sealed class TestReportDataBuilder
         {
             items.Add(Item("P2", record.ExportP, "W", limits.P2Lo, limits.P2Hi, limits.HasAny));
             items.Add(Item("Eta", ParseOrZero(record.ExportEta), "%", limits.EtaLo, limits.EtaHi, limits.HasAny));
+        }
+
+        // 美标 ASTM F558：额外给出空气瓦特（CFM × inH₂O ÷ 8.5），仅当记录冻结为 US 且有值时出行
+        if (record.ExportAirWatts > 0
+            && TestStandardCatalog.Parse(snapshot?.Standard ?? record.Standard) == TestStandard.US)
+        {
+            items.Add(new MeasuredItem("AirWatts", record.ExportAirWatts, "AW", 0, 0, false, JudgementStatus.NotTested));
         }
 
         if (steps.Vac)
@@ -213,16 +303,20 @@ public sealed class TestReportDataBuilder
         "VacQ" => texts.ItemVacQ,
         "VacP2" => texts.ItemVacP2,
         "VacEta" => texts.ItemVacEta,
+        "AirWatts" => texts.ItemAirWatts,
         _ => key
     };
 
-    private static string UnitFor(string key, string unit, string flowUnit, ReportTexts texts) => key switch
+    private static string UnitFor(string key, string unit, string flowUnit, string vacuumUnit, ReportTexts texts) => key switch
     {
         "Q" or "VacQ" => string.IsNullOrWhiteSpace(flowUnit) ? unit : flowUnit,
         "OpenPower" or "P2" or "OpenP2" or "VacPower" or "VacP2" => texts.UnitWatt,
         "OpenCurrent" or "VacCurrent" => texts.UnitAmp,
         "Eta" or "OpenEta" or "VacEta" => texts.UnitPercent,
-        "Vacuum" or "OpenVacuum" => texts.UnitKpa,
+        "Vacuum" or "OpenVacuum" => string.Equals(vacuumUnit, "inH2O", StringComparison.OrdinalIgnoreCase)
+            ? texts.UnitInH2O
+            : texts.UnitKpa,
+        "AirWatts" => texts.UnitAirWatt,
         _ => unit
     };
 

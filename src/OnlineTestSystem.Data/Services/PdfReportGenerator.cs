@@ -76,6 +76,8 @@ public sealed class PdfReportGenerator
             column.Item().Element(x => Section(x, texts.ProductInfo, body => InfoTable(body, data, texts)));
             column.Item().Element(x => Section(x, texts.TestConditions, body => ConditionTable(body, data, texts)));
             column.Item().Element(x => Section(x, texts.Measurements, body => MeasurementTable(body, data, texts)));
+            if (data.HasDeclaredValues)
+                column.Item().Element(x => Section(x, texts.DeclaredTitle, body => DeclaredTable(body, data, texts)));
             column.Item().Element(x => Section(x, texts.Conclusion, body => ConclusionBlock(body, data, texts)));
             column.Item().Element(x => Section(x, texts.Remarks, body => RemarksBox(body)));
             column.Item().Element(x => Section(x, texts.Signature, body => SignatureBlock(body, texts)));
@@ -114,8 +116,37 @@ public sealed class PdfReportGenerator
             Pair(texts.Line, data.LineNum.ToString(CultureInfo.InvariantCulture));
             Pair(texts.TestTime, data.TestTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             Pair(texts.Calibration, data.CalibrationProfile ?? "—");
+            if (data.IsBatteryProduct)
+                Pair(texts.BatteryProduct, texts.BatteryProductYes);
+            string? ratedVoltage = FormatRatedVoltage(data);
+            if (!string.IsNullOrWhiteSpace(ratedVoltage))
+                Pair(texts.RatedVoltage, ratedVoltage);
+            if (!string.IsNullOrWhiteSpace(data.Standard))
+            {
+                string standard = string.IsNullOrWhiteSpace(data.StandardMethod)
+                    ? data.Standard
+                    : $"{data.Standard} · {data.StandardMethod}";
+                Pair(texts.Standard, standard);
+            }
+            if (!string.IsNullOrWhiteSpace(data.SupplySummary))
+                Pair(texts.Supply, data.SupplySummary);
             Pair(texts.Result, data.Result);
         });
+    }
+
+    /// <summary>额定电压展示：配置了范围时写成“220–240 V (230 V)”，单值写成“220 V”。</summary>
+    private static string? FormatRatedVoltage(TestReportData data)
+    {
+        if (data.RatedVoltageMin is > 0 && data.RatedVoltageMax is > 0
+            && data.RatedVoltageMax >= data.RatedVoltageMin)
+        {
+            string range = $"{data.RatedVoltageMin.Value:0.##}–{data.RatedVoltageMax.Value:0.##} V";
+            return data.TestVoltage is > 0
+                ? $"{range} ({data.TestVoltage.Value:0.##} V)"
+                : range;
+        }
+
+        return data.TestVoltage is > 0 ? $"{data.TestVoltage.Value:0.##} V" : null;
     }
 
     private static void ConditionTable(IContainer container, TestReportData data, ReportTexts texts)
@@ -188,6 +219,49 @@ public sealed class PdfReportGenerator
 
             column.Item().PaddingTop(5).Text(data.LimitsFromSnapshot ? texts.SpecNote : texts.LegacySpecNote)
                 .FontSize(7.5f).FontColor(Colors.Grey.Darken1);
+        });
+    }
+
+    private static void DeclaredTable(IContainer container, TestReportData data, ReportTexts texts)
+    {
+        container.Column(column =>
+        {
+            column.Item().Table(table =>
+            {
+                table.ColumnsDefinition(columns =>
+                {
+                    columns.RelativeColumn(2.4f);
+                    columns.RelativeColumn(1.4f);
+                    columns.RelativeColumn(1.4f);
+                    columns.RelativeColumn(2f);
+                    columns.RelativeColumn(1f);
+                });
+
+                table.Header(header =>
+                {
+                    header.Cell().Element(HeaderCell).Text(texts.Item);
+                    header.Cell().Element(HeaderCell).AlignRight().Text(texts.DeclaredMeasured);
+                    header.Cell().Element(HeaderCell).AlignRight().Text(texts.DeclaredValue);
+                    header.Cell().Element(HeaderCell).AlignCenter().Text(texts.DeclaredAllowed);
+                    header.Cell().Element(HeaderCell).AlignCenter().Text(texts.Result);
+                });
+
+                foreach (var row in data.DeclaredRows ?? Array.Empty<ReportDeclaredRow>())
+                {
+                    table.Cell().Element(BodyCell).Text(texts.DeclaredLabel(row.Key));
+                    table.Cell().Element(BodyCell).AlignRight().Text(row.Measured);
+                    table.Cell().Element(BodyCell).AlignRight().Text(row.Declared);
+                    table.Cell().Element(BodyCell).AlignCenter().Text(row.Allowed);
+                    table.Cell().Element(BodyCell).AlignCenter().Text(row.Passed ? texts.DeclaredOk : texts.DeclaredFail)
+                        .Bold().FontColor(row.Passed ? Colors.Green.Darken3 : Colors.Red.Darken2);
+                }
+            });
+
+            if (data.DeclaredInJudgement)
+            {
+                column.Item().PaddingTop(4).Text(texts.DeclaredInJudgementNote)
+                    .FontSize(7.5f).FontColor(Colors.Grey.Darken1);
+            }
         });
     }
 

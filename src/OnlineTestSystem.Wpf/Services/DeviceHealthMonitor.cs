@@ -7,7 +7,7 @@ using Serilog;
 namespace OnlineTestSystem.Wpf.Services;
 
 /// <summary>
-/// 设备健康监控：周期检查四个串口设备的在线状态与最近一次应答，
+/// 设备健康监控：周期检查各串口设备的在线状态与最近一次应答，
 /// 状态翻转时写事件表；非测试期按退避策略自动重连单台设备。
 /// </summary>
 public sealed class DeviceHealthMonitor : IAsyncDisposable
@@ -60,6 +60,8 @@ public sealed class DeviceHealthMonitor : IAsyncDisposable
             AddPort(settings.Com218A, DeviceKind.Pressure);
             AddPort(settings.Com871XC, DeviceKind.Electric);
             AddPort(settings.ComDwsp, DeviceKind.TempHumi);
+            AddPort(settings.ComPowerSupply, DeviceKind.PowerSupply);
+            AddPort(settings.ComAcPowerSource, DeviceKind.AcPowerSource);
         }
     }
 
@@ -119,6 +121,8 @@ public sealed class DeviceHealthMonitor : IAsyncDisposable
         DeviceKind.Pressure => _settings.Com218A,
         DeviceKind.Electric => _settings.Com871XC,
         DeviceKind.TempHumi => _settings.ComDwsp,
+        DeviceKind.PowerSupply => _settings.ComPowerSupply,
+        DeviceKind.AcPowerSource => _settings.ComAcPowerSource,
         _ => string.Empty
     };
 

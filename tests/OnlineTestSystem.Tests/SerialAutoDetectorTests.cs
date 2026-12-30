@@ -1,6 +1,7 @@
 using System.IO.Ports;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
+using OnlineTestSystem.Hardware.Drivers;
 using OnlineTestSystem.Hardware.Probes;
 using OnlineTestSystem.Hardware.Serial;
 
@@ -30,7 +31,8 @@ public class SerialAutoDetectorTests
         Assert.Equal("COM2", hit.Parameters.PortName);
         Assert.Equal(38400, hit.Parameters.BaudRate);
         Assert.Equal(1, hit.Parameters.SlaveAddress);
-        Assert.Contains(fake.Requests, r => BitConverter.ToString(r) == "01-01-00-10-00-04-3C-0C");
+        // 手册表 2.1：通道 1 = 0x0000，8 进 8 出卡读 0x0000 起 8 路线圈
+        Assert.Contains(fake.Requests, r => BitConverter.ToString(r) == "01-01-00-00-00-08-3D-CC");
     }
 
     [Fact]
@@ -45,7 +47,9 @@ public class SerialAutoDetectorTests
     [Fact]
     public async Task DetectIo_RejectsFrameFromAnotherSlave()
     {
-        var fake = new FakeProbeChannel((_, _, _, _) => BuildIoResponse(0x02, 0x00));
+        // 应答地址永远与请求从站不一致：1 号请求回 2 号帧，其余请求回 9 号帧
+        var fake = new FakeProbeChannel((_, _, _, request) =>
+            BuildIoResponse((byte)(request[0] == 0x01 ? 0x02 : 0x09), 0x00));
         var detector = new SerialDeviceDetector(() => new[] { "COM2" }, () => fake);
 
         Assert.Null(await detector.DetectAsync(DeviceKind.Io));
@@ -69,13 +73,15 @@ public class SerialAutoDetectorTests
     [Fact]
     public async Task DetectTempHumi_ValidatesPhysicalRanges()
     {
-        var fake = new FakeProbeChannel((_, _, _, _) => BuildTempHumiResponse(0x01, 2255, 6025, 10130));
+        // 温湿度协议：温度原始值 = 温度×100 + 2000，4250 → 22.5℃
+        var fake = new FakeProbeChannel((_, _, _, _) => BuildTempHumiResponse(0x01, 4250, 6025, 10130));
         var normal = new SerialDeviceDetector(() => new[] { "COM4" }, () => fake);
         var hit = await normal.DetectAsync(DeviceKind.TempHumi);
         Assert.NotNull(hit);
         Assert.Contains("T=22.5", hit!.Summary);
 
-        var bogus = new FakeProbeChannel((_, _, _, _) => BuildTempHumiResponse(0x01, 9999, 6025, 10130));
+        // 15000 → 130℃ 超出物理区间，必须拒绝
+        var bogus = new FakeProbeChannel((_, _, _, _) => BuildTempHumiResponse(0x01, 15000, 6025, 10130));
         var detector = new SerialDeviceDetector(() => new[] { "COM4" }, () => bogus);
         Assert.Null(await detector.DetectAsync(DeviceKind.TempHumi));
     }
@@ -99,6 +105,91 @@ public class SerialAutoDetectorTests
         Assert.Equal("COM3", hit!.Parameters.PortName);
         Assert.Equal(StopBits.Two, hit.Parameters.StopBits);
         Assert.Contains("16.820", hit.Summary);
+    }
+
+    [Fact]
+    public async Task DetectPowerSupply_RtuFindsFc04Response()
+    {
+        var fake = new FakeProbeChannel((port, baud, _, request) =>
+            port == "COM6" && baud == 9600 && BitConverter.ToString(request) == "01-04-03-E8-00-02-F1-BB"
+                ? Crc16Helper.HexToBytes("0104040ED8010078C7")
+                : null);
+        var detector = new SerialDeviceDetector(() => new[] { "COM6" }, () => fake);
+
+        var hit = await detector.DetectAsync(
+            DeviceKind.PowerSupply,
+            SerialConnectionParams.FromSettings(DeviceKind.PowerSupply, "COM6"));
+
+        Assert.NotNull(hit);
+        Assert.Equal(DeviceKind.PowerSupply, hit!.Device);
+        Assert.Equal(PowerSupplyProtocol.ModbusRtu, hit.Parameters.Protocol);
+        Assert.Contains("Vraw=3800", hit.Summary);
+    }
+
+    [Fact]
+    public async Task DetectPowerSupply_ScpiQueriesVoltageAndCurrent()
+    {
+        var fake = new FakeProbeChannel(
+            (_, _, _, _) => null,
+            (port, baud, _, command) =>
+                port == "COM6" && baud == 9600 && command == "MEAS:VOLT?" ? "38.000\r\n"
+                : port == "COM6" && baud == 9600 && command == "MEAS:CURR?" ? "25.600\r\n"
+                : null);
+        var detector = new SerialDeviceDetector(() => new[] { "COM6" }, () => fake);
+
+        var hit = await detector.DetectAsync(DeviceKind.PowerSupply);
+
+        Assert.NotNull(hit);
+        Assert.Equal(PowerSupplyProtocol.Scpi, hit!.Parameters.Protocol);
+        Assert.Contains("V=38", hit.Summary);
+    }
+
+    [Fact]
+    public async Task DetectAcPowerSource_ReadsStatusAndFrequency()
+    {
+        var statusResponse = Pa63000AcPowerSource.BuildFrame(
+            0x01, Pa63000AcPowerSource.CommandRead, Pa63000AcPowerSource.OpOutputStatus, 0x01010000);
+        var freqResponse = Pa63000AcPowerSource.BuildFrame(
+            0x01, Pa63000AcPowerSource.CommandRead, Pa63000AcPowerSource.OpFreq, 500);
+
+        var fake = new FakeProbeChannel((port, baud, _, request) =>
+            port == "COM6" && baud == 9600 && request.Length == 8 && request[1] == Pa63000AcPowerSource.CommandRead
+                ? request[2] switch
+                {
+                    Pa63000AcPowerSource.OpOutputStatus => statusResponse,
+                    Pa63000AcPowerSource.OpFreq => freqResponse,
+                    _ => null
+                }
+                : null);
+        var detector = new SerialDeviceDetector(() => new[] { "COM6" }, () => fake);
+
+        var hit = await detector.DetectAsync(
+            DeviceKind.AcPowerSource,
+            SerialConnectionParams.FromSettings(DeviceKind.AcPowerSource, "COM6"));
+
+        Assert.NotNull(hit);
+        Assert.Equal(DeviceKind.AcPowerSource, hit!.Device);
+        Assert.Contains("freq=50.0Hz", hit.Summary);
+    }
+
+    [Fact]
+    public async Task DetectAcPowerSource_RejectsBadChecksumOrInvalidStatusBytes()
+    {
+        var badChecksum = Pa63000AcPowerSource.BuildFrame(
+            0x01, Pa63000AcPowerSource.CommandRead, Pa63000AcPowerSource.OpOutputStatus, 0x01010000);
+        badChecksum[7] ^= 0xFF;
+        var fakeBad = new FakeProbeChannel((_, _, _, request) =>
+            request.Length == 8 && request[2] == Pa63000AcPowerSource.OpOutputStatus ? badChecksum : null);
+        var detectorBad = new SerialDeviceDetector(() => new[] { "COM6" }, () => fakeBad);
+        Assert.Null(await detectorBad.DetectAsync(DeviceKind.AcPowerSource));
+
+        // 状态字节出现 0/1 以外的值：不是变频电源
+        var invalidStatus = Pa63000AcPowerSource.BuildFrame(
+            0x01, Pa63000AcPowerSource.CommandRead, Pa63000AcPowerSource.OpOutputStatus, 0x02000000);
+        var fakeInvalid = new FakeProbeChannel((_, _, _, request) =>
+            request.Length == 8 && request[2] == Pa63000AcPowerSource.OpOutputStatus ? invalidStatus : null);
+        var detectorInvalid = new SerialDeviceDetector(() => new[] { "COM6" }, () => fakeInvalid);
+        Assert.Null(await detectorInvalid.DetectAsync(DeviceKind.AcPowerSource));
     }
 
     [Fact]

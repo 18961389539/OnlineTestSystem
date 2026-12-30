@@ -15,6 +15,9 @@ public sealed partial class TestEngine : IAsyncDisposable
     private readonly IPressureMeter _pressure;
     private readonly IElectricMeter _electric;
     private readonly ITempHumiSensor _tempHumi;
+    private readonly IPowerSupply? _powerSupply;
+    private readonly IAcPowerSource? _acPowerSource;
+    private SupplyController _supply;
 
     private CancellationTokenSource? _loopCts;
     private CancellationTokenSource? _redLightCts;
@@ -25,11 +28,13 @@ public sealed partial class TestEngine : IAsyncDisposable
 
     private VacuumModelSetting _model = new();
     private AppRuntimeSettings _settings = new();
+    private IoChannelMapping _ioMap = IoChannelMapping.Default;
     private CalibrationProfile _amend3a = new() { ProfileKey = "Amend3a", StandardVoltage = 220 };
     private CalibrationProfile _amend3b = new() { ProfileKey = "Amend3b", StandardVoltage = 120 };
 
     private bool _voltageMismatchConfirmed;
     private bool _waitingPowerOffAfterTest;
+    private int _startRequested;
     private int _stepIndex;
     private int _totalSteps;
     private DateTime _holdMessageUntilUtc = DateTime.MinValue;
@@ -77,12 +82,17 @@ public sealed partial class TestEngine : IAsyncDisposable
         IIOController io,
         IPressureMeter pressure,
         IElectricMeter electric,
-        ITempHumiSensor tempHumi)
+        ITempHumiSensor tempHumi,
+        IPowerSupply? powerSupply = null,
+        IAcPowerSource? acPowerSource = null)
     {
         _io = io;
         _pressure = pressure;
         _electric = electric;
         _tempHumi = tempHumi;
+        _powerSupply = powerSupply;
+        _acPowerSource = acPowerSource;
+        _supply = new SupplyController(io, powerSupply, acPowerSource, IoChannelMapping.Default, new AppRuntimeSettings());
     }
 
     public void UpdateConfiguration(
@@ -104,10 +114,20 @@ public sealed partial class TestEngine : IAsyncDisposable
 
         _model = model;
         _settings = settings;
+        _ioMap = IoChannelMapping.FromJson(settings.IoChannelMapJson);
         _amend3a = amend3a;
         _amend3b = amend3b;
         _voltageMismatchConfirmed = false;
+        Interlocked.Exchange(ref _startRequested, 0);
+        _supply = new SupplyController(_io, _powerSupply, _acPowerSource, _ioMap, settings);
+        _supply.ResetTelemetry();
     }
+
+    /// <summary>
+    /// 请求启动一次测试。程控供电模式下产品在开测前不带电，无法靠电流触发，
+    /// 由操作员通过界面/快捷键调用；继电器模式忽略该请求（仍按电流自动触发）。
+    /// </summary>
+    public void RequestStart() => Interlocked.Exchange(ref _startRequested, 1);
 
     public void StartMonitor()
     {
@@ -193,7 +213,10 @@ public sealed partial class TestEngine : IAsyncDisposable
                 // 关断必须有上限：驱动卡死时不能把停机流程（暂停监控/切页/退出）一起拖住。
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(OutputShutdownTimeout);
-                safe = await _io.SetAllOffAsync(timeout.Token);
+                // 程控电源与 IO 输出都要关：先关电源输出，再切 IO 全部通道
+                bool supplyOff = await _supply.TurnOffAsync(timeout.Token);
+                bool ioOff = await _io.SetAllOffAsync(timeout.Token);
+                safe = supplyOff && ioOff;
                 if (!safe)
                     LogMessage?.Invoke("[IO] Failed to switch all outputs OFF; hardware safety state is unknown.");
             }
@@ -321,12 +344,26 @@ public sealed partial class TestEngine : IAsyncDisposable
                     Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0 });
                 }
 
+                // 程控供电模式：产品在开测前不带电，无法靠电流触发；操作员请求后由引擎按配方上电执行
+                if (Interlocked.Exchange(ref _startRequested, 0) == 1)
+                {
+                    if (_supply.IsProgrammableMode(_model)
+                        && CurrentSnapshot.Phase == TestPhase.WaitingStart
+                        && !_waitingPowerOffAfterTest)
+                    {
+                        _waitingPowerOffAfterTest = true;
+                        await RunSingleTestSequenceAsync(scaledElec, env, ct);
+                        await Task.Delay(250, ct);
+                        continue;
+                    }
+                }
+
                 // 电流 >= 0.4A 自动触发测试（与 frmMain.TimerElec_Timer 一致）
                 if (scaledElec.Current >= 0.4)
                 {
                     if (rawElec.Value.Voltage > _model.DcVoltageThreshold)
                     {
-                        double diff = Math.Abs(scaledElec.Voltage - _model.RotateVol);
+                        double diff = Math.Abs(scaledElec.Voltage - _model.EffectiveTestVoltage);
                         if (diff >= 10 && !_voltageMismatchConfirmed && ConfirmVoltageMismatchAsync != null)
                         {
                             bool ok = await ConfirmVoltageMismatchAsync(diff);

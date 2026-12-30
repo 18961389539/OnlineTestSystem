@@ -246,6 +246,8 @@ public sealed partial class QualityStatsViewModel
 
     partial void OnSelectedModelChanged(QualityOption<string>? value) => TriggerRefresh();
 
+    partial void OnSelectedStandardChanged(QualityOption<string>? value) => TriggerRefresh();
+
     partial void OnSelectedTabIndexChanged(int value)
     {
         if (value == 3) _ = EnsureInsightsAsync();

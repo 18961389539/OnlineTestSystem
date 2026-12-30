@@ -2,6 +2,66 @@ namespace OnlineTestSystem.Core.Models;
 
 public readonly record struct ElectricReading(double Voltage, double Current, double Power, double Frequency);
 
+/// <summary>数控型直流电源的通讯模式：Modbus RTU（寄存器）或 SCPI（文本指令）。</summary>
+public enum PowerSupplyProtocol
+{
+    ModbusRtu = 0,
+    Scpi = 1
+}
+
+/// <summary>
+/// 产品供电类型（随配方保存）：交流供电对应映射中的 AcPower 通道，直流供电对应 DcPower 通道。
+/// 两路输出软件互锁，任何时刻只允许接通其中一路。
+/// </summary>
+public enum PowerSupplyType
+{
+    Ac = 0,
+    Dc = 1
+}
+
+/// <summary>
+/// 直流电源一次读取结果。Modbus RTU 模式下状态位来自 1007 寄存器；
+/// SCPI 模式下只能读到输出开关与 CV/CC，保护/故障标志保持 false。
+/// </summary>
+public readonly record struct PowerSupplyReading(
+    double OutputVoltage,
+    double OutputCurrent,
+    bool IsOutputOn,
+    bool IsConstantCurrent,
+    bool IsConstantVoltage,
+    bool IsOverTemperature,
+    bool IsOverCurrent,
+    bool IsOverVoltage,
+    bool IsFault);
+
+/// <summary>
+/// PA63000 系列变频电源一次读取结果：测量量（RMS/峰值/功率/功率因数/频率）与输出状态位。
+/// 测量量已按手册单位换算：电压 V、电流 A、功率 W/VA、频率 Hz、功率因数 0~1。
+/// </summary>
+public readonly record struct AcPowerReading(
+    double VoltageRms,
+    double CurrentRms,
+    double VoltagePeak,
+    double CurrentPeak,
+    double ApparentPower,
+    double ActivePower,
+    double PowerFactor,
+    double Frequency,
+    bool IsOutputOn,
+    bool IsCurrentOverload,
+    bool IsPowerFault,
+    bool IsHighRange);
+
+/// <summary>IO 模块通道工作模式（手册 2.5 保持寄存器 0x0096 起，每通道一个寄存器）。</summary>
+public enum IoChannelMode
+{
+    Normal = 0,     // 普通工作模式
+    Link = 1,       // 联动模式
+    Jog = 2,        // 点动模式（翻转）
+    Cycle = 3,      // 开关循环模式
+    AutoReset = 4   // 自动复位模式
+}
+
 public enum EnvironmentDataQuality
 {
     Measured,

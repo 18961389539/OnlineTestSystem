@@ -519,6 +519,8 @@ public partial class UsersAuditViewModel : ObservableObject, IDisposable
         "Pressure" => Loc.T("DevPressure", "Vacuum gauge (218A)"),
         "Electric" => Loc.T("DevElectric", "Power meter (871XC)"),
         "TempHumi" => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),
+        "PowerSupply" => Loc.T("DevPowerSupply", "DC power supply (PSU)"),
+        "AcPowerSource" => Loc.T("DevAcPowerSource", "AC power source (PA63000)"),
         _ => target
     };
 

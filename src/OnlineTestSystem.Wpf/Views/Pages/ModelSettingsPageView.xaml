@@ -522,6 +522,13 @@
                             <TextBlock Text="{DynamicResource GrpBasicInfo}" Style="{StaticResource CardTitle}"
                                        Margin="0,0,0,10" />
                             <Grid IsEnabled="{Binding CanEditModels}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="1.4*" />
                                     <ColumnDefinition Width="0.8*" />
@@ -595,6 +602,309 @@
                                               Height="30" VerticalContentAlignment="Center"
                                               controls:ToolTipAssistant.Title="{DynamicResource LblCalibrationProfile}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipModelCalibrationDetail}" />
+                                </StackPanel>
+                                <!-- 供电类型（随配方）：测试开始时按此选通交流/直流供电输出，两路软件互锁 -->
+                                <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,10,14,0">
+                                    <TextBlock Text="{DynamicResource LblPowerSupplyType}" Style="{StaticResource FormRowLabel}" />
+                                    <ComboBox Height="30" VerticalContentAlignment="Center"
+                                              SelectedIndex="{Binding PowerSupplyTypeIndex}"
+                                              controls:ToolTipAssistant.Title="{DynamicResource LblPowerSupplyType}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelPowerSupplyTypeDetail}">
+                                        <ComboBoxItem Content="{DynamicResource LblSupplyAc}" />
+                                        <ComboBoxItem Content="{DynamicResource LblSupplyDc}" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <!-- 适用标准 / 额定频率 / 供电方式（v3.5 欧标·国标·美标） -->
+                                <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,10,14,0">
+                                    <TextBlock Text="{DynamicResource LblStandard}" Style="{StaticResource FormRowLabel}" />
+                                    <ComboBox Height="30" VerticalContentAlignment="Center"
+                                              SelectedIndex="{Binding StandardIndex}"
+                                              controls:ToolTipAssistant.Title="{DynamicResource LblStandard}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelStandardDetail}">
+                                        <ComboBoxItem Content="{DynamicResource StandardCN}" />
+                                        <ComboBoxItem Content="{DynamicResource StandardEU}" />
+                                        <ComboBoxItem Content="{DynamicResource StandardUS}" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,10,14,0">
+                                    <TextBlock Text="{DynamicResource LblRatedFrequency}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblRatedFrequency}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelRatedFrequencyDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="RatedFrequencyHz" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="Hz" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="3" Margin="0,10,0,0">
+                                    <TextBlock Text="{DynamicResource LblSupplyMode}" Style="{StaticResource FormRowLabel}" />
+                                    <ComboBox Height="30" VerticalContentAlignment="Center"
+                                              SelectedIndex="{Binding SupplyModeIndex}"
+                                              controls:ToolTipAssistant.Title="{DynamicResource LblSupplyMode}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelSupplyModeDetail}">
+                                        <ComboBoxItem Content="{DynamicResource SupplyModeAuto}" />
+                                        <ComboBoxItem Content="{DynamicResource SupplyModeProgrammable}" />
+                                        <ComboBoxItem Content="{DynamicResource SupplyModeRelay}" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,10,14,0">
+                                    <TextBlock Text="{DynamicResource LblVoltageTolerance}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblVoltageTolerance}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelVoltageToleranceDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="VoltageTolerancePct" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="%" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,10,14,0">
+                                    <TextBlock Text="{DynamicResource LblFrequencyTolerance}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblFrequencyTolerance}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelFrequencyToleranceDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="FrequencyTolerancePct" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="%" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,10,14,0">
+                                    <TextBlock Text="{DynamicResource LblCurrentLimit}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblCurrentLimit}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelCurrentLimitDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="CurrentLimitA" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="A" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <TextBlock Grid.Row="2" Grid.Column="3" Margin="0,26,0,0"
+                                           Text="{Binding StandardMethodText}" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           VerticalAlignment="Center" />
+                                <!-- 欧标生态设计申报值核查（v3.5）：0 表示未配置，报告不出核查节 -->
+                                <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,10,14,0">
+                                    <TextBlock Text="{DynamicResource LblDeclaredInputPower}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblDeclaredInputPower}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelDeclaredDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="DeclaredInputPowerW" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="W" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,10,14,0">
+                                    <TextBlock Text="{DynamicResource LblDeclaredSuctionPower}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblDeclaredSuctionPower}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelDeclaredDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="DeclaredSuctionPowerW" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="W" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,10,14,0">
+                                    <TextBlock Text="{DynamicResource LblDeclaredEfficiency}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblDeclaredEfficiency}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelDeclaredDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="DeclaredEfficiencyPct" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="%" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="3" Grid.Column="3" Margin="0,10,0,0">
+                                    <TextBlock Text="{DynamicResource LblDeclaredTolerance}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblDeclaredTolerance}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelDeclaredToleranceDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="DeclaredVerificationTolerancePct" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="%" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <!-- 电池产品 / 额定电压范围 / 申报值判定（v3.6） -->
+                                <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,12,14,0"
+                                            VerticalAlignment="Center"
+                                            controls:ToolTipAssistant.Title="{DynamicResource LblBatteryProduct}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipModelBatteryProductDetail}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ToggleButton Style="{StaticResource ModernSwitchStyle}"
+                                                      IsChecked="{Binding IsBatteryProduct}" Margin="0,0,10,0" />
+                                        <TextBlock Text="{DynamicResource LblBatteryProduct}" VerticalAlignment="Center"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,12,14,0">
+                                    <TextBlock Text="{DynamicResource LblVoltageRangeMin}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblVoltageRangeMin}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelVoltageRangeDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="RatedVoltageMin" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="V" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,12,14,0">
+                                    <TextBlock Text="{DynamicResource LblVoltageRangeMax}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblVoltageRangeMax}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelVoltageRangeDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="RatedVoltageMax" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="V" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="4" Grid.Column="3" Margin="0,12,0,0"
+                                            VerticalAlignment="Center"
+                                            controls:ToolTipAssistant.Title="{DynamicResource LblDeclaredInJudgement}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipModelDeclaredInJudgementDetail}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ToggleButton Style="{StaticResource ModernSwitchStyle}"
+                                                      IsChecked="{Binding DeclaredValuesParticipateInJudgement}" Margin="0,0,10,0" />
+                                        <TextBlock Text="{DynamicResource LblDeclaredInJudgement}" VerticalAlignment="Center"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
@@ -940,7 +1250,7 @@
                                         <StackPanel Grid.Column="7" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColVacuumHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
-                                            <TextBlock Text="kPa" Style="{StaticResource StepSubHeader}" />
+                                            <TextBlock Text="{Binding VacuumUnitLabel}" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="8" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColInletPowerHeader}" Style="{StaticResource StepHeader}"
@@ -1482,12 +1792,15 @@
                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipModelFlowUnitDetail}" />
                                         <StackPanel Grid.Column="1" Orientation="Horizontal"
                                                     IsEnabled="{Binding CanEditModels}">
-                                            <RadioButton Content="L/s" IsChecked="{Binding UnitIsLiterPerSec}" Margin="0,0,24,0"
+                                            <RadioButton Content="L/s" IsChecked="{Binding UnitIsLiterPerSec}" Margin="0,0,20,0"
                                                          controls:ToolTipAssistant.Title="{DynamicResource LblFlowUnit}"
                                                          controls:ToolTipAssistant.Detail="{DynamicResource TipModelFlowUnitDetail}" />
-                                            <RadioButton Content="m³/min" IsChecked="{Binding UnitIsM3PerMin}"
+                                            <RadioButton Content="m³/min" IsChecked="{Binding UnitIsM3PerMin}" Margin="0,0,20,0"
                                                          controls:ToolTipAssistant.Title="{DynamicResource LblFlowUnit}"
                                                          controls:ToolTipAssistant.Detail="{DynamicResource TipModelFlowUnitDetail}" />
+                                            <RadioButton Content="CFM" IsChecked="{Binding UnitIsCfm}"
+                                                         controls:ToolTipAssistant.Title="{DynamicResource LblFlowUnit}"
+                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipModelFlowUnitCfmDetail}" />
                                         </StackPanel>
                                     </Grid>
 

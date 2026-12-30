@@ -1270,7 +1270,7 @@
                                                                  Upper="{Binding EtaHi}" Lower="{Binding EtaLo}" />
                                         <controls:MeasurementRow Grid.Row="5" VerticalAlignment="Center"
                                                                  Label="{DynamicResource LblMaxVacuum}"
-                                                                 Unit="kPa" Value="{Binding MaxVacuum}"
+                                                                 Unit="{Binding VacuumUnitText}" Value="{Binding MaxVacuum}"
                                                                  Upper="{Binding VacUp}" Lower="{Binding VacLo}" />
                                     </Grid>
                                 </ScrollViewer>

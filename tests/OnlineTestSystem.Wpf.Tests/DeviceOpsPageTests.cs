@@ -14,7 +14,7 @@ namespace OnlineTestSystem.Wpf.Tests;
 public class DeviceOpsPageTests(WpfDispatcherFixture ui)
 {
     [Fact]
-    public Task Page_LoadsWithFourDeviceCards()
+    public Task Page_LoadsWithSixDeviceCards()
         => ui.RunAsync(async () =>
         {
             await using var hardware = new HardwareManager();
@@ -35,7 +35,7 @@ public class DeviceOpsPageTests(WpfDispatcherFixture ui)
             page.Arrange(new Rect(0, 0, 1400, 900));
             page.UpdateLayout();
 
-            Assert.Equal(4, viewModel.Devices.Count);
+            Assert.Equal(6, viewModel.Devices.Count);
             Assert.False(viewModel.IsTesting);
             Assert.All(viewModel.Devices, device =>
             {

@@ -99,7 +99,8 @@ public sealed class QualityStatisticsService
             Takt: takt)
         {
             DataHealth = dataHealth,
-            Comparisons = comparisons
+            Comparisons = comparisons,
+            Standard = string.IsNullOrWhiteSpace(query.Standard) ? null : query.Standard.Trim()
         };
     }
 
@@ -502,11 +503,11 @@ public sealed class QualityStatisticsService
 
             string unit = key switch
             {
-                QualityStatisticsKeys.ItemFlow => (fallback?.UnitIsLiterPerSec ?? true) ? "L/s" : "m³/min",
+                QualityStatisticsKeys.ItemFlow => fallback != null ? FlowUnitConverter.Label(fallback.FlowUnit) : "L/s",
                 QualityStatisticsKeys.ItemPower or QualityStatisticsKeys.ItemP2 => "W",
                 QualityStatisticsKeys.ItemCurrent => "A",
                 QualityStatisticsKeys.ItemEfficiency => "%",
-                QualityStatisticsKeys.ItemVacuum => "kPa",
+                QualityStatisticsKeys.ItemVacuum => fallback?.VacuumUnitLabel ?? "kPa",
                 _ => string.Empty
             };
             rows.Add(ComputeCapability(
@@ -544,7 +545,10 @@ public sealed class QualityStatisticsService
             snapshot.VacuumHi.ToString("R", CultureInfo.InvariantCulture),
             // 口径（真空 ÷3 / DC 阈值与倍率）不同 = 测量值不可比，必须单独成组；
             // 否则 /3 与 max 两组数据会被算进同一个 Cpk，σ 直接失真。
-            snapshot.AlgorithmCaliberKey);
+            snapshot.AlgorithmCaliberKey,
+            // 适用标准与风量单位（CFM vs L/s）不同 = 量级与判定口径都不同，不能混进同一组
+            snapshot.StandardKey,
+            snapshot.FlowUnitKey);
 
     private static CapabilityRow ComputeCapability(
         string modelName,

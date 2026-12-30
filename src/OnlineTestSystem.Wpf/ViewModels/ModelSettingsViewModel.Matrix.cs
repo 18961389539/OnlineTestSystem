@@ -53,7 +53,7 @@ public partial class ModelSettingsViewModel
             (JudgeItemKeys.Power, Loc.T("ColPowerHeader", "Power"), "W"),
             (JudgeItemKeys.Current, Loc.T("ColCurrentHeader", "Current"), "A"),
             (JudgeItemKeys.Flow, Loc.T("LblFlowCol", "Air flow"), FlowUnitLabel),
-            (JudgeItemKeys.Vacuum, Loc.T("ColVacuumHeader", "Vacuum"), "kPa"),
+            (JudgeItemKeys.Vacuum, Loc.T("ColVacuumHeader", "Vacuum"), VacuumUnitLabel),
             (JudgeItemKeys.InletPower, Loc.T("ColInletPowerHeader", "Inlet power"), "W"),
             (JudgeItemKeys.InletEfficiency, Loc.T("ColInletEfficiencyHeader", "Inlet efficiency"), "%")
         };

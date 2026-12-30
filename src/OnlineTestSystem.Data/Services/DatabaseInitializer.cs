@@ -195,9 +195,11 @@ public static class DatabaseInitializer
                 Com871XC = "COM2",
                 Com218A = "COM3",
                 ComDwsp = "COM4",
+                ComPowerSupply = "COM5",
+                ComAcPowerSource = "COM6",
                 UseMockHardware = false,
                 EnableTempHumiSensor = false,
-                Language = "en-US"
+                Language = "zh-CN"
             });
         }
 
@@ -406,7 +408,33 @@ public static class DatabaseInitializer
             await ColumnExistsAsync(conn, "testrecord", "TestOpenVac", ct)),
         // 步骤执行顺序：空串 = 默认顺序，因此只要列在就算已应用
         ("AddModelStepOrder", async (conn, ct) =>
-            await ColumnExistsAsync(conn, "vacuumset", "StepOrder", ct))
+            await ColumnExistsAsync(conn, "vacuumset", "StepOrder", ct)),
+        // 直流电源设置：端口/启用开关/协议类型三列一起加，探测端口列即可
+        ("AddPowerSupplySettings", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "runtime_settings", "ComPowerSupply", ct)),
+        // 变频电源设置：端口/启用开关两列一起加，探测端口列即可
+        ("AddAcPowerSourceSettings", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "runtime_settings", "ComAcPowerSource", ct)),
+        // IO 通道映射 JSON 列：空串 = 默认映射
+        ("AddIoChannelMap", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "runtime_settings", "IoChannelMapJson", ct)),
+        // 配方供电类型（交流/直流）：INTEGER 列，默认 0 = 交流
+        ("AddModelPowerSupplyType", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "vacuumset", "PowerSupplyType", ct)),
+        // 欧标/国标/美标支持：UnitIsCfm + 标准/供电参数/申报值 + 记录标准/空气瓦特列
+        ("AddStandardsSupport", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "vacuumset", "UnitIsCfm", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "Standard", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "RatedFrequencyHz", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "DeclaredInputPowerW", ct)
+            && await ColumnExistsAsync(conn, "testrecord", "Standard", ct)
+            && await ColumnExistsAsync(conn, "testrecord", "ExportAirWatts", ct)),
+        // 电池产品 / 额定电压范围 / 申报值判定：四列一起加，探测电池标记与范围下限即可
+        ("AddBatteryAndVoltageRangeSupport", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "vacuumset", "IsBatteryProduct", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "RatedVoltageMin", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "RatedVoltageMax", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "DeclaredValuesParticipateInJudgement", ct))
     };
 
     private static async Task<bool> IndexIsUniqueAsync(

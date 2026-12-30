@@ -14,7 +14,7 @@ public sealed class RecipeTableSummaryConverter : IValueConverter
         return (parameter as string) switch
         {
             "Steps" => BuildSteps(model),
-            "FlowUnit" => model.UnitIsLiterPerSec ? "L/s" : "m³/min",
+            "FlowUnit" => FlowUnitConverter.Label(model.FlowUnit),
             "Barcode" => Loc.T(
                 model.UseBarcode ? "RecipeValueEnabled" : "RecipeValueDisabled",
                 model.UseBarcode ? "Enabled" : "Disabled"),

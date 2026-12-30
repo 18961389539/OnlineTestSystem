@@ -117,6 +117,7 @@
     <sys:String x:Key="ErrElectricRead">Electric Read Error - Test Fail</sys:String>
     <sys:String x:Key="ErrVacuumRead">Vacuum Read Error - Test Fail</sys:String>
     <sys:String x:Key="ErrTestSequence">Test sequence failed - outputs reset</sys:String>
+    <sys:String x:Key="ErrResultNotSaved">Test finished but the record was NOT saved - notify maintenance</sys:String>
     <sys:String x:Key="ErrOutputsUnsafe">Outputs could not be reset. Keep the test bench powered off and contact maintenance.</sys:String>
 
     <!-- SplashWindow -->
@@ -125,6 +126,7 @@
     <sys:String x:Key="SplashInitDatabase">Initializing database...</sys:String>
     <sys:String x:Key="SplashLoadConfig">Loading configuration...</sys:String>
     <sys:String x:Key="SplashRetryPending">Retrying unsaved test results...</sys:String>
+    <sys:String x:Key="SplashRetryingPending">Retrying unsaved test results...</sys:String>
     <sys:String x:Key="SplashConnectHardware">Connecting hardware...</sys:String>
     <sys:String x:Key="SplashReady">Ready</sys:String>
     <sys:String x:Key="SplashVersion">Version: v{0}</sys:String>
@@ -196,6 +198,9 @@
     <sys:String x:Key="LblFlowUnitHint">Affects how air volume is entered, displayed and exported.</sys:String>
     <sys:String x:Key="LblSearchPlaceholder">Filter by model name or line…</sys:String>
     <sys:String x:Key="LblRatedVoltage">Rated Voltage</sys:String>
+    <sys:String x:Key="LblPowerSupplyType">Power supply</sys:String>
+    <sys:String x:Key="LblSupplyAc">AC supply</sys:String>
+    <sys:String x:Key="LblSupplyDc">DC supply</sys:String>
     <sys:String x:Key="LblVacuum">Vacuum</sys:String>
     <sys:String x:Key="GrpTestCombination">Test Combination</sys:String>
     <sys:String x:Key="ChkFullOpenTest">Full Open Test</sys:String>
@@ -244,6 +249,8 @@
     <sys:String x:Key="LblFlowUnit">Flow Unit</sys:String>
     <sys:String x:Key="ChkUseMock">Use Mock Hardware (No Bench)</sys:String>
     <sys:String x:Key="ChkEnableTempHumi">Enable Temp/Humi Sensor</sys:String>
+    <sys:String x:Key="ChkEnablePowerSupply">Enable DC Power Supply</sys:String>
+    <sys:String x:Key="ChkEnableAcPowerSource">Enable AC Power Source</sys:String>
     <sys:String x:Key="ChkLegacyVacDiv3">Legacy Vacuum (÷3)</sys:String>
     <sys:String x:Key="LblLanguageColon">Language:</sys:String>
 
@@ -404,15 +411,29 @@
     <sys:String x:Key="BtnReadElectric">Read Electric</sys:String>
     <sys:String x:Key="GrpDigitalIo">Digital Input/Output Card</sys:String>
     <sys:String x:Key="BtnLinkCard">Link Card</sys:String>
+    <sys:String x:Key="BtnReadIoState">Read IO State</sys:String>
     <sys:String x:Key="GrpOutputNode">Output Channels</sys:String>
+    <sys:String x:Key="GrpInputNode">Input Channels</sys:String>
     <sys:String x:Key="LblChannelUnknown">N/A</sys:String>
     <sys:String x:Key="LblChannelOn">ON</sys:String>
     <sys:String x:Key="LblChannelOff">OFF</sys:String>
     <sys:String x:Key="TipCalChannelDisabledHint">Connect the I/O board to operate output channels.</sys:String>
-    <sys:String x:Key="LblCh1">First Channel (Open Cyl)</sys:String>
-    <sys:String x:Key="LblCh2">Second Channel (Eta1 Cyl)</sys:String>
-    <sys:String x:Key="LblCh3">Third Channel (Red Light)</sys:String>
-    <sys:String x:Key="LblCh4">Fourth Channel (Green Light)</sys:String>
+    <sys:String x:Key="IoFuncDcPower">DC power</sys:String>
+    <sys:String x:Key="IoFuncAcPower">AC power</sys:String>
+    <sys:String x:Key="IoFuncOpenCylinder">Open cylinder</sys:String>
+    <sys:String x:Key="IoFuncEtaCylinder">Efficiency cylinder</sys:String>
+    <sys:String x:Key="IoFuncYellowLight">Yellow light</sys:String>
+    <sys:String x:Key="IoFuncGreenLight">Green light</sys:String>
+    <sys:String x:Key="IoFuncRedLight">Red light</sys:String>
+    <sys:String x:Key="IoFuncBuzzer">Buzzer</sys:String>
+    <sys:String x:Key="IoFuncEmergencyStop">Emergency stop</sys:String>
+    <sys:String x:Key="IoFuncLeftStart">Left-hand start</sys:String>
+    <sys:String x:Key="IoFuncRightStart">Right-hand start</sys:String>
+    <sys:String x:Key="IoFuncSpare">Spare</sys:String>
+    <sys:String x:Key="LblIoChannelMap">IO Channel Mapping</sys:String>
+    <sys:String x:Key="TipIoChannelMap">Assign each function to its Y/X channel per field wiring; saving applies to the test flow, plan preview and debug page.</sys:String>
+    <sys:String x:Key="ValIoOutputDuplicate">IO output channel Y{0} is assigned more than once.</sys:String>
+    <sys:String x:Key="ValIoInputDuplicate">IO input channel X{0} is assigned more than once.</sys:String>
     <sys:String x:Key="BtnOpen">Open</sys:String>
     <sys:String x:Key="BtnClose">Close</sys:String>
     <sys:String x:Key="MsgDebugWarning">Debug mode: channel actions drive real hardware. Verify the bench is safe first. ON = energized, OFF = de-energized, N/A = state unknown (card not linked).</sys:String>
@@ -470,8 +491,8 @@
     <sys:String x:Key="MsgPortConfigWarning">⚠ {0} port(s) not detected — check wiring or refresh</sys:String>
     <sys:String x:Key="MsgPortConfigOk">✓ Serial port configuration OK</sys:String>
     <sys:String x:Key="PortStatusMock">● simulated</sys:String>
-    <sys:String x:Key="MsgMockPortConfig">Mock hardware is active — all four devices are simulated; no wiring or serial ports are required.</sys:String>
-    <sys:String x:Key="MockConnectionSummary">4 simulated devices online</sys:String>
+    <sys:String x:Key="MsgMockPortConfig">Mock hardware is active — all six devices are simulated; no wiring or serial ports are required.</sys:String>
+    <sys:String x:Key="MockConnectionSummary">6 simulated devices online</sys:String>
     <sys:String x:Key="MsgMockPortsRefreshed">Mock hardware is active; no serial port scan is needed.</sys:String>
     <sys:String x:Key="SettingsUnsaved">Unsaved</sys:String>
     <sys:String x:Key="SettingsMockPortsTitle">Simulated ports, no wiring required</sys:String>
@@ -546,6 +567,10 @@
     <sys:String x:Key="MsgMeterReadError">871XC/ZWD415 read error: {0}</sys:String>
     <sys:String x:Key="MsgLinkCardFirst">Please link 4I4D card first.</sys:String>
     <sys:String x:Key="MsgChannelSet">Channel {0} {1}.</sys:String>
+    <sys:String x:Key="MsgIoStateRead">IO state read.</sys:String>
+    <sys:String x:Key="MsgIoStateReadFail">Failed to read IO state.</sys:String>
+    <sys:String x:Key="MsgIoStateReadError">IO state read error: {0}</sys:String>
+    <sys:String x:Key="MsgSupplyInterlock">DC supply and AC supply are interlocked — turn off the other supply first.</sys:String>
     <sys:String x:Key="MsgChannelSetFail">Channel {0} {1} failed.</sys:String>
 
     <!-- MessageBox texts -->
@@ -635,11 +660,11 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="ColTestQ">Measured Flow</sys:String>
     <sys:String x:Key="ColTestP2">Inlet Power (W)</sys:String>
     <sys:String x:Key="ColTestEta">Efficiency (%)</sys:String>
-    <sys:String x:Key="ColTestVacuum">Vacuum (kPa)</sys:String>
+    <sys:String x:Key="ColTestVacuum">Vacuum</sys:String>
     <sys:String x:Key="ColCur1">Current 1 (A)</sys:String>
     <sys:String x:Key="ColPow1">Power 1 (W)</sys:String>
     <sys:String x:Key="ColQ1">Flow 1</sys:String>
-    <sys:String x:Key="ColVac1">Vacuum 1 (kPa)</sys:String>
+    <sys:String x:Key="ColVac1">Vacuum 1</sys:String>
     <sys:String x:Key="ColResult">Result</sys:String>
     <sys:String x:Key="ColAddTime">Recorded At</sys:String>
     <sys:String x:Key="ColUnit">Unit</sys:String>
@@ -706,7 +731,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="MsgHistoryInvalidDateRange">The start date must be on or before the end date.</sys:String>
 
     <!-- Admin badge -->
-    <sys:String x:Key="AdminBadgeText">[管]</sys:String>
+    <sys:String x:Key="AdminBadgeText">[ADM]</sys:String>
     <sys:String x:Key="AdminRequiredTip">Requires administrator password.</sys:String>
 
     <!-- Modernized workbench & controls -->
@@ -827,6 +852,8 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="SysCatMaintenanceDesc">Export station settings for backup or cloning, or merge from an .otspkg package.</sys:String>
     <sys:String x:Key="SysMockHint">Offline simulation without hardware</sys:String>
     <sys:String x:Key="SysTempHumiHint">Include ambient data in tests</sys:String>
+    <sys:String x:Key="SysPowerSupplyHint">Supply setpoints and read back V/I</sys:String>
+    <sys:String x:Key="SysAcPowerSourceHint">Set V/f and read measurements</sys:String>
     <sys:String x:Key="SysPortSectionTitle">Serial Port Assignment</sys:String>
     <sys:String x:Key="SysDetectedPortsCount">{0} available port(s) detected</sys:String>
     <sys:String x:Key="SysOverviewTitle">Connection Overview</sys:String>
@@ -906,6 +933,8 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="DevPressure">Vacuum gauge (218A)</sys:String>
     <sys:String x:Key="DevElectric">Power meter (871XC)</sys:String>
     <sys:String x:Key="DevTempHumi">Temp/Humidity (BDSWL)</sys:String>
+    <sys:String x:Key="DevPowerSupply">DC power supply (PSU)</sys:String>
+    <sys:String x:Key="DevAcPowerSource">AC power source (PA63000)</sys:String>
     <sys:String x:Key="OpsOnline">Online</sys:String>
     <sys:String x:Key="OpsOffline">Offline</sys:String>
     <sys:String x:Key="OpsLastFrame">Last reply: {0}</sys:String>
@@ -1006,6 +1035,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="ActLoadData">Loading data</sys:String>
     <sys:String x:Key="ActSaveRecipe">Saving recipe</sys:String>
     <sys:String x:Key="ActCopyRecipe">Copying recipe</sys:String>
+    <sys:String x:Key="ActNewBlankRecipe">Creating recipe</sys:String>
     <sys:String x:Key="ActDiscardRecipe">Discarding recipe changes</sys:String>
     <sys:String x:Key="ActActivateRecipe">Activating recipe</sys:String>
     <sys:String x:Key="ActDeleteRecipe">Deleting recipe</sys:String>
@@ -1048,6 +1078,13 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="BtnOpenLogFileLocation">Open log location</sys:String>
     <sys:String x:Key="MsgReconnectOk">{0} reconnected.</sys:String>
     <sys:String x:Key="MsgReconnectFail">{0} still offline: {1}</sys:String>
+    <sys:String x:Key="ReconnectStatusMock">Simulation mode</sys:String>
+    <sys:String x:Key="ReconnectStatusSettingsNotApplied">Settings not applied</sys:String>
+    <sys:String x:Key="ReconnectStatusAlreadyConnected">Already connected</sys:String>
+    <sys:String x:Key="ReconnectStatusTestInProgress">Test in progress</sys:String>
+    <sys:String x:Key="ReconnectStatusDisabled">Disabled</sys:String>
+    <sys:String x:Key="ReconnectStatusReconnected">Reconnected</sys:String>
+    <sys:String x:Key="ReconnectStatusNoResponse">No response</sys:String>
     <sys:String x:Key="MsgSelfTestResult">Self-test finished: {0}/{1} device(s) online.&#10;{2}</sys:String>
     <sys:String x:Key="EvtDisconnected">Disconnected</sys:String>
     <sys:String x:Key="EvtReconnected">Reconnected</sys:String>
@@ -1058,6 +1095,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="EvtMsgAutoReconnectFailed">Auto-reconnect failed: {0}</sys:String>
     <sys:String x:Key="EvtMsgAutoReconnect">Auto-reconnect: {0}</sys:String>
     <sys:String x:Key="EvtMsgSelfTest">Self-test: {0}</sys:String>
+    <sys:String x:Key="EvtMsgNoData">No data for over {0}s during test</sys:String>
 
     <!-- ── 质量统计 ─────────────────────────────────────────────────────── -->
     <sys:String x:Key="NavQuality">Quality</sys:String>
@@ -1439,6 +1477,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="QaDrillPrefix">From quality statistics: {0}</sys:String>
     <sys:String x:Key="QaDrillModel">Model {0}</sys:String>
     <sys:String x:Key="QaDrillLine">Line {0}</sys:String>
+    <sys:String x:Key="QaDrillStandard">Standard {0}</sys:String>
     <sys:String x:Key="QaDrillResult">Result {0}</sys:String>
     <sys:String x:Key="QaDrillFailedItem">Failed item {0}</sys:String>
     <sys:String x:Key="QaDrillMeasuredItem">Measured item {0}</sys:String>
@@ -1547,6 +1586,10 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="AuditActionPrintReport">Report printed</sys:String>
     <sys:String x:Key="AuditActionPrintLabel">Label printed</sys:String>
     <sys:String x:Key="AuditActionExportRecords">Records exported</sys:String>
+    <sys:String x:Key="AuditActionAcknowledgeQualityAlert">Quality alert acknowledged</sys:String>
+    <sys:String x:Key="AuditActionResolveQualityAlert">Quality alert resolved</sys:String>
+    <sys:String x:Key="AuditActionStartTrainingSession">Training session started</sys:String>
+    <sys:String x:Key="AuditActionEndTrainingSession">Training session ended</sys:String>
     <sys:String x:Key="UaOk">OK</sys:String>
     <sys:String x:Key="UaFailed">Failed</sys:String>
     <sys:String x:Key="UaChangedFields">{0} field(s) changed</sys:String>
@@ -1632,6 +1675,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="AuditFieldDefaultPressure">Default pressure</sys:String>
     <sys:String x:Key="AuditFieldDcThreshold">DC voltage threshold</sys:String>
     <sys:String x:Key="AuditFieldDcMultiplier">DC series multiplier</sys:String>
+    <sys:String x:Key="AuditFieldPowerSupplyType">Power supply</sys:String>
     <sys:String x:Key="AuditFieldCalibrationProfile">Calibration profile</sys:String>
     <sys:String x:Key="AuditFieldUseBarcode">Barcode</sys:String>
     <sys:String x:Key="AuditFieldMustChangePassword">Must change password</sys:String>
@@ -1773,6 +1817,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="CraftCardExportedAt">Exported at</sys:String>
     <sys:String x:Key="CraftCardYes">Yes</sys:String>
     <sys:String x:Key="CraftCardNo">No</sys:String>
+    <sys:String x:Key="CraftCardDeclared">Declared values</sys:String>
     <sys:String x:Key="BtnPreviewLabel">Test label</sys:String>
     <sys:String x:Key="TipPreviewLabel">Preview a sample label with the current size; print a test copy if needed.</sys:String>
     <sys:String x:Key="OpsEventsEmptyTitle">No device events</sys:String>
@@ -1953,6 +1998,14 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="TipSysPort871XCTitle">Power meter port</sys:String>
     <sys:String x:Key="TipSysPort218ATitle">Vacuum gauge port</sys:String>
     <sys:String x:Key="TipSysPortDwspTitle">Temperature-humidity sensor port</sys:String>
+    <sys:String x:Key="TipSysPortPowerSupplyTitle">DC power supply port</sys:String>
+    <sys:String x:Key="TipSysPowerSupplyDetail">Connect the programmable DC power supply for monitoring and self-test.</sys:String>
+    <sys:String x:Key="LblPowerSupplyProtocol">Protocol</sys:String>
+    <sys:String x:Key="TipSysPowerSupplyProtocolDetail">Must match the COMMU menu on the power supply (RTU or SCPI).</sys:String>
+    <sys:String x:Key="PowerSupplyProtocolRtu">Modbus RTU</sys:String>
+    <sys:String x:Key="PowerSupplyProtocolScpi">SCPI</sys:String>
+    <sys:String x:Key="TipSysPortAcPowerSourceTitle">AC power source port</sys:String>
+    <sys:String x:Key="TipSysAcPowerSourceDetail">Connect the PA63000 series AC power source for monitoring and self-test.</sys:String>
     <!-- ===== Tooltip: device operations ===== -->
     <sys:String x:Key="TipOpsSelfTestDetail">Run a communication self-test for all devices; results appear on device cards and the event list.</sys:String>
     <sys:String x:Key="TipOpsReconnectDetail">Reconnect this device; reconnecting is blocked during a test.</sys:String>
@@ -1975,6 +2028,8 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="TipModelSaveDetail">Save the current form without activating it for production.</sys:String>
     <sys:String x:Key="TipModelDeleteDetail">Delete the selected recipe. This cannot be undone; requires Administrator permission.</sys:String>
     <sys:String x:Key="TipModelSelectDetail">Activate the selected saved recipe for production. Unsaved edits are not saved.</sys:String>
+    <sys:String x:Key="TipActivateNoSelection">Select a recipe in the list first.</sys:String>
+    <sys:String x:Key="TipActivateAlreadyActive">This recipe is already the active production recipe.</sys:String>
     <sys:String x:Key="TipModelNameDetail">Recipe or model name used in records and reports.</sys:String>
     <sys:String x:Key="TipModelLineDetail">Production line number.</sys:String>
     <sys:String x:Key="TipModelTimeDetail">Duration of this test item in seconds.</sys:String>
@@ -1983,6 +2038,7 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="TipModelHoleDetail">Test orifice size in mm, used to compute airflow.</sys:String>
     <sys:String x:Key="TipModelNgTimeDetail">Duration of the fail alarm in seconds.</sys:String>
     <sys:String x:Key="TipModelRatedVoltageDetail">Rated voltage (V) used for efficiency calculation.</sys:String>
+    <sys:String x:Key="TipModelPowerSupplyTypeDetail">Product supply type: AC supply closes Y2, DC supply closes Y1 (channels follow the IO channel mapping). The two outputs are software-interlocked: the other output is opened first when a test starts, and both are opened when the test ends, aborts, or outputs are stopped.</sys:String>
     <sys:String x:Key="TipModelTabSetupDetail">Configure test steps and flow unit; the top Save Recipe button saves all recipe changes together.</sys:String>
     <sys:String x:Key="TipModelOpenTestDetail">Enable the full-open test item.</sys:String>
     <sys:String x:Key="TipModelEtaTestDetail">Enable the efficiency test item.</sys:String>
@@ -2059,6 +2115,10 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="CfgErrNoActiveModel">No active recipe is configured. Add and select a model on the recipe page first.</sys:String>
     <sys:String x:Key="HwErrOutputsUnsafe">The controller did not confirm that all outputs are OFF. Keep the bench powered down and contact maintenance.</sys:String>
     <sys:String x:Key="HwErrResumeBlocked">Automatic resume is blocked because the outputs were not confirmed OFF. Resolve the hardware condition first.</sys:String>
+    <sys:String x:Key="HwErrPortNotConfigured">{0}: Port not configured</sys:String>
+    <sys:String x:Key="HwErrPortDuplicate">{0}({1}): Duplicate port with {2}, not connected</sys:String>
+    <sys:String x:Key="HwErrProbePortConflict">{0}({1}): Detected port conflicts with {2}, not applied</sys:String>
+    <sys:String x:Key="HwErrSwitchUnitKpaFailed">Switch unit to kPa failed</sys:String>
     <sys:String x:Key="RstErrBackupMissing">Backup file does not exist.</sys:String>
     <sys:String x:Key="RstErrBackupEmpty">Backup file is empty.</sys:String>
     <sys:String x:Key="RstErrIntegrity">SQLite integrity check returned '{0}'.</sys:String>
@@ -2081,6 +2141,8 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="TitleTrainingSession">Training session</sys:String>
     <sys:String x:Key="ActStartTraining">Starting training session</sys:String>
     <sys:String x:Key="ActEndTraining">Ending training session</sys:String>
+    <sys:String x:Key="AuditTrainingStarted">Training session started - hardware switched to mock, results are not stored.</sys:String>
+    <sys:String x:Key="AuditTrainingEnded">Training session ended - hardware restored to the saved configuration.</sys:String>
     <sys:String x:Key="MsgTrainingStarted">Training session started. Results will not be stored.</sys:String>
     <sys:String x:Key="MsgTrainingStopped">Training session ended. Hardware restored to the saved configuration.</sys:String>
     <sys:String x:Key="MsgTrainingNotStarted">Training session could not be started (a test is running or permission is missing).</sys:String>
@@ -2200,4 +2262,114 @@ Please press 'Yes' to continue, and 'No' to modify the voltage.</sys:String>
     <sys:String x:Key="SysInstantBadge">Instant</sys:String>
     <sys:String x:Key="SysInstantPreviewBadge">Live preview · save to persist</sys:String>
     <sys:String x:Key="SysRequiresSaveBadge">Save to apply</sys:String>
+    <!-- CN / EU / US standard support (v3.5) -->
+    <sys:String x:Key="LblStandard">Standard</sys:String>
+    <sys:String x:Key="TipModelStandardDetail">Performance test standard / market of this recipe. Switching the standard fills the default voltage, frequency and flow unit (still editable).</sys:String>
+    <sys:String x:Key="StandardCN">CN (GB/T 20291.1)</sys:String>
+    <sys:String x:Key="StandardEU">EU (EN 60312-1 / EN IEC 62885-2)</sys:String>
+    <sys:String x:Key="StandardUS">US (ASTM F558)</sys:String>
+    <sys:String x:Key="LblRatedFrequency">Rated frequency</sys:String>
+    <sys:String x:Key="TipModelRatedFrequencyDetail">Test supply frequency (Hz): 50 for CN/EU, 60 for US.</sys:String>
+    <sys:String x:Key="LblVoltageTolerance">Voltage tolerance</sys:String>
+    <sys:String x:Key="TipModelVoltageToleranceDetail">Allowed voltage deviation percentage for programmable supply closed-loop monitoring (default ±1%); out of tolerance aborts the test.</sys:String>
+    <sys:String x:Key="LblFrequencyTolerance">Frequency tolerance</sys:String>
+    <sys:String x:Key="TipModelFrequencyToleranceDetail">Allowed frequency deviation percentage for programmable supply closed-loop monitoring (default ±1%).</sys:String>
+    <sys:String x:Key="LblCurrentLimit">Current limit</sys:String>
+    <sys:String x:Key="TipModelCurrentLimitDetail">Programmable supply current limit (A); 0 = automatic safe limit by supply type.</sys:String>
+    <sys:String x:Key="LblSupplyMode">Supply mode</sys:String>
+    <sys:String x:Key="TipModelSupplyModeDetail">Auto: use enabled and connected programmable supply first, otherwise fall back to IO relay; Programmable: force programmable supply; Relay: force IO relay.</sys:String>
+    <sys:String x:Key="SupplyModeAuto">Auto (programmable first)</sys:String>
+    <sys:String x:Key="SupplyModeProgrammable">Programmable supply</sys:String>
+    <sys:String x:Key="SupplyModeRelay">IO relay</sys:String>
+    <sys:String x:Key="ValRatedFrequency">Rated frequency must be greater than 0 Hz.</sys:String>
+    <sys:String x:Key="ValRatedFrequencyRange">AC power source supports 45-120 Hz.</sys:String>
+    <sys:String x:Key="ValVoltageTolerance">Voltage tolerance must be between 0 and 20 %.</sys:String>
+    <sys:String x:Key="ValFrequencyTolerance">Frequency tolerance must be between 0 and 20 %.</sys:String>
+    <sys:String x:Key="ValCurrentLimit">Current limit must be between 0 and 30 A.</sys:String>
+    <sys:String x:Key="ValAcVoltageRange">AC power source voltage must not exceed 300 V.</sys:String>
+    <sys:String x:Key="TemplateEu230Name">EU 230 V AC standard</sys:String>
+    <sys:String x:Key="TemplateEu230Desc">Full open + efficiency 1 + full closed; 230 V / 50 Hz, flow in L/s, EN 60312-1 / EN IEC 62885-2. Confirm the limits against the process sheet.</sys:String>
+    <sys:String x:Key="TemplateUs120Name">US 120 V AC standard</sys:String>
+    <sys:String x:Key="TemplateUs120Desc">Full open + efficiency 1 + full closed; 120 V / 60 Hz, flow in CFM, vacuum in inH2O, ASTM F558. Confirm the limits against the process sheet.</sys:String>
+    <sys:String x:Key="TipModelFlowUnitCfmDetail">ASTM F558 uses CFM flow and inH2O vacuum; Air Watts is derived automatically.</sys:String>
+    <sys:String x:Key="ErrSupplyNotReady">Programmable power supply not ready - Test Fail</sys:String>
+    <sys:String x:Key="ErrSupplyInterlock">Supply interlock not confirmed - Test Fail</sys:String>
+    <sys:String x:Key="ErrSupplySelect">Supply select failed - Test Fail</sys:String>
+    <sys:String x:Key="ErrSupplySetpoint">Power supply setpoint rejected - Test Fail</sys:String>
+    <sys:String x:Key="ErrSupplyOutputOn">Power supply output on failed - Test Fail</sys:String>
+    <sys:String x:Key="ErrSupplyRead">Power supply read failed - Test Fail</sys:String>
+    <sys:String x:Key="ErrSupplyDropped">Power supply output dropped - Test Fail</sys:String>
+    <sys:String x:Key="ErrSupplyFault">Power supply fault - Test Fail</sys:String>
+    <sys:String x:Key="ErrSupplyVoltageTolerance">Supply voltage out of tolerance - Test Fail</sys:String>
+    <sys:String x:Key="ErrSupplyFrequencyTolerance">Supply frequency out of tolerance - Test Fail</sys:String>
+    <sys:String x:Key="ShortcutStartTest">Start test (programmable supply mode)</sys:String>
+    <sys:String x:Key="ActionStateReadyStart">Ready to start</sys:String>
+    <sys:String x:Key="ActionTitleStart">Start the test (F9)</sys:String>
+    <sys:String x:Key="ActionDetailProgrammableStart">Programmable supply mode: press F9 to start; the system applies the rated voltage/frequency and powers the unit.</sys:String>
+    <sys:String x:Key="ActionDetailProgrammableStartBarcode">Barcode {0} is ready. Press F9 to start; the programmable supply will apply the rated voltage/frequency.</sys:String>
+    <sys:String x:Key="ActionMetricReadyStart">Waiting for start (F9)</sys:String>
+    <sys:String x:Key="LblDeclaredInputPower">Declared input power</sys:String>
+    <sys:String x:Key="LblDeclaredSuctionPower">Declared suction power</sys:String>
+    <sys:String x:Key="LblDeclaredEfficiency">Declared efficiency</sys:String>
+    <sys:String x:Key="LblDeclaredTolerance">Declared tolerance</sys:String>
+    <sys:String x:Key="TipModelDeclaredDetail">EU ecodesign declared values (0 = not verified); the report compares measured values with declared values using the verification tolerance.</sys:String>
+    <sys:String x:Key="TipModelDeclaredToleranceDetail">Allowed deviation percentage for declared value verification (default 10%); adjust to the regulation or customer requirement.</sys:String>
+    <sys:String x:Key="ValDeclaredValues">Declared values must not be negative.</sys:String>
+    <sys:String x:Key="ValDeclaredTolerance">Declared verification tolerance must be between 0 and 100 %.</sys:String>
+    <sys:String x:Key="RptItemAirWatts">Air watts</sys:String>
+    <sys:String x:Key="RptUnitInH2O">inH2O</sys:String>
+    <sys:String x:Key="RptUnitAirWatt">AW</sys:String>
+    <sys:String x:Key="RptStandard">Standard</sys:String>
+    <sys:String x:Key="RptSupply">Test supply</sys:String>
+    <sys:String x:Key="RptDeclaredTitle">Declared value verification</sys:String>
+    <sys:String x:Key="RptDeclaredInputPower">Input power</sys:String>
+    <sys:String x:Key="RptDeclaredSuctionPower">Suction power</sys:String>
+    <sys:String x:Key="RptDeclaredEfficiency">Efficiency</sys:String>
+    <sys:String x:Key="RptDeclaredMeasured">Measured</sys:String>
+    <sys:String x:Key="RptDeclaredValue">Declared</sys:String>
+    <sys:String x:Key="RptDeclaredAllowed">Allowed</sys:String>
+    <sys:String x:Key="RptDeclaredOk">OK</sys:String>
+    <sys:String x:Key="RptDeclaredFail">FAIL</sys:String>
+    <sys:String x:Key="RptSupplyRelay">relay</sys:String>
+    <sys:String x:Key="RptSupplyMaxVoltageDeviation">max ΔV</sys:String>
+    <sys:String x:Key="RptSupplyMaxFrequencyDeviation">max Δf</sys:String>
+    <sys:String x:Key="RptSupplyWithinTolerance">within tolerance</sys:String>
+    <sys:String x:Key="RptSupplyOutOfTolerance">OUT OF TOLERANCE</sys:String>
+    <sys:String x:Key="RptSupplySerialNumber">SN</sys:String>
+    <sys:String x:Key="LblStandardFilter">Standard</sys:String>
+    <sys:String x:Key="StandardFilterAll">All standards</sys:String>
+    <sys:String x:Key="TipHistoryStandardFilterDetail">Filter by the standard frozen in each record (CN / EU / US).</sys:String>
+    <sys:String x:Key="GrpProgrammableSupply">Programmable supply</sys:String>
+    <sys:String x:Key="LblSupplyVoltage">Voltage V</sys:String>
+    <sys:String x:Key="LblSupplyFrequency">Frequency Hz</sys:String>
+    <sys:String x:Key="LblSupplyCurrent">Current A</sys:String>
+    <sys:String x:Key="BtnToggleSupply">Toggle output</sys:String>
+    <sys:String x:Key="BtnReadSupply">Read supply</sys:String>
+    <sys:String x:Key="MsgSupplyNotConnected">No programmable supply connected.</sys:String>
+    <sys:String x:Key="MsgSupplyInvalidSetpoint">Enter valid voltage / frequency / current setpoints.</sys:String>
+    <sys:String x:Key="MsgSupplyOnOk">Programmable supply output ON.</sys:String>
+    <sys:String x:Key="MsgSupplyOffOk">Programmable supply output OFF.</sys:String>
+    <sys:String x:Key="MsgSupplyOnFailed">Programmable supply control failed.</sys:String>
+    <sys:String x:Key="MsgSupplyControlError">Supply control error: {0}</sys:String>
+    <sys:String x:Key="MsgDebugSupplyConfirmTitle">Confirm supply output</sys:String>
+    <sys:String x:Key="MsgDebugSupplyConfirmBody">Confirm: turn ON the programmable supply output? This will energize the product.</sys:String>
+    <sys:String x:Key="MsgDebugSupplyExitTitle">Supply output still on</sys:String>
+    <sys:String x:Key="MsgDebugSupplyExitBody">Programmable supply output is still ON. Turn it off before leaving.</sys:String>
+    <sys:String x:Key="TipDebugToggleSupplyDetail">Available only when the supply is connected; turning ON asks for confirmation and turns the other supply OFF first.</sys:String>
+    <sys:String x:Key="XlsxSheetAstmRawRecords">ASTM Raw Records</sys:String>
+    <!-- Battery product / rated voltage range / declared judgement (v3.6) -->
+    <sys:String x:Key="LblBatteryProduct">Battery product</sys:String>
+    <sys:String x:Key="TipModelBatteryProductDetail">Battery-powered products are tested under the DC / full-charge convention (supply type switches to DC). When the programmable DC supply (PSU) substitutes for the battery, the snapshot and report are marked "PSU battery substitute".</sys:String>
+    <sys:String x:Key="LblVoltageRange">Rated voltage range</sys:String>
+    <sys:String x:Key="LblVoltageRangeMin">Min voltage</sys:String>
+    <sys:String x:Key="LblVoltageRangeMax">Max voltage</sys:String>
+    <sys:String x:Key="TipModelVoltageRangeDetail">Enter the rated voltage range (e.g. 220–240 V); the midpoint 230 V is used as the test voltage. Leave both 0 to test at the single rated voltage.</sys:String>
+    <sys:String x:Key="ValVoltageRange">Rated voltage range requires both bounds &gt; 0 and min &lt;= max.</sys:String>
+    <sys:String x:Key="ValBatteryNeedsDc">Battery products must use the DC power supply type.</sys:String>
+    <sys:String x:Key="LblDeclaredInJudgement">Declared values in judgement</sys:String>
+    <sys:String x:Key="TipModelDeclaredInJudgementDetail">When on, a declared-value verification failure marks the record NG; when off, the verification is report-only and does not affect OK/NG.</sys:String>
+    <sys:String x:Key="RptBatteryProduct">Battery product</sys:String>
+    <sys:String x:Key="RptYes">Yes</sys:String>
+    <sys:String x:Key="RptSupplyBatterySubstitute">PSU battery substitute</sys:String>
+    <sys:String x:Key="RptDeclaredInJudgementNote">Declared values are included in the OK/NG judgement.</sys:String>
 </ResourceDictionary>

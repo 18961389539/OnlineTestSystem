@@ -12,8 +12,12 @@ public static class ConfigPackageConstants
     /// v3：六组上下限（功率/电流/风量/真空度/吸入功率/吸入效率）随步骤独立，
     ///     写在 Models[i].StepLimits 上；导入 v2 及更早的包时，用机型上的共享值
     ///     给每个步骤复制一份，行为与升级前一致。
+    /// v4：配方新增适用标准（国标/欧标/美标）、额定频率、供电方式与容差、
+    ///     风量单位扩展 CFM、欧标申报值核查字段；老包缺字段时按国标默认口径导入。
+    /// v5：配方新增电池产品标记、额定电压范围（自动推导试验电压）、申报值参与判定开关；
+    ///     老包缺字段时按 false / 未配置范围导入，行为与升级前一致。
     /// </summary>
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 5;
     public const string FileExtension = ".otspkg";
     public const string FileFilter = "Config package (*.otspkg)|*.otspkg|JSON (*.json)|*.json";
 }
@@ -56,6 +60,12 @@ public sealed class ConfigSettings
     public string Com218A { get; set; } = "COM3";
     public string Com871XC { get; set; } = "COM2";
     public string ComDwsp { get; set; } = "COM4";
+    public string ComPowerSupply { get; set; } = "COM5";
+    public string ComAcPowerSource { get; set; } = "COM6";
+    public bool EnablePowerSupply { get; set; }
+    public PowerSupplyProtocol PowerSupplyProtocol { get; set; } = PowerSupplyProtocol.ModbusRtu;
+    public bool EnableAcPowerSource { get; set; }
+    public string IoChannelMapJson { get; set; } = string.Empty;
 
     public bool UseMockHardware { get; set; }
     public bool EnableTempHumiSensor { get; set; }
@@ -95,6 +105,12 @@ public sealed class ConfigSettings
             Com218A = s.Com218A,
             Com871XC = s.Com871XC,
             ComDwsp = s.ComDwsp,
+            ComPowerSupply = s.ComPowerSupply,
+            ComAcPowerSource = s.ComAcPowerSource,
+            EnablePowerSupply = s.EnablePowerSupply,
+            PowerSupplyProtocol = s.PowerSupplyProtocol,
+            EnableAcPowerSource = s.EnableAcPowerSource,
+            IoChannelMapJson = s.IoChannelMapJson,
             UseMockHardware = s.UseMockHardware,
             EnableTempHumiSensor = s.EnableTempHumiSensor,
             DefaultTempC = s.DefaultTempC,
@@ -131,6 +147,12 @@ public sealed class ConfigSettings
         target.Com218A = Com218A;
         target.Com871XC = Com871XC;
         target.ComDwsp = ComDwsp;
+        target.ComPowerSupply = ComPowerSupply;
+        target.ComAcPowerSource = ComAcPowerSource;
+        target.EnablePowerSupply = EnablePowerSupply;
+        target.PowerSupplyProtocol = PowerSupplyProtocol;
+        target.EnableAcPowerSource = EnableAcPowerSource;
+        target.IoChannelMapJson = IoChannelMapJson;
         target.UseMockHardware = UseMockHardware;
         target.EnableTempHumiSensor = EnableTempHumiSensor;
         target.DefaultTempC = DefaultTempC;

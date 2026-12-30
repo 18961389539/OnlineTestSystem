@@ -8,6 +8,7 @@ using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
+using OnlineTestSystem.Wpf.Converters;
 using OnlineTestSystem.Wpf.Services;
 using Serilog;
 
@@ -34,7 +35,7 @@ public partial class DeviceOpsViewModel
         if (result.Success)
             UiNotifier.Success(Loc.F("MsgReconnectOk", "{0} reconnected.", item.Name));
         else
-            UiNotifier.Warning(Loc.F("MsgReconnectFail", "{0} still offline: {1}", item.Name, result.Message));
+            UiNotifier.Warning(Loc.F("MsgReconnectFail", "{0} still offline: {1}", item.Name, ReconnectStatusText.Translate(result.Message)));
 
         if (_audit != null)
             await _audit.LogAsync(AuditActions.ReconnectDevice, item.Device.ToString(),
@@ -65,7 +66,7 @@ public partial class DeviceOpsViewModel
             null,
             Loc.F("MsgSelfTestResult", "Self-test finished: {0}/{1} device(s) online.\n{2}",
                 ok, results.Count,
-                string.Join("\n", results.Select(x => $"{x.Device}: {(x.Success ? "OK" : x.Message)}"))),
+                string.Join("\n", results.Select(x => $"{DeviceLabel(x.Device)}: {(x.Success ? "OK" : ReconnectStatusText.Translate(x.Message))}"))),
             Loc.T("BtnSelfTest", "Self-test"),
             System.Windows.MessageBoxButton.OK,
             ok == results.Count ? System.Windows.MessageBoxImage.Information : System.Windows.MessageBoxImage.Warning);

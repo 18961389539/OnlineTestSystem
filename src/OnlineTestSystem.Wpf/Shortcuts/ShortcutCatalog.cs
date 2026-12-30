@@ -83,6 +83,8 @@ public static class ShortcutCatalog
                 "Enter", "ShortcutBarcodeConfirm"),
             new(ShortcutIds.BarcodeClear, ShortcutScope.TestBench, ModifierKeys.None, [Key.Escape],
                 "Esc", "ShortcutBarcodeClear"),
+            new(ShortcutIds.StartTest, ShortcutScope.TestBench, ModifierKeys.None, [Key.F9],
+                "F9", "ShortcutStartTest"),
 
             new(ShortcutIds.SaveRecipe, ShortcutScope.ModelSettings, ModifierKeys.Control, [Key.S],
                 "Ctrl + S", "ShortcutSaveRecipe"),

@@ -504,7 +504,20 @@ public partial class ModelSettingsPageView : UserControl
             Loc.T("CraftCardYes", "Yes"),
             Loc.T("CraftCardNo", "No"),
             stepLabels,
-            itemLabels);
+            itemLabels,
+            Standard: Loc.T("LblStandard", "Standard"),
+            Frequency: Loc.T("LblRatedFrequency", "Rated frequency"),
+            Supply: Loc.T("LblSupplyMode", "Supply mode"),
+            VoltageTolerance: Loc.T("LblVoltageTolerance", "Voltage tolerance"),
+            FrequencyTolerance: Loc.T("LblFrequencyTolerance", "Frequency tolerance"),
+            Declared: Loc.T("CraftCardDeclared", "Declared values"),
+            DeclaredInputPower: Loc.T("LblDeclaredInputPower", "Declared input power"),
+            DeclaredSuctionPower: Loc.T("LblDeclaredSuctionPower", "Declared suction power"),
+            DeclaredEfficiency: Loc.T("LblDeclaredEfficiency", "Declared efficiency"),
+            DeclaredTolerance: Loc.T("LblDeclaredTolerance", "Declared tolerance"),
+            SupplyAuto: Loc.T("SupplyModeAuto", "Auto"),
+            SupplyProgrammable: Loc.T("SupplyModeProgrammable", "Programmable"),
+            SupplyRelay: Loc.T("SupplyModeRelay", "Relay"));
     }
 
     private static string SafeFileName(string value)

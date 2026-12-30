@@ -12,6 +12,8 @@ public sealed class HardwareManager : IAsyncDisposable
     private readonly Const218APressureMeter _realPressure = new();
     private readonly Zwd415ElectricMeter _realElectric = new();
     private readonly BdswlTempHumiSensor _realTempHumi = new();
+    private readonly DcPowerSupply _realPowerSupply = new();
+    private readonly Pa63000AcPowerSource _realAcPowerSource = new();
 
     /// <summary>每台设备当前生效的串口参数（自动探测命中后覆盖默认波特率/停止位，无需改数据库）。</summary>
     private readonly Dictionary<DeviceKind, SerialConnectionParams> _runtimeParams = new();
@@ -26,10 +28,15 @@ public sealed class HardwareManager : IAsyncDisposable
     private readonly MockPressureMeter _mockPressure;
     private readonly MockElectricMeter _mockElectric;
     private readonly MockTempHumiSensor _mockTempHumi;
+    private readonly MockPowerSupply _mockPowerSupply;
+    private readonly MockAcPowerSource _mockAcPowerSource;
 
     public MockHardwareState MockState { get; } = new();
     public bool UseMock { get; private set; } = true;
-    public IReadOnlyList<string> LastConnectionErrors { get; private set; } = Array.Empty<string>();
+    /// <summary>最近一次连接的报错文案，按读取时的界面语言实时格式化，切换语言后提示随之更新。</summary>
+    public IReadOnlyList<string> LastConnectionErrors => _connectionErrorBuilders.Select(build => build()).ToList();
+
+    private readonly List<Func<string>> _connectionErrorBuilders = new();
 
     private AppRuntimeSettings? _lastSettings;
 
@@ -40,8 +47,21 @@ public sealed class HardwareManager : IAsyncDisposable
     public IPressureMeter Pressure { get; }
     public IElectricMeter Electric { get; }
     public ITempHumiSensor TempHumi { get; }
+    public IPowerSupply PowerSupply { get; }
+    public IAcPowerSource AcPowerSource { get; }
 
     public event Action<string>? FrameLogged;
+
+    /// <summary>
+    /// 可选本地化回调：由宿主按资源键解析当前语言文案（与 TestEngine 同机制）。
+    /// 未设置或键缺失时使用英文兜底，硬件层本身不依赖 WPF 资源。
+    /// </summary>
+    public Func<string, string?>? Localize { get; set; }
+
+    private string L(string key, string fallback) => Localize?.Invoke(key) ?? fallback;
+
+    private string F(string key, string fallback, params object[] args)
+        => string.Format(L(key, fallback), args);
 
     public HardwareManager(SerialDeviceDetector? detector = null)
     {
@@ -50,22 +70,30 @@ public sealed class HardwareManager : IAsyncDisposable
         _mockPressure = new MockPressureMeter(MockState);
         _mockElectric = new MockElectricMeter(MockState);
         _mockTempHumi = new MockTempHumiSensor(MockState);
+        _mockPowerSupply = new MockPowerSupply(MockState);
+        _mockAcPowerSource = new MockAcPowerSource(MockState);
 
         _realIo.FrameLogged += msg => FrameLogged?.Invoke(msg);
         _realPressure.FrameLogged += msg => FrameLogged?.Invoke(msg);
         _realElectric.FrameLogged += msg => FrameLogged?.Invoke(msg);
         _realTempHumi.FrameLogged += msg => FrameLogged?.Invoke(msg);
+        _realPowerSupply.FrameLogged += msg => FrameLogged?.Invoke(msg);
+        _realAcPowerSource.FrameLogged += msg => FrameLogged?.Invoke(msg);
 
         IO = new IoProxy(this);
         Pressure = new PressureProxy(this);
         Electric = new ElectricProxy(this);
         TempHumi = new TempHumiProxy(this);
+        PowerSupply = new PowerSupplyProxy(this);
+        AcPowerSource = new AcPowerSourceProxy(this);
     }
 
     private IIOController ActiveIo => UseMock ? _mockIo : _realIo;
     private IPressureMeter ActivePressure => UseMock ? _mockPressure : _realPressure;
     private IElectricMeter ActiveElectric => UseMock ? _mockElectric : _realElectric;
     private ITempHumiSensor ActiveTempHumi => UseMock ? _mockTempHumi : _realTempHumi;
+    private IPowerSupply ActivePowerSupply => UseMock ? _mockPowerSupply : _realPowerSupply;
+    private IAcPowerSource ActiveAcPowerSource => UseMock ? _mockAcPowerSource : _realAcPowerSource;
 
     public async Task<IReadOnlyList<string>> ApplySettingsAsync(
         AppRuntimeSettings settings,
@@ -79,16 +107,24 @@ public sealed class HardwareManager : IAsyncDisposable
         _runtimeParams.Clear();
         LastAutoDetectSummary = string.Empty;
         MockState.RatedVoltage = ratedVoltage > 0 ? ratedVoltage : 220;
+        MockState.IoMap = IoChannelMapping.FromJson(settings.IoChannelMapJson);
 
-        var errors = new List<string>();
+        var errors = new List<Func<string>>();
         bool includeTempHumi = settings.EnableTempHumiSensor || connectTempHumiEvenIfDisabled;
+        bool includePowerSupply = settings.EnablePowerSupply;
+        bool includeAcPowerSource = settings.EnableAcPowerSource;
         InitializeRuntimeParams(settings);
 
         // 真实模式先做只读参数探测：已配置端口/波特率不对时自动纠正
         // （如模块实际在 COM2@38400，而配置仍是 COM1@9600）。全部命中时只走快路径。
         if (!UseMock)
         {
-            var hits = await Detector.DetectAllAsync(BuildPreferredParams(includeTempHumi), includeTempHumi, ct);
+            var hits = await Detector.DetectAllAsync(
+                BuildPreferredParams(includeTempHumi, includePowerSupply, includeAcPowerSource),
+                includeTempHumi,
+                includePowerSupply,
+                includeAcPowerSource,
+                ct);
             ApplyProbeResults(hits, settings, errors);
             SyncDriverParams();
         }
@@ -97,6 +133,8 @@ public sealed class HardwareManager : IAsyncDisposable
         var pressurePort = GetPort(DeviceKind.Pressure);
         var electricPort = GetPort(DeviceKind.Electric);
         var tempHumiPort = GetPort(DeviceKind.TempHumi);
+        var powerSupplyPort = GetPort(DeviceKind.PowerSupply);
+        var acPowerSourcePort = GetPort(DeviceKind.AcPowerSource);
 
         var plan = new List<(string Device, string Port, Func<Task> Connect)>
         {
@@ -107,13 +145,17 @@ public sealed class HardwareManager : IAsyncDisposable
                 // 启动必须强制 kPa：VB6 从不设置单位，调试窗还能切成 inH2O（frmDebug.frm:632），
                 // 一旦单位不是 kPa，后续全部气动量都会错且无任何告警。
                 if (!await ActivePressure.SwitchUnitAsync(PressureUnit.KPa, ct))
-                    throw new InvalidOperationException("切换单位到 kPa 失败");
+                    throw new InvalidOperationException(L("HwErrSwitchUnitKpaFailed", "Switch unit to kPa failed"));
             }),
             ("871XC", electricPort, () => ActiveElectric.ConnectAsync(electricPort, ct))
         };
 
         if (includeTempHumi)
             plan.Add(("BDSWL", tempHumiPort, () => ActiveTempHumi.ConnectAsync(tempHumiPort, ct)));
+        if (includePowerSupply)
+            plan.Add(("PSU", powerSupplyPort, () => ActivePowerSupply.ConnectAsync(powerSupplyPort, ct)));
+        if (includeAcPowerSource)
+            plan.Add(("PA63000", acPowerSourcePort, () => ActiveAcPowerSource.ConnectAsync(acPowerSourcePort, ct)));
 
         var pending = new List<(string Device, string Port, Func<Task> Connect)>();
         if (UseMock)
@@ -130,12 +172,12 @@ public sealed class HardwareManager : IAsyncDisposable
                 var port = (item.Port ?? string.Empty).Trim();
                 if (port.Length == 0)
                 {
-                    errors.Add($"{item.Device}: 端口未配置");
+                    errors.Add(() => F("HwErrPortNotConfigured", "{0}: Port not configured", item.Device));
                     continue;
                 }
                 if (owner.TryGetValue(port, out var first))
                 {
-                    errors.Add($"{item.Device}({port}): 与 {first} 端口重复，未连接");
+                    errors.Add(() => F("HwErrPortDuplicate", "{0}({1}): Duplicate port with {2}, not connected", item.Device, port, first));
                     continue;
                 }
                 owner[port] = item.Device;
@@ -146,11 +188,12 @@ public sealed class HardwareManager : IAsyncDisposable
         foreach (var (device, port, connect) in pending)
             await TryConnectAsync(device, port, connect, errors);
 
-        LastConnectionErrors = errors;
-        return errors;
+        _connectionErrorBuilders.Clear();
+        _connectionErrorBuilders.AddRange(errors);
+        return LastConnectionErrors;
     }
 
-    private async Task TryConnectAsync(string deviceName, string portName, Func<Task> connectAction, List<string> errors)
+    private async Task TryConnectAsync(string deviceName, string portName, Func<Task> connectAction, List<Func<string>> errors)
     {
         try
         {
@@ -159,7 +202,7 @@ public sealed class HardwareManager : IAsyncDisposable
         catch (Exception ex)
         {
             var msg = $"{deviceName}({portName}): {ex.Message}";
-            errors.Add(msg);
+            errors.Add(() => msg);
             FrameLogged?.Invoke($"CONNECT_ERR[{deviceName}]: {msg}");
         }
     }
@@ -172,6 +215,8 @@ public sealed class HardwareManager : IAsyncDisposable
             DeviceKind.Pressure => _lastSettings?.Com218A ?? string.Empty,
             DeviceKind.Electric => _lastSettings?.Com871XC ?? string.Empty,
             DeviceKind.TempHumi => _lastSettings?.ComDwsp ?? string.Empty,
+            DeviceKind.PowerSupply => _lastSettings?.ComPowerSupply ?? string.Empty,
+            DeviceKind.AcPowerSource => _lastSettings?.ComAcPowerSource ?? string.Empty,
             _ => string.Empty
         };
 
@@ -181,6 +226,10 @@ public sealed class HardwareManager : IAsyncDisposable
         _runtimeParams[DeviceKind.Pressure] = SerialConnectionParams.FromSettings(DeviceKind.Pressure, settings.Com218A);
         _runtimeParams[DeviceKind.Electric] = SerialConnectionParams.FromSettings(DeviceKind.Electric, settings.Com871XC);
         _runtimeParams[DeviceKind.TempHumi] = SerialConnectionParams.FromSettings(DeviceKind.TempHumi, settings.ComDwsp);
+        _runtimeParams[DeviceKind.PowerSupply] = SerialConnectionParams.FromSettings(
+            DeviceKind.PowerSupply, settings.ComPowerSupply, settings.PowerSupplyProtocol);
+        _runtimeParams[DeviceKind.AcPowerSource] = SerialConnectionParams.FromSettings(
+            DeviceKind.AcPowerSource, settings.ComAcPowerSource);
     }
 
     private SerialConnectionParams GetRuntimeParam(DeviceKind device)
@@ -188,7 +237,8 @@ public sealed class HardwareManager : IAsyncDisposable
             ? p
             : SerialConnectionParams.FromSettings(device, GetPort(device));
 
-    private Dictionary<DeviceKind, SerialConnectionParams> BuildPreferredParams(bool includeTempHumi)
+    private Dictionary<DeviceKind, SerialConnectionParams> BuildPreferredParams(
+        bool includeTempHumi, bool includePowerSupply = false, bool includeAcPowerSource = false)
     {
         var map = new Dictionary<DeviceKind, SerialConnectionParams>
         {
@@ -198,6 +248,10 @@ public sealed class HardwareManager : IAsyncDisposable
         };
         if (includeTempHumi)
             map[DeviceKind.TempHumi] = GetRuntimeParam(DeviceKind.TempHumi);
+        if (includePowerSupply)
+            map[DeviceKind.PowerSupply] = GetRuntimeParam(DeviceKind.PowerSupply);
+        if (includeAcPowerSource)
+            map[DeviceKind.AcPowerSource] = GetRuntimeParam(DeviceKind.AcPowerSource);
         return map;
     }
 
@@ -205,7 +259,7 @@ public sealed class HardwareManager : IAsyncDisposable
     private void ApplyProbeResults(
         IReadOnlyList<SerialProbeResult> hits,
         AppRuntimeSettings settings,
-        List<string>? errors = null)
+        List<Func<string>>? errors = null)
     {
         var claimed = new Dictionary<string, DeviceKind>(StringComparer.OrdinalIgnoreCase);
         var applied = new List<string>();
@@ -214,15 +268,17 @@ public sealed class HardwareManager : IAsyncDisposable
             var port = hit.Parameters.PortName;
             if (claimed.TryGetValue(port, out var owner))
             {
-                var conflict = $"{hit.Device}({port}): 探测端口与 {owner} 冲突，未采用";
-                errors?.Add(conflict);
-                FrameLogged?.Invoke($"AUTO_DETECT_CONFLICT[{hit.Device}]: {conflict}");
+                errors?.Add(() => F("HwErrProbePortConflict", "{0}({1}): Detected port conflicts with {2}, not applied", hit.Device, port, owner));
+                FrameLogged?.Invoke($"AUTO_DETECT_CONFLICT[{hit.Device}]: {hit.Device}({port}): detected port conflicts with {owner}, not applied");
                 continue;
             }
 
             claimed[port] = hit.Device;
             _runtimeParams[hit.Device] = hit.Parameters;
             SetSettingsPort(settings, hit.Device, port);
+            // 自动探测命中的电源通讯模式回填，避免端口对了但模式仍不匹配
+            if (hit.Device == DeviceKind.PowerSupply)
+                settings.PowerSupplyProtocol = hit.Parameters.Protocol;
             applied.Add(hit.Describe());
             FrameLogged?.Invoke($"AUTO_DETECT[{hit.Device}]: {hit.Describe()}");
         }
@@ -238,6 +294,8 @@ public sealed class HardwareManager : IAsyncDisposable
             case DeviceKind.Pressure: settings.Com218A = port; break;
             case DeviceKind.Electric: settings.Com871XC = port; break;
             case DeviceKind.TempHumi: settings.ComDwsp = port; break;
+            case DeviceKind.PowerSupply: settings.ComPowerSupply = port; break;
+            case DeviceKind.AcPowerSource: settings.ComAcPowerSource = port; break;
         }
     }
 
@@ -247,6 +305,7 @@ public sealed class HardwareManager : IAsyncDisposable
         {
             _realIo.BaudRate = io.BaudRate;
             _realIo.StopBits = io.StopBits;
+            _realIo.SlaveAddress = io.SlaveAddress;
         }
         if (_runtimeParams.TryGetValue(DeviceKind.Pressure, out var pressure))
         {
@@ -263,16 +322,36 @@ public sealed class HardwareManager : IAsyncDisposable
             _realTempHumi.BaudRate = tempHumi.BaudRate;
             _realTempHumi.StopBits = tempHumi.StopBits;
         }
+        if (_runtimeParams.TryGetValue(DeviceKind.PowerSupply, out var powerSupply))
+        {
+            _realPowerSupply.BaudRate = powerSupply.BaudRate;
+            _realPowerSupply.StopBits = powerSupply.StopBits;
+            _realPowerSupply.SlaveAddress = powerSupply.SlaveAddress;
+            _realPowerSupply.Protocol = powerSupply.Protocol;
+        }
+        if (_runtimeParams.TryGetValue(DeviceKind.AcPowerSource, out var acPowerSource))
+        {
+            _realAcPowerSource.BaudRate = acPowerSource.BaudRate;
+            _realAcPowerSource.StopBits = acPowerSource.StopBits;
+            _realAcPowerSource.DeviceId = acPowerSource.SlaveAddress;
+        }
     }
 
     /// <summary>供设置页主动触发全量探测；命中后更新运行期参数与内存中的端口配置。</summary>
     public async Task<IReadOnlyList<SerialProbeResult>> AutoDetectAsync(
         bool includeTempHumi = true,
+        bool includePowerSupply = false,
+        bool includeAcPowerSource = false,
         CancellationToken ct = default)
     {
         if (UseMock) return Array.Empty<SerialProbeResult>();
 
-        var hits = await Detector.DetectAllAsync(BuildPreferredParams(includeTempHumi), includeTempHumi, ct);
+        var hits = await Detector.DetectAllAsync(
+            BuildPreferredParams(includeTempHumi, includePowerSupply, includeAcPowerSource),
+            includeTempHumi,
+            includePowerSupply,
+            includeAcPowerSource,
+            ct);
         if (_lastSettings != null)
         {
             ApplyProbeResults(hits, _lastSettings);
@@ -295,6 +374,8 @@ public sealed class HardwareManager : IAsyncDisposable
         DeviceKind.Pressure => Pressure.IsConnected,
         DeviceKind.Electric => Electric.IsConnected,
         DeviceKind.TempHumi => TempHumi.IsConnected,
+        DeviceKind.PowerSupply => PowerSupply.IsConnected,
+        DeviceKind.AcPowerSource => AcPowerSource.IsConnected,
         _ => false
     };
 
@@ -343,7 +424,7 @@ public sealed class HardwareManager : IAsyncDisposable
                             await _realPressure.ConnectAsync(GetPort(DeviceKind.Pressure), ct);
                             // 单位必须回到 kPa，否则气动量全部错且无告警
                             if (!await _realPressure.SwitchUnitAsync(PressureUnit.KPa, ct))
-                                throw new InvalidOperationException("Switch unit to kPa failed");
+                                throw new InvalidOperationException(L("HwErrSwitchUnitKpaFailed", "Switch unit to kPa failed"));
                         }, ct);
                         break;
 
@@ -355,6 +436,24 @@ public sealed class HardwareManager : IAsyncDisposable
                     case DeviceKind.TempHumi:
                         await TryConnectWithAutoDetectAsync(
                             DeviceKind.TempHumi, () => _realTempHumi.ConnectAsync(GetPort(DeviceKind.TempHumi), ct), ct);
+                        break;
+
+                    case DeviceKind.PowerSupply:
+                        if (_lastSettings is { EnablePowerSupply: false })
+                            return new DeviceReconnectResult(device, false, "disabled");
+                        await TryConnectWithAutoDetectAsync(
+                            DeviceKind.PowerSupply,
+                            () => _realPowerSupply.ConnectAsync(GetPort(DeviceKind.PowerSupply), ct),
+                            ct);
+                        break;
+
+                    case DeviceKind.AcPowerSource:
+                        if (_lastSettings is { EnableAcPowerSource: false })
+                            return new DeviceReconnectResult(device, false, "disabled");
+                        await TryConnectWithAutoDetectAsync(
+                            DeviceKind.AcPowerSource,
+                            () => _realAcPowerSource.ConnectAsync(GetPort(DeviceKind.AcPowerSource), ct),
+                            ct);
                         break;
                 }
 
@@ -423,11 +522,15 @@ public sealed class HardwareManager : IAsyncDisposable
         await SafeDisconnectAsync("218A", _realPressure.DisconnectAsync);
         await SafeDisconnectAsync("871XC", _realElectric.DisconnectAsync);
         await SafeDisconnectAsync("BDSWL", _realTempHumi.DisconnectAsync);
+        await SafeDisconnectAsync("PSU", _realPowerSupply.DisconnectAsync);
+        await SafeDisconnectAsync("PA63000", _realAcPowerSource.DisconnectAsync);
 
         await SafeDisconnectAsync("Mock4I4D", _mockIo.DisconnectAsync);
         await SafeDisconnectAsync("Mock218A", _mockPressure.DisconnectAsync);
         await SafeDisconnectAsync("Mock871XC", _mockElectric.DisconnectAsync);
         await SafeDisconnectAsync("MockBDSWL", _mockTempHumi.DisconnectAsync);
+        await SafeDisconnectAsync("MockPSU", _mockPowerSupply.DisconnectAsync);
+        await SafeDisconnectAsync("MockPA63000", _mockAcPowerSource.DisconnectAsync);
     }
 
     private async Task SafeDisconnectAsync(string deviceName, Func<Task> disconnectAction)
@@ -449,6 +552,8 @@ public sealed class HardwareManager : IAsyncDisposable
         await _realPressure.DisposeAsync();
         await _realElectric.DisposeAsync();
         await _realTempHumi.DisposeAsync();
+        await _realPowerSupply.DisposeAsync();
+        await _realAcPowerSource.DisposeAsync();
     }
 
     private sealed class IoProxy(HardwareManager owner) : IIOController
@@ -458,6 +563,16 @@ public sealed class HardwareManager : IAsyncDisposable
         public Task DisconnectAsync() => owner.ActiveIo.DisconnectAsync();
         public Task<bool> SetChannelAsync(int channel, bool on, CancellationToken ct = default) => owner.ActiveIo.SetChannelAsync(channel, on, ct);
         public Task<bool> SetAllOffAsync(CancellationToken ct = default) => owner.ActiveIo.SetAllOffAsync(ct);
+        public Task<bool> SetAllAsync(bool on, CancellationToken ct = default) => owner.ActiveIo.SetAllAsync(on, ct);
+        public Task<bool> SetBitmaskAsync(int bitmask, CancellationToken ct = default) => owner.ActiveIo.SetBitmaskAsync(bitmask, ct);
+        public Task<bool[]?> ReadOutputsAsync(CancellationToken ct = default) => owner.ActiveIo.ReadOutputsAsync(ct);
+        public Task<bool[]?> ReadInputsAsync(CancellationToken ct = default) => owner.ActiveIo.ReadInputsAsync(ct);
+        public Task<bool> SetChannelModeAsync(int channel, IoChannelMode mode, CancellationToken ct = default)
+            => owner.ActiveIo.SetChannelModeAsync(channel, mode, ct);
+        public Task<IoChannelMode?> ReadChannelModeAsync(int channel, CancellationToken ct = default)
+            => owner.ActiveIo.ReadChannelModeAsync(channel, ct);
+        public Task<bool> SetCommTimeoutAsync(double seconds, CancellationToken ct = default) => owner.ActiveIo.SetCommTimeoutAsync(seconds, ct);
+        public Task<bool> SetInputUploadAsync(int mode, CancellationToken ct = default) => owner.ActiveIo.SetInputUploadAsync(mode, ct);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
@@ -486,6 +601,37 @@ public sealed class HardwareManager : IAsyncDisposable
         public Task ConnectAsync(string portName, CancellationToken ct = default) => owner.ActiveTempHumi.ConnectAsync(portName, ct);
         public Task DisconnectAsync() => owner.ActiveTempHumi.DisconnectAsync();
         public Task<EnvironmentReading?> ReadAsync(CancellationToken ct = default) => owner.ActiveTempHumi.ReadAsync(ct);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class PowerSupplyProxy(HardwareManager owner) : IPowerSupply
+    {
+        public bool IsConnected => owner.ActivePowerSupply.IsConnected;
+        public Task ConnectAsync(string portName, CancellationToken ct = default) => owner.ActivePowerSupply.ConnectAsync(portName, ct);
+        public Task DisconnectAsync() => owner.ActivePowerSupply.DisconnectAsync();
+        public Task<PowerSupplyReading?> ReadAsync(CancellationToken ct = default) => owner.ActivePowerSupply.ReadAsync(ct);
+        public Task<bool> SetVoltageAsync(double voltage, CancellationToken ct = default) => owner.ActivePowerSupply.SetVoltageAsync(voltage, ct);
+        public Task<bool> SetCurrentAsync(double current, CancellationToken ct = default) => owner.ActivePowerSupply.SetCurrentAsync(current, ct);
+        public Task<bool> ApplyAsync(double voltage, double current, CancellationToken ct = default) => owner.ActivePowerSupply.ApplyAsync(voltage, current, ct);
+        public Task<bool> SetOutputAsync(bool on, CancellationToken ct = default) => owner.ActivePowerSupply.SetOutputAsync(on, ct);
+        public Task<bool> SetProtectionAsync(double overVoltage, double overCurrent, CancellationToken ct = default)
+            => owner.ActivePowerSupply.SetProtectionAsync(overVoltage, overCurrent, ct);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class AcPowerSourceProxy(HardwareManager owner) : IAcPowerSource
+    {
+        public bool IsConnected => owner.ActiveAcPowerSource.IsConnected;
+        public Task ConnectAsync(string portName, CancellationToken ct = default) => owner.ActiveAcPowerSource.ConnectAsync(portName, ct);
+        public Task DisconnectAsync() => owner.ActiveAcPowerSource.DisconnectAsync();
+        public Task<AcPowerReading?> ReadAsync(CancellationToken ct = default) => owner.ActiveAcPowerSource.ReadAsync(ct);
+        public Task<bool> SetFrequencyAsync(double hertz, CancellationToken ct = default) => owner.ActiveAcPowerSource.SetFrequencyAsync(hertz, ct);
+        public Task<bool> SetVoltageAsync(double volts, CancellationToken ct = default) => owner.ActiveAcPowerSource.SetVoltageAsync(volts, ct);
+        public Task<bool> SetHighRangeVoltageAsync(double volts, CancellationToken ct = default) => owner.ActiveAcPowerSource.SetHighRangeVoltageAsync(volts, ct);
+        public Task<bool> SetMaxCurrentAsync(double amps, CancellationToken ct = default) => owner.ActiveAcPowerSource.SetMaxCurrentAsync(amps, ct);
+        public Task<bool> SetOutputAsync(bool on, CancellationToken ct = default) => owner.ActiveAcPowerSource.SetOutputAsync(on, ct);
+        public Task<bool> ClearFaultAsync(CancellationToken ct = default) => owner.ActiveAcPowerSource.ClearFaultAsync(ct);
+        public Task<uint?> ReadSerialNumberAsync(CancellationToken ct = default) => owner.ActiveAcPowerSource.ReadSerialNumberAsync(ct);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

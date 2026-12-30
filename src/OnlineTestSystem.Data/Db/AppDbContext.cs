@@ -64,6 +64,7 @@ public sealed class AppDbContext : DbContext
             e.Property(x => x.TestValue).HasMaxLength(10);
             e.Property(x => x.ExportEta).HasMaxLength(45);
             e.Property(x => x.Unit).HasMaxLength(45);
+            e.Property(x => x.Standard).HasMaxLength(10);
             // v3 起快照还要冻结 5 个步骤各 12 项限值，JSON 从约 450 字符涨到 1200+；
             // SQLite 对 TEXT 不强制长度，这里放宽只为让模型描述与实际内容一致。
             e.Property(x => x.SpecSnapshotJson).HasMaxLength(4000);

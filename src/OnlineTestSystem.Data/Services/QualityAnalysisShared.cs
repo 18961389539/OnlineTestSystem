@@ -62,6 +62,11 @@ internal static class QualityAnalysisShared
             records = records.Where(x => x.ModelName == query.ModelName);
         if (query.LineNum.HasValue)
             records = records.Where(x => x.LineNum == query.LineNum.Value);
+        if (!string.IsNullOrWhiteSpace(query.Standard))
+        {
+            string standard = query.Standard.Trim();
+            records = records.Where(x => x.Standard == standard);
+        }
         return records;
     }
 

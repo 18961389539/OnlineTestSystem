@@ -1,20 +1,20 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OnlineTestSystem.Core.Models;
 
 namespace OnlineTestSystem.Wpf.ViewModels;
 
 /// <summary>
 /// ModelSettingsViewModel 的风量单位切换部分（partial 拆分）。
 /// <para>
-/// L/s 与 m³/min 相差约 16.67 倍。切换单位只改列头、不改数值，
-/// 等于让现场按错误量级继续判定，必须显式让用户选择「换算」还是「保留原数值」。
+/// L/s、m³/min、CFM 之间量级不同（1 m³/min ≈ 16.67 L/s，1 L/s ≈ 2.12 CFM）。
+/// 切换单位只改列头、不改数值，等于让现场按错误量级继续判定，
+/// 必须显式让用户选择「换算」还是「保留原数值」。
 /// </para>
 /// </summary>
 public partial class ModelSettingsViewModel
 {
-    /// <summary>1 L/s = 0.06 m³/min；反向换算除以它。</summary>
-    private const double LiterPerSecToM3PerMin = 0.06;
-
+    private FlowUnit _previousFlowUnit = FlowUnit.LiterPerSecond;
     private bool _suppressFlowUnitConversionPrompt;
 
     /// <summary>单位已切换、但现有风量限值尚未换算时，显示内联提示条。</summary>
@@ -27,7 +27,7 @@ public partial class ModelSettingsViewModel
 
     public bool HasFlowLimitsToConvert => StepRows.Any(r => r.QLo != 0 || r.QHi != 0);
 
-    /// <summary>在 <see cref="OnUnitIsLiterPerSecChanged"/> 中调用；载入配方时静默。</summary>
+    /// <summary>在 <see cref="OnFlowUnitChanged"/> 中调用；载入配方时静默。</summary>
     private void EvaluateFlowUnitConversion()
     {
         if (_isLoading || _suppressFlowUnitConversionPrompt)
@@ -36,20 +36,24 @@ public partial class ModelSettingsViewModel
             return;
         }
 
-        ShowFlowUnitConversionHint = HasFlowLimitsToConvert;
+        ShowFlowUnitConversionHint = _previousFlowUnit != FlowUnit && HasFlowLimitsToConvert;
     }
 
     /// <summary>
-    /// 按当前单位反向换算所有非零风量限值。
+    /// 按当前单位换算所有非零风量限值。
     /// 停用/未判定行的数值也会落库、也可能被报告读取，所以一并换算，
     /// 避免这些隐藏数据仍停留在旧量级。
     /// </summary>
     [RelayCommand]
     private void ConvertFlowLimits()
     {
-        double factor = UnitIsLiterPerSec
-            ? 1 / LiterPerSecToM3PerMin
-            : LiterPerSecToM3PerMin;
+        var from = _previousFlowUnit;
+        var to = FlowUnit;
+        if (from == to)
+        {
+            ShowFlowUnitConversionHint = false;
+            return;
+        }
 
         int converted = 0;
         _suppressFlowUnitConversionPrompt = true;
@@ -58,8 +62,8 @@ public partial class ModelSettingsViewModel
             foreach (var row in StepRows)
             {
                 if (row.QLo == 0 && row.QHi == 0) continue;
-                row.QLo = RoundFlow(row.QLo * factor);
-                row.QHi = RoundFlow(row.QHi * factor);
+                row.QLo = RoundFlow(FlowUnitConverter.Convert(row.QLo, from, to));
+                row.QHi = RoundFlow(FlowUnitConverter.Convert(row.QHi, from, to));
                 converted++;
             }
         }
@@ -68,6 +72,7 @@ public partial class ModelSettingsViewModel
             _suppressFlowUnitConversionPrompt = false;
         }
 
+        _previousFlowUnit = to;
         ShowFlowUnitConversionHint = false;
         if (converted > 0) SetDirty(true);
         SetStatusNotice(Loc.F(
@@ -81,6 +86,7 @@ public partial class ModelSettingsViewModel
     [RelayCommand]
     private void KeepFlowLimits()
     {
+        _previousFlowUnit = FlowUnit;
         ShowFlowUnitConversionHint = false;
         SetStatusNotice(Loc.T(
             "MsgFlowLimitsKept",

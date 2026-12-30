@@ -39,7 +39,8 @@ public sealed record QualityDrilldownRequest(
     string? ItemKey = null,
     bool ItemMustBeNg = false,
     string? SpecVersionKey = null,
-    bool LegacySpecOnly = false);
+    bool LegacySpecOnly = false,
+    string? Standard = null);
 
 /// <summary>测试记录数据质量检查的共享口径。</summary>
 public static class QualityRecordData
@@ -99,7 +100,8 @@ public sealed record QualityQuery(
     DateTime To,
     string? ModelName = null,
     int? LineNum = null,
-    QualityGroupBy GroupBy = QualityGroupBy.Day)
+    QualityGroupBy GroupBy = QualityGroupBy.Day,
+    string? Standard = null)
 {
     public DateTime RangeStart => From.Date;
 
@@ -330,6 +332,9 @@ public sealed record QualitySummary(
     public QualityDataHealth DataHealth { get; init; } = QualityDataHealth.Empty;
 
     public QualityComparisonSummary Comparisons { get; init; } = QualityComparisonSummary.Empty;
+
+    /// <summary>本次统计实际筛选的标准代码（CN/EU/US）；null = 全部标准。</summary>
+    public string? Standard { get; init; }
 }
 
 /// <summary>统计结果里用到的固定键，避免各处硬编码字符串。</summary>

@@ -29,7 +29,8 @@ public sealed record HistoryRecordQuery(
     string? ItemKey = null,
     bool ItemMustBeNg = false,
     string? SpecVersionKey = null,
-    bool LegacySpecOnly = false);
+    bool LegacySpecOnly = false,
+    string? Standard = null);
 
 /// <summary>一次历史分页查询的记录与全量计数。</summary>
 public sealed record HistoryRecordPage(
@@ -341,6 +342,12 @@ public sealed class OnlineTestRepository
         existing.Com218A = settings.Com218A;
         existing.Com871XC = settings.Com871XC;
         existing.ComDwsp = settings.ComDwsp;
+        existing.ComPowerSupply = settings.ComPowerSupply;
+        existing.ComAcPowerSource = settings.ComAcPowerSource;
+        existing.EnablePowerSupply = settings.EnablePowerSupply;
+        existing.PowerSupplyProtocol = settings.PowerSupplyProtocol;
+        existing.EnableAcPowerSource = settings.EnableAcPowerSource;
+        existing.IoChannelMapJson = settings.IoChannelMapJson;
         existing.UseMockHardware = settings.UseMockHardware;
         existing.EnableTempHumiSensor = settings.EnableTempHumiSensor;
         existing.DefaultTempC = settings.DefaultTempC;
@@ -678,6 +685,11 @@ public sealed class OnlineTestRepository
         {
             string result = query.Result.Trim();
             q = q.Where(x => EF.Functions.Collate(x.TestValue, "NOCASE") == result);
+        }
+        if (!string.IsNullOrWhiteSpace(query.Standard))
+        {
+            string standard = query.Standard.Trim();
+            q = q.Where(x => x.Standard == standard);
         }
         return q;
     }

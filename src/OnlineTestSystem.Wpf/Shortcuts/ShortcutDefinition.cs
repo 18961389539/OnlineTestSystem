@@ -40,6 +40,7 @@ public static class ShortcutIds
     public const string SwitchPage = "switch-page";
     public const string BarcodeConfirm = "barcode-confirm";
     public const string BarcodeClear = "barcode-clear";
+    public const string StartTest = "test-start";
     public const string SaveRecipe = "recipe-save";
     public const string FocusRecipeSearch = "recipe-search";
     public const string ClearRecipeSearch = "recipe-search-clear";

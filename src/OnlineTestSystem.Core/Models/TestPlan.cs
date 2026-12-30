@@ -21,7 +21,7 @@ public sealed record TestPlan(
     IReadOnlyList<string> SkippedSteps,
     int TotalSeconds)
 {
-    public static TestPlan Build(VacuumModelSetting model)
+    public static TestPlan Build(VacuumModelSetting model, IoChannelMapping? ioMap = null)
     {
         var steps = new List<TestPlanStep>();
         var skipped = new List<string>();
@@ -44,7 +44,7 @@ public sealed record TestPlan(
                 step,
                 duration,
                 TestSteps.HoleSize(model, step),
-                TestSteps.Channels(step),
+                TestSteps.Channels(step, ioMap),
                 TestSteps.ItemOrder.Where(limit.IsJudged).ToList()));
         }
 

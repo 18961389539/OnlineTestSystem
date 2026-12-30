@@ -5,7 +5,9 @@ public enum DeviceKind
     Io = 0,
     Pressure = 1,
     Electric = 2,
-    TempHumi = 3
+    TempHumi = 3,
+    PowerSupply = 4,
+    AcPowerSource = 5
 }
 
 public enum DeviceEventKind

@@ -217,36 +217,49 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     public string EstimatedTestDurationText =>
         Loc.F("ModelEstimatedDuration", "Est. cycle time: {0}s", EstimatedTestDurationSeconds);
-    [ObservableProperty] private bool _unitIsLiterPerSec = true;
+
+    // ── 风量单位：L/s、m³/min、CFM（美标）──────────────────────────────
+    [ObservableProperty] private FlowUnit _flowUnit = FlowUnit.LiterPerSecond;
+
+    /// <summary>兼容旧界面/测试的 L/s 布尔开关；CFM 通过 <see cref="UnitIsCfm"/> 或 FlowUnit 设置。</summary>
+    public bool UnitIsLiterPerSec
+    {
+        get => FlowUnit == FlowUnit.LiterPerSecond;
+        set => FlowUnit = value ? FlowUnit.LiterPerSecond : FlowUnit.CubicMeterPerMinute;
+    }
 
     public bool UnitIsM3PerMin
     {
-        get => !UnitIsLiterPerSec;
+        get => FlowUnit == FlowUnit.CubicMeterPerMinute;
         set
         {
-            if (UnitIsLiterPerSec != !value)
-            {
-                UnitIsLiterPerSec = !value;
-                OnPropertyChanged(nameof(UnitIsM3PerMin));
-                OnPropertyChanged(nameof(FlowUnitLabel));
-                OnPropertyChanged(nameof(FlowColumnHeader));
-            }
+            if (value) FlowUnit = FlowUnit.CubicMeterPerMinute;
         }
     }
 
-    public string FlowUnitLabel => UnitIsLiterPerSec ? "L/s" : "m³/min";
+    public bool UnitIsCfm
+    {
+        get => FlowUnit == FlowUnit.Cfm;
+        set
+        {
+            if (value) FlowUnit = FlowUnit.Cfm;
+        }
+    }
+
+    public string FlowUnitLabel => FlowUnitConverter.Label(FlowUnit);
 
     /// <summary>
     /// 限值表「风量」列头：名称 + 配方当前单位。
-    /// 单位随配方在 L/s 与 m³/min 之间切换，列头必须跟着变——
-    /// 引擎按 <see cref="UnitIsLiterPerSec"/> 取 <c>TestQ_Ls</c> 或 <c>TestQ_M3Min</c> 去比 QLo/QHi，
-    /// 列头若固定写 L/s，现场按错误量级填限值会直接误判。
+    /// 单位随配方在 L/s、m³/min、CFM 之间切换，列头必须跟着变——
+    /// 引擎按配方单位换算风量后再比 QLo/QHi，列头若固定写 L/s，现场按错误量级填限值会直接误判。
     /// </summary>
     public string FlowColumnHeader => $"{Loc.T("LblFlowCol", "Air flow")} ({FlowUnitLabel})";
 
-    partial void OnUnitIsLiterPerSecChanged(bool value)
+    partial void OnFlowUnitChanged(FlowUnit value)
     {
+        OnPropertyChanged(nameof(UnitIsLiterPerSec));
         OnPropertyChanged(nameof(UnitIsM3PerMin));
+        OnPropertyChanged(nameof(UnitIsCfm));
         OnPropertyChanged(nameof(FlowUnitLabel));
         OnPropertyChanged(nameof(FlowColumnHeader));
         OnPropertyChanged(nameof(FlowUnitConversionHintText));
@@ -256,6 +269,87 @@ public partial class ModelSettingsViewModel : ObservableObject
         BuildStepMatrix();
     }
 
+    // ── 适用标准 / 试验电源参数（v3.5）────────────────────────────────
+    /// <summary>适用标准下拉索引：0 = 国标 CN，1 = 欧标 EU，2 = 美标 US。</summary>
+    [ObservableProperty] private int _standardIndex;
+
+    public TestStandard Standard => (TestStandard)Math.Clamp(StandardIndex, 0, 2);
+
+    public string StandardMethodText => TestStandardCatalog.Get(Standard).MethodName;
+
+    public string VacuumUnitLabel => TestStandardCatalog.VacuumUnitLabel(Standard);
+
+    partial void OnStandardIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(Standard));
+        OnPropertyChanged(nameof(StandardMethodText));
+        OnPropertyChanged(nameof(VacuumUnitLabel));
+
+        // 用户切换标准时自动带出该标准的默认试验条件；载入配方时静默，避免覆盖已保存值。
+        if (_isLoading || _applyingModel) return;
+        var info = TestStandardCatalog.Get(Standard);
+        // 切换标准即回到该标准的默认试验条件：清空额定电压范围，避免旧范围继续推导出别的试验电压
+        RatedVoltageMin = 0;
+        RatedVoltageMax = 0;
+        RotateVol = info.DefaultVoltage;
+        RatedFrequencyHz = info.DefaultFrequencyHz;
+        FlowUnit = info.DefaultFlowUnit;
+        BuildStepMatrix();
+    }
+
+    [ObservableProperty] private double _ratedFrequencyHz = 50;
+    [ObservableProperty] private double _voltageTolerancePct = 1.0;
+    [ObservableProperty] private double _frequencyTolerancePct = 1.0;
+    [ObservableProperty] private double _currentLimitA;
+
+    /// <summary>供电方式下拉索引：0 = 自动（程控优先），1 = 强制程控电源，2 = 强制 IO 继电器。</summary>
+    [ObservableProperty] private int _supplyModeIndex;
+
+    public SupplyMode SupplyMode => (SupplyMode)Math.Clamp(SupplyModeIndex, 0, 2);
+
+    // ── 欧标生态设计申报值核查（0 = 未配置）────────────────────────────
+    [ObservableProperty] private double _declaredInputPowerW;
+    [ObservableProperty] private double _declaredSuctionPowerW;
+    [ObservableProperty] private double _declaredEfficiencyPct;
+    [ObservableProperty] private double _declaredVerificationTolerancePct = 10.0;
+
+    // ── 电池产品 / 额定电压范围 / 申报值判定（v3.6）────────────────────
+    [ObservableProperty] private bool _isBatteryProduct;
+    [ObservableProperty] private double _ratedVoltageMin;
+    [ObservableProperty] private double _ratedVoltageMax;
+    [ObservableProperty] private bool _declaredValuesParticipateInJudgement;
+
+    partial void OnIsBatteryProductChanged(bool value)
+    {
+        if (_isLoading || _applyingModel) return;
+        // 电池产品按直流/满电口径测试：勾选后供电类型切到直流
+        if (value) PowerSupplyTypeIndex = 1;
+    }
+
+    partial void OnRatedVoltageMinChanged(double value) => SyncTestVoltageFromRangeFields();
+
+    partial void OnRatedVoltageMaxChanged(double value) => SyncTestVoltageFromRangeFields();
+
+    private bool TryGetVoltageRange(out double min, out double max)
+    {
+        min = RatedVoltageMin;
+        max = RatedVoltageMax;
+        return double.IsFinite(min) && double.IsFinite(max) && min > 0 && max >= min;
+    }
+
+    /// <summary>额定电压范围变化时自动取中值作为试验电压（如 220–240 V → 230 V）。</summary>
+    private void SyncTestVoltageFromRangeFields()
+    {
+        if (_isLoading || _applyingModel) return;
+        if (TryGetVoltageRange(out double min, out double max))
+            RotateVol = Math.Round((min + max) / 2.0, 4, MidpointRounding.AwayFromZero);
+    }
+
+    private double EffectiveTestVoltageFromFields()
+        => TryGetVoltageRange(out double min, out double max)
+            ? Math.Round((min + max) / 2.0, 4, MidpointRounding.AwayFromZero)
+            : RotateVol;
+
     // ── 测试口径（随配方）──────────────────────────────────────────────
     // 这三项不参与判限，但直接改变算出来的 Q / 功率 / 电流 / 真空值，
     // 因此与限值一样属于「机型参数」，而不是工位设置。
@@ -263,6 +357,12 @@ public partial class ModelSettingsViewModel : ObservableObject
     /// <summary>低于该电压视为 DC 机型，测量值需乘以串联系数。</summary>
     [ObservableProperty] private double _dcVoltageThreshold = 60;
     [ObservableProperty] private double _dcSeriesMultiplier = 2;
+
+    /// <summary>
+    /// 产品供电类型下拉索引：0 = 交流供电，1 = 直流供电。
+    /// 测试时按此选通对应的供电输出（两路软件互锁）。
+    /// </summary>
+    [ObservableProperty] private int _powerSupplyTypeIndex;
 
     /// <summary>
     /// 标定档绑定的界面值。"Auto" = 按实测电压自动选档（&gt;150V → Amend3a，≤150V → Amend3b），
@@ -331,6 +431,7 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private string _statusNotice = string.Empty;
 
     private bool _isLoading;
+    private bool _applyingModel;
     private bool _syncingFlatFromRows;
     public bool IsDirty { get; private set; }
 
@@ -409,6 +510,8 @@ public partial class ModelSettingsViewModel : ObservableObject
                 nameof(CanActivateSelectedModel) or nameof(IsSelectedModelActive) or
                 nameof(ActivateBlockedReason) or nameof(ActivateToolTipDetail) or
                 nameof(FlowUnitLabel) or nameof(FlowColumnHeader) or nameof(UnitIsM3PerMin) or
+                nameof(UnitIsLiterPerSec) or nameof(UnitIsCfm) or
+                nameof(Standard) or nameof(StandardMethodText) or nameof(VacuumUnitLabel) or nameof(SupplyMode) or
                 nameof(EstimatedTestDurationSeconds) or nameof(EstimatedTestDurationText) or
                 // 折叠区的展开/收起与"是否自定义"只是展示态：点一下折叠就标脏的话，
                 // 保存按钮会凭空空亮，还会把「选用」锁住（CanActivate 要求 !IsDirty）。
@@ -451,6 +554,7 @@ public partial class ModelSettingsViewModel : ObservableObject
             var active = await _repo.GetActiveModelAsync();
             var runtime = await _repo.GetRuntimeSettingsAsync();
             ActiveModelName = runtime.ActiveModelName;
+            _ioMap = IoChannelMapping.FromJson(runtime.IoChannelMapJson);
 
             // 测试项开关 / 真空口径 / DC 缩放 / 条码 / 标签尺寸 / 标定档绑定
             // 自 v2 起全部随配方走，因此统一由 ApplyModelToFields 填表。
@@ -466,6 +570,19 @@ public partial class ModelSettingsViewModel : ObservableObject
     }
 
     public void ApplyModelToFields(VacuumModelSetting m)
+    {
+        _applyingModel = true;
+        try
+        {
+            ApplyModelToFieldsCore(m);
+        }
+        finally
+        {
+            _applyingModel = false;
+        }
+    }
+
+    private void ApplyModelToFieldsCore(VacuumModelSetting m)
     {
         EditingModelName = m.ModelName;
         ModelName = m.ModelName;
@@ -487,7 +604,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         QHi = m.QHi;
         EfficLo = m.EfficLo;
         EfficHi = m.EfficHi;
-        RotateVol = m.RotateVol;
+        RotateVol = m.HasRatedVoltageRange ? m.EffectiveTestVoltage : m.RotateVol;
         VacuumLo = m.VacuumLo;
         VacuumHi = m.VacuumHi;
         QTime = m.QTime;
@@ -495,7 +612,27 @@ public partial class ModelSettingsViewModel : ObservableObject
         EtaTime2 = m.EtaTime2;
         EtaTime3 = m.EtaTime3;
         VacTime = m.VacTime;
-        UnitIsLiterPerSec = m.UnitIsLiterPerSec;
+        _previousFlowUnit = m.FlowUnit;
+        FlowUnit = m.FlowUnit;
+        ShowFlowUnitConversionHint = false;
+
+        // 适用标准与试验电源参数（v3.5）
+        StandardIndex = (int)m.Standard;
+        RatedFrequencyHz = m.RatedFrequencyHz > 0 ? m.RatedFrequencyHz : TestStandardCatalog.Get(m.Standard).DefaultFrequencyHz;
+        VoltageTolerancePct = m.VoltageTolerancePct >= 0 ? m.VoltageTolerancePct : 1.0;
+        FrequencyTolerancePct = m.FrequencyTolerancePct >= 0 ? m.FrequencyTolerancePct : 1.0;
+        CurrentLimitA = m.CurrentLimitA;
+        SupplyModeIndex = (int)m.SupplyMode;
+        DeclaredInputPowerW = m.DeclaredInputPowerW;
+        DeclaredSuctionPowerW = m.DeclaredSuctionPowerW;
+        DeclaredEfficiencyPct = m.DeclaredEfficiencyPct;
+        DeclaredVerificationTolerancePct = m.DeclaredVerificationTolerancePct > 0
+            ? m.DeclaredVerificationTolerancePct
+            : 10.0;
+        IsBatteryProduct = m.IsBatteryProduct;
+        RatedVoltageMin = m.RatedVoltageMin;
+        RatedVoltageMax = m.RatedVoltageMax;
+        DeclaredValuesParticipateInJudgement = m.DeclaredValuesParticipateInJudgement;
 
         // 随配方走的测试口径
         EnableOpenTest = m.EnableOpenTest;
@@ -506,6 +643,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         LegacyDivideMaxHBy3 = m.LegacyDivideMaxHBy3;
         DcVoltageThreshold = m.DcVoltageThreshold > 0 ? m.DcVoltageThreshold : 60;
         DcSeriesMultiplier = m.DcSeriesMultiplier > 0 ? m.DcSeriesMultiplier : 2;
+        PowerSupplyTypeIndex = m.EffectivePowerSupplyType == PowerSupplyType.Dc ? 1 : 0;
         UseBarcode = m.UseBarcode;
         LabelWidthMm = m.LabelWidthMm > 0 ? m.LabelWidthMm : 60;
         LabelHeightMm = m.LabelHeightMm > 0 ? m.LabelHeightMm : 40;
@@ -555,7 +693,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         QHi = QHi,
         EfficLo = EfficLo,
         EfficHi = EfficHi,
-        RotateVol = RotateVol,
+        RotateVol = EffectiveTestVoltageFromFields(),
         VacuumLo = VacuumLo,
         VacuumHi = VacuumHi,
         QTime = QTime,
@@ -563,7 +701,21 @@ public partial class ModelSettingsViewModel : ObservableObject
         EtaTime2 = EtaTime2,
         EtaTime3 = EtaTime3,
         VacTime = VacTime,
-        UnitIsLiterPerSec = UnitIsLiterPerSec,
+        FlowUnit = FlowUnit,
+        Standard = Standard,
+        RatedFrequencyHz = RatedFrequencyHz,
+        VoltageTolerancePct = VoltageTolerancePct,
+        FrequencyTolerancePct = FrequencyTolerancePct,
+        CurrentLimitA = CurrentLimitA,
+        SupplyMode = SupplyMode,
+        DeclaredInputPowerW = DeclaredInputPowerW,
+        DeclaredSuctionPowerW = DeclaredSuctionPowerW,
+        DeclaredEfficiencyPct = DeclaredEfficiencyPct,
+        DeclaredVerificationTolerancePct = DeclaredVerificationTolerancePct,
+        IsBatteryProduct = IsBatteryProduct,
+        RatedVoltageMin = RatedVoltageMin,
+        RatedVoltageMax = RatedVoltageMax,
+        DeclaredValuesParticipateInJudgement = DeclaredValuesParticipateInJudgement,
         EnableOpenTest = EnableOpenTest,
         EnableEta1Test = EnableEta1Test,
         EnableEta2Test = EnableEta2Test,
@@ -572,6 +724,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         LegacyDivideMaxHBy3 = LegacyDivideMaxHBy3,
         DcVoltageThreshold = DcVoltageThreshold,
         DcSeriesMultiplier = DcSeriesMultiplier,
+        PowerSupplyType = PowerSupplyTypeIndex == 1 ? PowerSupplyType.Dc : PowerSupplyType.Ac,
         UseBarcode = UseBarcode,
         LabelWidthMm = LabelWidthMm,
         LabelHeightMm = LabelHeightMm,
@@ -605,6 +758,8 @@ public partial class ModelSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(FlowUnitLabel));
         OnPropertyChanged(nameof(FlowColumnHeader));
         OnPropertyChanged(nameof(FlowUnitConversionHintText));
+        OnPropertyChanged(nameof(StandardMethodText));
+        OnPropertyChanged(nameof(VacuumUnitLabel));
         OnPropertyChanged(nameof(ActivateBlockedReason));
         OnPropertyChanged(nameof(ActivateToolTipDetail));
         OnPropertyChanged(nameof(EstimatedTestDurationText));

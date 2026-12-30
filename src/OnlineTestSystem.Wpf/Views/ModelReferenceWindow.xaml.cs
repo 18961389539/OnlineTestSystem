@@ -41,7 +41,10 @@ public partial class ModelReferenceWindow : Window
         Title = Loc.F("TitleReference", "Measured reference - {0}", modelName);
         TxtTitle.Text = Title;
 
-        string unit = report.UnitIsLiterPerSec ? "L/s" : "m³/min";
+        var flowUnit = report.FlowUnit
+            ?? (report.UnitIsLiterPerSec ? FlowUnit.LiterPerSecond : FlowUnit.CubicMeterPerMinute);
+        var vacuumUnit = report.VacuumUnit ?? PressureUnit.KPa;
+        string unit = FlowUnitConverter.Label(flowUnit);
         TxtSummary.Text = report.SampleCount == 0
             ? Loc.T("MsgReferenceNoData", "No test records found for this recipe yet.")
             : Loc.F(
@@ -57,7 +60,7 @@ public partial class ModelReferenceWindow : Window
             _rows.Add(new ReferenceStatRow
             {
                 StepLabel = StepLabel(stat.Step),
-                ItemLabel = ItemLabel(stat.Item, report.UnitIsLiterPerSec),
+                ItemLabel = ItemLabel(stat.Item, flowUnit, vacuumUnit),
                 Count = stat.Count.ToString(CultureInfo.CurrentCulture),
                 Min = N(stat.Min),
                 Mean = N(stat.Mean),
@@ -134,12 +137,12 @@ public partial class ModelReferenceWindow : Window
         _ => Loc.T("ChkFullClosedVac", "Full Closed Test")
     };
 
-    private static string ItemLabel(string item, bool literPerSec) => item switch
+    private static string ItemLabel(string item, FlowUnit flowUnit, PressureUnit vacuumUnit) => item switch
     {
         JudgeItemKeys.Power => Loc.T("LblPowerCol", "Power"),
         JudgeItemKeys.Current => Loc.T("LblCurrentCol", "Current"),
-        JudgeItemKeys.Flow => $"{Loc.T("LblFlowCol", "Air flow")} ({(literPerSec ? "L/s" : "m³/min")})",
-        JudgeItemKeys.Vacuum => Loc.T("LblVacuumCol", "Vacuum"),
+        JudgeItemKeys.Flow => $"{Loc.T("LblFlowCol", "Air flow")} ({FlowUnitConverter.Label(flowUnit)})",
+        JudgeItemKeys.Vacuum => $"{Loc.T("LblVacuumCol", "Vacuum")} ({FlowUnitConverter.VacuumLabel(vacuumUnit)})",
         JudgeItemKeys.InletPower => Loc.T("LblInletPowerCol", "Inlet power"),
         JudgeItemKeys.InletEfficiency => Loc.T("LblInletEfficiencyCol", "Inlet efficiency"),
         _ => item

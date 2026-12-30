@@ -16,6 +16,8 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 /// </summary>
 public partial class ModelSettingsViewModel
 {
+    private IoChannelMapping _ioMap = IoChannelMapping.Default;
+
     [RelayCommand]
     private void TogglePlanPreview() => ShowPlanPreview = !ShowPlanPreview;
 
@@ -38,7 +40,7 @@ public partial class ModelSettingsViewModel
             }
 
             total += row.Time;
-            string channels = string.Join(" ", TestSteps.Channels(row.Step).Select(c =>
+            string channels = string.Join(" ", TestSteps.Channels(row.Step, _ioMap).Select(c =>
                 $"{c.Channel}{(c.On ? Loc.T("LblChannelOn", "On") : Loc.T("LblChannelOff", "Off"))}"));
 
             rows.Add(new StepPlanRow(

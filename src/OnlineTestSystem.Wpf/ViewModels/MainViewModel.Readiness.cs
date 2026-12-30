@@ -59,8 +59,18 @@ public sealed partial class MainViewModel
             var settings = RuntimeSettings;
             var model = ActiveModel;
 
+            // 未启用的电源类设备不参与就绪判定：默认关闭，不能让未接电源的工位一直显示未就绪
+            var devices = (_healthMonitor?.GetSnapshot() ?? Array.Empty<DeviceHealthSnapshot>())
+                .Where(d => d.Device switch
+                {
+                    DeviceKind.PowerSupply => settings.EnablePowerSupply,
+                    DeviceKind.AcPowerSource => settings.EnableAcPowerSource,
+                    _ => true
+                })
+                .ToArray();
+
             Readiness.Update(new ReadinessInputs(
-                Devices: _healthMonitor?.GetSnapshot() ?? Array.Empty<DeviceHealthSnapshot>(),
+                Devices: devices,
                 MockMode: IsMockMode || settings.UseMockHardware,
                 ConfigurationBlocked: _configurationBlocked,
                 ActiveModelName: model?.ModelName ?? string.Empty,

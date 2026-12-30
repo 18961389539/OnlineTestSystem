@@ -18,18 +18,23 @@ public static class TestSteps
     public static bool IsEfficiency(string step) => step is Eta1 or Eta2 or Eta3;
 
     /// <summary>
-    /// 该步骤的继电器通道动作（true = 通）。与旧版引擎逐位一致，
+    /// 该步骤的继电器通道动作（true = 通）。通道号按 <see cref="IoChannelMapping"/>（可在系统设置页配置）取，
+    /// 未传入时使用默认映射：Y3 全开气缸、Y4 效率气缸、Y6 绿灯、Y7 红灯。
     /// 真实执行与「预演执行计划」共用这一份，避免界面显示的流程和机器实际跑的分叉。
-    /// 注意：3/4 路名义上是红/绿灯，但旧版在 Eta3 步骤里确实会置 3 关 4 通，照实呈现。
+    /// 注意：旧版在 Eta3 步骤里确实会置红灯关、绿灯通，照实呈现。
     /// </summary>
-    public static IReadOnlyList<(int Channel, bool On)> Channels(string step) => step switch
+    public static IReadOnlyList<(int Channel, bool On)> Channels(string step, IoChannelMapping? map = null)
     {
-        Open => new[] { (1, false), (2, true) },
-        Eta1 => new[] { (1, true), (2, false) },
-        Eta2 => new[] { (1, false), (2, true) },
-        Eta3 => new[] { (1, false), (2, false), (3, false), (4, true) },
-        _ => new[] { (1, true), (2, true) }
-    };
+        var m = map ?? IoChannelMapping.Default;
+        return step switch
+        {
+            Open => new[] { (m.OpenCylinder, false), (m.EtaCylinder, true) },
+            Eta1 => new[] { (m.OpenCylinder, true), (m.EtaCylinder, false) },
+            Eta2 => new[] { (m.OpenCylinder, false), (m.EtaCylinder, true) },
+            Eta3 => new[] { (m.OpenCylinder, false), (m.EtaCylinder, false), (m.RedLight, false), (m.GreenLight, true) },
+            _ => new[] { (m.OpenCylinder, true), (m.EtaCylinder, true) }
+        };
+    }
 
     /// <summary>该步骤的持续秒数（旧版叫 WaitPhase）。</summary>
     public static int Duration(VacuumModelSetting model, string step) => step switch

@@ -25,8 +25,59 @@ public static class RecipeTemplateCatalog
             () => new VacuumModelSetting
             {
                 ModelName = string.Empty,
+                Standard = TestStandard.CN,
                 RotateVol = 220,
-                UnitIsLiterPerSec = true,
+                RatedFrequencyHz = 50,
+                PowerSupplyType = PowerSupplyType.Ac,
+                FlowUnit = FlowUnit.LiterPerSecond,
+                EnableOpenTest = true,
+                EnableEta1Test = true,
+                EnableEta2Test = false,
+                EnableEta3Test = false,
+                EnableVacTest = true,
+                QTime = 5,
+                EtaTime = 5,
+                VacTime = 5,
+                OpenHosize = 50,
+                PHosize = 19,
+                CalibrationProfileKey = string.Empty
+            }),
+        new RecipeTemplate(
+            "NEW-EU-230",
+            Loc.T("TemplateEu230Name", "EU 230 V AC standard"),
+            Loc.T("TemplateEu230Desc", "Full open + efficiency 1 + full closed; 230 V / 50 Hz, flow in L/s, EN 60312-1 / EN IEC 62885-2."),
+            () => new VacuumModelSetting
+            {
+                ModelName = string.Empty,
+                Standard = TestStandard.EU,
+                RotateVol = 230,
+                RatedFrequencyHz = 50,
+                PowerSupplyType = PowerSupplyType.Ac,
+                FlowUnit = FlowUnit.LiterPerSecond,
+                EnableOpenTest = true,
+                EnableEta1Test = true,
+                EnableEta2Test = false,
+                EnableEta3Test = false,
+                EnableVacTest = true,
+                QTime = 5,
+                EtaTime = 5,
+                VacTime = 5,
+                OpenHosize = 50,
+                PHosize = 19,
+                CalibrationProfileKey = string.Empty
+            }),
+        new RecipeTemplate(
+            "NEW-US-120",
+            Loc.T("TemplateUs120Name", "US 120 V AC standard"),
+            Loc.T("TemplateUs120Desc", "Full open + efficiency 1 + full closed; 120 V / 60 Hz, flow in CFM, vacuum in inH2O, ASTM F558."),
+            () => new VacuumModelSetting
+            {
+                ModelName = string.Empty,
+                Standard = TestStandard.US,
+                RotateVol = 120,
+                RatedFrequencyHz = 60,
+                PowerSupplyType = PowerSupplyType.Ac,
+                FlowUnit = FlowUnit.Cfm,
                 EnableOpenTest = true,
                 EnableEta1Test = true,
                 EnableEta2Test = false,
@@ -46,8 +97,11 @@ public static class RecipeTemplateCatalog
             () => new VacuumModelSetting
             {
                 ModelName = string.Empty,
+                Standard = TestStandard.CN,
                 RotateVol = 24,
-                UnitIsLiterPerSec = false,
+                RatedFrequencyHz = 50,
+                PowerSupplyType = PowerSupplyType.Dc,
+                FlowUnit = FlowUnit.CubicMeterPerMinute,
                 EnableOpenTest = false,
                 EnableEta1Test = true,
                 EnableEta2Test = true,

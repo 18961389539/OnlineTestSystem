@@ -685,8 +685,8 @@ public class TestEngineMockTests
         Assert.Equal(TestPhase.Failed, engine.CurrentSnapshot.Phase);
         Assert.Equal(JudgementStatus.NotTested, engine.CurrentSnapshot.OverallStatus);
         Assert.Contains("cancel", engine.CurrentSnapshot.StepMessage, StringComparison.OrdinalIgnoreCase);
-        Assert.True(hw.MockState.Channel1Closed);
-        Assert.False(hw.MockState.Channel2Closed);
+        Assert.True(hw.MockState.OpenCylinderOn);
+        Assert.False(hw.MockState.EtaCylinderOn);
         Assert.False(hw.MockState.RedLightOn);
         Assert.False(hw.MockState.GreenLightOn);
     }
@@ -785,8 +785,8 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        // 初始化气缸用 ch2=OFF 能成功；全开项要置 ch2=ON，这里让它失败
-        var io = new FailingIoController(hw.IO, failChannel: 2, failWhenOn: true);
+        // 效率气缸为 Y4：初始化置 OFF 能成功；全开项要置 Y4=ON，这里让它失败
+        var io = new FailingIoController(hw.IO, failChannel: 4, failWhenOn: true);
 
         bool saved = false;
         var logs = new List<string>();
@@ -803,7 +803,7 @@ public class TestEngineMockTests
         Assert.Null(record);
         Assert.False(saved);
         Assert.Equal(TestPhase.Failed, engine.CurrentSnapshot.Phase);
-        Assert.Contains(logs, m => m.Contains("继电器通道 2"));
+        Assert.Contains(logs, m => m.Contains("Relay channel 4"));
     }
 
     [Fact]
@@ -823,8 +823,8 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        // 初始化就要置 ch1=ON，让它失败 → 测试不得开始
-        var io = new FailingIoController(hw.IO, failChannel: 1, failWhenOn: true);
+        // 初始化就要置全开气缸 Y3=ON，让它失败 → 测试不得开始
+        var io = new FailingIoController(hw.IO, failChannel: 3, failWhenOn: true);
 
         var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
@@ -872,8 +872,8 @@ public class TestEngineMockTests
         Assert.False(engine.IsTesting);
         Assert.Equal(TestPhase.Failed, engine.CurrentSnapshot.Phase);
         Assert.True(engine.CurrentSnapshot.OutputsSafe);
-        Assert.True(hw.MockState.Channel1Closed);
-        Assert.False(hw.MockState.Channel2Closed);
+        Assert.True(hw.MockState.OpenCylinderOn);
+        Assert.False(hw.MockState.EtaCylinderOn);
     }
 
     [Fact]
@@ -978,8 +978,8 @@ public class TestEngineMockTests
             Com871XC = ""         // 未配置
         }, 220);
 
-        Assert.Contains(errors, e => e.Contains("218A") && e.Contains("端口重复"));
-        Assert.Contains(errors, e => e.Contains("871XC") && e.Contains("端口未配置"));
+        Assert.Contains(errors, e => e.Contains("218A") && e.Contains("Duplicate port"));
+        Assert.Contains(errors, e => e.Contains("871XC") && e.Contains("Port not configured"));
         // 4I4D 独占 COM250，仍会被尝试连接（端口不存在 → 报错）
         Assert.Contains(errors, e => e.StartsWith("4I4D"));
         Assert.Equal(errors.Count, hw.LastConnectionErrors.Count);
@@ -1052,6 +1052,14 @@ public class TestEngineMockTests
         public Task ConnectAsync(string portName, CancellationToken ct = default) => _inner.ConnectAsync(portName, ct);
         public Task DisconnectAsync() => _inner.DisconnectAsync();
         public Task<bool> SetAllOffAsync(CancellationToken ct = default) => _inner.SetAllOffAsync(ct);
+        public Task<bool> SetAllAsync(bool on, CancellationToken ct = default) => _inner.SetAllAsync(on, ct);
+        public Task<bool> SetBitmaskAsync(int bitmask, CancellationToken ct = default) => _inner.SetBitmaskAsync(bitmask, ct);
+        public Task<bool[]?> ReadOutputsAsync(CancellationToken ct = default) => _inner.ReadOutputsAsync(ct);
+        public Task<bool[]?> ReadInputsAsync(CancellationToken ct = default) => _inner.ReadInputsAsync(ct);
+        public Task<bool> SetChannelModeAsync(int channel, IoChannelMode mode, CancellationToken ct = default) => _inner.SetChannelModeAsync(channel, mode, ct);
+        public Task<IoChannelMode?> ReadChannelModeAsync(int channel, CancellationToken ct = default) => _inner.ReadChannelModeAsync(channel, ct);
+        public Task<bool> SetCommTimeoutAsync(double seconds, CancellationToken ct = default) => _inner.SetCommTimeoutAsync(seconds, ct);
+        public Task<bool> SetInputUploadAsync(int mode, CancellationToken ct = default) => _inner.SetInputUploadAsync(mode, ct);
         public ValueTask DisposeAsync() => _inner.DisposeAsync();
 
         public Task<bool> SetChannelAsync(int channel, bool on, CancellationToken ct = default)
@@ -1096,7 +1104,7 @@ public class TestEngineMockTests
         Assert.False(saved);
         Assert.Equal(TestPhase.Failed, engine.CurrentSnapshot.Phase);
         Assert.Contains("Vacuum Read Error", engine.CurrentSnapshot.StepMessage);
-        Assert.Contains(logs, m => m.Contains("真空表读取失败"));
+        Assert.Contains(logs, m => m.Contains("Vacuum meter read failed"));
     }
 
     /// <summary>测试替身：真空表读取恒返回 null（模拟无应答 / 响应无法解析）。</summary>
@@ -1198,8 +1206,8 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        // Fail channel 1 ON so InitCylindersAsync fails and safety reset also cannot confirm outputs safe
-        var io = new FailingIoController(hw.IO, failChannel: 1, failWhenOn: true);
+        // Fail cylinder channel Y3 ON so InitCylindersAsync fails and safety reset also cannot confirm outputs safe
+        var io = new FailingIoController(hw.IO, failChannel: 3, failWhenOn: true);
         var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
 

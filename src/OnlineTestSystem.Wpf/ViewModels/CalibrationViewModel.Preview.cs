@@ -89,7 +89,8 @@ public sealed partial class CalibrationViewModel
         var before = CalibrationMath.Apply(saved, _sample);
         var after = CalibrationMath.Apply(edited, _sample);
 
-        string flowUnit = _sample.UnitIsLiterPerSec ? "L/s" : "m³/min";
+        string flowUnit = FlowUnitConverter.Label(_sample.FlowUnit
+            ?? (_sample.UnitIsLiterPerSec ? FlowUnit.LiterPerSecond : FlowUnit.CubicMeterPerMinute));
         AddLine(Loc.T("CalPreviewFlow", "Flow"), before.Flow, after.Flow, flowUnit);
         AddLine(Loc.T("CalPreviewPower", "Open power"), before.Power, after.Power, "W");
         AddLine(Loc.T("CalPreviewCurrent", "Open current"), before.Current, after.Current, "A");

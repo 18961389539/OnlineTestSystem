@@ -150,11 +150,13 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     public ObservableCollection<QualityComparisonItemView> Comparisons { get; } = new();
     public ObservableCollection<QualityOption<QualityGroupBy>> GroupOptions { get; } = new();
     public ObservableCollection<QualityOption<string>> ModelOptions { get; } = new();
+    public ObservableCollection<QualityOption<string>> StandardOptions { get; } = new();
 
     [ObservableProperty] private DateTime _fromDate = DateTime.Today.AddDays(-6);
     [ObservableProperty] private DateTime _toDate = DateTime.Today;
     [ObservableProperty] private QualityOption<QualityGroupBy>? _selectedGroup;
     [ObservableProperty] private QualityOption<string>? _selectedModel;
+    [ObservableProperty] private QualityOption<string>? _selectedStandard;
     [ObservableProperty] private double _targetYield = 95;
     [ObservableProperty] private double _targetCpk = 1.33;
 
@@ -275,6 +277,7 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
 
         RebuildGroupOptions();
         SelectedGroup = GroupOptions.FirstOrDefault(x => x.Value == QualityGroupBy.Day) ?? GroupOptions.FirstOrDefault();
+        RebuildStandardOptions();
 
         App.LanguageChanged += OnLanguageChanged;
     }
@@ -304,6 +307,7 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     private void OnLanguageChanged(string language)
     {
         RebuildGroupOptions();
+        RebuildStandardOptions();
         if (_summary != null) ApplySummary(_summary);
         ApplyAlerts(_alerts, _alertSummary);
         Insights?.RefreshLocalizedText();
@@ -321,6 +325,18 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         GroupOptions.Add(new QualityOption<QualityGroupBy>(QualityGroupBy.Model, Loc.T("QaGroupModel", "By model")));
 
         SelectedGroup = GroupOptions.FirstOrDefault(x => x.Value == current) ?? GroupOptions.FirstOrDefault();
+    }
+
+    private void RebuildStandardOptions()
+    {
+        string current = SelectedStandard?.Value ?? string.Empty;
+        StandardOptions.Clear();
+        StandardOptions.Add(new QualityOption<string>(string.Empty, Loc.T("StandardFilterAll", "All standards")));
+        StandardOptions.Add(new QualityOption<string>("CN", Loc.T("StandardCN", "CN (GB/T 20291.1)")));
+        StandardOptions.Add(new QualityOption<string>("EU", Loc.T("StandardEU", "EU (EN 60312-1 / EN IEC 62885-2)")));
+        StandardOptions.Add(new QualityOption<string>("US", Loc.T("StandardUS", "US (ASTM F558)")));
+        SelectedStandard = StandardOptions.FirstOrDefault(
+            x => string.Equals(x.Value, current, StringComparison.OrdinalIgnoreCase)) ?? StandardOptions.FirstOrDefault();
     }
 
     [RelayCommand]
@@ -368,7 +384,8 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         To: ToDate.Date,
         ModelName: string.IsNullOrWhiteSpace(SelectedModel?.Value) ? null : SelectedModel!.Value,
         LineNum: null,
-        GroupBy: SelectedGroup?.Value ?? QualityGroupBy.Day);
+        GroupBy: SelectedGroup?.Value ?? QualityGroupBy.Day,
+        Standard: string.IsNullOrWhiteSpace(SelectedStandard?.Value) ? null : SelectedStandard!.Value);
 
     [RelayCommand]
     private async Task ApplyPresetAsync(string? preset)

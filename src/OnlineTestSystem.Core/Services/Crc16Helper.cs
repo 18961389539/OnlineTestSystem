@@ -56,15 +56,17 @@ public static class Crc16Helper
     /// <param name="minDataBytes">解析所需的最少数据字节数</param>
     /// <param name="frameLength">推导出的整帧长度（地址+功能码+字节数+数据+CRC）</param>
     /// <param name="expectedSlaveAddress">期望的从站地址；null 表示不校验</param>
+    /// <param name="functionCode">期望的读功能码：默认 0x03 读保持寄存器，直流电源等设备用 0x04 读输入寄存器</param>
     public static bool TryPeekReadResponseLength(
         ReadOnlySpan<byte> header,
         int minDataBytes,
         out int frameLength,
-        byte? expectedSlaveAddress = null)
+        byte? expectedSlaveAddress = null,
+        byte functionCode = 0x03)
     {
         frameLength = 0;
         if (header.Length < 3) return false;         // 连响应头都不完整
-        if (header[1] != 0x03) return false;         // 只处理读保持寄存器响应
+        if (header[1] != functionCode) return false; // 功能码不符（异常响应 0x8x 也在此被拒）
         if (expectedSlaveAddress.HasValue && header[0] != expectedSlaveAddress.Value) return false;
 
         int dataBytes = header[2];
@@ -85,10 +87,11 @@ public static class Crc16Helper
         ReadOnlySpan<byte> resp,
         int minDataBytes,
         out int frameLength,
-        byte? expectedSlaveAddress = null)
+        byte? expectedSlaveAddress = null,
+        byte functionCode = 0x03)
     {
         // 帧长推导与「只有一个响应头」的场合共用同一份判断，避免两处对同一协议写出不同理解
-        if (!TryPeekReadResponseLength(resp, minDataBytes, out frameLength, expectedSlaveAddress))
+        if (!TryPeekReadResponseLength(resp, minDataBytes, out frameLength, expectedSlaveAddress, functionCode))
             return false;
 
         return resp.Length >= frameLength;           // 帧被截断

@@ -594,6 +594,32 @@ public class QualityStatisticsTests : IDisposable
     }
 
     [Fact]
+    public async Task Summary_FiltersRecordsByStandard()
+    {
+        var time = new DateTime(2026, 12, 4, 10, 0, 0);
+        var cn = Record("S-CN", time, ok: true);
+        cn.Standard = "CN";
+        var eu = Record("S-EU", time.AddMinutes(1), ok: false, q: 150);
+        eu.Standard = "EU";
+        var us = Record("S-US", time.AddMinutes(2), ok: true);
+        us.Standard = "US";
+        await SeedAsync(cn, eu, us);
+
+        var all = await _service.BuildAsync(Query(time.Date, time.Date));
+        Assert.Equal(3, all.Total);
+        Assert.Null(all.Standard);
+
+        var usSummary = await _service.BuildAsync(new QualityQuery(time.Date, time.Date, Standard: "US"));
+        Assert.Equal(1, usSummary.Total);
+        Assert.Equal(1, usSummary.Ok);
+        Assert.Equal("US", usSummary.Standard);
+
+        var euSummary = await _service.BuildAsync(new QualityQuery(time.Date, time.Date, Standard: "EU"));
+        Assert.Equal(1, euSummary.Total);
+        Assert.Equal(1, euSummary.Ng);
+    }
+
+    [Fact]
     public async Task EmptyRange_ReturnsSummaryWithoutData()
     {
         var summary = await _service.BuildAsync(Query(new DateTime(2026, 12, 4), new DateTime(2026, 12, 4)));

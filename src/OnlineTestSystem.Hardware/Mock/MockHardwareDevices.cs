@@ -15,12 +15,77 @@ public sealed class MockHardwareState
     private double _atmosphereWalk;
 
     public bool CleanerPoweredOn { get; set; }
-    public bool Channel1Closed { get; set; } // true=关闭全开
-    public bool Channel2Closed { get; set; } // true=关闭效率1
-    public bool RedLightOn { get; set; }
-    public bool GreenLightOn { get; set; }
+
+    // ── IO 模块仿真状态（8 进 8 出）──
+    /// <summary>当前通道映射：仿真按映射识别气缸/指示灯通道，跟随系统设置变化。</summary>
+    public IoChannelMapping IoMap { get; set; } = IoChannelMapping.Default;
+
+    private readonly bool[] _ioOutputs = new bool[IoChannelMapping.OutputChannelCount];
+    private readonly bool[] _ioInputs = new bool[IoChannelMapping.InputChannelCount];
+
+    public bool IsOutputOn(int channel)
+        => channel >= 1 && channel <= _ioOutputs.Length && _ioOutputs[channel - 1];
+
+    public void SetOutput(int channel, bool on)
+    {
+        if (channel >= 1 && channel <= _ioOutputs.Length) _ioOutputs[channel - 1] = on;
+    }
+
+    public bool[] GetOutputs() => (bool[])_ioOutputs.Clone();
+
+    public void SetAllOutputs(bool on) => Array.Fill(_ioOutputs, on);
+
+    public void SetOutputMask(int mask)
+    {
+        for (int i = 0; i < _ioOutputs.Length; i++) _ioOutputs[i] = ((mask >> i) & 1) != 0;
+    }
+
+    public bool IsInputActive(int channel)
+        => channel >= 1 && channel <= _ioInputs.Length && _ioInputs[channel - 1];
+
+    public void SetInput(int channel, bool active)
+    {
+        if (channel >= 1 && channel <= _ioInputs.Length) _ioInputs[channel - 1] = active;
+    }
+
+    public bool[] GetInputs() => (bool[])_ioInputs.Clone();
+
+    // 语义化访问（按当前映射取通道，供仿真读数与测试使用）
+    public bool OpenCylinderOn { get => IsOutputOn(IoMap.OpenCylinder); set => SetOutput(IoMap.OpenCylinder, value); }
+    public bool EtaCylinderOn { get => IsOutputOn(IoMap.EtaCylinder); set => SetOutput(IoMap.EtaCylinder, value); }
+    public bool RedLightOn { get => IsOutputOn(IoMap.RedLight); set => SetOutput(IoMap.RedLight, value); }
+    public bool GreenLightOn { get => IsOutputOn(IoMap.GreenLight); set => SetOutput(IoMap.GreenLight, value); }
+
+    public bool Input1Active { get => IsInputActive(1); set => SetInput(1, value); }
+    public bool Input2Active { get => IsInputActive(2); set => SetInput(2, value); }
+    public bool Input3Active { get => IsInputActive(3); set => SetInput(3, value); }
+    public bool Input4Active { get => IsInputActive(4); set => SetInput(4, value); }
+    public bool Input5Active { get => IsInputActive(5); set => SetInput(5, value); }
+    public bool Input6Active { get => IsInputActive(6); set => SetInput(6, value); }
+    public bool Input7Active { get => IsInputActive(7); set => SetInput(7, value); }
+    public bool Input8Active { get => IsInputActive(8); set => SetInput(8, value); }
+
+    public IoChannelMode[] IoChannelModes { get; } = new IoChannelMode[IoChannelMapping.OutputChannelCount];
+    public double IoCommTimeoutSeconds { get; set; }
+    public int IoInputUploadMode { get; set; }
     public PressureUnit CurrentUnit { get; set; } = PressureUnit.KPa;
     public double RatedVoltage { get; set; } = 220.0;
+
+    // 直流电源仿真状态
+    public double PowerSupplyVoltageSetpoint { get; set; }
+    public double PowerSupplyCurrentSetpoint { get; set; }
+    public double PowerSupplyOverVoltage { get; set; }
+    public double PowerSupplyOverCurrent { get; set; }
+    public bool PowerSupplyOutputOn { get; set; }
+
+    // 变频电源（PA63000）仿真状态
+    public double AcFrequencySetpoint { get; set; } = 50.0;
+    public double AcVoltageSetpoint { get; set; }
+    public double AcMaxCurrent { get; set; } = 30.0;
+    public bool AcOutputOn { get; set; }
+    public bool AcHighRange { get; set; }
+    public bool AcPowerFault { get; set; }
+    public bool AcCurrentOverload { get; set; }
 
     /// <summary>
     /// 每次上电视为一个独立批次：递增批号并清空随机游走，
@@ -117,22 +182,60 @@ public sealed class MockIOController : IIOController
 
     public Task<bool> SetChannelAsync(int channel, bool on, CancellationToken ct = default)
     {
-        switch (channel)
-        {
-            case 1: _state.Channel1Closed = on; break;
-            case 2: _state.Channel2Closed = on; break;
-            case 3: _state.RedLightOn = on; break;
-            case 4: _state.GreenLightOn = on; break;
-        }
+        if (channel is < 1 or > IoChannelMapping.OutputChannelCount) return Task.FromResult(false);
+        _state.SetOutput(channel, on);
         return Task.FromResult(true);
     }
 
     public Task<bool> SetAllOffAsync(CancellationToken ct = default)
+        => SetAllAsync(false, ct);
+
+    public Task<bool> SetAllAsync(bool on, CancellationToken ct = default)
     {
-        _state.Channel1Closed = false;
-        _state.Channel2Closed = false;
-        _state.RedLightOn = false;
-        _state.GreenLightOn = false;
+        _state.SetAllOutputs(on);
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> SetBitmaskAsync(int bitmask, CancellationToken ct = default)
+    {
+        if (bitmask is < 0 or > 0xFF) return Task.FromResult(false);
+        _state.SetOutputMask(bitmask);
+        return Task.FromResult(true);
+    }
+
+    public Task<bool[]?> ReadOutputsAsync(CancellationToken ct = default)
+        => Task.FromResult<bool[]?>(_state.GetOutputs());
+
+    public Task<bool[]?> ReadInputsAsync(CancellationToken ct = default)
+        => Task.FromResult<bool[]?>(_state.GetInputs());
+
+    public Task<bool> SetChannelModeAsync(int channel, IoChannelMode mode, CancellationToken ct = default)
+    {
+        if (channel is < 1 or > IoChannelMapping.OutputChannelCount)
+            throw new ArgumentOutOfRangeException(nameof(channel), "Channel must be 1..8.");
+        if (!Enum.IsDefined(mode)) return Task.FromResult(false);
+        _state.IoChannelModes[channel - 1] = mode;
+        return Task.FromResult(true);
+    }
+
+    public Task<IoChannelMode?> ReadChannelModeAsync(int channel, CancellationToken ct = default)
+    {
+        if (channel is < 1 or > IoChannelMapping.OutputChannelCount)
+            throw new ArgumentOutOfRangeException(nameof(channel), "Channel must be 1..8.");
+        return Task.FromResult<IoChannelMode?>(_state.IoChannelModes[channel - 1]);
+    }
+
+    public Task<bool> SetCommTimeoutAsync(double seconds, CancellationToken ct = default)
+    {
+        if (!double.IsFinite(seconds) || seconds < 0 || seconds * 10 > ushort.MaxValue) return Task.FromResult(false);
+        _state.IoCommTimeoutSeconds = seconds;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> SetInputUploadAsync(int mode, CancellationToken ct = default)
+    {
+        if (mode is < 0 or > ushort.MaxValue) return Task.FromResult(false);
+        _state.IoInputUploadMode = mode;
         return Task.FromResult(true);
     }
 
@@ -163,7 +266,7 @@ public sealed class MockPressureMeter : IPressureMeter
         _state.SyncPowerState();
         if (!_state.CleanerPoweredOn) return Task.FromResult<double?>(0.0);
 
-        double baseKpa = (_state.Channel1Closed, _state.Channel2Closed) switch
+        double baseKpa = (_state.OpenCylinderOn, _state.EtaCylinderOn) switch
         {
             (false, true) => 1.85,  // 全开
             (true, false) => 11.20, // 效率1
@@ -212,7 +315,7 @@ public sealed class MockElectricMeter : IElectricMeter
             return Task.FromResult<ElectricReading?>(new ElectricReading(Math.Round(vol, 2), 0.00, 0.00, 50));
         }
 
-        var (cur, pow) = (_state.Channel1Closed, _state.Channel2Closed) switch
+        var (cur, pow) = (_state.OpenCylinderOn, _state.EtaCylinderOn) switch
         {
             (false, true) => (3.45, 690.0), // 全开
             (true, false) => (3.08, 615.0), // 效率1
@@ -256,6 +359,178 @@ public sealed class MockTempHumiSensor : ITempHumiSensor
 
     public Task<EnvironmentReading?> ReadAsync(CancellationToken ct = default)
         => Task.FromResult<EnvironmentReading?>(_state.NextEnvironment());
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+public sealed class MockPowerSupply : IPowerSupply
+{
+    private readonly MockHardwareState _state;
+    public bool IsConnected { get; private set; }
+
+    public MockPowerSupply(MockHardwareState state) => _state = state;
+
+    public Task ConnectAsync(string portName, CancellationToken ct = default)
+    {
+        IsConnected = true;
+        return Task.CompletedTask;
+    }
+
+    public Task DisconnectAsync()
+    {
+        IsConnected = false;
+        return Task.CompletedTask;
+    }
+
+    public Task<PowerSupplyReading?> ReadAsync(CancellationToken ct = default)
+    {
+        if (!_state.PowerSupplyOutputOn)
+        {
+            return Task.FromResult<PowerSupplyReading?>(
+                new PowerSupplyReading(0, 0, false, false, false, false, false, false, false));
+        }
+
+        double voltage = Math.Round(_state.PowerSupplyVoltageSetpoint, 2);
+        double current = Math.Round(_state.PowerSupplyCurrentSetpoint, 3);
+        return Task.FromResult<PowerSupplyReading?>(
+            new PowerSupplyReading(voltage, current, true, false, true, false, false, false, false));
+    }
+
+    public Task<bool> SetVoltageAsync(double voltage, CancellationToken ct = default)
+    {
+        _state.PowerSupplyVoltageSetpoint = voltage;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> SetCurrentAsync(double current, CancellationToken ct = default)
+    {
+        _state.PowerSupplyCurrentSetpoint = current;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> ApplyAsync(double voltage, double current, CancellationToken ct = default)
+    {
+        _state.PowerSupplyVoltageSetpoint = voltage;
+        _state.PowerSupplyCurrentSetpoint = current;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> SetOutputAsync(bool on, CancellationToken ct = default)
+    {
+        _state.PowerSupplyOutputOn = on;
+        // 仿真联动：程控电源输出即产品供电，输出开/关对应产品上电/下电
+        _state.CleanerPoweredOn = on;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> SetProtectionAsync(double overVoltage, double overCurrent, CancellationToken ct = default)
+    {
+        _state.PowerSupplyOverVoltage = overVoltage;
+        _state.PowerSupplyOverCurrent = overCurrent;
+        return Task.FromResult(true);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+public sealed class MockAcPowerSource : IAcPowerSource
+{
+    private readonly MockHardwareState _state;
+    public bool IsConnected { get; private set; }
+
+    public MockAcPowerSource(MockHardwareState state) => _state = state;
+
+    public Task ConnectAsync(string portName, CancellationToken ct = default)
+    {
+        IsConnected = true;
+        return Task.CompletedTask;
+    }
+
+    public Task DisconnectAsync()
+    {
+        IsConnected = false;
+        return Task.CompletedTask;
+    }
+
+    public Task<AcPowerReading?> ReadAsync(CancellationToken ct = default)
+    {
+        if (!_state.AcOutputOn)
+        {
+            return Task.FromResult<AcPowerReading?>(new AcPowerReading(
+                0, 0, 0, 0, 0, 0, 0, 0,
+                IsOutputOn: false,
+                IsCurrentOverload: _state.AcCurrentOverload,
+                IsPowerFault: _state.AcPowerFault,
+                IsHighRange: _state.AcHighRange));
+        }
+
+        double voltage = Math.Round(_state.AcVoltageSetpoint, 1);
+        double current = Math.Round(Math.Min(Math.Max(_state.AcMaxCurrent, 0), 1.25), 3);
+        double apparentPower = Math.Round(voltage * current, 1);
+        const double powerFactor = 0.98;
+        return Task.FromResult<AcPowerReading?>(new AcPowerReading(
+            VoltageRms: voltage,
+            CurrentRms: current,
+            VoltagePeak: Math.Round(voltage * 1.414, 1),
+            CurrentPeak: Math.Round(current * 1.414, 3),
+            ApparentPower: apparentPower,
+            ActivePower: Math.Round(apparentPower * powerFactor, 1),
+            PowerFactor: powerFactor,
+            Frequency: Math.Round(_state.AcFrequencySetpoint, 1),
+            IsOutputOn: true,
+            IsCurrentOverload: _state.AcCurrentOverload,
+            IsPowerFault: _state.AcPowerFault,
+            IsHighRange: _state.AcHighRange));
+    }
+
+    public Task<bool> SetFrequencyAsync(double hertz, CancellationToken ct = default)
+    {
+        if (!double.IsFinite(hertz) || hertz < 45.0 || hertz > 120.0) return Task.FromResult(false);
+        _state.AcFrequencySetpoint = hertz;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> SetVoltageAsync(double volts, CancellationToken ct = default)
+    {
+        if (!double.IsFinite(volts) || volts < 0 || volts > 300.0) return Task.FromResult(false);
+        _state.AcVoltageSetpoint = volts;
+        // 自动档：设定电压 >= 150V 切高档，否则低档
+        _state.AcHighRange = volts >= 150.0;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> SetHighRangeVoltageAsync(double volts, CancellationToken ct = default)
+    {
+        if (!double.IsFinite(volts) || volts < 0 || volts > 300.0) return Task.FromResult(false);
+        _state.AcVoltageSetpoint = volts;
+        _state.AcHighRange = true;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> SetMaxCurrentAsync(double amps, CancellationToken ct = default)
+    {
+        if (!double.IsFinite(amps) || amps < 0 || amps > 30.0) return Task.FromResult(false);
+        _state.AcMaxCurrent = amps;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> SetOutputAsync(bool on, CancellationToken ct = default)
+    {
+        _state.AcOutputOn = on;
+        // 仿真联动：变频电源输出即产品供电，输出开/关对应产品上电/下电
+        _state.CleanerPoweredOn = on;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> ClearFaultAsync(CancellationToken ct = default)
+    {
+        _state.AcPowerFault = false;
+        _state.AcCurrentOverload = false;
+        return Task.FromResult(true);
+    }
+
+    public Task<uint?> ReadSerialNumberAsync(CancellationToken ct = default)
+        => Task.FromResult<uint?>(63001u);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

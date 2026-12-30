@@ -87,6 +87,55 @@ public sealed class SpecSnapshot
     public double? LabelHeightMm { get; set; }
     public bool? AutoPrintLabel { get; set; }
 
+    // ── 适用标准与试验电源条件（v3.5）──────────────────────────────────
+    // 全部可空：null = 升级前的老记录，按 CN / L/s / kPa 解释，不拆散历史统计分组。
+
+    /// <summary>适用标准代码：CN / EU / US。null = 老记录（按 CN）。</summary>
+    public string? Standard { get; set; }
+
+    /// <summary>风量单位：L/s / m³/min / CFM。null = 老记录（按记录 Unit）。</summary>
+    public string? FlowUnit { get; set; }
+
+    public double? RatedFrequencyHz { get; set; }
+    public double? VoltageTolerancePct { get; set; }
+    public double? FrequencyTolerancePct { get; set; }
+
+    /// <summary>欧标申报值核查参数；null = 未配置/老记录。</summary>
+    public double? DeclaredInputPowerW { get; set; }
+    public double? DeclaredSuctionPowerW { get; set; }
+    public double? DeclaredEfficiencyPct { get; set; }
+    public double? DeclaredVerificationTolerancePct { get; set; }
+
+    // ── 电池产品 / 额定电压范围 / 申报值判定（v3.6）──────────────────────
+    /// <summary>是否电池产品；null = 老记录（按 false 解释）。</summary>
+    public bool? IsBatteryProduct { get; set; }
+
+    /// <summary>额定电压范围；null = 未配置范围或老记录。</summary>
+    public double? RatedVoltageMin { get; set; }
+    public double? RatedVoltageMax { get; set; }
+
+    /// <summary>本次试验电压（范围中值或单值额定电压）；null = 老记录。</summary>
+    public double? TestVoltage { get; set; }
+
+    /// <summary>申报值是否参与 OK/NG 判定；null = 老记录（按 false 解释）。</summary>
+    public bool? DeclaredValuesParticipateInJudgement { get; set; }
+
+    /// <summary>测试供电方式与闭环监控结果；null = 老记录或未接入程控电源。</summary>
+    public SupplySnapshot? Supply { get; set; }
+
+    [JsonIgnore]
+    public string StandardKey => TestStandardCatalog.NormalizeCode(Standard);
+
+    /// <summary>L/s 是历史默认单位，返回空串以保持老记录与默认单位记录同组。</summary>
+    [JsonIgnore]
+    public string FlowUnitKey
+        => string.IsNullOrWhiteSpace(FlowUnit) || string.Equals(FlowUnit, "L/s", StringComparison.OrdinalIgnoreCase)
+            ? string.Empty
+            : FlowUnit;
+
+    [JsonIgnore]
+    public PressureUnit VacuumUnit => TestStandardCatalog.VacuumUnit(TestStandardCatalog.Parse(Standard));
+
     /// <summary>是否记录了算法口径三项；老记录为 false，只能按当前配方解释。</summary>
     [JsonIgnore]
     public bool HasAlgorithmCaliber
@@ -236,9 +285,54 @@ public sealed class SpecSnapshot
             DcSeriesMultiplier = model.DcSeriesMultiplier,
             LabelWidthMm = model.LabelWidthMm,
             LabelHeightMm = model.LabelHeightMm,
-            AutoPrintLabel = model.AutoPrintLabel
+            AutoPrintLabel = model.AutoPrintLabel,
+            Standard = TestStandardCatalog.CodeOf(model.Standard),
+            FlowUnit = model.FlowUnitLabel,
+            RatedFrequencyHz = model.RatedFrequencyHz,
+            VoltageTolerancePct = model.VoltageTolerancePct,
+            FrequencyTolerancePct = model.FrequencyTolerancePct,
+            DeclaredInputPowerW = model.DeclaredInputPowerW > 0 ? model.DeclaredInputPowerW : null,
+            DeclaredSuctionPowerW = model.DeclaredSuctionPowerW > 0 ? model.DeclaredSuctionPowerW : null,
+            DeclaredEfficiencyPct = model.DeclaredEfficiencyPct > 0 ? model.DeclaredEfficiencyPct : null,
+            DeclaredVerificationTolerancePct = model.DeclaredVerificationTolerancePct > 0
+                ? model.DeclaredVerificationTolerancePct
+                : null,
+            IsBatteryProduct = model.IsBatteryProduct,
+            RatedVoltageMin = model.HasRatedVoltageRange ? model.RatedVoltageMin : null,
+            RatedVoltageMax = model.HasRatedVoltageRange ? model.RatedVoltageMax : null,
+            TestVoltage = model.EffectiveTestVoltage,
+            DeclaredValuesParticipateInJudgement = model.DeclaredValuesParticipateInJudgement
         };
     }
+}
+
+/// <summary>
+/// 一次测试的供电快照：设定值、实测值与最大偏差随记录冻结，报告可据此说明试验供电条件。
+/// </summary>
+public sealed class SupplySnapshot
+{
+    /// <summary>供电方式：Programmable / Relay。</summary>
+    public string Mode { get; set; } = string.Empty;
+
+    /// <summary>实际使用的设备：PA63000 / PSU / IO。</summary>
+    public string Device { get; set; } = string.Empty;
+
+    public double SetVoltage { get; set; }
+    public double SetFrequencyHz { get; set; }
+    public double SetCurrentLimitA { get; set; }
+
+    public double? MeasuredVoltage { get; set; }
+    public double? MeasuredFrequencyHz { get; set; }
+    public double? MaxVoltageDeviationPct { get; set; }
+    public double? MaxFrequencyDeviationPct { get; set; }
+
+    /// <summary>全程是否都在容差内；null = 继电器模式（无闭环数据）。</summary>
+    public bool? WithinTolerance { get; set; }
+
+    /// <summary>电池产品用程控直流电源（PSU）替代电池测试时为 true（v3.6）。</summary>
+    public bool BatterySubstitute { get; set; }
+
+    public string SerialNumber { get; set; } = string.Empty;
 }
 
 /// <summary>

@@ -43,8 +43,43 @@ public static class RecipeDiffService
             Loc.T("LblRatedVoltage", "Rated voltage"),
             N(before.RotateVol), N(after.RotateVol));
         AddIfChanged(changes, basic,
+            Loc.T("LblPowerSupplyType", "Power supply"),
+            SupplyType(before.PowerSupplyType), SupplyType(after.PowerSupplyType));
+        AddIfChanged(changes, basic,
             Loc.T("LblFlowUnit", "Flow unit"),
-            Unit(before.UnitIsLiterPerSec), Unit(after.UnitIsLiterPerSec));
+            FlowUnitConverter.Label(before.FlowUnit), FlowUnitConverter.Label(after.FlowUnit));
+        AddIfChanged(changes, basic,
+            Loc.T("LblStandard", "Standard"),
+            StandardLabel(before.Standard), StandardLabel(after.Standard));
+        AddIfChanged(changes, basic,
+            Loc.T("LblRatedFrequency", "Rated frequency"),
+            $"{N(before.RatedFrequencyHz)} Hz", $"{N(after.RatedFrequencyHz)} Hz");
+        AddIfChanged(changes, basic,
+            Loc.T("LblVoltageTolerance", "Voltage tolerance"),
+            $"{N(before.VoltageTolerancePct)} %", $"{N(after.VoltageTolerancePct)} %");
+        AddIfChanged(changes, basic,
+            Loc.T("LblFrequencyTolerance", "Frequency tolerance"),
+            $"{N(before.FrequencyTolerancePct)} %", $"{N(after.FrequencyTolerancePct)} %");
+        AddIfChanged(changes, basic,
+            Loc.T("LblCurrentLimit", "Current limit"),
+            $"{N(before.CurrentLimitA)} A", $"{N(after.CurrentLimitA)} A");
+        AddIfChanged(changes, basic,
+            Loc.T("LblSupplyMode", "Supply mode"),
+            SupplyModeLabel(before.SupplyMode), SupplyModeLabel(after.SupplyMode));
+        AddIfChanged(changes, basic, Loc.T("LblDeclaredInputPower", "Declared input power"),
+            N(before.DeclaredInputPowerW), N(after.DeclaredInputPowerW));
+        AddIfChanged(changes, basic, Loc.T("LblDeclaredSuctionPower", "Declared suction power"),
+            N(before.DeclaredSuctionPowerW), N(after.DeclaredSuctionPowerW));
+        AddIfChanged(changes, basic, Loc.T("LblDeclaredEfficiency", "Declared efficiency"),
+            N(before.DeclaredEfficiencyPct), N(after.DeclaredEfficiencyPct));
+        AddIfChanged(changes, basic, Loc.T("LblDeclaredTolerance", "Declared tolerance"),
+            N(before.DeclaredVerificationTolerancePct), N(after.DeclaredVerificationTolerancePct));
+        AddIfChanged(changes, basic, Loc.T("LblDeclaredInJudgement", "Declared values in judgement"),
+            B(before.DeclaredValuesParticipateInJudgement), B(after.DeclaredValuesParticipateInJudgement));
+        AddIfChanged(changes, basic, Loc.T("LblBatteryProduct", "Battery product"),
+            B(before.IsBatteryProduct), B(after.IsBatteryProduct));
+        AddIfChanged(changes, basic, Loc.T("LblVoltageRange", "Rated voltage range"),
+            VoltageRange(before), VoltageRange(after));
         AddIfChanged(changes, basic,
             Loc.T("LblCalibrationProfile", "Calibration profile"),
             Calibration(before.CalibrationProfileKey), Calibration(after.CalibrationProfileKey));
@@ -246,14 +281,32 @@ public static class RecipeDiffService
     };
 
     private static string FlowItemLabel(VacuumModelSetting model)
-        => $"{Loc.T("LblFlowCol", "Air flow")} ({(model.UnitIsLiterPerSec ? "L/s" : "m³/min")})";
+        => $"{Loc.T("LblFlowCol", "Air flow")} ({FlowUnitConverter.Label(model.FlowUnit)})";
 
-    private static string Unit(bool literPerSec) => literPerSec ? "L/s" : "m³/min";
+    private static string StandardLabel(TestStandard standard)
+        => $"{TestStandardCatalog.CodeOf(standard)} · {TestStandardCatalog.Get(standard).MethodName}";
+
+    private static string SupplyModeLabel(SupplyMode mode) => mode switch
+    {
+        SupplyMode.Programmable => Loc.T("SupplyModeProgrammable", "Programmable supply"),
+        SupplyMode.Relay => Loc.T("SupplyModeRelay", "IO relay"),
+        _ => Loc.T("SupplyModeAuto", "Auto")
+    };
 
     private static string Calibration(string? key)
         => string.IsNullOrWhiteSpace(key)
             ? Loc.T("CalibAuto", "Auto (by measured voltage)")
             : key;
+
+    private static string SupplyType(PowerSupplyType type)
+        => type == PowerSupplyType.Dc
+            ? Loc.T("LblSupplyDc", "DC supply")
+            : Loc.T("LblSupplyAc", "AC supply");
+
+    private static string VoltageRange(VacuumModelSetting model)
+        => model.HasRatedVoltageRange
+            ? $"{N(model.RatedVoltageMin)}–{N(model.RatedVoltageMax)} V"
+            : "—";
 
     private static string B(bool value)
         => value ? Loc.T("LblChannelOn", "On") : Loc.T("LblChannelOff", "Off");

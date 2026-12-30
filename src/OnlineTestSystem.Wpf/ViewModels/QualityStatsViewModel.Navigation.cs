@@ -29,7 +29,8 @@ public sealed partial class QualityStatsViewModel
             FromInclusive: modelBucket ? _summary.From.Date : item.Start,
             ToExclusive: modelBucket ? _summary.To.Date.AddDays(1) : item.End,
             ModelName: item.ModelName,
-            LineNum: _summary.LineNum));
+            LineNum: _summary.LineNum,
+            Standard: _summary.Standard));
     }
 
     [RelayCommand]
@@ -45,7 +46,8 @@ public sealed partial class QualityStatsViewModel
             LineNum: _summary.LineNum,
             Result: "NG",
             ItemKey: item.Key,
-            ItemMustBeNg: true));
+            ItemMustBeNg: true,
+            Standard: _summary.Standard));
     }
 
     [RelayCommand]
@@ -61,7 +63,8 @@ public sealed partial class QualityStatsViewModel
             LineNum: _summary.LineNum,
             ItemKey: item.ItemKey,
             SpecVersionKey: item.SpecVersionKey,
-            LegacySpecOnly: item.LegacySpecOnly));
+            LegacySpecOnly: item.LegacySpecOnly,
+            Standard: _summary.Standard));
     }
 
     [RelayCommand]
@@ -77,7 +80,8 @@ public sealed partial class QualityStatsViewModel
             ModelName: item.ModelName,
             LineNum: _summary?.LineNum,
             Result: string.IsNullOrEmpty(item.ItemKey) ? "NG" : null,
-            ItemKey: string.IsNullOrEmpty(item.ItemKey) ? null : item.ItemKey));
+            ItemKey: string.IsNullOrEmpty(item.ItemKey) ? null : item.ItemKey,
+            Standard: _summary?.Standard));
     }
 
     private Task RequestDrilldownAsync(QualityDrilldownRequest request)

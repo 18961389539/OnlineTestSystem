@@ -10,6 +10,8 @@ public sealed partial class TestEngine
 {
     private ElectricReading ScaleDcElectric(ElectricReading raw)
     {
+        // 程控直流电源直接按额定直流电压供电，读数即产品端电压，不再乘旧工位的串联系数
+        if (_supply.UsesProgrammableDc(_model)) return raw;
         if (raw.Voltage > 0 && raw.Voltage < _model.DcVoltageThreshold)
         {
             return raw with
@@ -117,6 +119,15 @@ public sealed partial class TestEngine
         int waitSec = Math.Max(1, targetSeconds - 1);
         for (int i = 0; i < waitSec; i++)
         {
+            // 程控供电模式：稳压阶段全程监控电压/频率容差与电源故障位，超差立即中止
+            var supplyCheck = await _supply.CheckToleranceAsync(ct);
+            if (!supplyCheck.Ok)
+            {
+                LogMessage?.Invoke($"[Supply] Supply error during voltage stabilization: {supplyCheck.ErrorKey}");
+                _lastSampleFailure = SupplyFailureMessage(supplyCheck.ErrorKey);
+                return false;
+            }
+
             var elec = await _electric.ReadAsync(ct);
 
             // 稳压阶段的两种失败必须分开记：读不到电表是通讯问题，电流跌落才是产品下电。
@@ -124,7 +135,7 @@ public sealed partial class TestEngine
             // 现场拿着「产品下电」去查产品，实际坏的是串口线或电表。
             if (!elec.HasValue)
             {
-                LogMessage?.Invoke("[Wait] 电参数仪读取失败（无应答或 CRC 校验不符）");
+                LogMessage?.Invoke("[Wait] Electric meter read failed (no response or CRC mismatch)");
                 _lastSampleFailure = L("ErrElectricRead", "Electric Read Error - Test Fail");
                 return false;
             }
@@ -132,7 +143,7 @@ public sealed partial class TestEngine
             var scaled = ScaleDcElectric(elec.Value);
             if (scaled.Current <= 0.05)
             {
-                LogMessage?.Invoke("[Wait] 稳压阶段电流跌落，判定为产品下电");
+                LogMessage?.Invoke("[Wait] Current dropped during voltage stabilization; treating as product power-off");
                 _lastSampleFailure = L("ErrPowerOff", "Power Off - Test Fail");
                 return false;
             }
@@ -167,6 +178,14 @@ public sealed partial class TestEngine
 
         for (int i = 0; i < count; i++)
         {
+            var supplyCheck = await _supply.CheckToleranceAsync(ct);
+            if (!supplyCheck.Ok)
+            {
+                LogMessage?.Invoke($"[Supply] Supply error during sampling: {supplyCheck.ErrorKey}");
+                _lastSampleFailure = SupplyFailureMessage(supplyCheck.ErrorKey);
+                return null;
+            }
+
             var elec = await _electric.ReadAsync(ct);
             var press = await _pressure.ReadPressureAsync(ct);
 
@@ -174,14 +193,14 @@ public sealed partial class TestEngine
             // （modCONST218A.bas:55-89），0 会流入 IEC 计算导致流量/效率/真空度全错并被判 NG 写库。
             if (!elec.HasValue)
             {
-                LogMessage?.Invoke("[Sample] 电参数仪读取失败（无应答或 CRC 校验不符）");
+                LogMessage?.Invoke("[Sample] Electric meter read failed (no response or CRC mismatch)");
                 _lastSampleFailure = L("ErrElectricRead", "Electric Read Error - Test Fail");
                 return null;
             }
 
             if (!press.HasValue)
             {
-                LogMessage?.Invoke("[Sample] 真空表读取失败（无应答或响应无法解析）");
+                LogMessage?.Invoke("[Sample] Vacuum meter read failed (no response or unparsable response)");
                 _lastSampleFailure = L("ErrVacuumRead", "Vacuum Read Error - Test Fail");
                 return null;
             }
@@ -189,7 +208,7 @@ public sealed partial class TestEngine
             var scaled = ScaleDcElectric(elec.Value);
             if (scaled.Current <= 0.05)
             {
-                LogMessage?.Invoke("[Sample] 采样期间电流跌落，判定为产品下电");
+                LogMessage?.Invoke("[Sample] Current dropped during sampling; treating as product power-off");
                 _lastSampleFailure = L("ErrPowerOff", "Power Off - Test Fail");
                 return null;
             }

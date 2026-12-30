@@ -95,7 +95,7 @@ public class SystemSettingsPageTests : IDisposable
 
             vm.UseMockHardware = true;
             Assert.Equal("Mock", vm.PortOverviewState);
-            Assert.Equal("4 / 4", vm.ReadyDevicesFractionText);
+            Assert.Equal("6 / 6", vm.ReadyDevicesFractionText);
             Assert.Equal(100, vm.ReadyDevicesRatio);
             Assert.False(vm.HasDevicesIssue);
 
