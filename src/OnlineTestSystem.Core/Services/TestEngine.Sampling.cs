@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using OnlineTestSystem.Core.Interfaces;
 using OnlineTestSystem.Core.Models;
 
@@ -8,6 +9,81 @@ namespace OnlineTestSystem.Core.Services;
 /// </summary>
 public sealed partial class TestEngine
 {
+    /// <summary>
+    /// 一拍采样的设备读数批次：程控电源容差 / 电表 / 真空计各占独立 COM 口，必须并发读。
+    /// 串行 await 会让每拍节拍 = 三次通信往返之和；并发后节拍 = 最慢一路。
+    /// 每路异常单独捕获，由调用方按既有优先级（电源 → 电表 → 真空计）判定，
+    /// 保证并发化不改变「先报哪个失败」以及异常原样上抛的语义。
+    /// </summary>
+    private readonly record struct SampleBatch(
+        SupplyCheckResult Supply,
+        Exception? SupplyError,
+        ElectricReading? Electric,
+        Exception? ElectricError,
+        double? Pressure,
+        Exception? PressureError);
+
+    private async Task<SampleBatch> ReadSampleBatchAsync(bool readPressure, CancellationToken ct)
+    {
+        var supplyTask = CaptureDeviceReadAsync(() => _supply.CheckToleranceAsync(ct), ct);
+        var electricTask = CaptureDeviceReadAsync(() => _electric.ReadAsync(ct), ct);
+        var pressureTask = readPressure
+            ? CaptureDeviceReadAsync(() => _pressure.ReadPressureAsync(ct), ct)
+            : Task.FromResult<(double? Value, Exception? Error)>((null, null));
+
+        // 三路一起等：任一路慢都不会让另外两路的读数丢失，也不会留下未完成的串口读。
+        await Task.WhenAll(supplyTask, electricTask, pressureTask).ConfigureAwait(false);
+
+        var (supply, supplyError) = await supplyTask.ConfigureAwait(false);
+        var (electric, electricError) = await electricTask.ConfigureAwait(false);
+        var (pressure, pressureError) = await pressureTask.ConfigureAwait(false);
+
+        return new SampleBatch(
+            supply ?? new SupplyCheckResult(false, "ErrSupplyRead"), supplyError,
+            electric, electricError,
+            pressure, pressureError);
+    }
+
+    /// <summary>
+    /// 单路设备读取的异常隔离：只读命令并发发出后，一路抛异常不能把另一路更该先报的失败（如电源掉电）吞掉；
+    /// 取消仍然原样上抛，由上层按取消处理而不是当成设备故障。
+    /// </summary>
+    private static async Task<(T Value, Exception? Error)> CaptureDeviceReadAsync<T>(
+        Func<Task<T>> read, CancellationToken ct)
+    {
+        try
+        {
+            return (await read().ConfigureAwait(false), null);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return (default!, ex);
+        }
+    }
+
+    private static void RethrowPreservingStack(Exception error)
+        => ExceptionDispatchInfo.Capture(error).Throw();
+
+    /// <summary>
+    /// 待机温湿度刷新周期：环境量本身变化很慢，没必要跟着 250ms 的电表节拍读串口；
+    /// 但必须小于环境质量监视器的「时间戳过期」阈值，否则观测间隔会被误判成数据过期。
+    /// </summary>
+    private const int StandbyEnvironmentRefreshMs = 1500;
+
+    private int ResolveStandbyEnvironmentRefreshMs()
+    {
+        const int minMs = 250;
+        double staleAfterMs = DataQualityOptions.TimestampStaleAfterMs;
+        if (!double.IsFinite(staleAfterMs) || staleAfterMs <= 0) return StandbyEnvironmentRefreshMs;
+        // 留 20% 余量给串口耗时与调度抖动。
+        double ceiling = Math.Clamp(staleAfterMs * 0.8, minMs, StandbyEnvironmentRefreshMs);
+        return (int)ceiling;
+    }
+
     private DataQualityStreamMonitor CreateEnvironmentQualityMonitor()
     {
         // 环境传感器刷新频率高且显示分辨率有限（0.1°C/0.1%RH），冻结阈值比采样通道更宽，
@@ -247,8 +323,11 @@ public sealed partial class TestEngine
         int waitSec = Math.Max(1, targetSeconds - 1);
         for (int i = 0; i < waitSec; i++)
         {
-            // 程控供电模式：稳压阶段全程监控电压/频率容差与电源故障位，超差立即中止
-            var supplyCheck = await _supply.CheckToleranceAsync(ct);
+            // 程控供电模式：稳压阶段全程监控电压/频率容差与电源故障位，超差立即中止。
+            // 电源与电表各占独立串口，同一拍内并发读，失败判定顺序保持 电源 → 电表 → 断电。
+            var batch = await ReadSampleBatchAsync(readPressure: false, ct);
+            if (batch.SupplyError != null) RethrowPreservingStack(batch.SupplyError);
+            var supplyCheck = batch.Supply;
             if (!supplyCheck.Ok)
             {
                 LogMessage?.Invoke($"[Supply] Supply error during voltage stabilization: {supplyCheck.ErrorKey}");
@@ -256,11 +335,11 @@ public sealed partial class TestEngine
                 return false;
             }
 
-            var elec = await _electric.ReadAsync(ct);
-
             // 稳压阶段的两种失败必须分开记：读不到电表是通讯问题，电流跌落才是产品下电。
             // 以前两者都直接返回 false，调用方统一报 "Power Off - Test Fail"，
             // 现场拿着「产品下电」去查产品，实际坏的是串口线或电表。
+            if (batch.ElectricError != null) RethrowPreservingStack(batch.ElectricError);
+            var elec = batch.Electric;
             if (!elec.HasValue)
             {
                 LogMessage?.Invoke("[Wait] Electric meter read failed (no response or CRC mismatch)");
@@ -345,7 +424,10 @@ public sealed partial class TestEngine
 
         while (true)
         {
-            var supplyCheck = await _supply.CheckToleranceAsync(ct);
+            // 自适应稳定阶段同样三路并读（电源容差 / 电表 / 真空度），节拍 = 最慢一路。
+            var batch = await ReadSampleBatchAsync(readPressure: true, ct);
+            if (batch.SupplyError != null) RethrowPreservingStack(batch.SupplyError);
+            var supplyCheck = batch.Supply;
             if (!supplyCheck.Ok)
             {
                 LogMessage?.Invoke($"[Supply] Supply error during voltage stabilization: {supplyCheck.ErrorKey}");
@@ -353,7 +435,8 @@ public sealed partial class TestEngine
                 return false;
             }
 
-            var elec = await _electric.ReadAsync(ct);
+            if (batch.ElectricError != null) RethrowPreservingStack(batch.ElectricError);
+            var elec = batch.Electric;
             if (!elec.HasValue)
             {
                 LogMessage?.Invoke("[Wait] Electric meter read failed (no response or CRC mismatch)");
@@ -369,7 +452,8 @@ public sealed partial class TestEngine
                 return false;
             }
 
-            var press = await _pressure.ReadPressureAsync(ct);
+            if (batch.PressureError != null) RethrowPreservingStack(batch.PressureError);
+            var press = batch.Pressure;
             if (!press.HasValue)
             {
                 LogMessage?.Invoke("[Wait] Vacuum meter read failed during adaptive stability check");
@@ -524,7 +608,11 @@ public sealed partial class TestEngine
 
         for (int i = 0; i < count; i++)
         {
-            var supplyCheck = await _supply.CheckToleranceAsync(ct);
+            // 三路设备各占独立 COM 口，同一拍内并发读：节拍从「200ms + 三次串行读」变为「200ms + 最慢一路」。
+            var batch = await ReadSampleBatchAsync(readPressure: true, ct);
+
+            if (batch.SupplyError != null) RethrowPreservingStack(batch.SupplyError);
+            var supplyCheck = batch.Supply;
             if (!supplyCheck.Ok)
             {
                 LogMessage?.Invoke($"[Supply] Supply error during sampling: {supplyCheck.ErrorKey}");
@@ -532,8 +620,10 @@ public sealed partial class TestEngine
                 return null;
             }
 
-            var elec = await _electric.ReadAsync(ct);
-            var press = await _pressure.ReadPressureAsync(ct);
+            if (batch.ElectricError != null) RethrowPreservingStack(batch.ElectricError);
+            var elec = batch.Electric;
+            if (batch.PressureError != null) RethrowPreservingStack(batch.PressureError);
+            var press = batch.Pressure;
 
             // ⚠️ 读取失败必须显式中止，绝不能当 0 用：VB6 的 Read_CONST211 失败时静默返回 0
             // （modCONST218A.bas:55-89），0 会流入 IEC 计算导致流量/效率/真空度全错并被判 NG 写库。

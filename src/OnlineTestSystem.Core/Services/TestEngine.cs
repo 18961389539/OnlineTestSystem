@@ -581,28 +581,52 @@ public sealed partial class TestEngine : IAsyncDisposable
             IsLiveElectricAvailable = null
         });
 
+        // 待机监控：电表保持 250ms 节拍（断电复位 / 启动电流判定靠它），
+        // 温湿度环境量变化慢，每 1~2s 读一次并复用缓存值；两路并发读，
+        // 单拍耗时 = 最慢一路，而不是电表读 + 温湿度读之和。
+        EnvironmentReading? cachedEnv = null;
+        DateTimeOffset envFetchedAt = DateTimeOffset.MinValue;
+        int envRefreshMs = ResolveStandbyEnvironmentRefreshMs();
+
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                ElectricReading? rawElec;
-                try
+                bool envDue = cachedEnv == null
+                              || (DateTimeOffset.UtcNow - envFetchedAt).TotalMilliseconds >= envRefreshMs;
+
+                var elecTask = CaptureDeviceReadAsync(() => _electric.ReadAsync(ct), ct);
+                Task<(EnvironmentReading Value, Exception? Error)> envTask = envDue
+                    ? CaptureDeviceReadAsync(() => ReadEnvironmentSafeAsync(ct), ct)
+                    : Task.FromResult<(EnvironmentReading Value, Exception? Error)>(((EnvironmentReading)cachedEnv!, null));
+
+                // 两路都落定再处理失败，避免某一路异常时另一路串口读悬空、与下一拍叠在一起。
+                await Task.WhenAll(elecTask, envTask).ConfigureAwait(false);
+                var (rawElec, elecError) = await elecTask.ConfigureAwait(false);
+                var (freshEnv, envError) = await envTask.ConfigureAwait(false);
+
+                if (elecError != null)
                 {
-                    rawElec = await _electric.ReadAsync(ct);
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    LogMessage?.Invoke($"Electric meter read failed: {ex.Message}");
+                    LogMessage?.Invoke($"Electric meter read failed: {elecError.Message}");
                     PublishLiveUnavailable();
                     await Task.Delay(300, ct);
                     continue;
                 }
 
-                var env = await ReadEnvironmentSafeAsync(ct);
+                EnvironmentReading env;
+                if (envDue && envError == null)
+                {
+                    cachedEnv = freshEnv;
+                    envFetchedAt = DateTimeOffset.UtcNow;
+                    env = freshEnv;
+                }
+                else
+                {
+                    if (envError != null)
+                        LogMessage?.Invoke($"Environment read failed: {envError.Message}");
+                    // 还没到刷新点：复用上一拍缓存；首拍就读失败时保留旧快照值，下一拍重试。
+                    env = cachedEnv ?? CurrentSnapshot.Environment;
+                }
 
                 if (rawElec is null)
                 {
@@ -614,8 +638,8 @@ public sealed partial class TestEngine : IAsyncDisposable
                 var liveElec = rawElec.Value;
                 var liveUpdatedAt = DateTimeOffset.UtcNow;
 
-                // 只有刷新出不同的环境读数（或电表可用性翻转）才发布结构快照；
-                // 其余 250ms 拍只发轻量实时帧。
+                // 环境量每 1.5s 才刷新一次，只有刷新出不同的环境读数（或电表可用性翻转）
+                // 才发布结构快照；其余 250ms 拍只发轻量实时帧。
                 bool envChanged = !EnvironmentContentEquals(env, CurrentSnapshot.Environment);
                 bool availabilityChanged = CurrentSnapshot.IsLiveElectricAvailable != true;
                 if (envChanged || availabilityChanged)
