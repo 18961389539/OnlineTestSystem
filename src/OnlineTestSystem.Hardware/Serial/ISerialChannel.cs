@@ -26,6 +26,10 @@ public interface ISerialChannel : IAsyncDisposable
     Task CloseAsync();
 
     /// <summary>发一帧并收回一帧。返回 null 表示无响应或超时。</summary>
+    /// <param name="initialDelayMs">
+    /// 旧「先盲等再轮询」实现的预留延时。事件驱动实现（<see cref="SerialPortChannel"/>）忽略它：
+    /// 收到字节立即唤醒读取方。参数保留只为不破坏驱动与测试替身的既有调用签名。
+    /// </param>
     /// <param name="frameLengthResolver">
     /// 两段式读取的帧长解析器：入参是「已收到的响应头」和它的有效长度，
     /// 返回整帧应有长度；返回 0 表示无法识别该帧（回退到只等 expectedMinBytes）。

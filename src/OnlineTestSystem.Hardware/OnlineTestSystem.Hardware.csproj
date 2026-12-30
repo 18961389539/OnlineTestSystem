@@ -8,6 +8,11 @@
     <PackageReference Include="System.IO.Ports" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 串口接收缓冲的等待核心（SerialReceiveBuffer）无硬件依赖，暴露给测试工程做单元测试 -->
+    <InternalsVisibleTo Include="OnlineTestSystem.Tests" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
