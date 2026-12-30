@@ -577,6 +577,100 @@ public class QualityStatisticsTests : IDisposable
         Assert.Equal(0.0, summary.YieldPercent);
     }
 
+    // ── SQL 聚合与缓存 ─────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task HourBuckets_AreAggregatedPerHour()
+    {
+        var start = new DateTime(2026, 12, 4, 9, 15, 0);
+        await SeedAsync(
+            Record("H1", start, ok: true),
+            Record("H2", start.AddMinutes(10), ok: false, q: 150),
+            Record("H3", start.AddHours(1), ok: true));
+
+        var summary = await _service.BuildAsync(Query(start.Date, start.Date, QualityGroupBy.Hour));
+
+        Assert.Equal(3, summary.Total);
+        Assert.Equal(2, summary.Buckets.Count);
+
+        var first = summary.Buckets[0];
+        Assert.Equal("202612040900", first.Key);
+        Assert.Equal("12-04 09:00", first.Label);
+        Assert.Equal(new DateTime(2026, 12, 4, 9, 0, 0), first.Start);
+        Assert.Equal(new DateTime(2026, 12, 4, 10, 0, 0), first.End);
+        Assert.Equal(2, first.Total);
+        Assert.Equal(1, first.Ok);
+        Assert.Equal(1, first.Ng);
+
+        var second = summary.Buckets[1];
+        Assert.Equal("202612041000", second.Key);
+        Assert.Equal(1, second.Total);
+        Assert.Equal(1, second.Ok);
+    }
+
+    [Fact]
+    public async Task Summary_CountsOkCaseInsensitivelyFromSqlAggregate()
+    {
+        var time = new DateTime(2026, 12, 4, 10, 0, 0);
+        var lower = Record("OK1", time, ok: true);
+        lower.TestValue = "ok";
+        var mixed = Record("OK2", time.AddMinutes(1), ok: true);
+        mixed.TestValue = "Ok";
+        await SeedAsync(lower, mixed, Record("NG1", time.AddMinutes(2), ok: false, q: 150));
+
+        var summary = await _service.BuildAsync(Query(time.Date, time.Date));
+
+        Assert.Equal(3, summary.Total);
+        Assert.Equal(2, summary.Ok);
+        Assert.Equal(1, summary.Ng);
+        Assert.Equal(1, summary.Buckets.Single().Ng);
+    }
+
+    [Fact]
+    public async Task Summary_IsCachedUntilNewRecordsChangeTheDataVersion()
+    {
+        var time = new DateTime(2026, 12, 4, 10, 0, 0);
+        await SeedAsync(
+            Record("R1", time, ok: true),
+            Record("R2", time.AddMinutes(1), ok: false, q: 150));
+        var query = Query(time.Date, time.Date);
+
+        var first = await _service.BuildAsync(query);
+        var second = await _service.BuildAsync(query);
+
+        // 数据没变：反复进出页签直接命中缓存，不重新扫库/重算
+        Assert.Same(first, second);
+        Assert.Equal(2, first.Total);
+
+        // 落库新记录后最大 AddTime 变化，缓存失效并重算
+        await SeedAsync(Record("R3", time.AddMinutes(2), ok: true));
+        var third = await _service.BuildAsync(query);
+
+        Assert.NotSame(first, third);
+        Assert.Equal(3, third.Total);
+        Assert.Equal(2, third.Ok);
+    }
+
+    [Fact]
+    public async Task Cache_KeepsDifferentQueryConditionsApart()
+    {
+        var time = new DateTime(2026, 12, 4, 10, 0, 0);
+        await SeedAsync(
+            Record("R1", time, ok: true),
+            Record("R2", time.AddHours(11), ok: false, q: 150));
+
+        var byDay = await _service.BuildAsync(Query(time.Date, time.Date, QualityGroupBy.Day));
+        var byHour = await _service.BuildAsync(Query(time.Date, time.Date, QualityGroupBy.Hour));
+        var byShift = await _service.BuildAsync(
+            Query(time.Date, time.Date, QualityGroupBy.Shift), shiftStartHour: 8, shiftLengthHours: 12);
+
+        Assert.NotSame(byDay, byHour);
+        Assert.NotSame(byHour, byShift);
+        Assert.Single(byDay.Buckets);
+        Assert.Equal(2, byHour.Buckets.Count);
+        Assert.Equal(2, byShift.Buckets.Count);
+    }
+
     public void Dispose()
     {
         try

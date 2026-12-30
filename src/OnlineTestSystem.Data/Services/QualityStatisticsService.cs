@@ -18,6 +18,13 @@ namespace OnlineTestSystem.Data.Services;
 /// · 过程能力按每条记录自己的规格快照分组计算，每组用该组冻结的限值；
 ///   Cpk 用移动极差估计组内标准差，Ppk 用整体标准差。
 /// · 节拍只统计相邻两台的正常间隔，超过阈值（默认 10 分钟）视为停线单独计，不拉低平均节拍。
+///
+/// 性能口径（质量页每次进入都会重新拉一次统计）：
+/// · 计数与分桶（小时/班次/天/机型）下推 SQL GROUP BY，只回传「桶 + 总数 + OK 数」的少量行；
+/// · 明细只投影 Cpk / NG 原因 / 节拍 / 数据健康真正需要的数值列与规格快照，
+///   SamplePointsJson、报告与操作员字段等大字段不查；
+/// · 规格快照每条只解析一次，测量项在 NG 原因与过程能力之间共用，不再各自重建；
+/// · 结果按「查询条件 + 数据版本（区间最大 AddTime）」缓存，数据没变时反复进出页签直接命中。
 /// </summary>
 public sealed class QualityStatisticsService
 {
@@ -29,8 +36,20 @@ public sealed class QualityStatisticsService
     /// <summary>移动极差法常数：MRbar / d2，d2(2) = 1.128。</summary>
     private const double MovingRangeConstant = 1.128;
 
+    /// <summary>与 <see cref="QualityAnalysisShared.IsOk(string?)"/> 等价的 SQL 判定值（忽略大小写）。</summary>
+    private const string OkValueLower = "ok";
+
+    /// <summary>结果缓存上限：只保留最近几次筛选条件，避免长时间运行后无限增长。</summary>
+    private const int SummaryCacheCapacity = 8;
+
     private readonly IDbContextFactory<AppDbContext> _factory;
     private readonly TestReportDataBuilder _builder = new();
+
+    // 质量统计页每次进入都会调用 BuildAsync；数据没变时没必要把同一区间再算一遍。
+    // 键 = 查询条件 + 数据版本（区间最大 AddTime），写入新记录后版本变化自动失效。
+    private readonly object _cacheGate = new();
+    private readonly Dictionary<SummaryCacheKey, QualitySummary> _cache = new();
+    private readonly Queue<SummaryCacheKey> _cacheOrder = new();
 
     public QualityStatisticsService(IDbContextFactory<AppDbContext> factory) => _factory = factory;
 
@@ -45,25 +64,122 @@ public sealed class QualityStatisticsService
         shiftLengthHours = Math.Clamp(shiftLengthHours, 1, 24);
         if (idleThresholdSeconds <= 0) idleThresholdSeconds = DefaultIdleThresholdSeconds;
 
+        string? modelName = string.IsNullOrWhiteSpace(query.ModelName) ? null : query.ModelName;
+        string? standard = string.IsNullOrWhiteSpace(query.Standard) ? null : query.Standard.Trim();
+
         await using var db = await _factory.CreateDbContextAsync(ct);
 
-        var records = await BuildFilteredRecordQuery(db, query)
-            .Where(x => x.AddTime >= query.RangeStart && x.AddTime < query.RangeEndExclusive)
-            .OrderBy(x => x.AddTime)
+        // 数据版本戳只走一次 AddTime 索引倒序查询；有新记录落库时键变化，缓存自动失效。
+        var key = new SummaryCacheKey(
+            query.RangeStart,
+            query.RangeEndExclusive,
+            modelName,
+            query.LineNum,
+            query.GroupBy,
+            standard,
+            shiftStartHour,
+            shiftLengthHours,
+            idleThresholdSeconds,
+            await ReadDataVersionAsync(db, query, ct));
+
+        var cached = GetCached(key);
+        if (cached != null) return cached;
+
+        var summary = await ComputeAsync(db, query, shiftStartHour, shiftLengthHours, idleThresholdSeconds, ct);
+        StoreCached(key, summary);
+        return summary;
+    }
+
+    /// <summary>区间内出现过的机型名，供筛选下拉使用。</summary>
+    public async Task<List<string>> GetModelNamesAsync(CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.VacuumSettings.AsNoTracking()
+            .OrderBy(x => x.ModelName)
+            .Select(x => x.ModelName)
             .ToListAsync(ct);
+    }
 
-        int ok = CountOk(records);
-        int ng = records.Count - ok;
+    // ── 缓存 ───────────────────────────────────────────────────────────────
 
-        var buckets = BuildBuckets(records, query.GroupBy, shiftStartHour, shiftLengthHours);
-        var (reasons, occurrences, withoutReason) = BuildNgReasons(records);
-        var capability = BuildCapability(records);
-        var takt = BuildTakt(records, idleThresholdSeconds);
-        var dataHealth = BuildDataHealth(records, withoutReason, capability);
+    /// <summary>
+    /// 数据版本戳：查询区间内的最大 AddTime。
+    /// 走 AddTime 索引倒序取第一条，比整段统计便宜几个数量级；
+    /// 只要区间内落了新记录（记录按写入时间追加），版本就会变化，缓存自然失效。
+    /// </summary>
+    private async Task<DateTime> ReadDataVersionAsync(
+        AppDbContext db,
+        QualityQuery query,
+        CancellationToken ct)
+    {
+        DateTime? latest = await BuildFilteredRecordQuery(db, query)
+            .Where(x => x.AddTime >= query.RangeStart && x.AddTime < query.RangeEndExclusive)
+            .OrderByDescending(x => x.AddTime)
+            .Select(x => (DateTime?)x.AddTime)
+            .FirstOrDefaultAsync(ct);
+        return latest ?? DateTime.MinValue;
+    }
+
+    private QualitySummary? GetCached(SummaryCacheKey key)
+    {
+        lock (_cacheGate)
+            return _cache.TryGetValue(key, out var cached) ? cached : null;
+    }
+
+    private void StoreCached(SummaryCacheKey key, QualitySummary summary)
+    {
+        lock (_cacheGate)
+        {
+            if (!_cache.ContainsKey(key)) _cacheOrder.Enqueue(key);
+            _cache[key] = summary;
+            while (_cache.Count > SummaryCacheCapacity && _cacheOrder.Count > 0)
+                _cache.Remove(_cacheOrder.Dequeue());
+        }
+    }
+
+    // ── 主计算 ─────────────────────────────────────────────────────────────
+
+    private async Task<QualitySummary> ComputeAsync(
+        AppDbContext db,
+        QualityQuery query,
+        int shiftStartHour,
+        int shiftLengthHours,
+        double idleThresholdSeconds,
+        CancellationToken ct)
+    {
+        var range = BuildFilteredRecordQuery(db, query)
+            .Where(x => x.AddTime >= query.RangeStart && x.AddTime < query.RangeEndExclusive);
+
+        // ① 计数与分桶全部交给 SQL GROUP BY：内存里只做「小时 → 天/班次」的桶键归并。
+        var (buckets, total, ok) = await BuildBucketsAsync(
+            range, query.GroupBy, shiftStartHour, shiftLengthHours, ct);
+
+        // ② 明细只投影质量分析真正用到的列；空区间连明细都不拉。
+        IReadOnlyList<TestRecord> details = total == 0
+            ? Array.Empty<TestRecord>()
+            : await LoadDetailsAsync(range, ct);
+
+        // ③ 规格快照每条只解析一次：正式数据判定、数据健康、能力分组与测量项构建共用同一份。
+        var contexts = BuildContexts(details);
+
+        // ④ NG 记录的测量项只构建一次，NG 原因与过程能力共用，不再各自 BuildMeasuredItems 一遍。
+        var measured = new Dictionary<TestRecord, IReadOnlyList<MeasuredItem>>(ReferenceEqualityComparer.Instance);
+        foreach (var context in contexts)
+        {
+            if (!IsOk(context.Record))
+                measured[context.Record] = _builder.BuildMeasuredItems(context.Record, context.Snapshot);
+        }
+
+        int ng = total - ok;
+        var (reasons, occurrences, withoutReason) = BuildNgReasons(contexts, measured);
+        var capability = BuildCapability(contexts, measured);
+        var takt = BuildTakt(details, idleThresholdSeconds);
+        var dataHealth = BuildDataHealth(contexts, withoutReason, capability);
         var comparisons = await BuildComparisonsAsync(
             db,
             query,
-            records,
+            total,
+            ok,
             capability,
             takt,
             idleThresholdSeconds,
@@ -75,12 +191,12 @@ public sealed class QualityStatisticsService
             ModelName: string.IsNullOrWhiteSpace(query.ModelName) ? null : query.ModelName,
             LineNum: query.LineNum,
             GroupBy: query.GroupBy,
-            Total: records.Count,
+            Total: total,
             Ok: ok,
             Ng: ng,
             NgOccurrences: occurrences,
             NgWithoutReason: withoutReason,
-            TrendDeltaPoints: BuildTrend(records),
+            TrendDeltaPoints: BuildTrend(details),
             ShiftStartHour: shiftStartHour,
             ShiftLengthHours: shiftLengthHours,
             Buckets: buckets,
@@ -94,30 +210,8 @@ public sealed class QualityStatisticsService
         };
     }
 
-    /// <summary>区间内出现过的机型名，供筛选下拉使用。</summary>
-    public async Task<List<string>> GetModelNamesAsync(CancellationToken ct = default)
-    {
-        await using var db = await _factory.CreateDbContextAsync(ct);
-        return await db.VacuumSettings.AsNoTracking()
-            .OrderBy(x => x.ModelName)
-            .Select(x => x.ModelName)
-            .ToListAsync(ct);
-    }
-
-
-    /// <summary>用显式循环而不是 LINQ Count：IReadOnlyList 自带 Count 属性，扩展方法容易产生歧义。</summary>
-    private static int CountOk(IEnumerable<TestRecord> records)
-    {
-        int count = 0;
-        foreach (var record in records)
-        {
-            if (IsOk(record)) count++;
-        }
-        return count;
-    }
-
     private static QualityDataHealth BuildDataHealth(
-        IReadOnlyList<TestRecord> records,
+        IReadOnlyList<RecordContext> records,
         int unlocatedNgRecords,
         IReadOnlyList<CapabilityRow> capability)
     {
@@ -130,14 +224,15 @@ public sealed class QualityStatisticsService
         int usableEnvironment = 0;
         int ng = 0;
 
-        foreach (var record in records)
+        foreach (var context in records)
         {
+            var record = context.Record;
+            var snapshot = context.Snapshot;
             if (QualityRecordData.HasTraceableSerialNumber(record))
                 traceable++;
             if (!IsOk(record))
                 ng++;
 
-            var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
             if (snapshot != null)
                 validSnapshot++;
             else if (string.IsNullOrWhiteSpace(record.SpecSnapshotJson))
@@ -145,7 +240,8 @@ public sealed class QualityStatisticsService
             else
                 invalidSnapshot++;
 
-            if (QualityRecordData.HasUsableEnvironment(record, snapshot))
+            // snapshot 为 null 时 HasUsableEnvironment 必然返回 false（不会二次解析 JSON）。
+            if (snapshot != null && QualityRecordData.HasUsableEnvironment(record, snapshot))
                 usableEnvironment++;
         }
 
@@ -166,7 +262,8 @@ public sealed class QualityStatisticsService
     private async Task<QualityComparisonSummary> BuildComparisonsAsync(
         AppDbContext db,
         QualityQuery query,
-        IReadOnlyList<TestRecord> currentRecords,
+        int total,
+        int ok,
         IReadOnlyList<CapabilityRow> currentCapability,
         TaktStats currentTakt,
         double idleThresholdSeconds,
@@ -178,67 +275,58 @@ public sealed class QualityStatisticsService
         var yearAgoFrom = query.RangeStart.AddYears(-1);
         var yearAgoToExclusive = query.RangeEndExclusive.AddYears(-1);
 
-        var comparisonRecords = await BuildFilteredRecordQuery(db, query)
-            .Where(x =>
-                (x.AddTime >= previousFrom && x.AddTime < previousToExclusive)
-                || (x.AddTime >= yearAgoFrom && x.AddTime < yearAgoToExclusive))
-            .OrderBy(x => x.AddTime)
-            .ToListAsync(ct);
-
-        var previousRecords = comparisonRecords
-            .Where(x => x.AddTime >= previousFrom && x.AddTime < previousToExclusive)
-            .ToList();
-        var yearAgoRecords = comparisonRecords
-            .Where(x => x.AddTime >= yearAgoFrom && x.AddTime < yearAgoToExclusive)
-            .ToList();
-
         var current = BuildPeriodMetrics(
             query.RangeStart,
             query.RangeEndExclusive.AddDays(-1),
-            currentRecords,
+            total,
+            ok,
             currentCapability,
             currentTakt);
-        var previous = BuildComparisonPeriod(
-            previousFrom,
-            previousToExclusive,
-            previousRecords,
-            idleThresholdSeconds);
-        var yearAgo = BuildComparisonPeriod(
-            yearAgoFrom,
-            yearAgoToExclusive,
-            yearAgoRecords,
-            idleThresholdSeconds);
+        var previous = await BuildComparisonPeriodAsync(
+            db, query, previousFrom, previousToExclusive, idleThresholdSeconds, ct);
+        var yearAgo = await BuildComparisonPeriodAsync(
+            db, query, yearAgoFrom, yearAgoToExclusive, idleThresholdSeconds, ct);
 
         return new QualityComparisonSummary(current, previous, yearAgo);
     }
 
-    private QualityPeriodMetrics BuildComparisonPeriod(
+    /// <summary>
+    /// 对比周期（上一等长区间 / 去年同期）：计数走 SQL 聚合，空周期直接返回；
+    /// 只有非空周期才拉取节拍与 Cpk 需要的明细列。
+    /// </summary>
+    private async Task<QualityPeriodMetrics> BuildComparisonPeriodAsync(
+        AppDbContext db,
+        QualityQuery query,
         DateTime from,
         DateTime toExclusive,
-        IReadOnlyList<TestRecord> records,
-        double idleThresholdSeconds)
+        double idleThresholdSeconds,
+        CancellationToken ct)
     {
-        var capability = BuildCapability(records);
-        var takt = BuildTakt(records, idleThresholdSeconds);
-        return BuildPeriodMetrics(
-            from,
-            toExclusive.AddDays(-1),
-            records,
-            capability,
-            takt);
+        var range = BuildFilteredRecordQuery(db, query)
+            .Where(x => x.AddTime >= from && x.AddTime < toExclusive);
+        var (total, ok) = await QueryTotalsAsync(range, ct);
+        if (total == 0)
+            return QualityPeriodMetrics.Empty(from, toExclusive.AddDays(-1));
+
+        var details = await LoadDetailsAsync(range, ct);
+        var contexts = BuildContexts(details);
+
+        var capability = BuildCapability(contexts);
+        var takt = BuildTakt(details, idleThresholdSeconds);
+        return BuildPeriodMetrics(from, toExclusive.AddDays(-1), total, ok, capability, takt);
     }
 
     private static QualityPeriodMetrics BuildPeriodMetrics(
         DateTime from,
         DateTime to,
-        IReadOnlyList<TestRecord> records,
+        int total,
+        int ok,
         IReadOnlyList<CapabilityRow> capability,
         TaktStats takt)
     {
-        if (records.Count == 0)
+        if (total == 0)
             return QualityPeriodMetrics.Empty(from, to);
 
-        int ok = CountOk(records);
         double? worstCpk = null;
         foreach (var row in capability)
         {
@@ -251,62 +339,122 @@ public sealed class QualityStatisticsService
         return new QualityPeriodMetrics(
             From: from,
             To: to,
-            Total: records.Count,
+            Total: total,
             Ok: ok,
-            Ng: records.Count - ok,
+            Ng: total - ok,
             WorstCpk: worstCpk,
             AverageTaktSeconds: takt.SampleCount > 0 ? takt.AverageSeconds : null,
             CapabilitySeries: capability.Count);
     }
 
-    // ── 分组桶 ────────────────────────────────────────────────────────────
+    // ── SQL 聚合：计数与分桶 ──────────────────────────────────────────────
 
-    private static List<QualityBucket> BuildBuckets(
-        IReadOnlyList<TestRecord> records,
+    private static async Task<(int Total, int Ok)> QueryTotalsAsync(
+        IQueryable<TestRecord> range,
+        CancellationToken ct)
+    {
+        int total = await range.CountAsync(ct);
+        if (total == 0) return (0, 0);
+        int ok = await range.CountAsync(
+            x => x.TestValue != null && x.TestValue.ToLower() == OkValueLower, ct);
+        return (total, ok);
+    }
+
+    /// <summary>
+    /// 计数与分桶下推 SQL GROUP BY：时间维度按小时分组（三种时间桶的最小粒度），
+    /// 天桶 / 班次桶在内存里把小时归并即可；机型维度直接按 ModelName 分组。
+    /// 回传行数最多是「有数据的小时数 / 机型数」，不再是区间内的记录条数。
+    /// </summary>
+    private static async Task<(List<QualityBucket> Buckets, int Total, int Ok)> BuildBucketsAsync(
+        IQueryable<TestRecord> range,
         QualityGroupBy groupBy,
         int shiftStartHour,
-        int shiftLengthHours)
+        int shiftLengthHours,
+        CancellationToken ct)
     {
-        var list = new List<QualityBucket>();
-        if (records.Count == 0) return list;
-
         if (groupBy == QualityGroupBy.Model)
         {
-            foreach (var group in records
-                .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
-                .OrderByDescending(g => g.Count())
-                .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+            var rows = await range
+                .GroupBy(x => x.ModelName)
+                .Select(g => new
+                {
+                    ModelName = g.Key,
+                    Total = g.Count(),
+                    Ok = g.Sum(x => x.TestValue != null && x.TestValue.ToLower() == OkValueLower ? 1 : 0),
+                    FirstTime = g.Min(x => x.AddTime),
+                    LastTime = g.Max(x => x.AddTime)
+                })
+                .ToListAsync(ct);
+
+            // 机型名按忽略大小写归并（与原先内存 GroupBy 口径一致），组键取首次出现的那条记录。
+            var merged = new Dictionary<string, (string Key, DateTime First, DateTime Last, int Total, int Ok)>(
+                StringComparer.OrdinalIgnoreCase);
+            int total = 0, ok = 0;
+            foreach (var row in rows.OrderBy(x => x.FirstTime))
             {
-                var ordered = group.OrderBy(x => x.AddTime).ToList();
-                int okCount = CountOk(ordered);
-                list.Add(new QualityBucket(
-                    Key: group.Key,
-                    Label: string.IsNullOrWhiteSpace(group.Key) ? "—" : group.Key,
-                    Start: ordered[0].AddTime,
-                    End: ordered[^1].AddTime.AddSeconds(1),
-                    Total: ordered.Count,
-                    Ok: okCount,
-                    Ng: ordered.Count - okCount));
+                string name = row.ModelName ?? string.Empty;
+                total += row.Total;
+                ok += row.Ok;
+
+                if (!merged.TryGetValue(name, out var acc))
+                    acc = (name, row.FirstTime, row.LastTime, 0, 0);
+                if (row.FirstTime < acc.First) acc.First = row.FirstTime;
+                if (row.LastTime > acc.Last) acc.Last = row.LastTime;
+                acc.Total += row.Total;
+                acc.Ok += row.Ok;
+                merged[name] = acc;
             }
-            return list;
+
+            var modelBuckets = merged.Values
+                .OrderByDescending(x => x.Total)
+                .ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(x => new QualityBucket(
+                    Key: x.Key,
+                    Label: string.IsNullOrWhiteSpace(x.Key) ? "—" : x.Key,
+                    Start: x.First,
+                    End: x.Last.AddSeconds(1),
+                    Total: x.Total,
+                    Ok: x.Ok,
+                    Ng: x.Total - x.Ok))
+                .ToList();
+            return (modelBuckets, total, ok);
         }
 
-        var acc = new SortedDictionary<DateTime, (string Label, DateTime End, int Total, int Ok, int Ng)>();
-        foreach (var record in records)
+        var hourly = await range
+            .GroupBy(x => new { x.AddTime.Year, x.AddTime.Month, x.AddTime.Day, x.AddTime.Hour })
+            .Select(g => new
+            {
+                g.Key.Year,
+                g.Key.Month,
+                g.Key.Day,
+                g.Key.Hour,
+                Total = g.Count(),
+                Ok = g.Sum(x => x.TestValue != null && x.TestValue.ToLower() == OkValueLower ? 1 : 0)
+            })
+            .ToListAsync(ct);
+
+        int totalAll = 0, okAll = 0;
+        var bucketsByStart = new SortedDictionary<DateTime, (string Label, DateTime End, int Total, int Ok, int Ng)>();
+        foreach (var row in hourly)
         {
-            var (start, end, label) = BucketOf(record.AddTime, groupBy, shiftStartHour, shiftLengthHours);
-            if (!acc.TryGetValue(start, out var current)) current = (label, end, 0, 0, 0);
+            totalAll += row.Total;
+            okAll += row.Ok;
 
-            current.Total++;
-            if (IsOk(record)) current.Ok++;
-            else current.Ng++;
+            // 班次边界都落在整点（班次起点与长度均为整小时），同一小时内的记录必属同一桶。
+            var hourStart = new DateTime(row.Year, row.Month, row.Day, row.Hour, 0, 0);
+            var (start, end, label) = BucketOf(hourStart, groupBy, shiftStartHour, shiftLengthHours);
+            if (!bucketsByStart.TryGetValue(start, out var current)) current = (label, end, 0, 0, 0);
 
-            acc[start] = current;
+            current.Total += row.Total;
+            current.Ok += row.Ok;
+            current.Ng += row.Total - row.Ok;
+            bucketsByStart[start] = current;
         }
 
-        foreach (var (start, value) in acc)
+        var buckets = new List<QualityBucket>(bucketsByStart.Count);
+        foreach (var (start, value) in bucketsByStart)
         {
-            list.Add(new QualityBucket(
+            buckets.Add(new QualityBucket(
                 Key: start.ToString("yyyyMMddHHmm"),
                 Label: value.Label,
                 Start: start,
@@ -316,7 +464,7 @@ public sealed class QualityStatisticsService
                 Ng: value.Ng));
         }
 
-        return list;
+        return (buckets, totalAll, okAll);
     }
 
     private static (DateTime Start, DateTime End, string Label) BucketOf(
@@ -354,20 +502,81 @@ public sealed class QualityStatisticsService
         }
     }
 
+    // ── 明细投影 ───────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// 拉取明细行，但只投影质量分析用到的列：数值列供 BuildMeasuredItems 还原测量项，
+    /// 快照 JSON 供能力分组 / NG 定位 / 数据健康，其余（采样点、报告、操作员、环境等）一律不查。
+    /// </summary>
+    private static Task<List<TestRecord>> LoadDetailsAsync(IQueryable<TestRecord> range, CancellationToken ct)
+        => range
+            .OrderBy(x => x.AddTime)
+            .Select(x => new TestRecord
+            {
+                RecId = x.RecId,
+                Sn = x.Sn,
+                ModelName = x.ModelName,
+                AddTime = x.AddTime,
+                TestValue = x.TestValue,
+                TestVerdict = x.TestVerdict,
+                VerdictReasonCode = x.VerdictReasonCode,
+                SpecSnapshotJson = x.SpecSnapshotJson,
+                Unit = x.Unit,
+                TestQ = x.TestQ,
+                TestOpenPower = x.TestOpenPower,
+                TestOpenCurrent = x.TestOpenCurrent,
+                TestOpenVac = x.TestOpenVac,
+                TestOpenP2 = x.TestOpenP2,
+                TestOpenEta = x.TestOpenEta,
+                ExportP = x.ExportP,
+                ExportEfficiencyPct = x.ExportEfficiencyPct,
+                ExportEta = x.ExportEta,
+                ExportAirWatts = x.ExportAirWatts,
+                TestVacuum = x.TestVacuum,
+                TestVacPower = x.TestVacPower,
+                TestVacCurrent = x.TestVacCurrent,
+                TestVacQ = x.TestVacQ,
+                TestVacP2 = x.TestVacP2,
+                TestVacEta = x.TestVacEta
+            })
+            .ToListAsync(ct);
+
+    /// <summary>
+    /// 解析每条记录的规格快照。同一配方版本冻结出的快照 JSON 文本完全相同，
+    /// 按文本缓存解析结果，避免几千条记录把同一份 1KB+ JSON 反序列化几千遍。
+    /// </summary>
+    private static List<RecordContext> BuildContexts(IReadOnlyList<TestRecord> records)
+    {
+        var contexts = new List<RecordContext>(records.Count);
+        var snapshots = new Dictionary<string, SpecSnapshot?>(StringComparer.Ordinal);
+        foreach (var record in records)
+        {
+            string key = record.SpecSnapshotJson ?? string.Empty;
+            if (!snapshots.TryGetValue(key, out var snapshot))
+            {
+                snapshot = SpecSnapshot.TryParse(key);
+                snapshots[key] = snapshot;
+            }
+            contexts.Add(new RecordContext(record, snapshot));
+        }
+        return contexts;
+    }
+
     // ── NG 原因 Pareto ─────────────────────────────────────────────────────
 
-    private (List<NgReasonItem> Items, int Occurrences, int WithoutReason) BuildNgReasons(
-        IReadOnlyList<TestRecord> records)
+    private static (List<NgReasonItem> Items, int Occurrences, int WithoutReason) BuildNgReasons(
+        IReadOnlyList<RecordContext> records,
+        IReadOnlyDictionary<TestRecord, IReadOnlyList<MeasuredItem>> measured)
     {
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         int occurrences = 0;
         int withoutReason = 0;
 
-        foreach (var record in records)
+        foreach (var context in records)
         {
-            if (IsOk(record)) continue;
+            if (IsOk(context.Record)) continue;
 
-            var items = _builder.BuildMeasuredItems(record);
+            var items = measured[context.Record];
             var failed = items
                 .Where(x => x.Status == JudgementStatus.Ng)
                 .Select(x => x.Key)
@@ -413,23 +622,25 @@ public sealed class QualityStatisticsService
 
     // ── 过程能力 ───────────────────────────────────────────────────────────
 
-    private List<CapabilityRow> BuildCapability(IReadOnlyList<TestRecord> records)
+    private List<CapabilityRow> BuildCapability(
+        IReadOnlyList<RecordContext> records,
+        IReadOnlyDictionary<TestRecord, IReadOnlyList<MeasuredItem>>? measured = null)
     {
         var rows = new List<CapabilityRow>();
 
         // 正式过程能力只使用正式过程数据：模拟/演示数据（Mock/Simulation、SIM-/DEMO- 前缀）、
         // 设备异常（EquipmentError）与无效/未完成测量不得混入 Cpk/Ppk。
         foreach (var group in records
-                     .Where(QualityRecordData.IsFormalProcessData)
-                     .GroupBy(x => x.ModelName, StringComparer.OrdinalIgnoreCase)
+                     .Where(x => QualityRecordData.ClassifyProcessData(x.Record, x.Snapshot)
+                                 == QualityFormalExclusion.None)
+                     .GroupBy(x => x.Record.ModelName, StringComparer.OrdinalIgnoreCase)
                      .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
-            var ordered = group.OrderBy(x => x.AddTime).ToList();
+            var ordered = group.OrderBy(x => x.Record.AddTime).ToList();
 
             // 同机型可能在同一统计区间内改过限值：按每条记录自己的规格快照分组，
             // 每组用该组的限值单独算 Cpk/Ppk，不能用最新一套规格解释全部历史数据。
             var snapshotGroups = ordered
-                .Select(record => new { Record = record, Snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson) })
                 .Where(x => x.Snapshot != null)
                 .GroupBy(x => SnapshotKey(x.Snapshot!))
                 .OrderBy(g => g.Min(x => x.Record.AddTime))
@@ -437,10 +648,15 @@ public sealed class QualityStatisticsService
 
             foreach (var version in snapshotGroups)
             {
-                var versionRecords = version.Select(x => x.Record).OrderBy(x => x.AddTime).ToList();
+                var versionRecords = version.OrderBy(x => x.Record.AddTime).ToList();
                 var snapshot = version.First().Snapshot!;
                 AppendCapabilityRows(
-                    rows, group.Key, versionRecords, snapshot, specFrom: versionRecords[0].AddTime);
+                    rows,
+                    group.Key,
+                    versionRecords,
+                    snapshot,
+                    measured,
+                    specFrom: versionRecords[0].Record.AddTime);
             }
         }
 
@@ -450,14 +666,19 @@ public sealed class QualityStatisticsService
     private void AppendCapabilityRows(
         List<CapabilityRow> rows,
         string modelName,
-        IReadOnlyList<TestRecord> records,
+        IReadOnlyList<RecordContext> records,
         SpecSnapshot snapshot,
+        IReadOnlyDictionary<TestRecord, IReadOnlyList<MeasuredItem>>? measured,
         DateTime? specFrom)
     {
         var values = new Dictionary<string, List<double>>(StringComparer.Ordinal);
-        foreach (var record in records)
+        foreach (var context in records)
         {
-            foreach (var item in _builder.BuildMeasuredItems(record))
+            // NG 记录的测量项已在 NG 原因里构建过，直接复用；其余记录在这里构建一次。
+            var items = measured != null && measured.TryGetValue(context.Record, out var cached)
+                ? cached
+                : _builder.BuildMeasuredItems(context.Record, context.Snapshot);
+            foreach (var item in items)
             {
                 if (!values.TryGetValue(item.Key, out var list))
                 {
@@ -640,7 +861,6 @@ public sealed class QualityStatisticsService
             UnitsPerHour: average > 0 ? Math.Round(3600.0 / average, 1) : 0);
     }
 
-
     // ── 趋势：后半段良率 − 前半段良率（百分点）────────────────────────────
 
     private static double BuildTrend(IReadOnlyList<TestRecord> records)
@@ -675,10 +895,25 @@ public sealed class QualityStatisticsService
         return Math.Round(secondYield - firstYield, 1);
     }
 
-
     private static IQueryable<TestRecord> BuildFilteredRecordQuery(
         AppDbContext db,
         QualityQuery query)
         // 时间范围由调用方追加：同一份查询既要出明细也要出计数，重复构造会多扫一遍表
         => FilterRecords(db.TestRecords.AsNoTracking(), query);
+
+    /// <summary>一条记录 + 只解析一次的规格快照：健康度、能力、NG 原因与正式数据判定共用。</summary>
+    private sealed record RecordContext(TestRecord Record, SpecSnapshot? Snapshot);
+
+    /// <summary>统计结果缓存键：查询条件（含班次/停线参数）+ 数据版本（最大 AddTime）。</summary>
+    private readonly record struct SummaryCacheKey(
+        DateTime RangeStart,
+        DateTime RangeEndExclusive,
+        string? ModelName,
+        int? LineNum,
+        QualityGroupBy GroupBy,
+        string? Standard,
+        int ShiftStartHour,
+        int ShiftLengthHours,
+        double IdleThresholdSeconds,
+        DateTime MaxAddTime);
 }
