@@ -263,6 +263,64 @@ public class HistoryDetailViewModelTests : IDisposable
             Assert.Contains("SensorFrozen", alarm.DisplayText);
         });
 
+    [Fact]
+    public Task Load_LoadsCurveAndComparisonRunInSingleBundle()
+        => _ui.RunAsync(async () =>
+        {
+            var t = new DateTime(2026, 12, 30, 11, 0, 0);
+            await _repo.SaveTestRunAsync(SampleRun("CMP-OK", "SN-CMP", "OK", t));
+            await _repo.SaveTestRunAsync(SampleRun("CMP-NG", "SN-OTHER", "NG", t.AddMinutes(-5)));
+
+            var record = Record("CMP-OK", "SN-CMP", t, ok: true, q: 50);
+            await using (var db = await _factory.CreateDbContextAsync())
+            {
+                db.TestRecords.Add(record);
+                await db.SaveChangesAsync();
+            }
+
+            var vm = new HistoryDetailViewModel(_repo);
+            await vm.LoadAsync(record);
+
+            Assert.True(vm.HasDetail);
+            Assert.True(vm.HasRawCurve);
+            Assert.NotEmpty(vm.VoltageCurve);
+            Assert.True(vm.HasComparison);
+            Assert.NotNull(vm.Comparison);
+            Assert.Contains("CMP-NG", vm.ComparisonTargetText);
+        });
+
+    private static TestRunData SampleRun(string recId, string sn, string result, DateTime t)
+        => new()
+        {
+            Run = new TestRun
+            {
+                RecId = recId,
+                Sn = sn,
+                ModelName = ModelName,
+                LineNum = 1,
+                TestValue = result,
+                Standard = "CN",
+                StartedAt = t,
+                EndedAt = t.AddSeconds(2),
+                DurationMs = 2000,
+                StepCount = 1,
+                SampleCount = 2
+            },
+            Steps = new List<TestStepRecord>
+            {
+                new()
+                {
+                    Step = TestSteps.Open, StepOrder = 1, StartedAt = t, EndedAt = t.AddSeconds(2),
+                    DurationMs = 2000, StabilityMode = StabilityModes.Fixed, SampleCount = 2
+                }
+            },
+            Samples = new List<TestSample>
+            {
+                new() { Step = TestSteps.Open, Stage = "Formal", Sequence = 1, ElapsedMs = 500, VoltageV = 220, PowerW = 400, VacuumKpa = 10, Quality = "Ok", SampledAt = t },
+                new() { Step = TestSteps.Open, Stage = "Formal", Sequence = 2, ElapsedMs = 1000, VoltageV = 221, PowerW = 401, VacuumKpa = 11, Quality = "Ok", SampledAt = t }
+            }
+        };
+
     private TestRecord Record(
         string recId,
         string sn,

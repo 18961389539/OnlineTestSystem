@@ -42,6 +42,15 @@ public sealed record HistoryRecordPage(
     int OkCount,
     int NgCount);
 
+/// <summary>
+/// 详情抽屉一次取回的数据：同 SN 复测链、当前运行原始数据、对比运行原始数据。
+/// 三项在同一 DbContext 中顺序查询，避免详情加载反复新建上下文/连接。
+/// </summary>
+public sealed record HistoryDetailBundle(
+    List<TestRecord> SameSnRecords,
+    TestRunData? RunData,
+    TestRunData? ComparisonRunData);
+
 public sealed class OnlineTestRepository
 {
     private readonly IDbContextFactory<AppDbContext> _factory;
@@ -641,16 +650,59 @@ public sealed class OnlineTestRepository
         int maxRows = 50,
         CancellationToken ct = default)
     {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await GetRecordsBySnAsync(db, sn, maxRows, ct);
+    }
+
+    private static async Task<List<TestRecord>> GetRecordsBySnAsync(
+        AppDbContext db,
+        string sn,
+        int maxRows,
+        CancellationToken ct)
+    {
         string value = (sn ?? string.Empty).Trim();
         if (value.Length == 0) return new List<TestRecord>();
 
-        await using var db = await _factory.CreateDbContextAsync(ct);
         return await db.TestRecords.AsNoTracking()
             .Where(x => EF.Functions.Collate(x.Sn, "NOCASE") == value)
             .OrderByDescending(x => x.AddTime)
             .ThenByDescending(x => x.RecId)
             .Take(Math.Clamp(maxRows, 1, 500))
             .ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// 详情抽屉的一次性数据加载：同 SN 复测链 + 当前运行数据 + 对比运行数据。
+    /// 共用同一个 DbContext，把原先多次新建上下文（同 SN、当前运行、对比候选、对比运行）
+    /// 合并为一次调用；sameSnMaxRows ≤ 0 表示 SN 不可追溯，跳过同 SN 查询。
+    /// 详情与对比都不使用 TestEvent / TestDeviceSnapshot，因此不读取这两张表。
+    /// </summary>
+    public async Task<HistoryDetailBundle> GetHistoryDetailBundleAsync(
+        TestRecord record,
+        int sameSnMaxRows = 51,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+
+        await using var db = await _factory.CreateDbContextAsync(ct);
+
+        List<TestRecord> sameSn = sameSnMaxRows > 0
+            ? await GetRecordsBySnAsync(db, record.Sn, sameSnMaxRows, ct)
+            : new List<TestRecord>();
+
+        var data = await LoadTestRunDataAsync(db, record.RecId, includeEventsAndDevice: false, ct);
+        TestRunData? comparison = null;
+        if (data != null)
+        {
+            var candidate = await FindComparisonRunAsync(db, record, ct);
+            if (candidate != null)
+            {
+                comparison = await LoadTestRunDataAsync(
+                    db, candidate.RecId, includeEventsAndDevice: false, ct);
+            }
+        }
+
+        return new HistoryDetailBundle(sameSn, data, comparison);
     }
 
     private static IQueryable<TestRecord> BuildRecordQuery(
@@ -848,6 +900,19 @@ public sealed class OnlineTestRepository
     public async Task<TestRunData?> GetTestRunDataAsync(string recId, CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
+        return await LoadTestRunDataAsync(db, recId, includeEventsAndDevice: true, ct);
+    }
+
+    /// <summary>
+    /// 在给定上下文中加载一次运行的完整数据。详情与对比只需 Run/Steps/Samples/Calculation，
+    /// 跳过 Events 与 Device 快照查询以减少每次详情加载的往返。
+    /// </summary>
+    private static async Task<TestRunData?> LoadTestRunDataAsync(
+        AppDbContext db,
+        string recId,
+        bool includeEventsAndDevice,
+        CancellationToken ct)
+    {
         var run = await db.TestRuns.AsNoTracking().FirstOrDefaultAsync(x => x.RecId == recId, ct);
         if (run == null) return null;
 
@@ -858,13 +923,16 @@ public sealed class OnlineTestRepository
                 .Where(x => x.RunRecId == recId).OrderBy(x => x.StepOrder).ThenBy(x => x.Id).ToListAsync(ct),
             Samples = await db.TestSamples.AsNoTracking()
                 .Where(x => x.RunRecId == recId).OrderBy(x => x.ElapsedMs).ThenBy(x => x.Sequence).ToListAsync(ct),
-            Events = await db.TestEvents.AsNoTracking()
-                .Where(x => x.RunRecId == recId).OrderBy(x => x.ElapsedMs).ThenBy(x => x.Id).ToListAsync(ct),
             Calculation = await db.TestCalculationSnapshots.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.RunRecId == recId, ct),
-            Device = await db.TestDeviceSnapshots.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.RunRecId == recId, ct)
         };
+        if (includeEventsAndDevice)
+        {
+            data.Events = await db.TestEvents.AsNoTracking()
+                .Where(x => x.RunRecId == recId).OrderBy(x => x.ElapsedMs).ThenBy(x => x.Id).ToListAsync(ct);
+            data.Device = await db.TestDeviceSnapshots.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.RunRecId == recId, ct);
+        }
         // 数据质量报告落库在计算快照中（算法参数/方法/逐信号结果），读取时还原为结构化对象。
         data.DataQuality = DataQualityReportJson.Deserialize(data.Calculation?.DataQualityJson);
         return data;
@@ -901,6 +969,14 @@ public sealed class OnlineTestRepository
     public async Task<TestRun?> FindComparisonRunAsync(TestRecord record, CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
+        return await FindComparisonRunAsync(db, record, ct);
+    }
+
+    private static async Task<TestRun?> FindComparisonRunAsync(
+        AppDbContext db,
+        TestRecord record,
+        CancellationToken ct)
+    {
         string opposite = string.Equals(record.TestValue, "OK", StringComparison.OrdinalIgnoreCase) ? "NG" : "OK";
 
         var candidate = await db.TestRuns.AsNoTracking()

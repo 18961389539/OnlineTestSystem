@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Wpf.Collections;
 
 namespace OnlineTestSystem.Wpf.ViewModels;
 
@@ -19,7 +20,8 @@ public partial class HistoryQueryViewModel : ObservableObject
 
     public HistoryDetailViewModel Detail { get; }
 
-    public ObservableCollection<TestRecord> Records { get; } = new();
+    /// <summary>已加载记录：批量追加/整表替换只发一次 Reset 通知，避免逐行刷新绑定视图。</summary>
+    public RangeObservableCollection<TestRecord> Records { get; } = new();
 
     /// <summary>记录列表的过滤视图，DataGrid 绑定它而非原始集合。</summary>
     public ICollectionView RecordView { get; }
@@ -410,13 +412,12 @@ public partial class HistoryQueryViewModel : ObservableObject
             _isUpdatingRecords = true;
             try
             {
-                foreach (var item in page.Records) Records.Add(item);
+                Records.AddRange(page.Records);
             }
             finally
             {
                 _isUpdatingRecords = false;
             }
-            RecordView.Refresh();
             TotalRecordCount = page.TotalCount;
             QueryOkCount = page.OkCount;
             QueryNgCount = page.NgCount;
@@ -515,15 +516,13 @@ public partial class HistoryQueryViewModel : ObservableObject
         _isUpdatingRecords = true;
         try
         {
-            Records.Clear();
-            foreach (var record in page.Records) Records.Add(record);
+            Records.ReplaceAll(page.Records);
         }
         finally
         {
             _isUpdatingRecords = false;
         }
 
-        RecordView.Refresh();
         HasQueried = true;
         UpdateVisibleRecordCount();
         OnPropertyChanged(nameof(CanLoadMore));

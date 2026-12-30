@@ -315,7 +315,7 @@
                     </Border>
 
                     <Grid Grid.Column="3">
-                        <TextBox Text="{Binding RecordFilter, UpdateSourceTrigger=PropertyChanged}"
+                        <TextBox Text="{Binding RecordFilter, UpdateSourceTrigger=PropertyChanged, Delay=180}"
                                  controls:ToolTipAssistant.Title="{DynamicResource TipHistoryRecordFilterTitle}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryRecordFilterDetail}"
                                  Height="32" VerticalContentAlignment="Center" Padding="30,0,10,0"
@@ -522,6 +522,10 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <DataGrid x:Name="HistoryDataGrid" Grid.Column="0" ItemsSource="{Binding RecordView}" AutoGenerateColumns="False" IsReadOnly="True"
+                              VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling"
+                              EnableRowVirtualization="True"
+                              ScrollViewer.CanContentScroll="True"
                               controls:ToolTipAssistant.Title="{DynamicResource LblHistoryResults}"
                               controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryGridDetail}"
                               MouseDoubleClick="OnHistoryDataGridDoubleClick"

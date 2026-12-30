@@ -334,12 +334,22 @@ public partial class HistoryDetailViewModel : ObservableObject
                 ? record.EnvPressureKpa.ToString("0.0", CultureInfo.InvariantCulture) + " kPa"
                 : "—";
 
-            await LoadSameSnAsync(record, version, ct);
+            // 一次调用合并同 SN 复测链、当前运行数据与对比运行，共用同一个 DbContext。
+            const int maxSameSnShown = 50;
+            bool traceable = QualityRecordData.HasTraceableSerialNumber(record);
+            var bundle = await _repo.GetHistoryDetailBundleAsync(
+                record,
+                sameSnMaxRows: traceable ? maxSameSnShown + 1 : 0,
+                ct);
             ct.ThrowIfCancellationRequested();
             if (version != _loadVersion) return;
-            await LoadRawCurveAsync(record, version, ct);
-            ct.ThrowIfCancellationRequested();
-            if (version != _loadVersion) return;
+
+            PopulateSameSn(record, traceable, bundle.SameSnRecords, maxSameSnShown);
+            if (bundle.RunData != null)
+            {
+                PopulateRawCurve(bundle.RunData);
+                PopulateComparison(bundle.RunData, bundle.ComparisonRunData);
+            }
             HasDetail = true;
         }
         catch (OperationCanceledException)
@@ -359,12 +369,8 @@ public partial class HistoryDetailViewModel : ObservableObject
         }
     }
 
-    private async Task LoadRawCurveAsync(TestRecord record, int version, CancellationToken ct)
+    private void PopulateRawCurve(TestRunData data)
     {
-        var data = await _repo.GetTestRunDataAsync(record.RecId, ct);
-        ct.ThrowIfCancellationRequested();
-        if (version != _loadVersion || data == null) return;
-
         HasRawCurve = true;
         foreach (var sample in data.Samples)
         {
@@ -398,10 +404,11 @@ public partial class HistoryDetailViewModel : ObservableObject
             "{0}: {1} ms, stable {2} ms ({3})",
             s.Step, s.DurationMs, s.StabilityElapsedMs, s.StabilityMode)));
 
-        var candidate = await _repo.FindComparisonRunAsync(record, ct);
-        if (version != _loadVersion || candidate == null) return;
-        var other = await _repo.GetTestRunDataAsync(candidate.RecId, ct);
-        if (version != _loadVersion || other == null) return;
+    }
+
+    private void PopulateComparison(TestRunData data, TestRunData? other)
+    {
+        if (other == null) return;
 
         Comparison = TestRunComparer.Compare(data, other);
         HasComparison = true;
@@ -505,12 +512,12 @@ public partial class HistoryDetailViewModel : ObservableObject
     private static string ShortHash(string? hash)
         => string.IsNullOrWhiteSpace(hash) ? "—" : hash.Length <= 12 ? hash : hash[..12] + "…";
 
-    private async Task LoadSameSnAsync(
+    private void PopulateSameSn(
         TestRecord record,
-        int version,
-        CancellationToken ct)
+        bool traceable,
+        IReadOnlyList<TestRecord> list,
+        int maxShown)
     {
-        bool traceable = QualityRecordData.HasTraceableSerialNumber(record);
         if (!traceable)
         {
             HasSameSnHint = true;
@@ -521,11 +528,6 @@ public partial class HistoryDetailViewModel : ObservableObject
         }
 
         // 多取一条用于判断是否存在被截断的更旧记录，避免静默截断。
-        const int maxShown = 50;
-        var list = await _repo.GetRecordsBySnAsync(record.Sn, maxShown + 1, ct);
-        ct.ThrowIfCancellationRequested();
-        if (version != _loadVersion) return;
-
         bool truncated = list.Count > maxShown;
         foreach (var item in list.Take(maxShown))
         {
