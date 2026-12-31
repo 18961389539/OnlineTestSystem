@@ -183,75 +183,9 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             Render(page, Path.Combine(outDir, "13-device-ops.png"), measureHeight: 1200);
             vm.PausePolling();
         }
-
-        // ── 8. 用户与审计页（管理员视图） ───────────────────────────
-        {
-            var audit = new AuditService(factory);
-            var accounts = new UserAccountService(factory, audit);
-            var session = new SessionService();
-            var logger = new AuditLogger(audit, session);
-
-            var login = await accounts.LoginAsync("admin", "123456");
-            if (login.Success) session.SignIn(login.User!);
-            await audit.LogAsync("admin", "Administrator", AuditActions.Login, "session", detail: "UI snapshot");
-            await accounts.CreateUserAsync("admin", "snapshot_operator", "Snapshot", UserRole.Operator, "Line#2026ok");
-            int createdId = (await accounts.ListUsersAsync())
-                .Single(x => x.UserName == "snapshot_operator").Id;
-            await accounts.UpdateUserAsync("admin", createdId, "Snapshot", UserRole.Inspector, isActive: true);
-
-            using var vm = new UsersAuditViewModel(
-                accounts, audit, session, logger,
-                new OnlineTestRepository(factory), new AuditIntegrityService(factory));
-            await vm.ActivateAsync();
-            var page = new UsersAuditPageView();
-            page.Bind(vm);
-            Render(page, Path.Combine(outDir, "14-users-audit.png"), measureHeight: 1200);
-
-            // 表格列头与“最近登录”文案较小：按页面布局放大裁剪，避免单独 Arrange 改变列宽
-            RenderCrop(page, Path.Combine(outDir, "14-users-table-zoom.png"),
-                new Rect(20, 120, 1320, 240), scale: 2, measureHeight: 1200);
-
-            // 审计日志页：同时覆盖摘要列与字段级前后值区域
-            vm.SelectedTabIndex = 1;
-            vm.SelectedEntry = vm.Entries.FirstOrDefault(x => x.Entry.Action == AuditActions.UpdateUser);
-            Render(page, Path.Combine(outDir, "15-users-audit-tab.png"), measureHeight: 1200);
-        }
-
         // 清理临时库；截图留在 Temp 供人工查看
         try { Directory.Delete(dbDir, recursive: true); } catch { /* 忽略 */ }
     }
-
-    /// <summary>
-    /// 按页面原有布局高倍渲染后裁剪：星号列宽的元素不能单独 Arrange，否则比例会失真。
-    /// </summary>
-    private static void RenderCrop(
-        FrameworkElement element,
-        string path,
-        Rect logicalRect,
-        double scale,
-        double measureHeight = Height)
-    {
-        element.Measure(new Size(Width, measureHeight));
-        element.Arrange(new Rect(0, 0, Width, measureHeight));
-        element.UpdateLayout();
-
-        var bitmap = new RenderTargetBitmap(
-            (int)Math.Ceiling(Width * scale), (int)Math.Ceiling(measureHeight * scale),
-            96 * scale, 96 * scale, PixelFormats.Pbgra32);
-        bitmap.Render(element);
-
-        var crop = new CroppedBitmap(bitmap, new Int32Rect(
-            (int)Math.Ceiling(logicalRect.X * scale),
-            (int)Math.Ceiling(logicalRect.Y * scale),
-            (int)Math.Ceiling(logicalRect.Width * scale),
-            (int)Math.Ceiling(logicalRect.Height * scale)));
-
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(crop));
-        using var stream = File.Create(path);
-        encoder.Save(stream);
-    }
-
     /// <summary>
     /// 元素级高倍渲染：整体截图看不清的细节（图标、箭头、小数点）用这个放大看。
     /// </summary>

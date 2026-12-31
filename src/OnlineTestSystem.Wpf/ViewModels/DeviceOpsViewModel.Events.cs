@@ -95,7 +95,6 @@ public partial class DeviceOpsViewModel
     [RelayCommand]
     private async Task ClearEventsAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
 
         var confirm = UiNotifier.ShowDialog(
             null,

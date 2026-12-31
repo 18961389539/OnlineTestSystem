@@ -79,7 +79,8 @@ public partial class ModelSettingsViewModel : ObservableObject
         NotifyRecipeNameHints();
     }
 
-    [ObservableProperty] private bool _canEditModels;
+    /// <summary>单机模式无角色权限限制，配方始终可编辑（保留属性以兼容只读态 UI 与测试）。</summary>
+    [ObservableProperty] private bool _canEditModels = true;
 
     public bool IsSelectedModelActive =>
         SelectedModelRow != null

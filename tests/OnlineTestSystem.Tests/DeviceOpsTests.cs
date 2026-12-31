@@ -81,7 +81,6 @@ public class DeviceOpsTests : IDisposable
         Assert.True(result.ModelCount >= 2);
         Assert.True(result.CalibrationCount >= 2);
         Assert.Equal(1, result.AuditCount);
-        Assert.True(result.UserCount >= 3);
         Assert.True(File.Exists(result.RestoredPath));
 
         // 生产库未被替换或写入
@@ -107,16 +106,16 @@ public class DeviceOpsTests : IDisposable
     }
 
     [Fact]
-    public void ResolveDirectory_UsesConfiguredAbsoluteOrDefaultExportDirectory()
+    public void ResolveDirectory_ResolvesAbsoluteRelativeAndDefaultAgainstDataRoot()
     {
         string absolute = Path.Combine(_tempDir, "backup-custom");
         Assert.Equal(absolute, DatabaseBackupService.ResolveDirectory(absolute, _tempDir));
 
         string relative = DatabaseBackupService.ResolveDirectory("Backup", _tempDir);
-        Assert.Equal(Path.Combine(AppContext.BaseDirectory, "Backup"), relative);
+        Assert.Equal(Path.GetFullPath(Path.Combine(_tempDir, "Backup")), relative);
 
         Assert.Equal(
-            Path.Combine(_tempDir, "Backup"),
+            Path.GetFullPath(Path.Combine(_tempDir, "Backups")),
             DatabaseBackupService.ResolveDirectory(null, _tempDir));
     }
 

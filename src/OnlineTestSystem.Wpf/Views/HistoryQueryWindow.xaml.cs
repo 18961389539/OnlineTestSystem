@@ -16,33 +16,12 @@ namespace OnlineTestSystem.Wpf.Views;
 public partial class HistoryQueryWindow : Window
 {
     private readonly HistoryQueryViewModel _vm;
-    private readonly IServiceProvider _services;
-    private bool _exportUnlocked;
 
-    public HistoryQueryWindow(HistoryQueryViewModel vm, IServiceProvider services)
+    public HistoryQueryWindow(HistoryQueryViewModel vm)
     {
         _vm = vm;
-        _services = services;
         InitializeComponent();
         DataContext = vm;
-    }
-
-    /// <summary>导出全量生产数据需要登录授权，与参数设置/Debug 的权限强度对齐。</summary>
-    private bool EnsureExportUnlocked()
-    {
-        if (_exportUnlocked) return true;
-
-        var accounts = _services.GetService<UserAccountService>();
-        var session = _services.GetService<SessionService>();
-        if (accounts == null || session == null) return false;
-
-        var login = new LoginWindow(accounts, session) { Owner = this };
-        if (login.ShowDialog() == true && login.IsAuthenticated)
-        {
-            _exportUnlocked = true;
-            return true;
-        }
-        return false;
     }
 
     private void OnExportClick(object sender, RoutedEventArgs e)
@@ -56,7 +35,6 @@ public partial class HistoryQueryWindow : Window
             UiNotifier.ShowDialog(this, unavailableReason, Loc.T("BtnExport", "Export"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (!EnsureExportUnlocked()) return;
 
         var dlg = new SaveFileDialog
         {

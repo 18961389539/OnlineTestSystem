@@ -227,25 +227,7 @@
                             </Grid>
                         </ListBoxItem>
 
-                        <!-- 3: 安全与权限 -->
-                        <ListBoxItem Style="{StaticResource SysCategoryItem}">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Style="{StaticResource SysCategoryIconHost}">
-                                    <Path Data="{DynamicResource Icon.Lock}" Style="{StaticResource SysCategoryIconPath}" />
-                                </Border>
-                                <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock Text="{DynamicResource SysCatSecurityTitle}" Style="{StaticResource SysCategoryTitleText}" />
-                                    <TextBlock Text="{DynamicResource SysCatSecuritySub}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-                                </StackPanel>
-                            </Grid>
-                        </ListBoxItem>
-
-                        <!-- 4: 配置维护 -->
+                        <!-- 3: 配置维护 -->
                         <ListBoxItem Style="{StaticResource SysCategoryItem}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -940,72 +922,14 @@
                             </Border>
                         </StackPanel>
 
-                        <!-- 3. 安全与权限 -->
-                        <StackPanel x:Name="SecurityCategoryPanel">
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SelectedCategoryIndex}" Value="3">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </StackPanel.Style>
-
-                            <TextBlock Text="{DynamicResource SysCatSecurityTitle}" FontSize="{DynamicResource FontSize.Title}"
-                                       FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" />
-                            <TextBlock Text="{DynamicResource SysCatSecurityDesc}" FontSize="{DynamicResource FontSize.Caption}"
-                                       Foreground="{DynamicResource Brush.TextMuted}" Margin="0,4,0,16" TextWrapping="Wrap" />
-
-                            <Border Background="{DynamicResource Brush.SurfaceMuted}"
-                                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                                    CornerRadius="{StaticResource Radius.Md}" Padding="14,12" Margin="0,0,0,12">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" Margin="0,0,14,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{DynamicResource BtnAmend}" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource Brush.TextPrimary}" />
-                                        <TextBlock Text="{DynamicResource TipSysChangePwdDetail}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Style="{StaticResource DialogButton}" Height="34" Padding="14,0"
-                                            controls:ToolTipAssistant.Title="{DynamicResource BtnAmend}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipSysChangePwdDetail}"
-                                            Click="OnChangePasswordClick">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path Data="{DynamicResource Icon.Lock}" Width="14" Height="14" Stretch="Uniform"
-                                                  Fill="{DynamicResource Brush.AdminAccent}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource BtnAmend}" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Button>
-                                </Grid>
-                            </Border>
-
-                            <Border Background="{DynamicResource Brush.AdminTint}"
-                                    BorderBrush="{DynamicResource Brush.AdminAccent}" BorderThickness="1"
-                                    CornerRadius="{StaticResource Radius.Md}" Padding="14,12">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{DynamicResource Icon.Lock}" Width="15" Height="15" Stretch="Uniform"
-                                          Fill="{DynamicResource Brush.AdminAccent}" Margin="0,2,10,0" VerticalAlignment="Top" />
-                                    <TextBlock Text="{DynamicResource SysSecurityPermissionNote}" TextWrapping="Wrap"
-                                               FontSize="{DynamicResource FontSize.Caption}"
-                                               Foreground="{DynamicResource Brush.TextPrimary}" />
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-
-                        <!-- 4. 配置维护 -->
+                        <!-- 3. 配置维护 -->
                         <StackPanel x:Name="MaintenanceCategoryPanel"
                                 controls:SectionHighlighter.Key="{x:Static services:SectionKeys.SystemPackage}">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SelectedCategoryIndex}" Value="4">
+                                        <DataTrigger Binding="{Binding SelectedCategoryIndex}" Value="3">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                     </Style.Triggers>

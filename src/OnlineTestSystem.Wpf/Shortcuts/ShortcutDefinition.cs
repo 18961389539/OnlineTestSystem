@@ -14,7 +14,6 @@ public enum ShortcutScope
     ModelStepTable,
     History,
     Quality,
-    UsersAudit,
     Help,
     Dialog
 }
@@ -50,7 +49,6 @@ public static class ShortcutIds
     public const string Query = "history-query";
     public const string CloseDetail = "history-close-detail";
     public const string QualityTabs = "quality-tabs";
-    public const string CollapseNewUser = "users-collapse-new";
     public const string HelpSearch = "help-search";
     public const string HelpFontIncrease = "help-font-increase";
     public const string HelpFontDecrease = "help-font-decrease";

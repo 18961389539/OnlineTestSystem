@@ -697,7 +697,7 @@ public class AppRuntimeSettings
     /// <summary>自动备份间隔小时数，默认 24 小时。</summary>
     public int BackupIntervalHours { get; set; } = 24;
 
-    /// <summary>备份目录；空表示使用导出目录下的 Backup 子目录。相对路径按程序目录解析。</summary>
+    /// <summary>备份目录；空表示使用数据根目录下的 Backups 子目录。相对路径也按数据根目录解析。</summary>
     public string BackupDirectory { get; set; } = string.Empty;
 
     // ── 账号与审计 ──────────────────────────────────────────────────────

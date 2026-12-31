@@ -21,10 +21,10 @@ public sealed partial class MainViewModel
     public TrainingSession Training { get; } = new();
 
     /// <summary>
-    /// 入口是否可用：需要「培训演练」权限（仅管理员）、当前没有在测、且尚未处于演练中。
+    /// 入口是否可用：当前没有在测、且尚未处于演练中（单机模式不再做角色限制）。
     /// 测试进行中不允许切模式——中途把硬件换成 Mock 会让上一条真实测试的读数变成伪造的。
     /// </summary>
-    public bool CanStartTraining => !Training.IsActive && !IsTesting && HasRolePermission(AppPermission.TrainingMode);
+    public bool CanStartTraining => !Training.IsActive && !IsTesting;
 
     /// <summary>演练横幅上的「退出演练」是否可用。</summary>
     public bool CanExitTraining => Training.IsActive && !IsTesting;
@@ -36,7 +36,7 @@ public sealed partial class MainViewModel
 
         Training.Enter();
         NotifyTrainingStateChanged();
-        Log.Warning("Training session started by {User}", SessionUserText);
+        Log.Warning("Training session started by {User}", LocalUser.DisplayName);
 
         await ResyncHardwareModeAsync();
 

@@ -109,9 +109,6 @@ public static class ShortcutCatalog
                 [Key.D1, Key.D2, Key.D3, Key.D4, Key.D5],
                 "Ctrl + 1~5", "ShortcutQualityTabs"),
 
-            new(ShortcutIds.CollapseNewUser, ShortcutScope.UsersAudit, ModifierKeys.None, [Key.Escape],
-                "Esc", "ShortcutCollapseNewUser"),
-
             new(ShortcutIds.HelpSearch, ShortcutScope.Help, ModifierKeys.Control, [Key.F],
                 "Ctrl + F", "ShortcutHelpSearch"),
             new(ShortcutIds.HelpFontIncrease, ShortcutScope.Help, ModifierKeys.Control, [Key.OemPlus],

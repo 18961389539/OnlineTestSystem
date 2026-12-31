@@ -315,20 +315,22 @@ public class AuditIntegrityTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveChanges_AuditFailureRollsBackUserChange()
+    public async Task SaveChanges_AuditFailureRollsBackBusinessChange()
     {
+        int originalRetention;
         await using (var db = _factory.CreateDbContext())
         {
-            var user = await db.Users.SingleAsync(x => x.UserName == "operator");
-            user.DisplayName = "Changed before audit";
+            var settings = await db.RuntimeSettings.SingleAsync();
+            originalRetention = settings.AuditRetentionDays;
+            settings.AuditRetentionDays = originalRetention + 7;
 
             var invalidAudit = new AuditEntry
             {
                 Timestamp = DateTime.Now,
                 UserName = null!,
-                Role = "Administrator",
-                Action = AuditActions.UpdateUser,
-                Target = user.UserName
+                Role = "",
+                Action = AuditActions.SaveRuntimeSettings,
+                Target = "runtime_settings"
             };
             await AuditChain.AttachAsync(db, invalidAudit);
 
@@ -336,8 +338,8 @@ public class AuditIntegrityTests : IDisposable
         }
 
         await using var verifyDb = _factory.CreateDbContext();
-        var unchanged = await verifyDb.Users.SingleAsync(x => x.UserName == "operator");
-        Assert.NotEqual("Changed before audit", unchanged.DisplayName);
+        var unchanged = await verifyDb.RuntimeSettings.SingleAsync();
+        Assert.Equal(originalRetention, unchanged.AuditRetentionDays);
     }
 
     private async Task LogThreeAsync()

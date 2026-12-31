@@ -61,7 +61,7 @@ public partial class DeviceOpsViewModel
             string backupRoot = Path.GetPathRoot(Path.GetFullPath(backupDirectory)) ?? string.Empty;
             if (dbRoot.Length > 0 && string.Equals(dbRoot, backupRoot, StringComparison.OrdinalIgnoreCase))
                 return Loc.T("MsgBackupSameDiskWarning",
-                    "Backup and database are on the same disk; use a separate disk or network path.");
+                    "Backup and database are on the same disk; use another local disk or a removable drive.");
         }
         catch
         {
@@ -79,7 +79,7 @@ public partial class DeviceOpsViewModel
     };
 
     private string GetBackupDirectory()
-        => DatabaseBackupService.ResolveDirectory(BackupDirectory, App.ExportDirectory);
+        => DatabaseBackupService.ResolveDirectory(BackupDirectory, App.DataRoot);
 
     private static string GetRestoreDirectory()
         => Path.Combine(
@@ -89,7 +89,6 @@ public partial class DeviceOpsViewModel
     [RelayCommand]
     private async Task BackupNowAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (_engine.IsTesting)
         {
             UiNotifier.Warning(Loc.T("MsgBackupTesting", "Cannot back up while a test is running."));
@@ -148,7 +147,6 @@ public partial class DeviceOpsViewModel
     [RelayCommand]
     private async Task VerifyRestoreAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (_restore == null)
         {
             UiNotifier.Warning(Loc.T("MsgRestoreUnavailable", "Restore verification is not available."));
@@ -170,7 +168,6 @@ public partial class DeviceOpsViewModel
     [RelayCommand]
     private async Task VerifySelectedBackupAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (_restore == null)
         {
             UiNotifier.Warning(Loc.T("MsgRestoreUnavailable", "Restore verification is not available."));
@@ -188,7 +185,6 @@ public partial class DeviceOpsViewModel
     [RelayCommand]
     private async Task RestoreSelectedBackupAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (_restore == null || SelectedBackup == null)
         {
             UiNotifier.Info(Loc.T("MsgSelectBackup", "Select a backup first."));
@@ -317,9 +313,9 @@ public partial class DeviceOpsViewModel
             UiNotifier.ShowDialog(
                 null,
                 Loc.F("MsgRestoreVerifyOk",
-                    "Restore verified: {0}\n\nTest records: {1}\nModels: {2}\nCalibrations: {3}\nAudit entries: {4}\nUsers: {5}\n\nRestored copy:\n{6}\n\nThe production database was not modified.",
+                    "Restore verified: {0}\n\nTest records: {1}\nModels: {2}\nCalibrations: {3}\nAudit entries: {4}\n\nRestored copy:\n{5}\n\nThe production database was not modified.",
                     fileName, result.TestRecordCount, result.ModelCount, result.CalibrationCount,
-                    result.AuditCount, result.UserCount, result.RestoredPath),
+                    result.AuditCount, result.RestoredPath),
                 Loc.T("BtnVerifyRestore", "Verify Restore"),
                 System.Windows.MessageBoxButton.OK,
                 System.Windows.MessageBoxImage.Information);

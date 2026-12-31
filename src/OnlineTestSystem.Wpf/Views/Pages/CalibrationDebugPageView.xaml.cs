@@ -8,7 +8,6 @@ namespace OnlineTestSystem.Wpf.Views.Pages;
 
 public partial class CalibrationDebugPageView : UserControl
 {
-    public Func<bool>? EnsureAdminUnlocked { get; set; }
 
     public CalibrationDebugPageView()
     {
@@ -49,7 +48,6 @@ public partial class CalibrationDebugPageView : UserControl
     private async Task SaveCalibrationAsync()
     {
         if (CalibrationCard.DataContext is not CalibrationViewModel calibVm) return;
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
 
         // 红框只是提示，真正拦住脏数据的是这里：等系数输入框都失焦再判。
         // 不拦的话，非法输入不会写回属性（ValidationStep=RawProposedValue），

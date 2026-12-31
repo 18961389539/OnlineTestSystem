@@ -48,10 +48,10 @@ public class SystemSettingsPageTests : IDisposable
             var devicesPanel = Descendants(page).OfType<StackPanel>().Single(x => x.Name == "DevicesCategoryPanel");
             var appearancePanel = Descendants(page).OfType<StackPanel>().Single(x => x.Name == "AppearanceCategoryPanel");
             var printingPanel = Descendants(page).OfType<StackPanel>().Single(x => x.Name == "PrintingCategoryPanel");
-            var securityPanel = Descendants(page).OfType<StackPanel>().Single(x => x.Name == "SecurityCategoryPanel");
             var maintenancePanel = Descendants(page).OfType<StackPanel>().Single(x => x.Name == "MaintenanceCategoryPanel");
 
-            Assert.Equal(5, categoryList.Items.Count);
+            // 单机模式移除了「安全与权限」分类（账号/口令/权限已删除），剩 4 个分类。
+            Assert.Equal(4, categoryList.Items.Count);
             Assert.Equal(0, vm.SelectedCategoryIndex);
             Assert.Equal(Visibility.Visible, devicesPanel.Visibility);
             Assert.Equal(Visibility.Collapsed, appearancePanel.Visibility);
@@ -72,10 +72,6 @@ public class SystemSettingsPageTests : IDisposable
             Assert.Equal(Visibility.Visible, printingPanel.Visibility);
 
             categoryList.SelectedIndex = 3;
-            page.UpdateLayout();
-            Assert.Equal(Visibility.Visible, securityPanel.Visibility);
-
-            categoryList.SelectedIndex = 4;
             page.UpdateLayout();
             Assert.Equal(Visibility.Visible, maintenancePanel.Visibility);
             Assert.False(vm.IsDirty);

@@ -22,7 +22,6 @@ public partial class DeviceOpsViewModel
     [RelayCommand]
     private async Task ReconnectAsync(DeviceHealthItem? item)
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (item == null) return;
 
         if (_engine.IsTesting)
@@ -48,7 +47,6 @@ public partial class DeviceOpsViewModel
     [RelayCommand]
     private async Task RunSelfTestAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (_engine.IsTesting)
         {
             UiNotifier.Info(Loc.T("OpsTestingHint", "A test is running; reconnect is disabled."));

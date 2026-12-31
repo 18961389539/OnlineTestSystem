@@ -8,18 +8,11 @@ namespace OnlineTestSystem.Data.Services;
 
 public static class DatabaseInitializer
 {
-    /// <summary>保留原有调用签名：默认仍沿用「强制首次改密」策略。</summary>
-    public static Task InitializeAsync(AppDbContext db, CancellationToken ct = default)
-        => InitializeAsync(db, enforcePasswordChange: true, ct);
-
     /// <summary>
-    /// 初始化数据库。<paramref name="enforcePasswordChange"/> 为 false 时，
-    /// 播种账号和老库中残留的 MustChangePassword 都会被清掉，现场不会被登录页拦住改密。
+    /// 初始化数据库：补迁移/建表、补齐种子配置与索引。
+    /// 单机模式不再播种登录账号；旧库中的 app_user 表保留不删（模型已不映射）。
     /// </summary>
-    public static async Task InitializeAsync(
-        AppDbContext db,
-        bool enforcePasswordChange,
-        CancellationToken ct = default)
+    public static async Task InitializeAsync(AppDbContext db, CancellationToken ct = default)
     {
         await EnsureMigrationsHistoryBaselineIfEnsureCreatedAsync(db, ct);
 
@@ -212,19 +205,6 @@ public static class DatabaseInitializer
             });
         }
 
-        await SeedUsersAsync(db, enforcePasswordChange, ct);
-
-        // 现场关闭强制改密时，把历史库里残留的标志一次性清掉。
-        // 否则即使登录页不再拦截，用户与审计页仍会显示「必须修改密码」，口径不一致。
-        if (!enforcePasswordChange)
-        {
-            await db.Users
-                .Where(x => x.MustChangePassword)
-                .ExecuteUpdateAsync(
-                    setters => setters.SetProperty(x => x.MustChangePassword, false),
-                    ct);
-        }
-
         // v3：新建机型补齐分步限值。老库升级由迁移 SQL 回填，这里只处理本次会话新建的实体，
         // 幂等：已有步骤限值的机型不会被改写。
         foreach (var model in db.VacuumSettings.Local)
@@ -287,61 +267,6 @@ public static class DatabaseInitializer
             "CREATE INDEX IF NOT EXISTS \"IX_testrecord_backfill_pending\" " +
             "ON \"testrecord\" (\"AddTime\", \"RecId\") WHERE \"MeasuredItemMask\" IS NULL;",
             ct);
-    }
-
-    /// <summary>
-    /// 首次升级到账号体系时播种三个账号：
-    /// · admin 沿用旧版单一管理员口令，现场口令不变；
-    /// · operator / inspector 用默认口令 123456，并强制首次登录修改。
-    /// 若旧口令本身就是默认的 123456，admin 也标记为必须修改。
-    /// </summary>
-    private static async Task SeedUsersAsync(
-        AppDbContext db,
-        bool enforcePasswordChange,
-        CancellationToken ct)
-    {
-        if (await db.Users.AnyAsync(ct)) return;
-
-        var legacy = await db.Passwords.AsNoTracking().FirstOrDefaultAsync(ct);
-        bool legacyIsDefault = legacy == null || PasswordHasher.Verify("123456", legacy.PasswordValue);
-
-        string adminHash = legacy != null && PasswordHasher.IsHashed(legacy.PasswordValue)
-            ? legacy.PasswordValue
-            : PasswordHasher.Hash("123456");
-
-        string defaultHash = legacyIsDefault ? adminHash : PasswordHasher.Hash("123456");
-
-        db.Users.AddRange(
-            new AppUser
-            {
-                UserName = "admin",
-                DisplayName = "Administrator",
-                PasswordHash = adminHash,
-                Role = UserRole.Administrator,
-                IsActive = true,
-                MustChangePassword = enforcePasswordChange && legacyIsDefault,
-                CreatedAt = DateTime.Now
-            },
-            new AppUser
-            {
-                UserName = "inspector",
-                DisplayName = "Quality Inspector",
-                PasswordHash = defaultHash,
-                Role = UserRole.Inspector,
-                IsActive = true,
-                MustChangePassword = enforcePasswordChange,
-                CreatedAt = DateTime.Now
-            },
-            new AppUser
-            {
-                UserName = "operator",
-                DisplayName = "Line Operator",
-                PasswordHash = defaultHash,
-                Role = UserRole.Operator,
-                IsActive = true,
-                MustChangePassword = enforcePasswordChange,
-                CreatedAt = DateTime.Now
-            });
     }
 
     /// <summary>
@@ -487,9 +412,10 @@ public static class DatabaseInitializer
         ("AddDeviceOps", async (conn, ct) =>
             await ColumnExistsAsync(conn, "runtime_settings", "AutoReconnect", ct)
             && await TableExistsAsync(conn, "device_event", ct)),
+        // 单机模式模型已不映射 app_user（旧库表保留不删），EnsureCreated 建出的新库没有该表；
+        // 这两张表由同一条迁移一起创建，用 audit_entry 作为指纹即可避免重复执行迁移。
         ("AddUsersRolesAndAudit", async (conn, ct) =>
-            await TableExistsAsync(conn, "app_user", ct)
-            && await TableExistsAsync(conn, "audit_entry", ct)),
+            await TableExistsAsync(conn, "audit_entry", ct)),
         ("AddAuditIntegrity", async (conn, ct) =>
             await ColumnExistsAsync(conn, "audit_entry", "Hash", ct)
             && await ColumnExistsAsync(conn, "audit_entry", "PrevHash", ct)

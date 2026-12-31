@@ -21,8 +21,6 @@ namespace OnlineTestSystem.Wpf.Views.Pages;
 
 public partial class ModelSettingsPageView : UserControl
 {
-    public Func<bool>? EnsureAdminUnlocked { get; set; }
-    public Func<bool>? EnsureActivationUnlocked { get; set; }
     public Func<Task>? OnModelSettingsCommittedAsync { get; set; }
     private bool _restoringSelection;
     private bool _viewPreferencesRestored;
@@ -274,7 +272,6 @@ public partial class ModelSettingsPageView : UserControl
         {
             load = entry =>
             {
-                if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return false;
                 vm.LoadRecipeSnapshot(entry.Snapshot);
                 UiNotifier.Info(vm.StatusNotice);
                 return true;
@@ -462,7 +459,6 @@ public partial class ModelSettingsPageView : UserControl
     private async Task CopyRecipeAsync()
     {
         if (DataContext is not ModelSettingsViewModel vm) return;
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (!EnsureInputsValid()) return;
 
         vm.CopyForNew();
@@ -499,7 +495,6 @@ public partial class ModelSettingsPageView : UserControl
     private async Task NewRecipeFromTemplateAsync(RecipeTemplate template)
     {
         if (DataContext is not ModelSettingsViewModel vm) return;
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (!EnsureInputsValid()) return;
 
         vm.ApplyRecipeTemplate(template);
@@ -595,7 +590,6 @@ public partial class ModelSettingsPageView : UserControl
     private async Task ImportRecipeAsync()
     {
         if (DataContext is not ModelSettingsViewModel vm) return;
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (!EnsureInputsValid()) return;
 
         var service = GetService<RecipeFileService>();
@@ -825,7 +819,6 @@ public partial class ModelSettingsPageView : UserControl
     private async Task SaveRecipeAsync()
     {
         if (DataContext is not ModelSettingsViewModel vm) return;
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (!EnsureInputsValid()) return;
         bool allowOverwrite = vm.WillOverwriteAnotherRecipe;
         if (allowOverwrite && !ConfirmOverwriteIfNeeded(vm)) return;
@@ -854,7 +847,6 @@ public partial class ModelSettingsPageView : UserControl
     private async Task DeleteRecipeAsync()
     {
         if (DataContext is not ModelSettingsViewModel vm || vm.SelectedModelRow == null) return;
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         var confirm = UiNotifier.ShowDialog(
             Window.GetWindow(this),
             Loc.F("MsgConfirmDeleteModel", "Confirm delete model '{0}'?", vm.SelectedModelRow.ModelName),
@@ -952,7 +944,6 @@ public partial class ModelSettingsPageView : UserControl
                     "Save or discard the recipe edits before activating it."));
             return;
         }
-        if (EnsureActivationUnlocked != null && !EnsureActivationUnlocked()) return;
 
         var selected = vm.SelectedModelRow!;
         var confirm = UiNotifier.ShowDialog(

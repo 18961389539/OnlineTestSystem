@@ -54,7 +54,7 @@ public partial class ModelSettingsViewModel
 
             snapshot.EnsureStepLimits();
             int changeCount = CountChanges(entry.BeforeJson, snapshot);
-            result.Add(new RecipeHistoryEntry(entry.Timestamp, entry.UserName, changeCount, snapshot));
+            result.Add(new RecipeHistoryEntry(entry.Timestamp, LocalUser.DisplayNameFor(entry.UserName), changeCount, snapshot));
         }
 
         return result;

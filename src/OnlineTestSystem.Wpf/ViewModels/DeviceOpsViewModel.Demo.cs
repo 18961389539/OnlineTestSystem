@@ -36,7 +36,6 @@ public partial class DeviceOpsViewModel
     [RelayCommand]
     private async Task GenerateDemoDataAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (_demo == null)
         {
             UiNotifier.Warning(Loc.T("MsgDemoUnavailable", "Demo data service is unavailable."));
@@ -79,7 +78,6 @@ public partial class DeviceOpsViewModel
     [RelayCommand]
     private async Task ClearDemoDataAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (_demo == null)
         {
             UiNotifier.Warning(Loc.T("MsgDemoUnavailable", "Demo data service is unavailable."));

@@ -103,7 +103,6 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, string> _logPaths = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _logLoadCts;
 
-    public Func<bool>? EnsureAdminUnlocked { get; set; }
 
     public ObservableCollection<DeviceHealthItem> Devices { get; } = new();
     public ObservableCollection<DeviceEvent> Events { get; } = new();
@@ -121,7 +120,7 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _autoBackup = true;
     [ObservableProperty] private int _backupRetention = 14;
     [ObservableProperty] private int _backupIntervalHours = 24;
-    /// <summary>界面编辑值：持久化前的备份目录；空表示导出目录下的 Backup。</summary>
+    /// <summary>界面编辑值：持久化前的备份目录；空表示数据根目录下的 Backups。</summary>
     [ObservableProperty] private string _backupDirectory = string.Empty;
 
     [ObservableProperty] private string _databasePath = string.Empty;
@@ -377,7 +376,6 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task SaveSettingsAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
 
         var settings = await _repo.GetRuntimeSettingsAsync();
         var before = new

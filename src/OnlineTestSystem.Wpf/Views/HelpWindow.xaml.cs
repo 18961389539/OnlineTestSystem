@@ -18,17 +18,18 @@ public partial class HelpWindow : Window
 {
     private sealed record SectionRef(int PageIndex, int SectionIndex, string Text, StackPanel Container, TreeViewItem Node);
 
+    // 单机模式移除了「用户与审计」页和角色分工，手册只保留 8 个业务页面 + 通用文档。
     private static readonly string[] PageTitleKeys =
     {
         "HelpPageTestBench", "HelpPageHistory", "HelpPageModels", "HelpPageCalibration",
-        "HelpPageSystem", "HelpPageDeviceOps", "HelpPageQuality", "HelpPageUsers",
+        "HelpPageSystem", "HelpPageDeviceOps", "HelpPageQuality",
         "HelpPageDatabaseMaintenance"
     };
 
     private static readonly string[] PageBodyKeys =
     {
         "HelpTestBenchBody", "HelpHistoryBody", "HelpModelsBody", "HelpCalibrationBody",
-        "HelpSystemBody", "HelpDeviceOpsBody", "HelpQualityBody", "HelpUsersBody",
+        "HelpSystemBody", "HelpDeviceOpsBody", "HelpQualityBody",
         "HelpDatabaseMaintenanceBody"
     };
 
@@ -37,9 +38,6 @@ public partial class HelpWindow : Window
         ("HelpQuickStartTitle", "HelpQuickStartBody"),
         ("HelpGlossaryTitle", "HelpGlossaryBody"),
         ("HelpTroubleTitle", "HelpTroubleBody"),
-        ("HelpRoleOperatorTitle", "HelpRoleOperatorBody"),
-        ("HelpRoleInspectorTitle", "HelpRoleInspectorBody"),
-        ("HelpRoleAdminTitle", "HelpRoleAdminBody"),
         ("HelpChecklistTitle", "HelpChecklistBody"),
         ("HelpChangelogTitle", "HelpChangelogBody")
     };
@@ -56,7 +54,7 @@ public partial class HelpWindow : Window
     private static readonly string[] AreaKeys =
     {
         "HelpTestBenchAreas", "HelpHistoryAreas", "HelpModelsAreas", "HelpCalibrationAreas",
-        "HelpSystemAreas", "HelpDeviceOpsAreas", "HelpQualityAreas", "HelpUsersAreas",
+        "HelpSystemAreas", "HelpDeviceOpsAreas", "HelpQualityAreas",
         "HelpDatabaseMaintenanceAreas"
     };
 
@@ -115,12 +113,6 @@ public partial class HelpWindow : Window
         },
         new[]
         {
-            new DiagramBox(0, 0, 290, 300, "①"),
-            new DiagramBox(300, 0, 300, 145, "②"),
-            new DiagramBox(300, 155, 300, 145, "③")
-        },
-        new[]
-        {
             new DiagramBox(0, 0, 600, 40, "①"),
             new DiagramBox(0, 50, 600, 60, "②"),
             new DiagramBox(0, 120, 600, 80, "③"),
@@ -135,37 +127,27 @@ public partial class HelpWindow : Window
     private int _currentPage;
     private double _fontScale = 1.0;
     private bool _rebuilding;
-    private UserRole _currentRole;
     private static HelpWindow? _instance;
 
     public const int QuickStartPageIndex = 8;
     public const int TroubleshootingPageIndex = 10;
 
-    public static int GetRoleDocPageIndex(UserRole role) => role switch
-    {
-        UserRole.Administrator => 13,
-        UserRole.Inspector => 12,
-        _ => 11
-    };
-
-    public static void ShowOrActivate(Window? owner, int pageIndex = 0, UserRole role = UserRole.Operator)
+    public static void ShowOrActivate(Window? owner, int pageIndex = 0)
     {
         if (_instance is { IsLoaded: true })
         {
-            _instance._currentRole = role;
             _instance.SelectPage(pageIndex);
             _instance.Activate();
             return;
         }
 
-        _instance = new HelpWindow(pageIndex, role) { Owner = owner };
+        _instance = new HelpWindow(pageIndex) { Owner = owner };
         _instance.Closed += (_, _) => _instance = null;
         _instance.Show();
     }
 
-    public HelpWindow(int pageIndex = 0, UserRole role = UserRole.Operator)
+    public HelpWindow(int pageIndex = 0)
     {
-        _currentRole = role;
         InitializeComponent();
         BuildContent();
         ApplyFontScale(1.0);
@@ -531,63 +513,6 @@ public partial class HelpWindow : Window
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 4, 0, 2)
         };
-    }
-
-    private void OnExportRoleCardPdfClick(object sender, RoutedEventArgs e)
-        => ExportRoleQuickCardPdf(this, _currentRole);
-
-    public static void ExportRoleQuickCardPdf(Window? owner, UserRole role)
-    {
-        var (roleLabelKey, roleTitleKey, roleBodyKey) = role switch
-        {
-            UserRole.Administrator => ("RoleAdministrator", "HelpRoleAdminTitle", "HelpRoleAdminBody"),
-            UserRole.Inspector => ("RoleInspector", "HelpRoleInspectorTitle", "HelpRoleInspectorBody"),
-            _ => ("RoleOperator", "HelpRoleOperatorTitle", "HelpRoleOperatorBody")
-        };
-
-        string roleLabel = Loc.T(roleLabelKey, role.ToString());
-        var dialog = new SaveFileDialog
-        {
-            Filter = "PDF (*.pdf)|*.pdf",
-            FileName = $"OnlineTestSystem-RoleCard-{role}-{DateTime.Now:yyyyMMdd}.pdf",
-            InitialDirectory = Path.Combine(AppContext.BaseDirectory, "Exports")
-        };
-
-        if (dialog.ShowDialog() != true) return;
-
-        try
-        {
-            var sections = new List<ManualPdfSection>
-            {
-                new(Loc.T(roleTitleKey, roleTitleKey), Loc.T(roleBodyKey, string.Empty)),
-                new(Loc.T("HelpQuickStartTitle", "Quick start"), Loc.T("HelpQuickStartBody", string.Empty)),
-                new(Loc.T("HelpTroubleTitle", "Troubleshooting"), Loc.T("HelpTroubleBody", string.Empty))
-            };
-
-            string title = Loc.F("HelpRoleCardTitle", "Role Quick Card · {0}", roleLabel);
-            new ManualPdfGenerator().Generate(
-                new ManualPdfData(
-                    title,
-                    $"{Loc.T("HelpFooterHint", string.Empty)}  {DateTime.Now:yyyy-MM-dd}",
-                    sections),
-                dialog.FileName);
-
-            UiNotifier.ShowDialog(
-                owner,
-                Loc.T("HelpRoleCardExportDone", "Role quick card exported. Print and post it next to the station."),
-                title,
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-        }
-        catch (Exception ex)
-        {
-            UiNotifier.ShowDialog(
-                owner,
-                Loc.F("HelpExportFailed", "Export failed: {0}", ex.Message),
-                Loc.T("TitleError", "Error"),
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
-        }
     }
 
     private void OnExportPdfClick(object sender, RoutedEventArgs e)

@@ -18,7 +18,6 @@ public sealed class AppDbContext : DbContext
     public DbSet<ShiftStatistics> ShiftStatistics => Set<ShiftStatistics>();
     public DbSet<AppRuntimeSettings> RuntimeSettings => Set<AppRuntimeSettings>();
     public DbSet<DeviceEvent> DeviceEvents => Set<DeviceEvent>();
-    public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<QualityAlert> QualityAlerts => Set<QualityAlert>();
     public DbSet<ReportStationProfile> ReportStationProfiles => Set<ReportStationProfile>();
@@ -269,16 +268,8 @@ public sealed class AppDbContext : DbContext
             e.HasIndex(x => x.Timestamp);
         });
 
-        modelBuilder.Entity<AppUser>(e =>
-        {
-            e.ToTable("app_user");
-            e.HasKey(x => x.Id);
-            e.Property(x => x.UserName).HasMaxLength(40).IsRequired();
-            e.Property(x => x.DisplayName).HasMaxLength(60);
-            e.Property(x => x.PasswordHash).HasMaxLength(128).IsRequired();
-            e.HasIndex(x => x.UserName).IsUnique();
-        });
-
+        // 单机模式已移除账号体系：旧库里的 app_user 表保留不删，模型不再映射它。
+        // audit_entry 继续作为本机变更记录使用（配方历史从 SaveModel 快照读取）。
         modelBuilder.Entity<AuditEntry>(e =>
         {
             e.ToTable("audit_entry");

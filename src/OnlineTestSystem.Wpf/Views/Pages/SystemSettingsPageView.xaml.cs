@@ -13,12 +13,10 @@ namespace OnlineTestSystem.Wpf.Views.Pages;
 
 public partial class SystemSettingsPageView : UserControl, ISectionFocusHost
 {
-    /// <summary>左侧类别索引：0 设备 / 1 外观 / 2 打印 / 3 安全 / 4 配置维护。</summary>
-    private const int MaintenanceCategoryIndex = 4;
+    /// <summary>左侧类别索引：0 设备 / 1 外观 / 2 打印 / 3 配置维护。</summary>
+    private const int MaintenanceCategoryIndex = 3;
 
-    public Func<bool>? EnsureAdminUnlocked { get; set; }
     public Func<Task>? ToggleThemeRequested { get; set; }
-    public Action? ChangePasswordRequested { get; set; }
     public Func<Task>? OnSettingsSavedAsync { get; set; }
 
     public SystemSettingsPageView()
@@ -56,7 +54,6 @@ public partial class SystemSettingsPageView : UserControl, ISectionFocusHost
     private async Task SaveSystemSettingsAsync()
     {
         if (DataContext is not SystemSettingsViewModel vm) return;
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (await vm.SaveAsync())
         {
             UiNotifier.Success(vm.StatusNotice);
@@ -74,8 +71,6 @@ public partial class SystemSettingsPageView : UserControl, ISectionFocusHost
 
     private async Task ExportConfigAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
-
         var dialog = new SaveFileDialog
         {
             Filter = ConfigPackageConstants.FileFilter,
@@ -112,8 +107,6 @@ public partial class SystemSettingsPageView : UserControl, ISectionFocusHost
 
     private async Task ImportConfigAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
-
         var dialog = new OpenFileDialog
         {
             Filter = ConfigPackageConstants.FileFilter,
@@ -201,8 +194,6 @@ public partial class SystemSettingsPageView : UserControl, ISectionFocusHost
     {
         if (ToggleThemeRequested != null) await ToggleThemeRequested();
     }
-    private void OnChangePasswordClick(object sender, RoutedEventArgs e) => ChangePasswordRequested?.Invoke();
-
     /// <summary>报告 Logo 只做路径选择，实际文件在生成 PDF 时才读取，避免设置页依赖图片解码。</summary>
     private void OnBrowseReportLogoClick(object sender, RoutedEventArgs e)
     {
@@ -217,7 +208,7 @@ public partial class SystemSettingsPageView : UserControl, ISectionFocusHost
             vm.ReportLogoPath = dialog.FileName;
     }
 
-    /// <summary>语言下拉选中即预览切换，不必先找到顶部"保存"（保存仍需管理员权限）。</summary>
+    /// <summary>语言下拉选中即预览切换，不必先找到顶部"保存"。</summary>
     private void OnLanguageChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded) return;

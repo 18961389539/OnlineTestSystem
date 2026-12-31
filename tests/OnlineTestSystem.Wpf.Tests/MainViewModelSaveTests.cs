@@ -557,8 +557,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 vm.Records.Add(new HistoryRecordRow { RecId = "R3", Sn = "SN-C" });
                 vm.RecordFilter = "SN-B";
 
-                using var services = new ServiceCollection().BuildServiceProvider();
-                var window = new HistoryQueryWindow(vm, services);
+                var window = new HistoryQueryWindow(vm);
                 var content = (FrameworkElement)window.Content;
                 content.Measure(new Size(900, 560));
                 content.Arrange(new Rect(0, 0, 900, 560));
@@ -616,8 +615,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             {
                 UseTimeRange = true, FromDate = DateTime.Today, ToDate = DateTime.Today
             };
-            using var services = new ServiceCollection().BuildServiceProvider();
-            var window = new HistoryQueryWindow(vm, services);
+            var window = new HistoryQueryWindow(vm);
             var content = (FrameworkElement)window.Content;
             content.Measure(new Size(900, 560));
             content.Arrange(new Rect(0, 0, 900, 560));
@@ -1240,87 +1238,6 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
         });
 
     [Fact]
-    public Task RoleBasedNavigation_HidesUnauthorizedPagesAndRedirectsOnDowngrade()
-        => ui.RunAsync(async () =>
-        {
-            using var connection = new SqliteConnection("Data Source=:memory:");
-            await connection.OpenAsync();
-            var session = new SessionService();
-            using var services = new ServiceCollection()
-                .AddDbContextFactory<AppDbContext>(b => b.UseSqlite(connection))
-                .AddSingleton<OnlineTestRepository>()
-                .AddSingleton(session)
-                .BuildServiceProvider();
-            var factory = services.GetRequiredService<IDbContextFactory<AppDbContext>>();
-            await using (var db = await factory.CreateDbContextAsync())
-            {
-                await DatabaseInitializer.InitializeAsync(db);
-            }
-
-            await using var hw = new HardwareManager();
-            var engine = await CreateEngineAsync(hw);
-            var vm = new MainViewModel(services.GetRequiredService<OnlineTestRepository>(), hw, engine, session: session);
-
-            session.SignIn(new AppUser { Id = 1, UserName = "op", DisplayName = "Operator", Role = UserRole.Operator });
-            Assert.True(vm.CanAccessTestBenchPage);
-            Assert.True(vm.CanAccessHistoryPage);
-            Assert.True(vm.CanAccessModelSettingsPage);
-            Assert.True(vm.CanAccessQualityPage);
-            Assert.False(vm.CanAccessCalibrationDebugPage);
-            Assert.False(vm.CanAccessSystemSettingsPage);
-            Assert.False(vm.CanAccessDeviceOpsPage);
-            Assert.False(vm.CanAccessUsersAuditPage);
-            Assert.False(vm.ShowResetStatsButton);
-
-            var window = new MainWindow(vm, services);
-            var content = (FrameworkElement)window.Content;
-            content.Measure(new Size(1280, 800));
-            content.Arrange(new Rect(0, 0, 1280, 800));
-            content.UpdateLayout();
-
-            Assert.Equal(Visibility.Visible, ((Button)window.FindName("NavHistoryButton")).Visibility);
-            Assert.Equal(Visibility.Visible, ((Button)window.FindName("NavModelSettingsButton")).Visibility);
-            Assert.Equal(Visibility.Visible, ((Button)window.FindName("NavQualityButton")).Visibility);
-            Assert.Equal(Visibility.Collapsed, ((Button)window.FindName("NavCalibrationDebugButton")).Visibility);
-            Assert.Equal(Visibility.Collapsed, ((Button)window.FindName("NavSystemSettingsButton")).Visibility);
-            Assert.Equal(Visibility.Collapsed, ((Button)window.FindName("NavDeviceOpsButton")).Visibility);
-            Assert.Equal(Visibility.Collapsed, ((Button)window.FindName("NavUsersAuditButton")).Visibility);
-            Assert.Equal(Visibility.Collapsed, ((Button)window.FindName("BtnGoDebug")).Visibility);
-            Assert.Equal(Visibility.Collapsed, ((Button)window.FindName("BtnResetStats")).Visibility);
-
-            session.SignIn(new AppUser { Id = 2, UserName = "ins", DisplayName = "Inspector", Role = UserRole.Inspector });
-            await FlushUiAsync();
-            Assert.True(vm.CanAccessCalibrationDebugPage);
-            Assert.True(vm.CanAccessDeviceOpsPage);
-            Assert.True(vm.CanAccessUsersAuditPage);
-            Assert.True(vm.ShowResetStatsButton);
-            Assert.False(vm.CanAccessSystemSettingsPage);
-            Assert.Equal(Visibility.Visible, ((Button)window.FindName("NavCalibrationDebugButton")).Visibility);
-            Assert.Equal(Visibility.Collapsed, ((Button)window.FindName("NavSystemSettingsButton")).Visibility);
-
-            session.SignIn(new AppUser { Id = 3, UserName = "admin", DisplayName = "Admin", Role = UserRole.Administrator });
-            await FlushUiAsync();
-            Assert.True(vm.CanAccessSystemSettingsPage);
-            Assert.Equal(Visibility.Visible, ((Button)window.FindName("NavSystemSettingsButton")).Visibility);
-
-            // 空闲锁定时仍保留当前角色可见的导航页签
-            session.Lock();
-            await FlushUiAsync();
-            Assert.True(vm.CanAccessSystemSettingsPage);
-
-            // 从管理员降级为操作员时，若正处于系统设置页，应自动退回在线测试页
-            session.SignIn(new AppUser { Id = 3, UserName = "admin", DisplayName = "Admin", Role = UserRole.Administrator });
-            vm.CurrentPage = WorkbenchPage.SystemSettings;
-            session.SignIn(new AppUser { Id = 1, UserName = "op", DisplayName = "Operator", Role = UserRole.Operator });
-            await FlushUiAsync();
-            await WaitUntilAsync(
-                () => vm.CurrentPage == WorkbenchPage.TestBench,
-                "降级为操作员后应自动退回在线测试页");
-
-            window.Close();
-        });
-
-    [Fact]
     public Task QuickSwitchModel_LoadsSavedRecipesAndActivatesSelected()
         => ui.RunAsync(async () =>
         {
@@ -1367,27 +1284,24 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
     public Task HelpWindow_SelectsExtraDocsAndButtonsDoNotOverlap()
         => ui.RunAsync(() =>
         {
-            var help = new HelpWindow(HelpWindow.TroubleshootingPageIndex, UserRole.Operator);
+            // 单机模式已移除角色任务卡入口：手册只保留通用文档与 8 个业务页面。
+            var help = new HelpWindow(HelpWindow.TroubleshootingPageIndex);
             var content = (FrameworkElement)help.Content;
             content.Measure(new Size(1220, 800));
             content.Arrange(new Rect(0, 0, 1220, 800));
             content.UpdateLayout();
 
+            help.SelectPage(HelpWindow.QuickStartPageIndex);
             help.SelectPage(HelpWindow.TroubleshootingPageIndex);
-            help.SelectPage(HelpWindow.GetRoleDocPageIndex(UserRole.Inspector));
 
-            var roleCardBtn = Descendants<Button>(content).Single(b =>
-                Equals(b.Content, Application.Current.FindResource("HelpExportRoleCard")));
             var exportBtn = Descendants<Button>(content).Single(b =>
                 Equals(b.Content, Application.Current.FindResource("HelpExportPdf")));
             var closeBtn = Descendants<Button>(content).Single(b =>
                 Equals(b.Content, Application.Current.FindResource("BtnClose")));
 
-            var r1 = roleCardBtn.TransformToAncestor(content).TransformBounds(new Rect(roleCardBtn.RenderSize));
             var r2 = exportBtn.TransformToAncestor(content).TransformBounds(new Rect(exportBtn.RenderSize));
             var r3 = closeBtn.TransformToAncestor(content).TransformBounds(new Rect(closeBtn.RenderSize));
 
-            Assert.True(Rect.Intersect(r1, r2).IsEmpty);
             Assert.True(Rect.Intersect(r2, r3).IsEmpty);
             help.Close();
             return Task.CompletedTask;

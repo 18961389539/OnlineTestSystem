@@ -6,8 +6,7 @@ using OnlineTestSystem.Data.Db;
 namespace OnlineTestSystem.Data.Services;
 
 /// <summary>
-/// 审计写入与查询。所有「谁改了什么」都走这里，口令类字段由调用方负责排除
-/// （<see cref="AppUser.ToAuditSnapshot"/> 已刻意不含哈希）。
+/// 变更记录（原审计）写入与查询：单机模式不再有登录账号，操作人统一写本机身份（见 WPF 的 LocalUser）。
 ///
 /// 每条审计带 SHA-256 链哈希；链头定期写入数据库之外的锚定文件。
 /// 关键配置变更通过 <see cref="AuditChain.AttachAsync"/> 与业务数据共用一次 SaveChanges，

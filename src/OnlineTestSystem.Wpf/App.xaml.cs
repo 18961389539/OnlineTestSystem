@@ -19,24 +19,21 @@ namespace OnlineTestSystem.Wpf;
 
 public partial class App : Application
 {
-    private Mutex? _instanceMutex;
-    private bool _ownsMutex;
+    private SingleInstanceLock? _instanceLock;
     private bool _restartRequested;
     private CancellationTokenSource? _backfillCts;
     public IServiceProvider Services { get; private set; } = null!;
 
-    /// <summary>导出文件的可写目录。安装目录只读时自动回退到 LocalAppData（与 DB/日志同策略）。</summary>
-    public static string ExportDirectory { get; private set; } = string.Empty;
+    /// <summary>本机唯一的数据根目录；数据库、日志、导出、备份、Journal/原始数据都在其下。</summary>
+    public static StoragePaths Storage { get; private set; } = null!;
 
-    /// <summary>日志目录，供运维页查看日志与打包诊断。</summary>
-    public static string LogDirectory { get; private set; } = string.Empty;
+    public static string DataRoot => Storage?.Root ?? string.Empty;
 
-    /// <summary>
-    /// 是否在登录时强制修改默认口令/重置口令。固定 false：
-    /// 生产现场不拦登录，系统设置页仍可主动修改密码。
-    /// 不再提供配置开关（原 appsettings 的 Security 段已移除，避免现场改配置绕过登录或改变口径）。
-    /// </summary>
-    public const bool ForcePasswordChangeOnLogin = false;
+    /// <summary>导出文件目录（数据根目录下的 Exports）。</summary>
+    public static string ExportDirectory => Storage?.ExportDirectory ?? string.Empty;
+
+    /// <summary>日志目录（数据根目录下的 Logs），供运维页查看日志与打包诊断。</summary>
+    public static string LogDirectory => Storage?.LogDirectory ?? string.Empty;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -47,7 +44,7 @@ public partial class App : Application
             new RoutedEventHandler(OnAnyWindowLoaded));
 
         // `--machine-code` 只读取本机机器码用于发证，不碰数据库/硬件，也不占单实例：
-        // 必须在互斥量之前处理，否则程序正在运行时执行该参数只会看到「已在运行」。
+        // 必须在数据目录初始化和实例锁之前处理，否则程序正在运行时执行该参数只会看到「已在运行」。
         if (e.Args.Any(a => string.Equals(a, "--machine-code", StringComparison.OrdinalIgnoreCase)))
         {
             string? language = LoadLanguagePreference();
@@ -57,39 +54,66 @@ public partial class App : Application
             return;
         }
 
-        _instanceMutex = new Mutex(true, @"Local\OnlineTestSystem_Wpf_SingleInstance", out bool createdNew);
-        // 主题切换会以"重启"方式生效，旧实例可能还差几百毫秒才退出，这里给它一点时间。
-        for (int i = 0; i < 40 && !createdNew; i++)
+        // 数据根目录必须在任何数据库/日志/硬件初始化之前解析并验证可写。
+        // 配置缺失或目录不可写时直接给出明确提示，不静默回退到程序目录或用户目录。
+        IConfigurationRoot config;
+        StoragePaths storage;
+        try
         {
-            Thread.Sleep(100);
-            _instanceMutex.Dispose();
-            _instanceMutex = new Mutex(true, @"Local\OnlineTestSystem_Wpf_SingleInstance", out createdNew);
+            config = new ConfigurationBuilder()
+                .SetBasePath(AppContext.BaseDirectory)
+                .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
+                .Build();
+            storage = StoragePaths.Resolve(config["Storage:DataRoot"], AppContext.BaseDirectory);
+            storage.EnsureWritable();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                Loc.F("MsgDataRootUnavailable",
+                    "Data directory is unavailable or not writable.\n{0}\n\nSet Storage:DataRoot in appsettings.json to a writable local folder and restart.",
+                    ex.Message),
+                Loc.T("TitleError", "Error"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Shutdown(-1);
+            return;
         }
 
-        _ownsMutex = createdNew;
-        if (!createdNew)
+        // 单实例锁放在数据根目录：跨 Windows 会话生效，同一个数据根只允许一个进程打开。
+        // 主题切换会以"重启"方式生效，旧实例可能还差几百毫秒才退出，这里给它一点时间。
+        try
+        {
+            _instanceLock = SingleInstanceLock.TryAcquire(storage.InstanceLockPath, TimeSpan.FromSeconds(4));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(
+                Loc.F("MsgDataRootUnavailable",
+                    "Data directory is unavailable or not writable.\n{0}\n\nSet Storage:DataRoot in appsettings.json to a writable local folder and restart.",
+                    ex.Message),
+                Loc.T("TitleError", "Error"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Shutdown(-1);
+            return;
+        }
+
+        if (_instanceLock == null)
         {
             UiNotifier.ShowDialog(null, Loc.T("MsgAlreadyRunning", "Online Test System is already running."), Loc.T("TitleNotice", "Notice"), MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown(0);
             return;
         }
 
-        var config = new ConfigurationBuilder()
-            .SetBasePath(AppContext.BaseDirectory)
-            .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
-            .Build();
-
-        bool baseWritable = IsDirectoryWritable(AppContext.BaseDirectory);
-        string logDir = ResolveWritablePath(config["Logging:LogDirectory"], "Logs", baseWritable);
-        Directory.CreateDirectory(logDir);
-        LogDirectory = logDir;
-
+        Storage = storage;
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Information()
-            .WriteTo.File(Path.Combine(logDir, "app-.log"), rollingInterval: RollingInterval.Day)
+            .WriteTo.File(Path.Combine(storage.LogDirectory, "app-.log"), rollingInterval: RollingInterval.Day)
             .CreateLogger();
 
         RegisterGlobalExceptionHandlers();
+        Log.Information("Data root: {DataRoot}", storage.Root);
 
         // 主题、字号缩放、语言与提示音只依赖本地偏好，必须在创建任何窗口和 MainViewModel 之前应用：
         // 否则 MainViewModel 会先缓存默认浅色，顶栏主题按钮随后只能切到深色、无法切回；
@@ -101,16 +125,18 @@ public partial class App : Application
             ApplyLanguage(savedLanguage, persist: false);
         IsResultSoundEnabled = LoadResultSoundPreference();
 
-        // 机器绑定：在创建数据库/硬件/主界面前完成离线签名授权校验；未授权直接退出。
-        if (!EnforceMachineBinding(config)) return;
+        // 机器绑定：在迁移旧数据/创建数据库/硬件/主界面前完成离线签名授权校验；未授权直接退出。
+        if (!EnforceMachineBinding(config, storage.Root)) return;
 
-        string dbPath = ResolveWritablePath(config["Database:SqlitePath"], Path.Combine("Data", "OnlineTest.db"), baseWritable);
-        Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
+        // 旧布局（程序目录 Data + LocalAppData 杂项目录）首次升级到统一 DataRoot 时自动复制一份；
+        // 只复制、不删除旧目录，目标库存在后不再执行。
+        if (!await AdoptLegacyDataIfNeededAsync(config, storage))
+        {
+            Shutdown(-1);
+            return;
+        }
 
-        // 导出目录与 DB/日志同策略：安装目录可写就放安装目录，否则回退 LocalAppData。
-        ExportDirectory = ResolveWritablePath(config["Export:Directory"], "Exports", baseWritable);
-        Directory.CreateDirectory(ExportDirectory);
-        Log.Information("Export directory: {ExportDirectory}", ExportDirectory);
+        string dbPath = storage.DatabasePath;
 
         var services = new ServiceCollection();
         services.AddDbContextFactory<AppDbContext>(opt =>
@@ -130,14 +156,15 @@ public partial class App : Application
         services.AddSingleton<DatabaseBackupService>();
         services.AddSingleton(sp => new DatabaseMaintenanceService(
             sp.GetRequiredService<DatabaseBackupService>(),
-            sp.GetRequiredService<OnlineTestRepository>()));
+            sp.GetRequiredService<OnlineTestRepository>(),
+            dataRoot: storage.Root));
         services.AddSingleton<DatabaseRestoreService>();
-        services.AddSingleton<PendingResultStore>();
+        services.AddSingleton(_ => new PendingResultStore(storage.PendingRecordsDirectory));
         // 兼容旧入口：容器内两者指向同一个实例，避免两套待补存目录/两个重放器。
         services.AddSingleton<PendingTestRecordStore>(sp => sp.GetRequiredService<PendingResultStore>());
-        services.AddSingleton<TestRunJournal>();
-        services.AddSingleton(_ => new OnlineTestSystem.Core.Services.TestRunArchiveStore());
-        services.AddSingleton(_ => new RawDataSpoolStore());
+        services.AddSingleton(_ => new TestRunJournal(storage.JournalDirectory));
+        services.AddSingleton(_ => new OnlineTestSystem.Core.Services.TestRunArchiveStore(storage.TestRunArchiveDirectory));
+        services.AddSingleton(_ => new RawDataSpoolStore(storage.RawDataSpoolDirectory));
         services.AddSingleton<ResultRecoveryService>();
         services.AddSingleton(sp => new DiskSpaceGuard(
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
@@ -147,10 +174,9 @@ public partial class App : Application
         services.AddSingleton(sp => new DatabaseArchiveService(
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
             sp.GetRequiredService<DatabaseBackupService>(),
-            Path.Combine(ExportDirectory, "Archive")));
+            storage.ArchiveDirectory));
         services.AddSingleton<DatabaseIntegrityService>();
-        services.AddSingleton(_ => new MaintenanceStateStore(
-            Path.Combine(ExportDirectory, "MaintenanceState.json")));
+        services.AddSingleton(_ => new MaintenanceStateStore(storage.MaintenanceStatePath));
         services.AddSingleton<DiagnosticsExporter>();
         services.AddSingleton<DeviceHealthMonitor>();
         services.AddSingleton<QualityStatisticsService>();
@@ -160,17 +186,12 @@ public partial class App : Application
         services.AddSingleton<QualityAlertService>();
         services.AddSingleton<QualityAdvancedAnalysisService>();
         services.AddSingleton<QualitySpcService>();
-        services.AddSingleton(new AuditAnchorStore(Path.Combine(ExportDirectory, "AuditAnchors", "audit-anchor.json")));
+        services.AddSingleton(new AuditAnchorStore(storage.AuditAnchorPath));
         services.AddSingleton<AuditService>();
         services.AddSingleton<AuditIntegrityService>();
         services.AddSingleton<ModelReferenceDataService>();
         services.AddSingleton<RecipeFileService>();
         services.AddSingleton<RecipeCraftCardGenerator>();
-        services.AddSingleton(sp => new UserAccountService(
-            sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
-            sp.GetRequiredService<AuditService>(),
-            enforcePasswordChange: ForcePasswordChangeOnLogin));
-        services.AddSingleton<SessionService>();
         services.AddSingleton<AuditLogger>();
         services.AddSingleton(_ => new HardwareManager
         {
@@ -211,7 +232,6 @@ public partial class App : Application
         services.AddSingleton<DeviceOpsViewModel>();
         services.AddSingleton<DatabaseMaintenanceViewModel>();
         services.AddSingleton<QualityStatsViewModel>();
-        services.AddSingleton<UsersAuditViewModel>();
 
         Services = services.BuildServiceProvider();
         Services.GetRequiredService<AuditService>().AnchorWriteFailed += ex =>
@@ -228,9 +248,7 @@ public partial class App : Application
             var factory = Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
             await using (var db = await factory.CreateDbContextAsync())
             {
-                await DatabaseInitializer.InitializeAsync(
-                    db,
-                    enforcePasswordChange: ForcePasswordChangeOnLogin);
+                await DatabaseInitializer.InitializeAsync(db);
             }
 
             // 升级前没有链哈希的旧审计在这里一次补齐，后续写入才能继续串链。
@@ -245,9 +263,6 @@ public partial class App : Application
             // 此时主窗口尚未创建，不能依赖 LanguageChanged 的窗口订阅。
             mainVm.RefreshLocalizedText(mainVm.RuntimeSettings.Language);
 
-            var session = Services.GetRequiredService<SessionService>();
-            session.TimeoutMinutes = mainVm.RuntimeSettings.SessionTimeoutMinutes;
-
             // 历史索引回填移到后台：启动阶段只建结构/恢复检查，不再同步扫历史表；
             // 回填期间未完成时仓储历史筛选自动走兼容路径，保证结果正确。
             _backfillCts = new CancellationTokenSource();
@@ -255,26 +270,8 @@ public partial class App : Application
 
             splash.Close();
 
-            var accounts = Services.GetRequiredService<UserAccountService>();
-
-            // 启动即要求账号登录：没有登录就没有可追溯的操作者。
-            // 原来的 Security:AutoLoginAsAdmin 免登录开关会让配置错误或现场手改静默绕过整套权限隔离，
-            // 已随 appsettings 的 Security 段一起移除；单机免登录由后续的去账号/去权限改造正式提供。
-            var login = new LoginWindow(
-                accounts,
-                session,
-                enforcePasswordChange: ForcePasswordChangeOnLogin)
-            {
-                WindowStartupLocation = WindowStartupLocation.CenterScreen
-            };
-
-            if (login.ShowDialog() != true || !login.IsAuthenticated)
-            {
-                Log.Information("Sign-in cancelled, application shuts down");
-                Shutdown(0);
-                return;
-            }
-
+            // 单机单用户模式：不再显示登录窗口，启动后直接进入主界面，
+            // 操作记录与测试记录统一归属固定的本机身份（LocalUser）。
             var mainWindow = new MainWindow(mainVm, new ServiceProviderViewFactory(Services));
             MainWindow = mainWindow;
             ShutdownMode = ShutdownMode.OnMainWindowClose;
@@ -297,49 +294,6 @@ public partial class App : Application
             }
             UiNotifier.ShowDialog(null, Loc.F("MsgStartupFailed", "Startup failed: {0}", ConfigErrorText.Describe(ex)), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(-1);
-        }
-    }
-
-    /// <summary>
-    /// 免登录完整权限模式：优先使用库里的启用管理员；库里没有可用账号时用内置管理员身份。
-    /// 会话空闲锁定同时关闭，否则长时间不操作仍会弹登录。
-    /// </summary>
-    private async Task SignInWithFullAccessAsync(UserAccountService accounts, SessionService session)
-    {
-        AppUser? user;
-        try
-        {
-            var users = await accounts.ListUsersAsync();
-            user = users.FirstOrDefault(x => x.IsActive && x.Role == UserRole.Administrator
-                                             && string.Equals(x.UserName, "admin", StringComparison.OrdinalIgnoreCase))
-                   ?? users.FirstOrDefault(x => x.IsActive && x.Role == UserRole.Administrator);
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Auto sign-in could not read accounts; using built-in administrator");
-            user = null;
-        }
-
-        user ??= new AppUser
-        {
-            UserName = "admin",
-            DisplayName = "Administrator",
-            Role = UserRole.Administrator,
-            IsActive = true
-        };
-
-        session.SignIn(user);
-        session.TimeoutMinutes = 0;
-        Log.Information("Auto sign-in as {User} ({Role})", user.UserName, user.Role);
-
-        try
-        {
-            await Services.GetRequiredService<AuditLogger>().LogAsync(
-                AuditActions.Login, "session", detail: "auto sign-in (full access)");
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Auto sign-in audit failed");
         }
     }
 
@@ -410,6 +364,7 @@ public partial class App : Application
         ("FontSize.Title", 20)
     };
 
+    /// <summary>仅界面偏好（主题/语言/缩放）留在当前 Windows 用户下，不属于业务数据，不进入 DataRoot。</summary>
     private static string UiPrefsPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "OnlineTestSystem", "ui-prefs.txt");
@@ -472,6 +427,13 @@ public partial class App : Application
             ? Math.Clamp(scale, MinUiScale, MaxUiScale)
             : 1.0;
     }
+
+    /// <summary>新手引导是否已看过。原先跟着登录偏好文件存，去登录后并入统一的界面偏好。</summary>
+    public static bool LoadHasSeenOnboarding()
+        => string.Equals(LoadUiPreferences().GetValueOrDefault("onboarding.seen"), "1", StringComparison.Ordinal);
+
+    public static void SaveHasSeenOnboarding(bool seen)
+        => SaveUiPreference("onboarding.seen", seen ? "1" : "0");
 
     public static void ApplyUiScale(double scale, bool persist = true)
     {
@@ -655,71 +617,109 @@ public partial class App : Application
         if (w.Top + w.Height > wa.Bottom) w.Top = Math.Max(wa.Top, wa.Bottom - w.Height);
     }
 
-    private static bool IsDirectoryWritable(string dir)
+    /// <summary>
+    /// 旧布局升级到统一 DataRoot 时的一次性复制迁移。
+    /// 只在新库不存在且检测到旧库时执行；失败则阻止启动，避免在空库上继续产生新数据。
+    /// </summary>
+    private static async Task<bool> AdoptLegacyDataIfNeededAsync(IConfiguration config, StoragePaths storage)
     {
-        try
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        bool adopt = !bool.TryParse(config["Storage:AdoptLegacyData"], out bool configured) || configured;
+        if (!adopt)
         {
-            var probe = Path.Combine(dir, $".write_probe_{Guid.NewGuid():N}.tmp");
-            File.WriteAllText(probe, "ok");
-            File.Delete(probe);
+            if (LegacyDataAdoption.Detect(AppContext.BaseDirectory, localAppData) is { } skipped)
+            {
+                Log.Information(
+                    "Legacy data detected (Layout={Layout}, Database={Database}) but Storage:AdoptLegacyData is disabled; skipped",
+                    skipped.Layout, skipped.DatabasePath);
+            }
             return true;
         }
-        catch
+
+        if (File.Exists(storage.DatabasePath)) return true;
+
+        LegacyDataLocation? legacy = LegacyDataAdoption.Detect(AppContext.BaseDirectory, localAppData);
+        if (legacy == null) return true;
+
+        try
         {
+            LegacyDataAdoptionResult result = await Task.Run(() => LegacyDataAdoption.Adopt(storage, legacy));
+            if (!result.Adopted) return true;
+
+            Log.Information(
+                "Legacy data adopted: Layout={Layout}, Source={Source}, CopiedFiles={CopiedFiles}, Warnings={WarningCount}",
+                legacy.Layout, legacy.DatabasePath, result.CopiedFiles, result.Warnings.Count);
+            foreach (string warning in result.Warnings)
+                Log.Warning("Legacy data adoption warning: {Warning}", warning);
+
+            UiNotifier.ShowDialog(
+                null,
+                Loc.F("MsgLegacyDataAdopted",
+                    "Legacy data was copied to the new data root:\n{0}\n\nOriginal data remains unchanged at:\n{1}\n\nCopied files: {2}, warnings: {3}.",
+                    storage.Root, legacy.LegacyRoot, result.CopiedFiles, result.Warnings.Count),
+                Loc.T("TitleNotice", "Notice"),
+                MessageBoxButton.OK,
+                result.Warnings.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Legacy data adoption failed");
+            UiNotifier.ShowDialog(
+                null,
+                Loc.F("MsgLegacyDataAdoptionFailed",
+                    "Copying legacy data to the new data root failed. The original data is unchanged.\n\n{0}",
+                    ex.Message),
+                Loc.T("TitleError", "Error"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
             return false;
         }
     }
 
-    private static string ResolveWritablePath(string? configured, string defaultRelative, bool baseWritable)
-    {
-        string target = string.IsNullOrWhiteSpace(configured) ? defaultRelative : configured.Trim();
-        if (Path.IsPathRooted(target)) return target;
-        if (baseWritable) return Path.Combine(AppContext.BaseDirectory, target);
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OnlineTestSystem", target);
-    }
-
-    /// <summary>显示本机机器码（`--machine-code` 发证前查询用，在单实例互斥之前调用）。</summary>
+    /// <summary>显示本机机器码（`--machine-code` 发证前查询用，在实例锁之前调用）。显示的是强化后的 V2 机器码。</summary>
     private static void ShowMachineCodeDialog()
     {
         MessageBox.Show(
             Loc.F("MsgMachineCodeOnly",
                 "Machine code: {0}\n\nSend this code to the administrator to issue license.json.\n(Press Ctrl+C to copy this dialog.)",
-                MachineCodeProvider.GetLocalMachineCode()),
+                MachineCodeProvider.GetLocalMachineCodeV2()),
             Loc.T("TitleMachineBinding", "Machine Binding"),
             MessageBoxButton.OK,
             MessageBoxImage.Information);
     }
 
     /// <summary>
-    /// 离线机器绑定校验：license.json 必须由配套私钥签发、机器码与本机一致且未过期。
+    /// 离线机器绑定校验：license.json 必须由配套私钥签发、机器码与本机一致（兼容 V1 旧证）、
+    /// 未过期且未检测到有效期授权的时钟回拨。查找顺序：配置路径 → 程序目录 → 数据根目录。
     /// </summary>
-    private bool EnforceMachineBinding(IConfiguration config)
+    private bool EnforceMachineBinding(IConfiguration config, string dataRoot)
     {
-        string machineCode = MachineCodeProvider.GetLocalMachineCode();
+        string machineCode = MachineCodeProvider.GetLocalMachineCodeV2();
         string configured = (config["MachineBinding:LicensePath"] ?? string.Empty).Trim();
-        if (configured.Length == 0) configured = MachineBindingVerifier.DefaultLicenseFileName;
-        string licensePath = Path.IsPathRooted(configured)
-            ? configured
-            : Path.Combine(AppContext.BaseDirectory, configured);
+        string licensePath = MachineBindingVerifier.ResolveLicensePath(configured, AppContext.BaseDirectory, dataRoot);
+        string statePath = Path.Combine(dataRoot, MachineBindingVerifier.DefaultStateFileName);
 
-        MachineLicenseValidationResult result = MachineBindingVerifier.VerifyFile(licensePath, machineCode);
+        MachineLicenseValidationResult result = MachineBindingVerifier.VerifyFile(
+            licensePath, machineCode: null, today: null, statePath: statePath);
         if (result.IsValid)
         {
             Log.Information(
-                "Machine binding valid: MachineCode={MachineCode} LicenseId={LicenseId} Holder={Holder} Expires={Expires}",
+                "Machine binding valid: MachineCode={MachineCode} LicenseId={LicenseId} Holder={Holder} Expires={Expires} LicensePath={LicensePath}",
                 machineCode,
                 result.Payload?.LicenseId,
                 result.Payload?.Holder,
-                result.Payload?.ExpiresAt?.ToString("yyyy-MM-dd") ?? "never");
+                result.Payload?.ExpiresAt?.ToString("yyyy-MM-dd") ?? "never",
+                licensePath);
             return true;
         }
 
         Log.Warning(
-            "Machine binding rejected: MachineCode={MachineCode} Reason={Reason} LicensePath={LicensePath} Detail={Detail}",
-            machineCode, result.ReasonCode, licensePath, result.Message);
+            "Machine binding rejected: MachineCode={MachineCode} Reason={Reason} LicensePath={LicensePath} StatePath={StatePath} Detail={Detail}",
+            machineCode, result.ReasonCode, licensePath, statePath, result.Message);
         MessageBox.Show(
             Loc.F("MsgMachineBindingInvalid",
-                "This program is bound to a specific computer and this computer failed license verification.\n\nMachine code: {0}\nReason: {1}\nLicense file: {2}\n\nSend the machine code to the administrator to issue license.json and place it next to the program.",
+                "This program is bound to a specific computer and this computer failed license verification.\n\nMachine code: {0}\nReason: {1}\nLicense file: {2}\n\nRequest license.json with this machine code and place it next to the program or in the data directory (default %ProgramData%\\OnlineTestSystem).",
                 machineCode,
                 LicenseReasonText(result.ReasonCode),
                 licensePath),
@@ -737,6 +737,8 @@ public partial class App : Application
         MachineLicenseValidationResult.InvalidSignature => Loc.T("LicReasonInvalidSignature", "License signature is invalid"),
         MachineLicenseValidationResult.MachineMismatch => Loc.T("LicReasonMachineMismatch", "License belongs to another computer"),
         MachineLicenseValidationResult.Expired => Loc.T("LicReasonExpired", "License has expired"),
+        MachineLicenseValidationResult.ClockRollback => Loc.T("LicReasonClockRollback",
+            "The system date is earlier than the last recorded run date; the expiring license was rejected. Correct the system clock and retry"),
         MachineLicenseValidationResult.UnsupportedVersion => Loc.T("LicReasonUnsupportedVersion", "License version is not supported"),
         _ => reasonCode
     };
@@ -783,11 +785,9 @@ public partial class App : Application
         if (lifetime is { IsPrepared: false })
             Log.Error("Application exited without prepared lifecycle shutdown. Startup or forced-exit path may have skipped cleanup.");
 
-        if (_ownsMutex)
-        {
-            try { _instanceMutex?.ReleaseMutex(); } catch { }
-        }
-        _instanceMutex?.Dispose();
+        // 先释放数据根目录实例锁，再启动新进程；否则重启后的新实例会在等待锁时误判「已在运行」。
+        _instanceLock?.Dispose();
+        _instanceLock = null;
 
         if (_restartRequested)
         {

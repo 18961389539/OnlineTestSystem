@@ -14,7 +14,7 @@ public sealed class DatabaseMaintenanceService : IAsyncDisposable
     private readonly OnlineTestRepository _repo;
     private readonly TimeSpan _checkInterval;
     private readonly TimeSpan? _backupInterval;
-    private readonly string _exportRoot;
+    private readonly string _dataRoot;
 
     private CancellationTokenSource? _cts;
     private Task? _loop;
@@ -24,13 +24,13 @@ public sealed class DatabaseMaintenanceService : IAsyncDisposable
         OnlineTestRepository repo,
         TimeSpan? checkInterval = null,
         TimeSpan? backupInterval = null,
-        string? exportRoot = null)
+        string? dataRoot = null)
     {
         _backup = backup;
         _repo = repo;
         _checkInterval = checkInterval ?? TimeSpan.FromHours(1);
         _backupInterval = backupInterval;
-        _exportRoot = exportRoot ?? App.ExportDirectory;
+        _dataRoot = dataRoot ?? App.DataRoot;
     }
 
     public void Start()
@@ -46,7 +46,7 @@ public sealed class DatabaseMaintenanceService : IAsyncDisposable
         var settings = await _repo.GetRuntimeSettingsAsync(ct);
         if (!settings.AutoBackup) return null;
 
-        string directory = DatabaseBackupService.ResolveDirectory(settings.BackupDirectory, _exportRoot);
+        string directory = DatabaseBackupService.ResolveDirectory(settings.BackupDirectory, _dataRoot);
         TimeSpan interval = _backupInterval
                             ?? TimeSpan.FromHours(Math.Clamp(settings.BackupIntervalHours, 1, 168));
         string? path = await _backup.AutoBackupIfDueAsync(directory, settings.BackupRetention, interval, ct);

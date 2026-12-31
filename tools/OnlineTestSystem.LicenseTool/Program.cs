@@ -58,11 +58,20 @@ internal static class Program
 
     private static int Show(string[] args)
     {
-        string machineCode = MachineCodeProvider.GetLocalMachineCode();
-        Console.WriteLine($"本机机器码: {machineCode}");
-        string licensePath = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, MachineBindingVerifier.DefaultLicenseFileName);
-        MachineLicenseValidationResult result = MachineBindingVerifier.VerifyFile(licensePath, machineCode);
-        Console.WriteLine($"授权文件: {Path.GetFullPath(licensePath)}");
+        string v2 = MachineCodeProvider.GetLocalMachineCodeV2();
+        string v1 = MachineCodeProvider.GetLocalMachineCode();
+        Console.WriteLine($"本机机器码: {v2}");
+        if (!MachineCodeProvider.MachineCodesEqual(v2, v1))
+            Console.WriteLine($"旧版机器码(V1，仅用于核对旧授权): {v1}");
+
+        // 显式传路径只认该文件；否则按 当前目录 → 默认数据目录（%ProgramData%\OnlineTestSystem）查找。
+        string? configured = args.Length > 0 ? args[0] : null;
+        string defaultDataRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "OnlineTestSystem");
+        string licensePath = MachineBindingVerifier.ResolveLicensePath(configured, Environment.CurrentDirectory, defaultDataRoot);
+        MachineLicenseValidationResult result = MachineBindingVerifier.VerifyFile(licensePath, machineCode: null);
+        Console.WriteLine($"授权文件: {licensePath}");
         Console.WriteLine(result.IsValid
             ? $"校验通过: {result.Message} Holder={result.Payload?.Holder} Expires={result.Payload?.ExpiresAt?.ToString("yyyy-MM-dd") ?? "never"}"
             : $"校验失败 [{result.ReasonCode}]: {result.Message}");
@@ -188,10 +197,10 @@ internal static class Program
                 publicKey = File.ReadAllText(Path.GetFullPath(args[++i]), Encoding.UTF8);
         }
 
-        string code = MachineCodeProvider.GetLocalMachineCode();
         string json = File.ReadAllText(licensePath, Encoding.UTF8);
-        MachineLicenseValidationResult result = MachineLicenseCodec.Verify(json, code, publicKey);
-        Console.WriteLine($"本机机器码: {code}");
+        MachineLicenseValidationResult result = MachineLicenseCodec.VerifyAny(
+            json, MachineCodeProvider.GetLocalCandidateCodes(), publicKey);
+        Console.WriteLine($"本机机器码: {MachineCodeProvider.GetLocalMachineCodeV2()}");
         if (result.IsValid)
         {
             Console.WriteLine($"VALID: {result.Message} Holder={result.Payload?.Holder} " +

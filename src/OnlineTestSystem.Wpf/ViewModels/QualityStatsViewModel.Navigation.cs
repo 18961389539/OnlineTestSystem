@@ -157,7 +157,7 @@ public sealed partial class QualityStatsViewModel
             if (confirm != MessageBoxResult.Yes) return;
         }
 
-        string user = _session is { IsAuthenticated: true } ? _session.UserName : "operator";
+        string user = LocalUser.UserName;
         string? note = string.IsNullOrWhiteSpace(DispositionText) ? null : DispositionText.Trim();
 
         bool ok;

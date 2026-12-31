@@ -148,7 +148,6 @@ public partial class DeviceOpsViewModel
     [RelayCommand]
     private async Task ExportDiagnosticsAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
 
         try
         {

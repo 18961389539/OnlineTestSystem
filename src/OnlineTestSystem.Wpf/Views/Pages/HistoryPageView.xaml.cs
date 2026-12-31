@@ -312,7 +312,6 @@ public partial class HistoryPageView : UserControl
         var window = new ReportCenterWindow(
             services.GetRequiredService<ProfessionalReportService>(),
             services.GetRequiredService<ProfessionalPdfReportGenerator>(),
-            services.GetRequiredService<SessionService>(),
             services.GetService<AuditLogger>(),
             record)
         {
@@ -348,7 +347,7 @@ public partial class HistoryPageView : UserControl
                     record.AddTime,
                     RecordId: record.RecId),
                 texts,
-                services.GetRequiredService<SessionService>().DisplayName);
+                LocalUser.DisplayName);
 
             string exportRoot = string.IsNullOrWhiteSpace(App.ExportDirectory)
                 ? Path.Combine(AppContext.BaseDirectory, "Exports")

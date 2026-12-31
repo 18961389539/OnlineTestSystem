@@ -117,7 +117,7 @@ public sealed class DiagnosticsExporter
         var result = new JsonObject();
         if (source != null)
         {
-            foreach (string section in new[] { "Database", "Logging", "Export" })
+            foreach (string section in new[] { "Storage", "Release", "Monitor" })
             {
                 if (source[section] is { } node)
                     result[section] = node.DeepClone();

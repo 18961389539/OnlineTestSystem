@@ -92,9 +92,6 @@
                                Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button Content="{DynamicResource HelpExportRoleCard}"
-                            Height="38" MinWidth="130" Padding="14,0" Margin="0,0,10,0"
-                            Style="{StaticResource DialogButton}" Click="OnExportRoleCardPdfClick" />
                     <Button Content="{DynamicResource HelpExportPdf}"
                             Height="38" MinWidth="110" Padding="14,0" Margin="0,0,10,0"
                             Style="{StaticResource DialogButton}" Click="OnExportPdfClick" />

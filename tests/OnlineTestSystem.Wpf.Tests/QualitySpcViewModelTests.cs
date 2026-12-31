@@ -131,7 +131,7 @@ public class QualitySpcViewModelTests(WpfDispatcherFixture ui)
             var stats = new QualityStatisticsService(factory);
             var spcService = new TrackedSpcService(factory);
             var vm = new QualityStatsViewModel(
-                repo, stats, null, null, null, null, null, spcService);
+                repo, stats, null, null, null, null, spcService);
 
             Assert.NotNull(vm.Spc);
             Assert.False(vm.Spc!.HasData);

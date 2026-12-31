@@ -26,18 +26,8 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _vm;
     private readonly IViewFactory _views;
-    private readonly SessionService _session;
-    private readonly LoginPreferencesService? _preferences;
     private readonly AuditLogger? _audit;
     private readonly ApplicationLifetimeService? _lifetime;
-
-    /// <summary>
-    /// 容器里注册了 <see cref="SessionService"/> 才启用登录/权限门禁。
-    /// 缺省（设计器、预览、单元测试自建的空容器）时退化为「不鉴权、不写审计」，
-    /// 避免构造期抛异常，也避免测试里弹模态登录框。
-    /// </summary>
-    private readonly bool _authEnabled;
-    private readonly DispatcherTimer _idleTimer;
     private bool _hasLoaded;
     private bool _placementRestored;
     private bool _allowClose;
@@ -54,7 +44,6 @@ public partial class MainWindow : Window
     private DeviceOpsViewModel? _opsVm;
     private DatabaseMaintenanceViewModel? _databaseMaintenanceVm;
     private QualityStatsViewModel? _qualityVm;
-    private UsersAuditViewModel? _usersVm;
 
     /// <summary>
     /// 兼容重载：老调用方（以及现有测试）传容器即可，内部包装成 <see cref="IViewFactory"/>。
@@ -69,26 +58,11 @@ public partial class MainWindow : Window
     {
         _vm = vm;
         _views = views;
-
-        // 只解析一次：AuthEnabled 也要看它是否注册，两次取值不能得出不同结论
-        var session = views.Session;
-        _session = session ?? new SessionService();
-        _authEnabled = session != null;
         _audit = views.Audit;
         _lifetime = views.Lifetime;
-        _preferences = views.Preferences;
         InitializeComponent();
         DataContext = vm;
 
-        // 空闲超时：每 30 秒检查一次，超时后锁定会话（敏感操作需重新登录）
-        _idleTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = TimeSpan.FromSeconds(30)
-        };
-        _idleTimer.Tick += (_, _) => CheckSessionTimeout();
-        if (_authEnabled) _idleTimer.Start();
-        PreviewMouseDown += (_, _) => _session.Touch();
-        PreviewKeyDown += (_, _) => _session.Touch();
         PreviewTextInput += OnPreviewTextInput;
         PreviewKeyDown += OnPreviewKeyDown;
 
@@ -109,8 +83,7 @@ public partial class MainWindow : Window
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning,
                     MessageBoxResult.No);
-                if (confirm != MessageBoxResult.Yes) return false;
-                return EnsurePermission(AppPermission.ResetStatistics);
+                return confirm == MessageBoxResult.Yes;
             }).Task;
 
         Loaded += (_, _) =>
@@ -120,7 +93,7 @@ public partial class MainWindow : Window
             if (ShowInTaskbar && Opacity > 0.5) RestoreWindowPlacement();
             UpdateMaximizeVisual();
             UpdateDisplayVisibility();
-            if (_preferences != null && !_preferences.LoadHasSeenOnboarding())
+            if (!App.LoadHasSeenOnboarding())
                 _vm.IsOnboardingVisible = true;
             FocusBarcodeInput();
         };
@@ -130,40 +103,7 @@ public partial class MainWindow : Window
 
         // 切换语言后，把各 VM 里用 C# 拼接的文案也刷一遍，避免中英混排。
         App.LanguageChanged += OnLanguageChanged;
-        if (_authEnabled) _session.Changed += OnSessionChanged;
-        Closed += (_, _) =>
-        {
-            App.LanguageChanged -= OnLanguageChanged;
-            if (_authEnabled) _session.Changed -= OnSessionChanged;
-        };
-
-    }
-
-    private void OnSessionChanged()
-    {
-        if (!Dispatcher.CheckAccess())
-        {
-            _ = Dispatcher.BeginInvoke(OnSessionChanged);
-            return;
-        }
-
-        if (_modelSettingsVm != null)
-        {
-            bool roleCanEditModels = !_authEnabled || RolePermissions.Has(_session.Role, AppPermission.EditModels);
-            _modelSettingsVm.CanEditModels = roleCanEditModels;
-            if (!roleCanEditModels && _modelSettingsVm.IsDirty)
-                _ = _modelSettingsVm.DiscardChangesAsync();
-        }
-
-        if (!_vm.CanAccessPage(_vm.CurrentPage) && !_vm.IsTesting)
-        {
-            if (_vm.CurrentPage == WorkbenchPage.SystemSettings && _systemSettingsVm is { IsDirty: true })
-            {
-                _ = _systemSettingsVm.DiscardChangesAsync();
-                App.ApplyLanguage(_systemSettingsVm.SelectedLanguage);
-            }
-            Navigate(WorkbenchPage.TestBench);
-        }
+        Closed += (_, _) => App.LanguageChanged -= OnLanguageChanged;
     }
 
     private void OnLanguageChanged(string language)
@@ -254,55 +194,6 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    private void CheckSessionTimeout()
-    {
-        if (!_authEnabled || !_session.IsExpired) return;
-
-        _session.Lock();
-        _ = _audit?.LogAsync(AuditActions.SessionTimeout, _session.UserName,
-            detail: $"idle over {_session.TimeoutMinutes} min");
-        UiNotifier.Info(Loc.T("AuthSessionLocked", "Session locked after inactivity. Sign in again for privileged actions."));
-    }
-
-    /// <summary>权限门禁：当前会话有权限直接放行，否则弹出登录框，登录后复核一次。</summary>
-    private bool EnsurePermission(AppPermission permission)
-    {
-        if (!_authEnabled || _session.Has(permission))
-        {
-            _session.Touch();
-            return true;
-        }
-
-        var accounts = _views.Accounts;
-        if (accounts == null) return false;
-        var login = new LoginWindow(accounts, _session) { Owner = this };
-        login.ShowDialog();
-        _session.Touch();
-
-        if (_session.Has(permission)) return true;
-
-        UiNotifier.Warning(Loc.T("AuthPermissionDenied", "The signed-in account is not allowed to do this."));
-        return false;
-    }
-
-    private bool EnsureAdminUnlocked() => EnsurePermission(AppPermission.EditSystemSettings);
-
-    private void OnAdminToggleClick(object sender, RoutedEventArgs e)
-    {
-        if (!_authEnabled) return;
-
-        // 用户胶囊：切换账号 / 解锁会话
-        var accounts = _views.Accounts;
-        if (accounts == null) return;
-        var login = new LoginWindow(accounts, _session) { Owner = this };
-        if (login.ShowDialog() == true && login.IsAuthenticated)
-        {
-            _session.Touch();
-            UiNotifier.Success(Loc.F("AuthSignedInAs", "Signed in as {0} ({1}).",
-                _session.DisplayName, _session.RoleName));
-        }
-    }
-
     private void OnAppearanceButtonClick(object sender, RoutedEventArgs e)
     {
         AppearancePopup.IsOpen = true;
@@ -337,13 +228,7 @@ public partial class MainWindow : Window
     private void OnOpenCurrentPageManualClick(object sender, RoutedEventArgs e)
     {
         HelpPopup.IsOpen = false;
-        HelpWindow.ShowOrActivate(this, (int)_vm.CurrentPage, _vm.CurrentRole);
-    }
-
-    private void OnOpenRoleCardClick(object sender, RoutedEventArgs e)
-    {
-        HelpPopup.IsOpen = false;
-        HelpWindow.ShowOrActivate(this, HelpWindow.GetRoleDocPageIndex(_vm.CurrentRole), _vm.CurrentRole);
+        HelpWindow.ShowOrActivate(this, (int)_vm.CurrentPage);
     }
 
     private void OnOpenShortcutsClick(object sender, RoutedEventArgs e)
@@ -363,18 +248,12 @@ public partial class MainWindow : Window
     private void OnDismissOnboardingClick(object sender, RoutedEventArgs e)
     {
         _vm.IsOnboardingVisible = false;
-        _preferences?.SaveHasSeenOnboarding(true);
-    }
-
-    private void OnExportRoleCardPdfClick(object sender, RoutedEventArgs e)
-    {
-        HelpPopup.IsOpen = false;
-        HelpWindow.ExportRoleQuickCardPdf(this, _vm.CurrentRole);
+        App.SaveHasSeenOnboarding(true);
     }
 
     private void OnTroubleshootHardwareClick(object sender, RoutedEventArgs e)
     {
-        HelpWindow.ShowOrActivate(this, HelpWindow.TroubleshootingPageIndex, _vm.CurrentRole);
+        HelpWindow.ShowOrActivate(this, HelpWindow.TroubleshootingPageIndex);
     }
 
     private void OnQuickSwitchModelClick(object sender, RoutedEventArgs e)
@@ -397,7 +276,6 @@ public partial class MainWindow : Window
         if (!_vm.CanSwitchPage) return;
         if (string.Equals(_vm.ActiveModel.ModelName, model.ModelName, StringComparison.OrdinalIgnoreCase))
             return;
-        if (!EnsurePermission(AppPermission.RunTest)) return;
 
         var confirm = UiNotifier.ShowDialog(
             this,
@@ -487,7 +365,6 @@ public partial class MainWindow : Window
     private async Task ReprintLastLabelAsync()
     {
         if (!_vm.CanPrintLastLabel || _vm.LastTestRecord is not { } record) return;
-        if (!EnsurePermission(AppPermission.PrintReport)) return;
 
         var printer = _views.LabelPrinter;
         var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
@@ -506,7 +383,6 @@ public partial class MainWindow : Window
     private void OnViewLastDetailClick(object sender, RoutedEventArgs e)
     {
         if (!_vm.CanViewLastDetail || _vm.LastTestRecord is not { } record) return;
-        if (!EnsurePermission(AppPermission.ViewHistory)) return;
 
         var repo = _views.Repository;
         var builder = _views.ReportBuilder;
@@ -584,7 +460,7 @@ public partial class MainWindow : Window
         switch (shortcut.Id)
         {
             case ShortcutIds.Help:
-                HelpWindow.ShowOrActivate(this, (int)_vm.CurrentPage, _vm.CurrentRole);
+                HelpWindow.ShowOrActivate(this, (int)_vm.CurrentPage);
                 break;
             case ShortcutIds.CheatSheet:
                 ShowShortcutsDialog();
@@ -661,7 +537,6 @@ public partial class MainWindow : Window
     {
         if (_vm.CurrentPage == target) return;
         if (!_vm.CanSwitchPage && target != WorkbenchPage.TestBench) return;
-        if (!_vm.CanAccessPage(target)) return;
 
         _switchingPage = true;
         try
@@ -698,15 +573,6 @@ public partial class MainWindow : Window
     private void OnGoFixClick(object sender, RoutedEventArgs e)
     {
         if (_vm.ConfigFixTarget is not { } target) return;
-
-        // 没权限就不要"跳过去但什么也改不了"：那比不跳更让人以为修好了。
-        if (!_vm.CanAccessPage(target.Page))
-        {
-            UiNotifier.Info(Loc.T(
-                "MsgGoFixNoPermission",
-                "You do not have permission to change this setting. Ask an administrator to fix it."));
-            return;
-        }
 
         if (_switchingPage) return;
         AsyncHandler.Run(() => GoToSectionAsync(target), Loc.T("ActGoToField", "Go to the setting"));
@@ -796,8 +662,6 @@ public partial class MainWindow : Window
             case WorkbenchPage.ModelSettings:
                 await EnsureModelSettingsLoadedAsync();
                 ModelSettingsPage.DataContext = _modelSettingsVm;
-                ModelSettingsPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.EditModels);
-                ModelSettingsPage.EnsureActivationUnlocked = () => EnsurePermission(AppPermission.RunTest);
                 // 走降级路径：配方被拒时只弹顶部告警条 + 暂停生产，不把异常抛进 async void 处理器
                 ModelSettingsPage.OnModelSettingsCommittedAsync = () => _vm.TryReloadConfigurationAsync();
                 break;
@@ -805,20 +669,7 @@ public partial class MainWindow : Window
             case WorkbenchPage.SystemSettings:
                 await EnsureSystemSettingsLoadedAsync();
                 SystemSettingsPage.DataContext = _systemSettingsVm;
-                SystemSettingsPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.EditSystemSettings);
                 SystemSettingsPage.ToggleThemeRequested = RequestThemeChangeAsync;
-                SystemSettingsPage.ChangePasswordRequested = () =>
-                {
-                    if (!_authEnabled) return;
-                    if (!_session.IsAuthenticated)
-                    {
-                        EnsurePermission(AppPermission.RunTest);
-                        return;
-                    }
-                    var accounts = _views.Accounts;
-                    if (accounts == null || _session.CurrentUser == null) return;
-                    new ChangePasswordWindow(accounts, _session.CurrentUser.Id) { Owner = this }.ShowDialog();
-                };
                 SystemSettingsPage.OnSettingsSavedAsync = async () =>
                 {
                     await _vm.TryReloadConfigurationAsync();
@@ -834,7 +685,6 @@ public partial class MainWindow : Window
             case WorkbenchPage.CalibrationDebug:
                 _calibVm ??= _views.Calibration;
                 _debugVm ??= _views.DeviceDebug;
-                CalibrationDebugPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.EditCalibration);
                 CalibrationDebugPage.BindViewModels(_calibVm, _debugVm);
                 double.TryParse(_vm.RtVoltage, out double liveV);
                 await _calibVm.LoadAsync(liveV, _vm.ActiveModel.RotateVol);
@@ -846,7 +696,6 @@ public partial class MainWindow : Window
             case WorkbenchPage.DeviceOps:
                 // 运维页不暂停监控：它本身就在看设备健康
                 _opsVm ??= _views.DeviceOps;
-                DeviceOpsPage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.Maintenance);
                 DeviceOpsPage.Bind(_opsVm);
                 await _opsVm.ActivateAsync();
                 break;
@@ -854,7 +703,6 @@ public partial class MainWindow : Window
             case WorkbenchPage.DatabaseMaintenance:
                 // 维护中心只读库/文件，不接管硬件；测试中由各命令自行拒绝执行。
                 _databaseMaintenanceVm ??= _views.DatabaseMaintenance;
-                DatabaseMaintenancePage.EnsureAdminUnlocked = () => EnsurePermission(AppPermission.Maintenance);
                 DatabaseMaintenancePage.Bind(_databaseMaintenanceVm);
                 await _databaseMaintenanceVm.ActivateAsync();
                 break;
@@ -865,12 +713,6 @@ public partial class MainWindow : Window
                 _qualityVm.DrilldownRequested = OpenQualityDrilldownAsync;
                 QualityPage.Bind(_qualityVm);
                 await _qualityVm.ActivateAsync();
-                break;
-
-            case WorkbenchPage.UsersAudit:
-                _usersVm ??= _views.UsersAudit;
-                UsersAuditPage.Bind(_usersVm);
-                await _usersVm.ActivateAsync();
                 break;
         }
 
@@ -940,7 +782,6 @@ public partial class MainWindow : Window
             WorkbenchPage.DeviceOps => DeviceOpsHost,
             WorkbenchPage.DatabaseMaintenance => DatabaseMaintenanceHost,
             WorkbenchPage.Quality => QualityHost,
-            WorkbenchPage.UsersAudit => UsersAuditHost,
             _ => null
         };
 
@@ -961,8 +802,6 @@ public partial class MainWindow : Window
             _modelSettingsVm = _views.ModelSettings;
             await _modelSettingsVm.LoadAsync();
         }
-
-        _modelSettingsVm.CanEditModels = !_authEnabled || RolePermissions.Has(_session.Role, AppPermission.EditModels);
     }
 
     private async Task EnsureSystemSettingsLoadedAsync()
@@ -1003,7 +842,6 @@ public partial class MainWindow : Window
 
         if (isModelPage)
         {
-            if (!EnsurePermission(AppPermission.EditModels)) return false;
             if (_modelSettingsVm == null) return false;
             if (!ModelSettingsPage.EnsureInputsValidForSave(out var message))
             {
@@ -1036,7 +874,6 @@ public partial class MainWindow : Window
         }
         else
         {
-            if (!EnsurePermission(AppPermission.EditSystemSettings)) return false;
             if (_systemSettingsVm == null) return false;
             if (!_systemSettingsVm.ValidatePortSettings(out var systemError))
             {
@@ -1130,7 +967,6 @@ public partial class MainWindow : Window
     private void OnNavDeviceOpsClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.DeviceOps);
     private void OnNavDatabaseMaintenanceClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.DatabaseMaintenance);
     private void OnNavQualityClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.Quality);
-    private void OnNavUsersAuditClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.UsersAudit);
 
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
@@ -1327,7 +1163,6 @@ public partial class MainWindow : Window
 
         _allowClose = true;
         App.LanguageChanged -= OnLanguageChanged;
-        _idleTimer.Stop();
         _ = Dispatcher.BeginInvoke(new Action(() =>
         {
             try { Close(); }

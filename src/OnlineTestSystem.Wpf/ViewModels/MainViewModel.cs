@@ -23,8 +23,7 @@ public enum WorkbenchPage
     SystemSettings,
     DeviceOps,
     DatabaseMaintenance,
-    Quality,
-    UsersAudit
+    Quality
 }
 
 public sealed record WorkflowStepItem(int Number, string Title, string State);
@@ -43,7 +42,6 @@ public partial class MainViewModel : ObservableObject
     private readonly OnlineTestRepository _repo;
     private readonly HardwareManager _hw;
     private readonly TestEngine _engine;
-    private readonly SessionService? _session;
     private readonly AuditLogger? _audit;
     private readonly TestResultCoordinator _results;
     private readonly TestRuntimeCoordinator _runtime;
@@ -263,9 +261,9 @@ public partial class MainViewModel : ObservableObject
             }
         }
 
-        // 操作员随记录冻结；补打报告不能把当前登录人当成当时的操作员。
-        _engine.CurrentOperatorUserName = _session?.UserName ?? string.Empty;
-        _engine.CurrentOperatorDisplayName = _session?.DisplayName ?? string.Empty;
+        // 操作员随记录冻结；单机模式统一记为本机身份。
+        _engine.CurrentOperatorUserName = LocalUser.UserName;
+        _engine.CurrentOperatorDisplayName = LocalUser.DisplayName;
         _engine.RequestStart();
     }
 
@@ -433,8 +431,8 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isWaitingPowerOff;
 
     public TestRecord? LastTestRecord => _lastTestRecord;
-    public bool CanPrintLastLabel => HasLastTest && !IsTesting && HasRolePermission(AppPermission.PrintReport);
-    public bool CanViewLastDetail => HasLastTest && !IsTesting && HasRolePermission(AppPermission.ViewHistory);
+    public bool CanPrintLastLabel => HasLastTest && !IsTesting;
+    public bool CanViewLastDetail => HasLastTest && !IsTesting;
 
     /// <summary>尚无产量时用「— / 待测试」代替 0%，避免被误读为真实良率。</summary>
     public bool HasTestStats => int.TryParse(TotalNum, out var n) && n > 0;
@@ -460,7 +458,6 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsDeviceOpsPage))]
     [NotifyPropertyChangedFor(nameof(IsDatabaseMaintenancePage))]
     [NotifyPropertyChangedFor(nameof(IsQualityPage))]
-    [NotifyPropertyChangedFor(nameof(IsUsersAuditPage))]
     private WorkbenchPage _currentPage = WorkbenchPage.TestBench;
 
     public bool IsTestBenchPage => CurrentPage == WorkbenchPage.TestBench;
@@ -471,51 +468,11 @@ public partial class MainViewModel : ObservableObject
     public bool IsDeviceOpsPage => CurrentPage == WorkbenchPage.DeviceOps;
     public bool IsDatabaseMaintenancePage => CurrentPage == WorkbenchPage.DatabaseMaintenance;
     public bool IsQualityPage => CurrentPage == WorkbenchPage.Quality;
-    public bool IsUsersAuditPage => CurrentPage == WorkbenchPage.UsersAudit;
-
-    public bool CanAccessTestBenchPage => true;
-    public bool CanAccessHistoryPage => HasRolePermission(AppPermission.ViewHistory);
-    public bool CanAccessModelSettingsPage => HasRolePermission(AppPermission.RunTest) || HasRolePermission(AppPermission.EditModels);
-    public bool CanAccessCalibrationDebugPage => HasRolePermission(AppPermission.EditCalibration);
-    public bool CanAccessSystemSettingsPage => HasRolePermission(AppPermission.EditSystemSettings);
-    public bool CanAccessDeviceOpsPage => HasRolePermission(AppPermission.Maintenance);
-    public bool CanAccessDatabaseMaintenancePage => HasRolePermission(AppPermission.Maintenance);
-    public bool CanAccessQualityPage => HasRolePermission(AppPermission.ViewQuality);
-    public bool CanAccessUsersAuditPage => _session == null
-        || RolePermissions.HasAny(_session.Role, AppPermission.ManageUsers | AppPermission.ViewAudit);
-
-    public bool ShowResetStatsButton => HasRolePermission(AppPermission.ResetStatistics);
-
-    public bool CanAccessPage(WorkbenchPage page) => page switch
-    {
-        WorkbenchPage.TestBench => CanAccessTestBenchPage,
-        WorkbenchPage.History => CanAccessHistoryPage,
-        WorkbenchPage.ModelSettings => CanAccessModelSettingsPage,
-        WorkbenchPage.CalibrationDebug => CanAccessCalibrationDebugPage,
-        WorkbenchPage.SystemSettings => CanAccessSystemSettingsPage,
-        WorkbenchPage.DeviceOps => CanAccessDeviceOpsPage,
-        WorkbenchPage.DatabaseMaintenance => CanAccessDatabaseMaintenancePage,
-        WorkbenchPage.Quality => CanAccessQualityPage,
-        WorkbenchPage.UsersAudit => CanAccessUsersAuditPage,
-        _ => false
-    };
-
-    private bool HasRolePermission(AppPermission permission)
-        => _session == null || RolePermissions.Has(_session.Role, permission);
 
     [ObservableProperty] private bool _isDarkTheme = App.IsDarkTheme;
 
-    /// <summary>当前登录用户与角色，供顶栏用户胶囊显示。</summary>
-    public string SessionUserText { get; private set; } = string.Empty;
-    public string SessionRoleText { get; private set; } = string.Empty;
-    public bool IsSessionLocked { get; private set; }
-
-    /// <summary>管理员权限是否已生效（由会话推导，兼容既有绑定）。</summary>
-    [ObservableProperty] private bool _isAdminUnlocked;
     [ObservableProperty] private string _currentLanguageLabel = "EN";
     [ObservableProperty] private bool _isOnboardingVisible;
-
-    public UserRole CurrentRole => _session?.Role ?? UserRole.Administrator;
 
     public ObservableCollection<VacuumModelSetting> QuickSwitchModels { get; } = new();
     public ObservableCollection<WorkflowStepItem> WorkflowSteps { get; } = new();
@@ -543,7 +500,6 @@ public partial class MainViewModel : ObservableObject
         TestEngine engine,
         LabelPrintService? labelPrinter = null,
         DeviceHealthMonitor? healthMonitor = null,
-        SessionService? session = null,
         AuditLogger? audit = null,
         PendingTestRecordStore? pendingStore = null,
         QualityAlertService? alertService = null,
@@ -555,7 +511,6 @@ public partial class MainViewModel : ObservableObject
         _repo = repo;
         _hw = hw;
         _engine = engine;
-        _session = session;
         _audit = audit;
         _runtime = runtime ?? new TestRuntimeCoordinator(repo, hw, engine, healthMonitor);
         _results = results ?? new TestResultCoordinator(repo, pendingStore, labelPrinter, alertService);
@@ -568,12 +523,6 @@ public partial class MainViewModel : ObservableObject
 
         if (_healthMonitor != null)
             _healthMonitor.HealthChanged += OnDeviceHealthChanged;
-
-        if (_session != null)
-        {
-            _session.Changed += RefreshSessionInfo;
-            RefreshSessionInfo();
-        }
 
         _hw.FrameLogged += msg => Log.Information("{HardwareFrame}", msg);
         _engine.LogMessage += msg => Log.Warning("{EngineLog}", msg);

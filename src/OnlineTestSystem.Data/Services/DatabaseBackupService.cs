@@ -52,18 +52,22 @@ public sealed class DatabaseBackupService
         return db.Database.GetDbConnection().DataSource ?? string.Empty;
     }
 
-    /// <summary>解析备份目录：配置为空时使用导出目录下的 Backup；相对路径按程序目录解析。</summary>
-    public static string ResolveDirectory(string? configured, string exportDirectory)
+    /// <summary>
+    /// 解析备份目录：配置为空时使用数据根目录下的 Backups；
+    /// 相对路径同样相对数据根目录解析，避免备份再跟着程序目录分叉。
+    /// </summary>
+    public static string ResolveDirectory(string? configured, string dataRoot)
     {
+        string root = string.IsNullOrWhiteSpace(dataRoot) ? AppContext.BaseDirectory : dataRoot.Trim();
         if (!string.IsNullOrWhiteSpace(configured))
         {
             string trimmed = configured.Trim();
             return Path.IsPathRooted(trimmed)
                 ? trimmed
-                : Path.Combine(AppContext.BaseDirectory, trimmed);
+                : Path.GetFullPath(Path.Combine(root, trimmed));
         }
 
-        return Path.Combine(exportDirectory, "Backup");
+        return Path.GetFullPath(Path.Combine(root, "Backups"));
     }
 
     /// <summary>

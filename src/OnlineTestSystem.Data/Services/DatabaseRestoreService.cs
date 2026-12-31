@@ -12,7 +12,6 @@ public sealed record RestoreVerificationResult(
     int ModelCount,
     int CalibrationCount,
     int AuditCount,
-    int UserCount,
     /// <summary>Error 的本地化资源键；界面用 <c>Loc.T(ErrorKey, Error)</c> 取文案。</summary>
     string? ErrorKey = null);
 
@@ -111,10 +110,9 @@ public sealed class DatabaseRestoreService
             int models = await db.VacuumSettings.CountAsync(ct);
             int calibrations = await db.CalibrationProfiles.CountAsync(ct);
             int audits = await db.AuditEntries.CountAsync(ct);
-            int users = await db.Users.CountAsync(ct);
 
             return new RestoreVerificationResult(
-                true, restoredPath, null, testRecords, models, calibrations, audits, users);
+                true, restoredPath, null, testRecords, models, calibrations, audits);
         }
         catch (Exception ex)
         {
@@ -273,5 +271,5 @@ public sealed class DatabaseRestoreService
         string errorFormat,
         params object[] args)
         => new(false, restoredPath, args.Length == 0 ? errorFormat : string.Format(errorFormat, args),
-            0, 0, 0, 0, 0, errorKey);
+            0, 0, 0, 0, errorKey);
 }

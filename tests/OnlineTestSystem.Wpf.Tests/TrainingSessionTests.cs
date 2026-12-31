@@ -12,10 +12,9 @@ namespace OnlineTestSystem.Wpf.Tests;
 /// <summary>
 /// 演练会话的契约。
 /// <para>
-/// 这里守的是最要命的两件事：
-/// ① 只有管理员能进（权限位 <see cref="AppPermission.TrainingMode"/>）；
-/// ② 进入后 <b>硬件真的切到了 Mock</b>，退出后 <b>真的回到数据库里的设置</b>——
-///    如果只改界面标志，演练就会在真实台架上跑出真实开关量，并让人以为"结果没落库所以没事"。
+/// 单机模式不再有角色权限限制（原仅管理员可进）；这里守的是最要命的一件事：
+/// 进入后 <b>硬件真的切到了 Mock</b>，退出后 <b>真的回到数据库里的设置</b>——
+/// 如果只改界面标志，演练就会在真实台架上跑出真实开关量，并让人以为"结果没落库所以没事"。
 /// </para>
 /// </summary>
 [Collection(WpfCollection.Name)]
@@ -23,14 +22,6 @@ public class TrainingSessionTests(WpfDispatcherFixture ui) : IDisposable
 {
     private readonly WpfDispatcherFixture _ui = ui;
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"ots_training_{Guid.NewGuid():N}");
-
-    [Fact]
-    public void TrainingModePermission_BelongsToAdministratorOnly()
-    {
-        Assert.True(RolePermissions.Has(UserRole.Administrator, AppPermission.TrainingMode));
-        Assert.False(RolePermissions.Has(UserRole.Inspector, AppPermission.TrainingMode));
-        Assert.False(RolePermissions.Has(UserRole.Operator, AppPermission.TrainingMode));
-    }
 
     [Fact]
     public void Session_IsIdempotent_AndClearsStateOnExit()

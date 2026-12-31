@@ -412,7 +412,6 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(OverallVerdictText));
         RefreshReleaseLocalization();
         NotifyOperatorStateChanged();
-        RefreshSessionInfo();
     }
 
     partial void OnBarcodeInputChanged(string value)
@@ -461,61 +460,6 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(BarcodeStatusText));
         OnPropertyChanged(nameof(ResultPersistenceText));
     }
-
-    /// <summary>会话变化（登录/切换/锁定）后刷新顶栏用户信息与管理员标记。</summary>
-    public void RefreshSessionInfo()
-    {
-        if (_session == null)
-        {
-            SessionUserText = Loc.T("RoleOperator", "Operator");
-            SessionRoleText = string.Empty;
-            IsSessionLocked = false;
-            OnPropertyChanged(nameof(SessionUserText));
-            OnPropertyChanged(nameof(SessionRoleText));
-            OnPropertyChanged(nameof(IsSessionLocked));
-            return;
-        }
-
-        string roleLabel = RoleLabel(_session.Role);
-        string display = _session.IsAuthenticated ? _session.DisplayName : Loc.T("RoleOperator", "Operator");
-
-        // 显示名与角色名相同时（例如播种的 admin）改用账号名，避免顶栏出现「Administrator · Administrator」
-        SessionUserText = _session.IsAuthenticated
-                          && string.Equals(display, roleLabel, StringComparison.OrdinalIgnoreCase)
-            ? _session.UserName
-            : display;
-        SessionRoleText = roleLabel;
-        IsSessionLocked = _session.IsLocked;
-        IsAdminUnlocked = _session.Has(AppPermission.EditSystemSettings);
-
-        OnPropertyChanged(nameof(SessionUserText));
-        OnPropertyChanged(nameof(SessionRoleText));
-        OnPropertyChanged(nameof(IsSessionLocked));
-        NotifyRoleVisibilityChanged();
-    }
-
-    private void NotifyRoleVisibilityChanged()
-    {
-        OnPropertyChanged(nameof(CanAccessTestBenchPage));
-        OnPropertyChanged(nameof(CanAccessHistoryPage));
-        OnPropertyChanged(nameof(CanAccessModelSettingsPage));
-        OnPropertyChanged(nameof(CanAccessCalibrationDebugPage));
-        OnPropertyChanged(nameof(CanAccessSystemSettingsPage));
-        OnPropertyChanged(nameof(CanAccessDeviceOpsPage));
-        OnPropertyChanged(nameof(CanAccessDatabaseMaintenancePage));
-        OnPropertyChanged(nameof(CanAccessQualityPage));
-        OnPropertyChanged(nameof(CanAccessUsersAuditPage));
-        OnPropertyChanged(nameof(ShowResetStatsButton));
-        OnPropertyChanged(nameof(CanPrintLastLabel));
-        OnPropertyChanged(nameof(CanViewLastDetail));
-    }
-
-    private static string RoleLabel(UserRole role) => role switch
-    {
-        UserRole.Administrator => Loc.T("RoleAdministrator", "Administrator"),
-        UserRole.Inspector => Loc.T("RoleInspector", "Inspector"),
-        _ => Loc.T("RoleOperator", "Operator")
-    };
 
     public void RefreshWorkflowSteps(int activeStepIndex, TestPhase phase, JudgementStatus overallStatus)
     {

@@ -29,9 +29,7 @@ public class DisabledHintCoverageTests
     /// </summary>
     private static readonly (string File, string Hint, string Reason)[] Exemptions =
     {
-        ("UsersAuditPageView.xaml", "BtnCancel",
-            "新增账号表单只有在有管理权限时才能打开，祖先的 CanManageUsers 约束不会真正禁用；" +
-            "且『取消』语义自解释，加提示反而制造噪音。")
+        // 原用户与审计页已随账号体系移除，目前没有需要豁免的按钮。
     };
 
     [Fact]

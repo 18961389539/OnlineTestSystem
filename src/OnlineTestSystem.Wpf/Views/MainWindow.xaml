@@ -148,52 +148,8 @@
                     <!-- 硬件连接状态不再占用顶栏：主测试台保留可操作的红色告警条，设置/运维页各有端口/设备状态，
                          这样 1024 宽度下标题栏不会被长文案撑出窗口。 -->
 
-                    <!-- 组 2/3：用户操作（账号 / 语言 / 主题） -->
+                    <!-- 组 2/3：语言 / 主题（单机模式不再显示账号胶囊） -->
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                    <Button Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0"
-                            controls:ToolTipAssistant.Title="{DynamicResource TipHeaderAccountTitle}"
-                            controls:ToolTipAssistant.Detail="{DynamicResource AuthSwitchUserTip}"
-                            Click="OnAdminToggleClick">
-                        <StackPanel Orientation="Horizontal">
-                            <Path Width="12" Height="12" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center">
-                                <Path.Style>
-                                    <Style TargetType="Path">
-                                        <Setter Property="Data" Value="{DynamicResource Icon.Lock}" />
-                                        <Setter Property="Fill" Value="{DynamicResource Brush.TextMuted}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsAdminUnlocked}" Value="True">
-                                                <Setter Property="Data" Value="{DynamicResource Icon.LockOpen}" />
-                                                <Setter Property="Fill" Value="{DynamicResource Brush.AdminAccent}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsSessionLocked}" Value="True">
-                                                <Setter Property="Data" Value="{DynamicResource Icon.Lock}" />
-                                                <Setter Property="Fill" Value="{DynamicResource Brush.Warning}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Path.Style>
-                            </Path>
-                            <TextBlock Text="{Binding SessionUserText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextPrimary}" />
-                            <TextBlock Text=" · " FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextMuted}" />
-                            <TextBlock Text="{Binding SessionRoleText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       VerticalAlignment="Center">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsAdminUnlocked}" Value="True">
-                                                <Setter Property="Foreground" Value="{DynamicResource Brush.AdminAccent}" />
-                                                <Setter Property="FontWeight" Value="SemiBold" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </StackPanel>
-                    </Button>
-
                     <Button x:Name="AppearanceButton" Style="{StaticResource HeaderPillButton}" Margin="0,0,6,0"
                             controls:ToolTipAssistant.Title="{DynamicResource AppearanceTitle}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipHeaderAppearanceDetail}"
@@ -285,17 +241,13 @@
                                 <Button Content="{DynamicResource HelpOpenCurrentPage}" Height="32" Margin="0,0,0,6"
                                         HorizontalContentAlignment="Left" Padding="10,0"
                                         Style="{StaticResource DialogButton}" Click="OnOpenCurrentPageManualClick" />
-                                <Button Content="{DynamicResource HelpOpenRoleCard}" Height="32" Margin="0,0,0,6"
-                                        HorizontalContentAlignment="Left" Padding="10,0"
-                                        Style="{StaticResource DialogButton}" Click="OnOpenRoleCardClick" />
                                 <Button Content="{DynamicResource HelpOpenShortcuts}" Height="32" Margin="0,0,0,6"
                                         HorizontalContentAlignment="Left" Padding="10,0"
                                         Style="{StaticResource DialogButton}" Click="OnOpenShortcutsClick" />
                                 <Button Content="{DynamicResource HelpShowOnboarding}" Height="32"
                                         HorizontalContentAlignment="Left" Padding="10,0"
                                         Style="{StaticResource DialogButton}" Click="OnShowOnboardingClick" />
-                                <!-- 演练入口只对管理员可见（权限位 TrainingMode）：
-                                     它会让界面看起来"在正常测试"却不产生任何真实记录。 -->
+                                <!-- 演练入口：会让界面看起来"在正常测试"却不产生任何真实记录，测试中/演练中隐藏。 -->
                                 <Button Content="{DynamicResource HelpStartTraining}" Height="32" Margin="0,6,0,0"
                                         HorizontalContentAlignment="Left" Padding="10,0"
                                         Style="{StaticResource DialogButton}"
@@ -303,10 +255,6 @@
                                         controls:ToolTipAssistant.Title="{DynamicResource HelpStartTraining}"
                                         controls:ToolTipAssistant.Detail="{DynamicResource TipStartTrainingDetail}"
                                         Click="OnStartTrainingClick" />
-                                <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,8,0,8" />
-                                <Button Content="{DynamicResource HelpExportRoleCard}" Height="32"
-                                        HorizontalContentAlignment="Left" Padding="10,0"
-                                        Style="{StaticResource DialogButton}" Click="OnExportRoleCardPdfClick" />
                             </StackPanel>
                         </Border>
                     </Popup>
@@ -428,7 +376,6 @@
                     <Button x:Name="NavHistoryButton" Style="{StaticResource NavRailButtonStyle}"
                             Tag="{Binding IsHistoryPage}"
                             IsEnabled="{Binding CanSwitchPage}"
-                            Visibility="{Binding CanAccessHistoryPage, Converter={StaticResource BoolToVisibilityConverter}}"
                             Click="OnNavHistoryClick"
                             controls:ToolTipAssistant.Title="{DynamicResource NavHistory}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipNavHistoryDetail}">
@@ -444,7 +391,6 @@
                     <Button x:Name="NavModelSettingsButton" Style="{StaticResource NavRailButtonStyle}"
                             Tag="{Binding IsModelSettingsPage}"
                             IsEnabled="{Binding CanSwitchPage}"
-                            Visibility="{Binding CanAccessModelSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}"
                             Click="OnNavModelSettingsClick"
                             controls:ToolTipAssistant.Title="{DynamicResource NavModels}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipNavModelsDetail}">
@@ -460,7 +406,6 @@
                     <Button x:Name="NavCalibrationDebugButton" Style="{StaticResource NavRailButtonStyle}"
                             Tag="{Binding IsCalibrationDebugPage}"
                             IsEnabled="{Binding CanSwitchPage}"
-                            Visibility="{Binding CanAccessCalibrationDebugPage, Converter={StaticResource BoolToVisibilityConverter}}"
                             Click="OnNavCalibrationDebugClick"
                             controls:ToolTipAssistant.Title="{DynamicResource NavDebugShort}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipNavCalibrationDetail}">
@@ -476,7 +421,6 @@
                     <Button x:Name="NavSystemSettingsButton" Style="{StaticResource NavRailButtonStyle}"
                             Tag="{Binding IsSystemSettingsPage}"
                             IsEnabled="{Binding CanSwitchPage}"
-                            Visibility="{Binding CanAccessSystemSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}"
                             Click="OnNavSystemSettingsClick"
                             controls:ToolTipAssistant.Title="{DynamicResource NavSystemShort}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipNavSystemDetail}">
@@ -492,7 +436,6 @@
                     <Button x:Name="NavDeviceOpsButton" Style="{StaticResource NavRailButtonStyle}"
                             Tag="{Binding IsDeviceOpsPage}"
                             IsEnabled="{Binding CanSwitchPage}"
-                            Visibility="{Binding CanAccessDeviceOpsPage, Converter={StaticResource BoolToVisibilityConverter}}"
                             Click="OnNavDeviceOpsClick"
                             controls:ToolTipAssistant.Title="{DynamicResource NavDeviceOps}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipNavDeviceOpsDetail}">
@@ -508,7 +451,6 @@
                     <Button x:Name="NavDatabaseMaintenanceButton" Style="{StaticResource NavRailButtonStyle}"
                             Tag="{Binding IsDatabaseMaintenancePage}"
                             IsEnabled="{Binding CanSwitchPage}"
-                            Visibility="{Binding CanAccessDatabaseMaintenancePage, Converter={StaticResource BoolToVisibilityConverter}}"
                             Click="OnNavDatabaseMaintenanceClick"
                             controls:ToolTipAssistant.Title="{DynamicResource NavDatabaseMaintenance}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipNavDatabaseMaintenanceDetail}">
@@ -526,7 +468,6 @@
                     <Button x:Name="NavQualityButton" Style="{StaticResource NavRailButtonStyle}"
                             Tag="{Binding IsQualityPage}"
                             IsEnabled="{Binding CanSwitchPage}"
-                            Visibility="{Binding CanAccessQualityPage, Converter={StaticResource BoolToVisibilityConverter}}"
                             Click="OnNavQualityClick"
                             controls:ToolTipAssistant.Title="{DynamicResource NavQuality}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipNavQualityDetail}">
@@ -539,21 +480,6 @@
                         </StackPanel>
                     </Button>
 
-                    <Button x:Name="NavUsersAuditButton" Style="{StaticResource NavRailButtonStyle}"
-                            Tag="{Binding IsUsersAuditPage}"
-                            IsEnabled="{Binding CanSwitchPage}"
-                            Visibility="{Binding CanAccessUsersAuditPage, Converter={StaticResource BoolToVisibilityConverter}}"
-                            Click="OnNavUsersAuditClick"
-                            controls:ToolTipAssistant.Title="{DynamicResource NavUsers}"
-                            controls:ToolTipAssistant.Detail="{DynamicResource TipNavUsersDetail}">
-                        <StackPanel>
-                            <Path Data="{DynamicResource Icon.Users}" Width="20" Height="20" Stretch="Uniform"
-                                  HorizontalAlignment="Center"
-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-                            <TextBlock Text="{DynamicResource NavUsers}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
                     </StackPanel>
                 </ScrollViewer>
             </Border>
@@ -579,8 +505,6 @@
                                 Visibility="{Binding IsOnboardingVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                             <DockPanel>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                                    <Button Content="{DynamicResource BtnViewRoleCard}" Height="28" Padding="10,0" Margin="0,0,6,0"
-                                            Style="{StaticResource DialogButton}" Click="OnOpenRoleCardClick" />
                                     <Button x:Name="BtnDismissOnboarding" Content="{DynamicResource BtnDismissOnboarding}"
                                             Height="28" Padding="10,0" Style="{StaticResource DialogPrimaryButton}"
                                             Click="OnDismissOnboardingClick" />
@@ -624,7 +548,6 @@
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnGoDebug}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipNavCalibrationDetail}"
                                             IsEnabled="{Binding CanSwitchPage}"
-                                            Visibility="{Binding CanAccessCalibrationDebugPage, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Click="OnNavCalibrationDebugClick" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -852,7 +775,6 @@
                                                     FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                     Style="{StaticResource DialogButton}"
                                                     IsEnabled="{Binding CanSwitchPage}"
-                                                    Visibility="{Binding CanAccessModelSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}"
                                                     controls:ToolTipAssistant.Title="{DynamicResource BtnSwitchModel}"
                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipQuickSwitchModelDetail}"
                                                     Click="OnQuickSwitchModelClick" />
@@ -1721,7 +1643,6 @@
                                         <Button x:Name="BtnResetStats" HorizontalAlignment="Right" Content="{DynamicResource BtnReset}"
                                                 Style="{StaticResource DialogButton}" Height="26" Padding="10,0"
                                                 IsEnabled="{Binding CanResetStats}"
-                                                Visibility="{Binding ShowResetStatsButton, Converter={StaticResource BoolToVisibilityConverter}}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource BtnReset}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipTestBenchResetDetail}"
                                                 Command="{Binding ResetStatsCommand}" />
@@ -1845,12 +1766,6 @@
                 <Grid x:Name="QualityHost" Margin="14,10"
                       Visibility="{Binding IsQualityPage, Converter={StaticResource BoolToVisibilityConverter}}">
                     <pages:QualityStatsPageView x:Name="QualityPage" />
-                </Grid>
-
-                <!-- 8. 用户与审计页 -->
-                <Grid x:Name="UsersAuditHost" Margin="14,10"
-                      Visibility="{Binding IsUsersAuditPage, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <pages:UsersAuditPageView x:Name="UsersAuditPage" />
                 </Grid>
 
                     <!-- 非阻塞轻提示 Toast 容器：放右下角，避免遮挡页头操作按钮 -->

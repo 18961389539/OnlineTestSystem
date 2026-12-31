@@ -39,7 +39,7 @@
                                  Title="{DynamicResource NavDatabaseMaintenance}"
                                  Subtitle="{DynamicResource DbMaintSubtitle}"
                                  GuideBody="{DynamicResource GuideDatabaseMaintenanceBody}"
-                                 GuidePageIndex="8">
+                                 GuidePageIndex="7">
             <controls:PageHeaderView.Actions>
                 <Button Height="36" Padding="14,0" Style="{StaticResource DialogButton}"
                         controls:ToolTipAssistant.Title="{DynamicResource BtnRefresh}"

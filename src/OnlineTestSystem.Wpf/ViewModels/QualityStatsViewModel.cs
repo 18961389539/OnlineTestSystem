@@ -131,7 +131,6 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     private readonly OnlineTestRepository _repo;
     private readonly QualityStatisticsService _service;
     private readonly QualityAlertService? _alertService;
-    private readonly SessionService? _session;
     private readonly AuditLogger? _audit;
     private QualitySummary? _summary;
     private IReadOnlyList<QualityAlert> _alerts = Array.Empty<QualityAlert>();
@@ -274,7 +273,6 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         OnlineTestRepository repo,
         QualityStatisticsService service,
         QualityAlertService? alertService,
-        SessionService? session = null,
         AuditLogger? audit = null,
         QualityInsightService? insightService = null,
         QualityAdvancedAnalysisService? advancedService = null,
@@ -283,7 +281,6 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         _repo = repo;
         _service = service;
         _alertService = alertService;
-        _session = session;
         _audit = audit;
         Insights = insightService != null ? new QualityInsightsViewModel(insightService) : null;
         Advanced = advancedService != null ? new QualityAdvancedViewModel(advancedService) : null;

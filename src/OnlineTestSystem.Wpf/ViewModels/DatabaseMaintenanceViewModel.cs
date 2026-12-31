@@ -44,7 +44,6 @@ public partial class DatabaseMaintenanceViewModel : ObservableObject
     private readonly TestEngine _engine;
     private readonly AuditLogger? _audit;
 
-    public Func<bool>? EnsureAdminUnlocked { get; set; }
 
     public ObservableCollection<BackupFileItem> Backups { get; } = new();
     public ObservableCollection<ArchiveManifestEntry> Archives { get; } = new();
@@ -218,7 +217,6 @@ public partial class DatabaseMaintenanceViewModel : ObservableObject
     [RelayCommand]
     private async Task BackupNowAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (_engine.IsTesting)
         {
             UiNotifier.Warning(Loc.T("MsgBackupTesting", "Cannot back up while a test is running."));
@@ -265,7 +263,6 @@ public partial class DatabaseMaintenanceViewModel : ObservableObject
     [RelayCommand]
     private async Task VerifySelectedBackupAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (_restore == null)
         {
             UiNotifier.Warning(Loc.T("MsgRestoreUnavailable", "Restore verification is not available."));
@@ -292,9 +289,9 @@ public partial class DatabaseMaintenanceViewModel : ObservableObject
                 null,
                 result.Success
                     ? Loc.F("MsgRestoreVerifyOk",
-                        "Restore verified: {0}\n\nTest records: {1}\nModels: {2}\nCalibrations: {3}\nAudit entries: {4}\nUsers: {5}\n\nRestored copy:\n{6}\n\nThe production database was not modified.",
+                        "Restore verified: {0}\n\nTest records: {1}\nModels: {2}\nCalibrations: {3}\nAudit entries: {4}\n\nRestored copy:\n{5}\n\nThe production database was not modified.",
                         Path.GetFileName(SelectedBackup.FullPath), result.TestRecordCount, result.ModelCount,
-                        result.CalibrationCount, result.AuditCount, result.UserCount, result.RestoredPath)
+                        result.CalibrationCount, result.AuditCount, result.RestoredPath)
                     : Loc.F("MsgRestoreVerifyFail",
                         "Restore verification failed for {0}.\n\nReason: {1}\n\nProduction database was not modified.",
                         Path.GetFileName(SelectedBackup.FullPath),
@@ -321,7 +318,6 @@ public partial class DatabaseMaintenanceViewModel : ObservableObject
     [RelayCommand]
     private async Task IntegrityCheckAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
 
         IsBusy = true;
         try
@@ -359,7 +355,6 @@ public partial class DatabaseMaintenanceViewModel : ObservableObject
     [RelayCommand]
     private async Task PreviewCleanupAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
 
         var settings = await _repo.GetRuntimeSettingsAsync();
         var candidates = DatabaseBackupService.ListBackups(GetBackupDirectory())
@@ -386,7 +381,6 @@ public partial class DatabaseMaintenanceViewModel : ObservableObject
     [RelayCommand]
     private async Task ExecuteCleanupAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (CleanupCandidates.Count == 0)
         {
             UiNotifier.Info(Loc.T("MsgCleanupPreviewFirst", "Preview the cleanup first."));
@@ -429,7 +423,6 @@ public partial class DatabaseMaintenanceViewModel : ObservableObject
     [RelayCommand]
     private async Task PreviewArchiveAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (SelectedArchiveMonth == null) return;
 
         var preview = await _archive.PreviewMonthAsync(SelectedArchiveMonth.MonthStart);
@@ -449,7 +442,6 @@ public partial class DatabaseMaintenanceViewModel : ObservableObject
     [RelayCommand]
     private async Task ExecuteArchiveAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (SelectedArchiveMonth == null) return;
         if (_engine.IsTesting)
         {
@@ -525,7 +517,6 @@ public partial class DatabaseMaintenanceViewModel : ObservableObject
     [RelayCommand]
     private async Task PreviewRestoreRangeAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (SelectedArchive == null)
         {
             UiNotifier.Info(Loc.T("MsgSelectArchive", "Select an archive first."));
@@ -544,7 +535,6 @@ public partial class DatabaseMaintenanceViewModel : ObservableObject
     [RelayCommand]
     private async Task ExecuteRestoreRangeAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
         if (SelectedArchive == null) return;
         if (_lastRestorePreview == null)
         {
@@ -589,7 +579,6 @@ public partial class DatabaseMaintenanceViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveAutoBackupSettingsAsync()
     {
-        if (EnsureAdminUnlocked != null && !EnsureAdminUnlocked()) return;
 
         var settings = await _repo.GetRuntimeSettingsAsync();
         var before = new
@@ -652,7 +641,7 @@ public partial class DatabaseMaintenanceViewModel : ObservableObject
     }
 
     private string GetBackupDirectory()
-        => DatabaseBackupService.ResolveDirectory(BackupDirectory, App.ExportDirectory);
+        => DatabaseBackupService.ResolveDirectory(BackupDirectory, App.DataRoot);
 
     private static string GetRestoreDirectory()
         => Path.Combine(App.ExportDirectory, "RestoreDrill");

@@ -17,7 +17,6 @@ public partial class ReportCenterWindow : Window
 {
     private readonly ProfessionalReportService _reportService;
     private readonly ProfessionalPdfReportGenerator _generator;
-    private readonly SessionService _session;
     private readonly AuditLogger? _audit;
     private readonly TestRecord? _initialRecord;
     private readonly ObservableCollection<AcceptanceEditRow> _acceptanceRows = new();
@@ -25,7 +24,6 @@ public partial class ReportCenterWindow : Window
     public ReportCenterWindow(
         ProfessionalReportService reportService,
         ProfessionalPdfReportGenerator generator,
-        SessionService session,
         AuditLogger? audit = null,
         TestRecord? initialRecord = null,
         ReportTemplateKind initialKind = ReportTemplateKind.SingleUnitInspection)
@@ -34,7 +32,6 @@ public partial class ReportCenterWindow : Window
 
         _reportService = reportService;
         _generator = generator;
-        _session = session;
         _audit = audit;
         _initialRecord = initialRecord;
 
@@ -168,7 +165,7 @@ public partial class ReportCenterWindow : Window
 
             var texts = ReportTextsProvider.Create();
             var labels = ProfessionalReportLabelsProvider.Create();
-            var data = await _reportService.BuildAsync(request, texts, _session.DisplayName);
+            var data = await _reportService.BuildAsync(request, texts, LocalUser.DisplayName);
             data = data with { ReviewerName = ReviewerBox.Text.Trim() };
 
             string exportRoot = string.IsNullOrWhiteSpace(App.ExportDirectory)
