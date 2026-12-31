@@ -160,6 +160,49 @@ public class SnapshotRefreshViewModelTests(WpfDispatcherFixture ui)
             Assert.Equal(1, counts.GetValueOrDefault(nameof(vm.NgReasonText)));
         });
 
+    /// <summary>
+    /// 主界面环境降级提示：原因码必须显示为本地化短语（未配置环境传感器），
+    /// 不能出现 SensorNotConfigured；未知原因码回退到质量等级文案。
+    /// </summary>
+    [Fact]
+    public Task EnvironmentFallbackHint_ShowsLocalizedReason_NotInternalCode()
+        => ui.RunAsync(async () =>
+        {
+            var (vm, _, _) = await CreateViewModelAsync();
+
+            var fallback = new EnvironmentReading(
+                20, 60, 101.3, "Default", EnvironmentDataQuality.Default,
+                FallbackReason: EnvironmentReasonCodes.SensorNotConfigured);
+            vm.OnSnapshotUpdated(new TestSnapshot
+            {
+                Phase = TestPhase.WaitingStart,
+                Environment = fallback,
+                LiveRevision = 1
+            });
+            await FlushUiAsync();
+
+            Assert.True(vm.IsEnvironmentFallback);
+            Assert.Equal("默认环境值参与计算（未配置环境传感器）", vm.EnvironmentQualityHint);
+            Assert.DoesNotContain(EnvironmentReasonCodes.SensorNotConfigured, vm.EnvironmentQualityHint);
+
+            // 未知/未来新增的原因码也不能把内部字符串带到界面：回退到质量等级文案。
+            var mixedUnknown = fallback with
+            {
+                Quality = EnvironmentDataQuality.Mixed,
+                FallbackReason = "FutureInternalCode"
+            };
+            vm.OnSnapshotUpdated(new TestSnapshot
+            {
+                Phase = TestPhase.WaitingStart,
+                Environment = mixedUnknown,
+                LiveRevision = 2
+            });
+            await FlushUiAsync();
+
+            Assert.DoesNotContain("FutureInternalCode", vm.EnvironmentQualityHint);
+            Assert.Equal("默认环境值参与计算（传感器与默认值混合）", vm.EnvironmentQualityHint);
+        });
+
     [Fact]
     public Task DuplicateLiveContent_DoesNotRescheduleUiOrAdvanceAppliedRevision()
         => ui.RunAsync(async () =>

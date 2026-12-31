@@ -2382,6 +2382,19 @@ Open file now?</sys:String>
 
     <!-- ===== Environment data policy (v3.7) ===== -->
     <sys:String x:Key="TxtEnvFallbackActive">Default environment values used in calculation ({0})</sys:String>
+    <!-- Operator-facing text for environment fallback reason codes / quality levels; internal codes stay in logs and snapshots. -->
+    <sys:String x:Key="EnvReasonSensorNotConfigured">environment sensor not configured</sys:String>
+    <sys:String x:Key="EnvReasonSensorDisconnected">environment sensor disconnected</sys:String>
+    <sys:String x:Key="EnvReasonSensorReadFailed">environment sensor read failed</sys:String>
+    <sys:String x:Key="EnvReasonSensorInvalid">invalid environment sensor data</sys:String>
+    <sys:String x:Key="EnvReasonOutOfRange">measured environment out of allowed range</sys:String>
+    <sys:String x:Key="EnvReasonPartialFallback">some environment values use defaults</sys:String>
+    <sys:String x:Key="EnvReasonMockMode">simulated environment data</sys:String>
+    <sys:String x:Key="EnvQualityMeasured">Sensor measured</sys:String>
+    <sys:String x:Key="EnvQualityMock">Simulated</sys:String>
+    <sys:String x:Key="EnvQualityMixed">Mixed sensor and defaults</sys:String>
+    <sys:String x:Key="EnvQualityDefault">Configured defaults</sys:String>
+    <sys:String x:Key="EnvQualityInvalid">Invalid</sys:String>
     <sys:String x:Key="LblEnvPolicy">Environment policy</sys:String>
     <sys:String x:Key="TipEnvPolicyDetail">How invalid environment data is handled: Strict blocks formal tests; Production follows the recipe requirement; Engineering allows defaults with explicit marking. Mock hardware automatically runs in Simulation mode.</sys:String>
     <sys:String x:Key="EnvPolicyStrict">Strict (block invalid environment)</sys:String>

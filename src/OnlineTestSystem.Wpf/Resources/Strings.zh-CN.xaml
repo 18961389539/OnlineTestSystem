@@ -2382,6 +2382,19 @@
 
     <!-- ===== 环境数据处理策略（v3.7）===== -->
     <sys:String x:Key="TxtEnvFallbackActive">默认环境值参与计算（{0}）</sys:String>
+    <!-- 环境替代原因码 / 质量等级的操作员文案：界面只显示这些短语，内部英文码只留在日志与快照诊断里 -->
+    <sys:String x:Key="EnvReasonSensorNotConfigured">未配置环境传感器</sys:String>
+    <sys:String x:Key="EnvReasonSensorDisconnected">环境传感器未连接</sys:String>
+    <sys:String x:Key="EnvReasonSensorReadFailed">环境传感器读取失败</sys:String>
+    <sys:String x:Key="EnvReasonSensorInvalid">环境传感器数据无效</sys:String>
+    <sys:String x:Key="EnvReasonOutOfRange">实测环境超出允许范围</sys:String>
+    <sys:String x:Key="EnvReasonPartialFallback">部分环境值使用默认值</sys:String>
+    <sys:String x:Key="EnvReasonMockMode">模拟环境数据</sys:String>
+    <sys:String x:Key="EnvQualityMeasured">传感器实测</sys:String>
+    <sys:String x:Key="EnvQualityMock">模拟数据</sys:String>
+    <sys:String x:Key="EnvQualityMixed">传感器与默认值混合</sys:String>
+    <sys:String x:Key="EnvQualityDefault">配置默认值</sys:String>
+    <sys:String x:Key="EnvQualityInvalid">数据无效</sys:String>
     <sys:String x:Key="LblEnvPolicy">环境处理策略</sys:String>
     <sys:String x:Key="TipEnvPolicyDetail">选择环境数据无效时的处理方式：严格模式禁止正式测试；生产模式按配方环境要求决定；工程模式允许默认值但记录和报告会明确标记。Mock 仿真硬件自动按模拟模式处理。</sys:String>
     <sys:String x:Key="EnvPolicyStrict">严格模式（无效环境禁止测试）</sys:String>

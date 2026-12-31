@@ -2376,6 +2376,19 @@
 
     <!-- ===== Umgebungsdaten-Strategie (v3.7) ===== -->
     <sys:String x:Key="TxtEnvFallbackActive">Standard-Umgebungswerte in Berechnung verwendet ({0})</sys:String>
+    <!-- Bedienertexte für Umgebungs-Ersatzgründe / Qualitätsstufen; interne Codes bleiben in Logs und Snapshots. -->
+    <sys:String x:Key="EnvReasonSensorNotConfigured">Umgebungssensor nicht konfiguriert</sys:String>
+    <sys:String x:Key="EnvReasonSensorDisconnected">Umgebungssensor nicht angeschlossen</sys:String>
+    <sys:String x:Key="EnvReasonSensorReadFailed">Lesefehler am Umgebungssensor</sys:String>
+    <sys:String x:Key="EnvReasonSensorInvalid">Ungültige Umgebungssensordaten</sys:String>
+    <sys:String x:Key="EnvReasonOutOfRange">Gemessene Umgebung außerhalb des zulässigen Bereichs</sys:String>
+    <sys:String x:Key="EnvReasonPartialFallback">Teilweise Standardwerte für Umgebung verwendet</sys:String>
+    <sys:String x:Key="EnvReasonMockMode">Simulierte Umgebungsdaten</sys:String>
+    <sys:String x:Key="EnvQualityMeasured">Sensor gemessen</sys:String>
+    <sys:String x:Key="EnvQualityMock">Simuliert</sys:String>
+    <sys:String x:Key="EnvQualityMixed">Gemisch aus Sensor und Standardwerten</sys:String>
+    <sys:String x:Key="EnvQualityDefault">Konfigurierte Standardwerte</sys:String>
+    <sys:String x:Key="EnvQualityInvalid">Ungültig</sys:String>
     <sys:String x:Key="LblEnvPolicy">Umgebungs-Strategie</sys:String>
     <sys:String x:Key="TipEnvPolicyDetail">Behandlung ungültiger Umgebungsdaten: Streng blockiert formale Prüfungen; Produktion folgt der Rezeptvorgabe; Engineering erlaubt Standardwerte mit klarer Kennzeichnung. Mock-Hardware läuft automatisch im Simulationsmodus.</sys:String>
     <sys:String x:Key="EnvPolicyStrict">Streng (ungültige Umgebung blockiert)</sys:String>

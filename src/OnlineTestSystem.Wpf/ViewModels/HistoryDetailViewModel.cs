@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Wpf.Services;
 using Serilog;
 
 namespace OnlineTestSystem.Wpf.ViewModels;
@@ -286,10 +287,11 @@ public partial class HistoryDetailViewModel : ObservableObject
                 ? Loc.F("HdEnvSourceFormat", "环境数据：{0}", sourceText)
                 : Loc.T("HdEnvSourceUnknown", "环境数据：未记录");
 
-            string reason = snapshot?.EnvironmentReasonCode ?? string.Empty;
-            string qualityText = string.IsNullOrWhiteSpace(quality)
-                ? Loc.T("HdNotRecorded", "未记录")
-                : string.IsNullOrWhiteSpace(reason) ? quality : $"{quality} · {reason}";
+            // 质量/原因可能是快照里的内部枚举名或原因码（Default / SensorNotConfigured 等），
+            // 先经本地化映射再展示，避免「质量等级：Default · SensorNotConfigured」这类内部码外露。
+            string qualityText = EnvironmentReasonText.ForQualityDisplay(quality, snapshot?.EnvironmentReasonCode);
+            if (string.IsNullOrWhiteSpace(qualityText))
+                qualityText = Loc.T("HdNotRecorded", "未记录");
             EnvironmentQualityText = Loc.F("HdEnvQualityFormat", "质量等级：{0}", qualityText);
 
             EnvironmentRawText = Loc.F("HdEnvRawFormat", "原始值：T {0} / H {1} / P {2}",

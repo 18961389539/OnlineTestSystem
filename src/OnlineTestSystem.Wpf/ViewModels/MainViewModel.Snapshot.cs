@@ -281,11 +281,11 @@ public partial class MainViewModel
                 or EnvironmentDataQuality.Mixed or EnvironmentDataQuality.Invalid
             || !string.IsNullOrWhiteSpace(env.FallbackFields);
         if (IsEnvironmentFallback != envFallback) IsEnvironmentFallback = envFallback;
+        // 原因码（SensorNotConfigured 等）只留在快照/日志/诊断里；界面显示本地化短语，
+        // 未知原因码回退到质量等级文案，绝不把内部英文码直接拼给操作员。
         string hint = envFallback
             ? Loc.F("TxtEnvFallbackActive", "默认环境值参与计算（{0}）",
-                string.IsNullOrWhiteSpace(env.FallbackReason)
-                    ? env.Quality.ToString()
-                    : env.FallbackReason)
+                EnvironmentReasonText.ForFallbackHint(env.FallbackReason, env.Quality))
             : string.Empty;
         if (EnvironmentQualityHint != hint) EnvironmentQualityHint = hint;
     }

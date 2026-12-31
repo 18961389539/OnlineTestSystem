@@ -862,11 +862,6 @@
                                             <TextBlock Text="kPa" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="2,0,0,1"
                                                        VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
                                         </StackPanel>
-                                        <TextBlock Text="{Binding EnvironmentQualityHint}"
-                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                   Foreground="{DynamicResource Brush.WarningText}"
-                                                   VerticalAlignment="Center" Margin="0,0,9,0"
-                                                   Visibility="{Binding IsEnvironmentFallback, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         <StackPanel Orientation="Horizontal"
                                                     controls:ToolTipAssistant.Title="{DynamicResource LblTestTime}">
                                             <TextBlock Text="{Binding TestTimeText}" FontFamily="{DynamicResource FontFamily.Numeric}"
@@ -876,6 +871,14 @@
                                                        VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
                                         </StackPanel>
                                     </WrapPanel>
+                                    <!-- 环境降级原因单独成行并自动换行：混在读数 WrapPanel 里会按单行测量，
+                                         在 252px 左栏（110% 缩放）被横向裁切成半句。 -->
+                                    <TextBlock Text="{Binding EnvironmentQualityHint}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.WarningText}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,3,0,0"
+                                               Visibility="{Binding IsEnvironmentFallback, Converter={StaticResource BoolToVisibilityConverter}}" />
                                 </StackPanel>
 
                                 <!-- 当前动作：原顶部大卡压缩进左轨，仍用 OperatorActionTone 驱动语义色 -->
