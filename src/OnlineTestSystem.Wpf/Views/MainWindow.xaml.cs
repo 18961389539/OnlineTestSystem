@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private readonly ApplicationLifetimeService? _lifetime;
     private bool _hasLoaded;
     private bool _placementRestored;
+    private WindowState _lastObservedWindowState;
     private bool _allowClose;
     private bool _isSavingBeforeClose;
     private bool _monitoringPausedByNav;
@@ -62,6 +63,7 @@ public partial class MainWindow : Window
         _lifetime = views.Lifetime;
         InitializeComponent();
         DataContext = vm;
+        _lastObservedWindowState = WindowState;
 
         PreviewTextInput += OnPreviewTextInput;
         PreviewKeyDown += OnPreviewKeyDown;
@@ -121,18 +123,22 @@ public partial class MainWindow : Window
         }
     }
 
-    // ── 最大化时铺满整块显示器（真全屏，覆盖任务栏）──────────────────────
-    // WindowStyle=None + WindowChrome 下，用 WM_GETMINMAXINFO 把最大尺寸/位置
-    // 钳到 rcMonitor（整屏）而不是 rcWork（工作区），配合最大化时 Topmost=true
-    // 压住任务栏，底部流程步骤条与页面内容铺满全屏。
+    // ── 最大化时贴齐显示器工作区（rcWork），不盖任务栏 ─────────────────────
+    // WindowStyle=None + WindowChrome 下，系统默认把最大化窗口铺到整块显示器（rcMonitor），
+    // 任务栏会压住页面最底部。这里用 WM_GETMINMAXINFO 把最大位置/尺寸钳到 rcWork：
+    // 最大化按钮、双击标题栏、Win+Up、首次启动都只占工作区；也不再把 Topmost 设为 true
+    // 去和任务栏争抢层级（任务栏仍可能浮在窗口之上，且会挡住系统对话框）。
     private const int WM_GETMINMAXINFO = 0x0024;
+    private const int WM_SETTINGCHANGE = 0x001A;
+    private const int WM_DISPLAYCHANGE = 0x007E;
+    private const int WM_DPICHANGED = 0x02E0;
+    private const int SPI_SETWORKAREA = 0x002F;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const uint SWP_NOZORDER = 0x0004;
+    private const uint SWP_NOACTIVATE = 0x0010;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT { public int X; public int Y; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MINMAXINFO
@@ -148,8 +154,8 @@ public partial class MainWindow : Window
     private struct MONITORINFO
     {
         public int cbSize;
-        public RECT rcMonitor;
-        public RECT rcWork;
+        public MaximizedWorkArea.RECT rcMonitor;
+        public MaximizedWorkArea.RECT rcWork;
         public uint dwFlags;
     }
 
@@ -158,6 +164,16 @@ public partial class MainWindow : Window
 
     [DllImport("user32.dll")]
     private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(
+        IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetWindowRect(IntPtr hWnd, out MaximizedWorkArea.RECT lpRect);
+
+    private bool _workAreaClampPending;
+    private bool _normalClampPending;
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -168,30 +184,69 @@ public partial class MainWindow : Window
 
     private IntPtr WindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg != WM_GETMINMAXINFO) return IntPtr.Zero;
-
-        var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
-        var monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        if (GetMonitorInfo(monitor, ref info))
+        if (msg == WM_GETMINMAXINFO)
         {
-            var screen = info.rcMonitor;
+            var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+            if (TryGetMonitorInfo(hwnd, out var info))
+            {
+                var bounds = MaximizedWorkArea.Compute(info.rcMonitor, info.rcWork);
 
-            // MaxPosition 是相对显示器左上角的偏移量；全屏从显示器 (0,0) 开始
-            mmi.MaxPosition.X = 0;
-            mmi.MaxPosition.Y = 0;
+                // MaxPosition 是相对显示器左上角的偏移量：工作区可能因任务栏在左/上而不从 (0,0) 开始
+                mmi.MaxPosition.X = bounds.MaxPositionX;
+                mmi.MaxPosition.Y = bounds.MaxPositionY;
+                mmi.MaxSize.X = bounds.MaxSizeX;
+                mmi.MaxSize.Y = bounds.MaxSizeY;
+                mmi.MaxTrackSize.X = bounds.MaxSizeX;
+                mmi.MaxTrackSize.Y = bounds.MaxSizeY;
 
-            int width = Math.Max(320, screen.Right - screen.Left);
-            int height = Math.Max(240, screen.Bottom - screen.Top);
-            mmi.MaxSize.X = width;
-            mmi.MaxSize.Y = height;
-            mmi.MaxTrackSize.X = width;
-            mmi.MaxTrackSize.Y = height;
-
-            Marshal.StructureToPtr(mmi, lParam, true);
-            handled = true;
+                Marshal.StructureToPtr(mmi, lParam, true);
+                handled = true;
+            }
+            return IntPtr.Zero;
         }
+
+        // 任务栏移动/自动隐藏、分辨率或 DPI 变化后，Windows 不会重新询问所有最大化窗口的边界；
+        // 这里只调度一次延迟校正，等当前消息与 WPF 自身的处理完成后再把窗口对齐到新工作区。
+        if (msg == WM_DISPLAYCHANGE
+            || msg == WM_DPICHANGED
+            || (msg == WM_SETTINGCHANGE && wParam.ToInt64() == SPI_SETWORKAREA))
+        {
+            ScheduleWorkAreaClamp();
+        }
+
         return IntPtr.Zero;
+    }
+
+    private void ScheduleWorkAreaClamp()
+    {
+        if (_workAreaClampPending) return;
+        _workAreaClampPending = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            _workAreaClampPending = false;
+            ClampMaximizedWindowToWorkArea();
+        }));
+    }
+
+    /// <summary>最大化窗口在任务栏/分辨率/DPI 变化后重新贴齐当前显示器工作区。</summary>
+    private void ClampMaximizedWindowToWorkArea()
+    {
+        if (!IsVisible || WindowState != WindowState.Maximized) return;
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || !TryGetMonitorInfo(hwnd, out var info)) return;
+
+        SetWindowPos(hwnd, IntPtr.Zero,
+            info.rcWork.Left, info.rcWork.Top,
+            info.rcWork.Right - info.rcWork.Left, info.rcWork.Bottom - info.rcWork.Top,
+            SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    private static bool TryGetMonitorInfo(IntPtr hwnd, out MONITORINFO info)
+    {
+        var monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        return monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info);
     }
 
     private void OnAppearanceButtonClick(object sender, RoutedEventArgs e)
@@ -970,8 +1025,45 @@ public partial class MainWindow : Window
 
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
+        WindowState previous = _lastObservedWindowState;
+        _lastObservedWindowState = WindowState;
         UpdateMaximizeVisual();
         UpdateDisplayVisibility();
+
+        // 从最大化/最小化还原成普通窗口时，WPF 的 RestoreBounds 可能仍按整屏居中或旧坐标，
+        // 底部伸到任务栏后面；等本次状态切换与布局完成后把窗口挪回当前显示器工作区。
+        if (WindowState == WindowState.Normal && previous != WindowState.Normal)
+            ScheduleNormalWorkAreaClamp();
+    }
+
+    private void ScheduleNormalWorkAreaClamp()
+    {
+        if (_normalClampPending) return;
+        _normalClampPending = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            _normalClampPending = false;
+            ClampNormalWindowToWorkArea();
+        }));
+    }
+
+    /// <summary>普通（还原）窗口超出当前显示器工作区时，把它收缩/平移到工作区内。</summary>
+    private void ClampNormalWindowToWorkArea()
+    {
+        if (!IsVisible || WindowState != WindowState.Normal) return;
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || !TryGetMonitorInfo(hwnd, out var info)) return;
+        if (!GetWindowRect(hwnd, out var current)) return;
+
+        var target = MaximizedWorkArea.ClampIntoWorkArea(current, info.rcWork);
+        if (target.Left == current.Left && target.Top == current.Top
+            && target.Right == current.Right && target.Bottom == current.Bottom)
+            return;
+
+        SetWindowPos(hwnd, IntPtr.Zero, target.Left, target.Top,
+            target.Right - target.Left, target.Bottom - target.Top,
+            SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     /// <summary>窗口最小化或被隐藏时暂停测试台实时数据显示（监控与安全判定仍按安全周期运行）。</summary>
@@ -980,17 +1072,14 @@ public partial class MainWindow : Window
 
     private void UpdateMaximizeVisual()
     {
-        bool isFullScreen = WindowState == WindowState.Maximized;
+        bool isMaximized = WindowState == WindowState.Maximized;
 
-        // 最大化铺满 rcMonitor 时压在任务栏之上；还原/最小化时恢复普通层级
-        if (Topmost != isFullScreen)
-            Topmost = isFullScreen;
-
-        RootContainer.Margin = isFullScreen
+        // 最大化只贴齐显示器工作区（不压任务栏，也不把 Topmost 设为 true 与任务栏/系统对话框抢层级）。
+        RootContainer.Margin = isMaximized
             ? new Thickness(7)
             : new Thickness(0);
 
-        if (TryFindResource(isFullScreen ? "Icon.Restore" : "Icon.Maximize") is Geometry geo)
+        if (TryFindResource(isMaximized ? "Icon.Restore" : "Icon.Maximize") is Geometry geo)
             MaxRestoreIcon.Data = geo;
     }
 
