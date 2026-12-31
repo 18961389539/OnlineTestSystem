@@ -12,20 +12,6 @@
         <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
         <converters:InverseBoolConverter x:Key="InverseBoolConverter" />
         <converters:RecipeListWidthConverter x:Key="RecipeListWidthConverter" />
-        <Style x:Key="AdminLockIcon" TargetType="Path">
-            <Setter Property="Data" Value="{DynamicResource Icon.Lock}" />
-            <Setter Property="Width" Value="13" />
-            <Setter Property="Height" Value="13" />
-            <Setter Property="Stretch" Value="Uniform" />
-            <Setter Property="Fill" Value="{DynamicResource Brush.AdminAccent}" />
-            <Setter Property="Margin" Value="0,0,5,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding CanEditModels}" Value="True">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
         <Style x:Key="FormRowLabel" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
             <Setter Property="Margin" Value="0,0,8,0" />
         </Style>
@@ -129,14 +115,6 @@
                                    Foreground="{DynamicResource Brush.WarningText}"
                                    FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                     </Border>
-                    <Border Background="{DynamicResource Brush.SurfaceMuted}"
-                            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                            CornerRadius="{StaticResource Radius.Sm}" Padding="8,3"
-                            Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
-                        <TextBlock Text="{DynamicResource ModelReadOnlyBadge}"
-                                   Foreground="{DynamicResource Brush.TextSecondary}"
-                                   FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
-                    </Border>
                 </StackPanel>
             </controls:PageHeaderView.TitleSuffix>
             <controls:PageHeaderView.Actions>
@@ -159,10 +137,7 @@
                             controls:ToolTipAssistant.Title="{DynamicResource BtnSaveRecipe}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelSaveDetail}"
                             IsEnabled="{Binding IsDirty}" Click="OnAddClick">
-                        <StackPanel Orientation="Horizontal">
-                            <Path Style="{StaticResource AdminLockIcon}" />
-                            <TextBlock Text="{DynamicResource BtnSaveRecipe}" VerticalAlignment="Center" />
-                        </StackPanel>
+                        <TextBlock Text="{DynamicResource BtnSaveRecipe}" VerticalAlignment="Center" />
                     </Button>
                     <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                             controls:ToolTipAssistant.Title="{DynamicResource BtnSelect}"
@@ -434,20 +409,14 @@
                                     Click="OnCopyClick"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnCopyRecipe}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipModelCopyDetail}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Style="{StaticResource AdminLockIcon}" />
-                                    <TextBlock Text="{DynamicResource BtnCopyRecipe}" VerticalAlignment="Center" />
-                                </StackPanel>
+                                <TextBlock Text="{DynamicResource BtnCopyRecipe}" VerticalAlignment="Center" />
                             </Button>
                             <Button Grid.Column="2" Height="32" Style="{StaticResource DialogButton}"
                                     Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Click="OnNewRecipeMenuClick"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnNewRecipe}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipModelNewBlankDetail}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Style="{StaticResource AdminLockIcon}" />
-                                    <TextBlock Text="{DynamicResource BtnNewRecipe}" VerticalAlignment="Center" />
-                                </StackPanel>
+                                <TextBlock Text="{DynamicResource BtnNewRecipe}" VerticalAlignment="Center" />
                             </Button>
                         </Grid>
                     </StackPanel>
@@ -2387,7 +2356,7 @@
             </Grid>
         </Grid>
 
-        <!-- 状态栏：保存成功后的快捷启用 + 未保存提示。
+        <!-- 状态栏：只保留保存成功后的快捷启用；未保存状态由顶栏徽标承担，不重复占高。
              操作结果（失败 / 校验错误）仍走 toast，这里不重复同一条消息。 -->
         <StackPanel Grid.Row="2">
             <Border Margin="0,8,0,0" Padding="10,6"
@@ -2407,15 +2376,6 @@
                                Foreground="{DynamicResource Brush.TextPrimary}"
                                VerticalAlignment="Center" Margin="0,0,10,0" />
                 </DockPanel>
-            </Border>
-            <Border Margin="0,8,0,0" Padding="10,6"
-                    Background="{DynamicResource Brush.WarningSurface}"
-                    CornerRadius="{StaticResource Radius.Sm}"
-                    Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibilityConverter}}">
-                <TextBlock Text="{DynamicResource ModelDirtySelectHint}"
-                           FontSize="{DynamicResource FontSize.CaptionSmall}"
-                           Foreground="{DynamicResource Brush.WarningText}"
-                           VerticalAlignment="Center" />
             </Border>
         </StackPanel>
     </Grid>
