@@ -137,7 +137,10 @@ public partial class MainViewModel
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "Raw data background persistence did not finish before shutdown; Journal kept for recovery");
+            IReadOnlyList<RawDataJob> unfinished = _engine.GetPendingRawDataJobs();
+            Log.Warning(ex,
+                "Raw data background persistence did not finish before shutdown; {Count} unfinished job(s): {RecIds}; Journal kept for recovery",
+                unfinished.Count, string.Join(", ", unfinished.Select(x => x.RecId)));
         }
         await DrainBackgroundTasksAsync();
 

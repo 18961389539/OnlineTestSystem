@@ -19,10 +19,15 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 public sealed partial class QualityStatsViewModel
 {
     /// <summary>扫描当前区间并把结果铺到界面；notify 为真时给出轻提示。</summary>
-    private async Task EvaluateAlertsAsync(QualityQuery query, bool notify)
+    private async Task EvaluateAlertsAsync(
+        QualityQuery query,
+        bool notify,
+        CancellationToken ct = default,
+        Func<bool>? isCurrent = null)
     {
         if (_alertService == null)
         {
+            if (isCurrent?.Invoke() == false) return;
             ApplyAlerts(Array.Empty<QualityAlert>(), new QualityAlertSummary(0, 0, 0, 0));
             return;
         }
@@ -30,21 +35,29 @@ public sealed partial class QualityStatsViewModel
         QualityAlertScanResult result;
         try
         {
-            result = await _alertService.EvaluateAsync(query);
+            result = await _alertService.EvaluateAsync(query, ct: ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception ex)
         {
+            if (isCurrent?.Invoke() == false) return;
             Log.Warning(ex, "Quality alert scan failed");
             ErrorText = Loc.F("QaAlertErrScan", "Quality alert scan failed: {0}", ex.Message);
             return;
         }
 
+        if (isCurrent?.Invoke() == false) return;
         var alerts = await _alertService.QueryAsync(new QualityAlertQuery(
             From: query.From,
             To: query.To,
             ModelName: string.IsNullOrWhiteSpace(query.ModelName) ? null : query.ModelName,
-            MaxRows: 200));
-        var summary = await _alertService.GetSummaryAsync();
+            MaxRows: 200), ct);
+        if (isCurrent?.Invoke() == false) return;
+        var summary = await _alertService.GetSummaryAsync(ct);
+        if (isCurrent?.Invoke() == false) return;
         ApplyAlerts(alerts, summary);
 
         if (notify)

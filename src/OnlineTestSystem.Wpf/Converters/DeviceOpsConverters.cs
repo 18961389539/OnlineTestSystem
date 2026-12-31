@@ -11,7 +11,7 @@ public sealed class DeviceNameConverter : IValueConverter
         {
             "Io" => Loc.T("DevIo", "IO board (4I4D)"),
             "Pressure" => Loc.T("DevPressure", "Vacuum gauge (218A)"),
-            "Electric" => Loc.T("DevElectric", "Power meter (871XC)"),
+            "Electric" => Loc.T("DevElectric", "Power meter (ZWD415)"),
             "TempHumi" => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),
             "PowerSupply" => Loc.T("DevPowerSupply", "DC power supply (PSU)"),
             "AcPowerSource" => Loc.T("DevAcPowerSource", "AC power source (PA63000)"),

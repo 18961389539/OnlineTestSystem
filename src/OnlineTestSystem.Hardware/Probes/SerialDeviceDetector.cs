@@ -281,7 +281,7 @@ public sealed class SerialDeviceDetector
             $"FC01 coils=0x{resp[3]:X2}");
     }
 
-    /// <summary>青智 ZWD415 / 871XC：FC03 读 0x1000 起 10 个寄存器，校验 4 个 IEEE-754 浮点。</summary>
+    /// <summary>青智 ZWD415：FC03 读 0x1000 起 10 个寄存器，校验 4 个 IEEE-754 浮点。</summary>
     private static async Task<SerialProbeResult?> ProbeElectricAsync(
         ISerialProbeChannel channel, SerialConnectionParams p, CancellationToken ct)
     {

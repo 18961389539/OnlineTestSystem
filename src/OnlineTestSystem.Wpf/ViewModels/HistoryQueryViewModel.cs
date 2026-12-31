@@ -12,7 +12,11 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 
 public partial class HistoryQueryViewModel : ObservableObject
 {
-    private const int PageSize = 1000;
+    /// <summary>默认每页 200 条，避免首次加载把大 JSON 和过多行一次性搬进界面。</summary>
+    public const int DefaultPageSize = 200;
+
+    /// <summary>已加载记录上限：限制连续“加载更多”占用的界面内存，达到后需缩小筛选条件。</summary>
+    public const int MaxLoadedRecords = 2000;
 
     private readonly OnlineTestRepository _repo;
     private readonly ExcelReportExporter _exporter;
@@ -21,19 +25,35 @@ public partial class HistoryQueryViewModel : ObservableObject
     public HistoryDetailViewModel Detail { get; }
 
     /// <summary>已加载记录：批量追加/整表替换只发一次 Reset 通知，避免逐行刷新绑定视图。</summary>
-    public RangeObservableCollection<TestRecord> Records { get; } = new();
+    public RangeObservableCollection<HistoryRecordRow> Records { get; } = new();
+
+    /// <summary>可选每页记录数。</summary>
+    public IReadOnlyList<int> PageSizeOptions { get; } = new[] { 100, 200, 500 };
+
+    [ObservableProperty]
+    private int _pageSize = DefaultPageSize;
+
+    partial void OnPageSizeChanged(int value)
+    {
+        if (value is not (100 or 200 or 500))
+            PageSize = DefaultPageSize;
+    }
 
     /// <summary>记录列表的过滤视图，DataGrid 绑定它而非原始集合。</summary>
     public ICollectionView RecordView { get; }
 
     [ObservableProperty] private string _recordFilter = string.Empty;
 
-    /// <summary>当前选中行：报告与标签打印的作用对象。</summary>
+    /// <summary>当前选中行（轻量 DTO）。打开详情/打印时再按 RecId 加载完整记录。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedRecord))]
+    private HistoryRecordRow? _selectedRow;
+
+    /// <summary>当前选中行的完整记录；按需加载，供详情/打印/报告复用。</summary>
+    [ObservableProperty]
     private TestRecord? _selectedRecord;
 
-    public bool HasSelectedRecord => SelectedRecord != null;
+    public bool HasSelectedRecord => SelectedRow != null;
 
     /// <summary>右侧详情抽屉是否展开。切换选中行时抽屉内容同步刷新。</summary>
     [ObservableProperty] private bool _isDetailOpen;
@@ -76,7 +96,9 @@ public partial class HistoryQueryViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanLoadMore))]
     private bool _isLoadingMore;
 
-    public bool CanLoadMore => HasQueried && Records.Count < TotalRecordCount && !IsLoadingMore && !QueryCommand.IsRunning;
+    public bool CanLoadMore => HasQueried && _hasMore
+        && Records.Count < MaxLoadedRecords
+        && !IsLoadingMore && !QueryCommand.IsRunning;
     [ObservableProperty] private string _resultCountText = string.Empty;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanLoadMore))]
@@ -128,6 +150,11 @@ public partial class HistoryQueryViewModel : ObservableObject
     private QualityDrilldownRequest? _qualityDrilldown;
     private HistoryRecordQuery? _lastHistoryQuery;
 
+    // 游标分页状态：下一页从上一页最后一行的 (AddTime, RecId) 之后继续取，
+    // 统计（TotalRecordCount / Ok / Ng）复用首屏结果，加载更多不再执行完整统计 SQL。
+    private HistoryRecordCursor? _nextCursor;
+    private bool _hasMore;
+
     partial void OnRecordFilterChanged(string value)
     {
         ExportAllMatching = false;
@@ -167,8 +194,9 @@ public partial class HistoryQueryViewModel : ObservableObject
         }
     }
 
-    partial void OnSelectedRecordChanged(TestRecord? value)
+    partial void OnSelectedRowChanged(HistoryRecordRow? value)
     {
+        SelectedRecord = null;
         if (value == null)
         {
             CancelDetailLoad();
@@ -179,7 +207,22 @@ public partial class HistoryQueryViewModel : ObservableObject
         if (IsDetailOpen) _ = LoadDetailAsync(value, debounce: true);
     }
 
-    private async Task LoadDetailAsync(TestRecord record, bool debounce)
+    /// <summary>按当前选中行加载完整记录：详情、打印与报告中心共用，避免列表携带大 JSON。</summary>
+    public async Task<TestRecord?> GetSelectedRecordAsync(CancellationToken ct = default)
+    {
+        var row = SelectedRow;
+        if (row == null) return null;
+        if (SelectedRecord is { } cached
+            && string.Equals(cached.RecId, row.RecId, StringComparison.Ordinal))
+            return cached;
+
+        var record = await _repo.GetRecordByRecIdAsync(row.RecId, ct);
+        if (record != null && ReferenceEquals(SelectedRow, row))
+            SelectedRecord = record;
+        return record;
+    }
+
+    private async Task LoadDetailAsync(HistoryRecordRow row, bool debounce)
     {
         CancelDetailLoad();
         var cts = new CancellationTokenSource();
@@ -189,6 +232,10 @@ public partial class HistoryQueryViewModel : ObservableObject
         {
             if (debounce) await Task.Delay(180, cts.Token);
             cts.Token.ThrowIfCancellationRequested();
+            var record = await _repo.GetRecordByRecIdAsync(row.RecId, cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            if (record == null || !ReferenceEquals(SelectedRow, row)) return;
+            SelectedRecord = record;
             await Detail.LoadAsync(record, cts.Token);
         }
         catch (OperationCanceledException)
@@ -264,7 +311,7 @@ public partial class HistoryQueryViewModel : ObservableObject
         RecordView = CollectionViewSource.GetDefaultView(Records);
         RecordView.Filter = obj =>
         {
-            if (obj is not TestRecord r) return false;
+            if (obj is not HistoryRecordRow r) return false;
             if (FilterNgOnly && !string.Equals(r.TestValue, "NG", StringComparison.OrdinalIgnoreCase))
                 return false;
             if (string.IsNullOrWhiteSpace(RecordFilter)) return true;
@@ -285,10 +332,10 @@ public partial class HistoryQueryViewModel : ObservableObject
     [RelayCommand]
     private async Task OpenDetailAsync()
     {
-        if (SelectedRecord == null) return;
+        if (SelectedRow == null) return;
 
         IsDetailOpen = true;
-        await LoadDetailAsync(SelectedRecord, debounce: false);
+        await LoadDetailAsync(SelectedRow, debounce: false);
     }
 
     [RelayCommand]
@@ -317,11 +364,14 @@ public partial class HistoryQueryViewModel : ObservableObject
             RecordFilter = string.Empty;
             ExportAllMatching = false;
             Records.Clear();
+            SelectedRow = null;
+            SelectedRecord = null;
             HasQueried = false;
             TotalRecordCount = 0;
             QueryOkCount = 0;
             QueryNgCount = 0;
             _lastHistoryQuery = null;
+            ClearPaginationState();
             ClearQualityDrilldown();
             UpdateVisibleRecordCount();
             SetStatus(string.Empty);
@@ -355,6 +405,7 @@ public partial class HistoryQueryViewModel : ObservableObject
             QueryOkCount = 0;
             QueryNgCount = 0;
             Records.Clear();
+            ClearPaginationState();
             UpdateVisibleRecordCount();
             return;
         }
@@ -367,6 +418,7 @@ public partial class HistoryQueryViewModel : ObservableObject
             QueryOkCount = 0;
             QueryNgCount = 0;
             Records.Clear();
+            ClearPaginationState();
             UpdateVisibleRecordCount();
             return;
         }
@@ -396,7 +448,10 @@ public partial class HistoryQueryViewModel : ObservableObject
 
     public bool CanRefresh => HasQueried && !QueryCommand.IsRunning && RefreshCommand?.IsRunning != true;
 
-    /// <summary>分页加载下一批：统计口径仍以全量查询结果为准。</summary>
+    /// <summary>
+    /// 游标分页加载下一批：从上一页最后一行的 (AddTime, RecId) 之后继续取，
+    /// 不执行 OFFSET 深分页，也不重复执行全量统计（统计复用首屏结果，刷新时重新计算）。
+    /// </summary>
     [RelayCommand]
     private async Task LoadMoreAsync()
     {
@@ -404,27 +459,44 @@ public partial class HistoryQueryViewModel : ObservableObject
         IsLoadingMore = true;
         try
         {
-            if (_lastHistoryQuery == null) return;
-            var page = await _repo.QueryRecordsPageAsync(
+            if (_lastHistoryQuery == null || _nextCursor == null) return;
+
+            int remainingCapacity = MaxLoadedRecords - Records.Count;
+            int take = Math.Min(PageSize, remainingCapacity);
+            if (take <= 0) return;
+
+            var slice = await _repo.QueryRecordsPageAfterAsync(
                 _lastHistoryQuery,
-                maxRows: PageSize,
-                skipRows: Records.Count);
+                _nextCursor,
+                maxRows: take);
             _isUpdatingRecords = true;
             try
             {
-                Records.AddRange(page.Records);
+                Records.AddRange(slice.Records);
             }
             finally
             {
                 _isUpdatingRecords = false;
             }
-            TotalRecordCount = page.TotalCount;
-            QueryOkCount = page.OkCount;
-            QueryNgCount = page.NgCount;
+
+            _nextCursor = slice.NextCursor;
+            _hasMore = slice.HasMore;
+            // TotalRecordCount / QueryOkCount / QueryNgCount 保持首屏统计结果，加载更多不重跑统计 SQL。
             UpdateVisibleRecordCount();
-            SetStatus(page.TotalCount > Records.Count
-                ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Use Load more for older rows; table search only filters loaded records.", Records.Count, page.TotalCount)
-                : Loc.F("MsgHistoryFound", "Found {0} record(s).", Records.Count));
+            OnPropertyChanged(nameof(CanLoadMore));
+            if (_hasMore && Records.Count >= MaxLoadedRecords)
+            {
+                SetStatus(Loc.F(
+                    "MsgHistoryLoadMoreLimit",
+                    "Loaded {0} record(s) (limit reached). Narrow the query conditions to load more.",
+                    Records.Count));
+            }
+            else
+            {
+                SetStatus(_hasMore
+                    ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Use Load more for older rows; table search only filters loaded records.", Records.Count, TotalRecordCount)
+                    : Loc.F("MsgHistoryFound", "Found {0} record(s).", Records.Count));
+            }
         }
         catch (Exception ex)
         {
@@ -507,11 +579,17 @@ public partial class HistoryQueryViewModel : ObservableObject
         ExportAllMatching = false;
         var page = await _repo.QueryRecordsPageAsync(query, PageSize, 0, ct);
         _lastHistoryQuery = query;
+        SelectedRow = null;
         SelectedRecord = null;
         IsDetailOpen = false;
         TotalRecordCount = page.TotalCount;
         QueryOkCount = page.OkCount;
         QueryNgCount = page.NgCount;
+        // 首屏查询已经计算全量统计，后续加载更多复用这份统计并从最后一行的游标继续。
+        _nextCursor = page.Records.Count > 0
+            ? new HistoryRecordCursor(page.Records[^1].AddTime, page.Records[^1].RecId)
+            : null;
+        _hasMore = _nextCursor != null && page.TotalCount > page.Records.Count;
 
         _isUpdatingRecords = true;
         try
@@ -529,6 +607,12 @@ public partial class HistoryQueryViewModel : ObservableObject
         SetStatus(page.TotalCount > Records.Count
             ? Loc.F("MsgHistoryPaged", "Showing latest {0} of {1} record(s). Use Load more for older rows; table search only filters loaded records.", Records.Count, page.TotalCount)
             : Loc.F("MsgHistoryFound", "Found {0} record(s).", Records.Count));
+    }
+
+    private void ClearPaginationState()
+    {
+        _nextCursor = null;
+        _hasMore = false;
     }
 
     private void ClearQualityDrilldown()
@@ -601,7 +685,7 @@ public partial class HistoryQueryViewModel : ObservableObject
         foreach (var item in RecordView)
         {
             total++;
-            if (item is TestRecord r && string.Equals(r.TestValue, "OK", StringComparison.OrdinalIgnoreCase))
+            if (item is HistoryRecordRow r && string.Equals(r.TestValue, "OK", StringComparison.OrdinalIgnoreCase))
                 ok++;
             else
                 ng++;
@@ -674,10 +758,12 @@ public partial class HistoryQueryViewModel : ObservableObject
             return null;
         }
 
-        // 表内筛选的集合视图只能在 UI 线程访问，先在调用线程做一次快照。
+        // 表内筛选的集合视图只能在 UI 线程访问，先在调用线程做一次可见行快照（保持表格当前排序）。
         bool exportAll = ExportAllMatching;
-        List<TestRecord>? visibleSnapshot = exportAll ? null : RecordView.Cast<TestRecord>().ToList();
-        if (!exportAll && visibleSnapshot!.Count == 0)
+        List<string>? visibleIds = exportAll
+            ? null
+            : RecordView.Cast<HistoryRecordRow>().Select(r => r.RecId).ToList();
+        if (!exportAll && visibleIds!.Count == 0)
         {
             SetStatus(Loc.T("MsgExportQueryResultsChanged", "No matching records remain to export. Please query again."), isError: true);
             return null;
@@ -702,38 +788,55 @@ public partial class HistoryQueryViewModel : ObservableObject
         try
         {
             // 查询与写盘放到后台线程：大结果集时界面保持可响应，并可在阶段间取消。
-            var exportList = await Task.Run(async () =>
+            int exportedCount;
+            string finalPath = target;
+            if (exportAll)
             {
-                List<TestRecord> list;
-                if (exportAll && (visibleSnapshot == null))
+                var query = _lastHistoryQuery;
+                if (query == null)
                 {
-                    UpdateExportProgress(15, Loc.T("MsgExportQuerying", "Querying all matching records..."));
+                    SetStatus(Loc.T("MsgExportQueryResultsChanged", "No matching records remain to export. Please query again."), isError: true);
+                    return null;
+                }
+                var result = await Task.Run(
+                    () => ExportAllMatchingCoreAsync(
+                        query, reportDirectory, target, sheetName, astmRawSheetName, linked.Token),
+                    linked.Token);
+                exportedCount = result.Count;
+                finalPath = result.Path;
+            }
+            else
+            {
+                exportedCount = await Task.Run(async () =>
+                {
+                    // 列表只有轻量 DTO：导出可见行时按记录号批量补齐完整记录，并保持表格排序与筛选结果。
+                    UpdateExportProgress(15, Loc.T("MsgExportQuerying", "Loading visible records..."));
                     linked.Token.ThrowIfCancellationRequested();
-                    if (_lastHistoryQuery == null)
-                        return new List<TestRecord>();
-                    list = await _repo.QueryRecordsAsync(_lastHistoryQuery, linked.Token);
-                }
-                else
-                {
-                    list = exportAll ? Records.ToList() : visibleSnapshot!;
-                }
+                    var byId = await _repo.GetRecordsByRecIdsAsync(visibleIds!, linked.Token);
+                    var list = new List<TestRecord>(visibleIds!.Count);
+                    foreach (string recId in visibleIds)
+                    {
+                        if (byId.TryGetValue(recId, out var record))
+                            list.Add(record);
+                    }
 
-                if (list.Count == 0) return list;
-                linked.Token.ThrowIfCancellationRequested();
-                UpdateExportProgress(60, Loc.F("MsgExportWriting", "Writing {0} record(s) to Excel...", list.Count));
-                _exporter.ExportRecordsRouted(list, reportDirectory, target, sheetName, astmRawSheetName);
-                return list;
-            }, linked.Token);
+                    if (list.Count == 0) return 0;
+                    linked.Token.ThrowIfCancellationRequested();
+                    UpdateExportProgress(60, Loc.F("MsgExportWriting", "Writing {0} record(s) to Excel...", list.Count));
+                    _exporter.ExportRecordsRouted(list, reportDirectory, target, sheetName, astmRawSheetName);
+                    return list.Count;
+                }, linked.Token);
+            }
 
-            if (exportList.Count == 0)
+            if (exportedCount == 0)
             {
                 SetStatus(Loc.T("MsgExportQueryResultsChanged", "No matching records remain to export. Please query again."), isError: true);
                 return null;
             }
 
             UpdateExportProgress(100, Loc.T("MsgExportDone", "Export complete."));
-            SetStatus(Loc.F("MsgExported", "Exported {0} record(s) to {1}", exportList.Count, target));
-            return target;
+            SetStatus(Loc.F("MsgExported", "Exported {0} record(s) to {1}", exportedCount, finalPath));
+            return finalPath;
         }
         catch (OperationCanceledException)
         {
@@ -747,6 +850,85 @@ public partial class HistoryQueryViewModel : ObservableObject
             ExportProgressText = string.Empty;
             if (ReferenceEquals(_exportCts, linked)) _exportCts = null;
         }
+    }
+
+    /// <summary>
+    /// 全量导出核心流程：启动时冻结 rowid 上界与统计，按数据量选择：
+    /// ≤2000 条模板导出；2001～20000 条分批读取 + 模板；&gt;20000 条 OpenXmlWriter 流式 xlsx；
+    /// 超过 Excel 行上限前切换 CSV。所有路径都只保留当前批次，进度按实际完成行数上报。
+    /// </summary>
+    private async Task<(string Path, int Count)> ExportAllMatchingCoreAsync(
+        HistoryRecordQuery query,
+        string reportDirectory,
+        string target,
+        string sheetName,
+        string astmRawSheetName,
+        CancellationToken ct)
+    {
+        using var cancellation = new ExportCancellationHandler(ct);
+        cancellation.ThrowIfCancellationRequested();
+        UpdateExportProgress(5, Loc.T("MsgExportQuerying", "Querying all matching records..."));
+
+        // 冻结导出范围：只读取开始导出前已写入的记录（rowid ≤ 上界），避免新数据导致重复或遗漏。
+        long maxRowId = await _repo.GetMaxRowIdAsync(cancellation.Token);
+        var counts = await _repo.GetFrozenRecordCountsAsync(query, maxRowId, cancellation.Token);
+        int total = counts.Total;
+        if (total == 0) return (target, 0);
+
+        var progress = new ExportProgressReporter(total, p =>
+        {
+            UpdateExportProgress(
+                p.Percent,
+                Loc.F(
+                    "MsgExportProgressRows",
+                    "Exporting {0} / {1} row(s) ({2}%)...",
+                    p.Completed, p.Total, p.Percent));
+        });
+
+        Func<CancellationToken, IAsyncEnumerable<IReadOnlyList<TestRecord>>> source =
+            token => _repo.CreateExportBatchReader().ReadAsync(
+                query, maxRowId, ExportPolicy.BatchSize, token);
+
+        if (total <= ExportPolicy.TemplateMaxRecords)
+        {
+            var reader = _repo.CreateExportBatchReader();
+            var list = new List<TestRecord>(total);
+            await foreach (var batch in reader.ReadAsync(
+                query, maxRowId, ExportPolicy.BatchSize, cancellation.Token))
+            {
+                cancellation.ThrowIfCancellationRequested();
+                list.AddRange(batch);
+            }
+            cancellation.ThrowIfCancellationRequested();
+            UpdateExportProgress(60, Loc.F("MsgExportWriting", "Writing {0} record(s) to Excel...", list.Count));
+            _exporter.ExportRecordsRouted(list, reportDirectory, target, sheetName, astmRawSheetName);
+            return (target, list.Count);
+        }
+
+        var scope = await _repo.GetExportStandardScopeAsync(query, maxRowId, cancellation.Token);
+
+        if (total <= ExportPolicy.ClosedXmlBatchMaxRecords)
+        {
+            await _exporter.ExportRecordsRoutedBatchedAsync(
+                source, total, scope.HasMetric, scope.HasUs,
+                reportDirectory, target, sheetName, astmRawSheetName,
+                progress, cancellation, cancellation.Token);
+            return (target, (int)progress.Completed);
+        }
+
+        if (total > ExportPolicy.MaxStreamingExcelRecords)
+        {
+            string csvTarget = Path.ChangeExtension(target, ".csv");
+            if (string.IsNullOrWhiteSpace(csvTarget)) csvTarget = target + ".csv";
+            await new CsvRecordExporter().ExportAsync(
+                source, csvTarget, progress, cancellation, cancellation.Token);
+            return (csvTarget, (int)progress.Completed);
+        }
+
+        await new StreamingExcelExporter().ExportAsync(
+            source, total, scope.HasMetric, scope.HasUs,
+            target, sheetName, astmRawSheetName, progress, cancellation, cancellation.Token);
+        return (target, (int)progress.Completed);
     }
 
     /// <summary>取消进行中的全量导出（在查询阶段与写盘前生效）。</summary>

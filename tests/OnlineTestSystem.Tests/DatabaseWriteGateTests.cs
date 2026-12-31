@@ -6,6 +6,7 @@ namespace OnlineTestSystem.Tests;
 /// 维护闸的并发语义。恢复数据库时要独占所有业务写入，备份只需与恢复互斥，
 /// 两者的边界靠 <see cref="DatabaseWriteGate"/> 保证，这里逐条锁死。
 /// </summary>
+[Collection(DatabaseGateSerialCollection.Name)]
 public class DatabaseWriteGateTests
 {
     private static readonly TimeSpan GiveUp = TimeSpan.FromSeconds(5);
@@ -48,10 +49,11 @@ public class DatabaseWriteGateTests
     {
         using var backup = await DatabaseWriteGate.EnterBackupAsync();
 
-        // VACUUM 期间不应让界面上的审计写入排队
-        using var audit = await DatabaseWriteGate.EnterAuditAsync().WaitAsync(GiveUp);
-        using var stats = await DatabaseWriteGate.EnterStatisticsAsync().WaitAsync(GiveUp);
-        using var alerts = await DatabaseWriteGate.EnterQualityAlertsAsync().WaitAsync(GiveUp);
+        // VACUUM 期间不应让界面上的业务写入排队。业务写入已统一串行调度，
+        // 这里逐类获取后立即释放，验证备份不阻挡任何类别。
+        using (await DatabaseWriteGate.EnterAuditAsync().WaitAsync(GiveUp)) { }
+        using (await DatabaseWriteGate.EnterStatisticsAsync().WaitAsync(GiveUp)) { }
+        using (await DatabaseWriteGate.EnterQualityAlertsAsync().WaitAsync(GiveUp)) { }
     }
 
     [Fact]

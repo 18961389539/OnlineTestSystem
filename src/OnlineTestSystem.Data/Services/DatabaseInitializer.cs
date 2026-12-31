@@ -32,9 +32,24 @@ public static class DatabaseInitializer
             await db.Database.EnsureCreatedAsync(ct);
         }
 
-        // 启用 SQLite WAL 模式和忙等待超时，提升工控机断电可靠性
+        // SQLite 运行参数：WAL 持久化；synchronous 保持 FULL（不降低断电持久化保证）；
+        // 连接级参数由 SqlitePragmaConnectionInterceptor 在每个连接上统一应用，这里同时设置初始化连接。
         await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;", ct);
-        await db.Database.ExecuteSqlRawAsync("PRAGMA busy_timeout=5000;", ct);
+        await db.Database.ExecuteSqlRawAsync(
+            OnlineTestSystem.Data.Db.SqliteRuntimeConfiguration.ConnectionPragmas, ct);
+
+        // 老库补充历史分页统计覆盖索引（EnsureCreated 新库由模型直接创建；幂等）。
+        await db.Database.ExecuteSqlRawAsync(
+            "CREATE INDEX IF NOT EXISTS \"IX_testrecord_AddTime_TestValue\" ON \"testrecord\" (\"AddTime\", \"TestValue\");", ct);
+
+        // 老库补齐/替换查询复合索引：按实际 EXPLAIN QUERY PLAN 验证命中的索引集合。
+        await EnsureQueryIndexesAsync(db, ct);
+
+        // 业务版本号与触发器：测试主记录新增/更新/删除/补存后自动递增，供质量统计缓存即时失效。
+        await EnsureBusinessVersionSchemaAsync(db, ct);
+
+        // 历史索引回填的状态表与部分索引（只建结构，不扫全表；回填由后台服务按批处理）。
+        await EnsureBackfillSchemaAsync(db, ct);
 
         if (!await db.Passwords.AnyAsync(ct))
         {
@@ -186,7 +201,7 @@ public static class DatabaseInitializer
             {
                 ActiveModelName = "C3003-B3",
                 Com4I4D = "COM1",
-                Com871XC = "COM2",
+                ComZWD415 = "COM2",
                 Com218A = "COM3",
                 ComDwsp = "COM4",
                 ComPowerSupply = "COM5",
@@ -217,35 +232,61 @@ public static class DatabaseInitializer
             model.EnsureStepLimits();
         }
 
+        // 历史派生列回填不在启动路径同步执行：由 TestRecordIndexBackfillService 后台分批处理，
+        // 避免百万级历史数据把启动时间拉长到数分钟。
         await db.SaveChangesAsync(ct);
-        await BackfillTestRecordIndexAsync(db, ct);
     }
 
     /// <summary>
-    /// 老库升级后回填 testrecord 的查询派生列（规格版本键 + 测量项位掩码）。
-    /// 幂等：只处理 MeasuredItemMask 为 null 的行；全部回填完成后每次启动只剩一次空查询。
+    /// 历史查询复合索引（幂等）：
+    /// · 新增按机型、NG、机型+NG、规格版本的 (AddTime, RecId) 复合索引；
+    /// · 新索引前缀可覆盖原单列 ModelName / TestValue，删除单列索引以减少每台产品写入成本；
+    /// · 原始采样表用 (RunRecId, ElapsedMs, Sequence) 取代旧的 Step/Sequence 与单列索引。
+    /// 新库由 EnsureCreated 从 EF 模型直接创建；这里负责老库升级。
     /// </summary>
-    private static async Task BackfillTestRecordIndexAsync(AppDbContext db, CancellationToken ct)
+    public static async Task EnsureQueryIndexesAsync(AppDbContext db, CancellationToken ct = default)
     {
-        const int batchSize = 500;
-        while (true)
+        string[] statements =
         {
-            var batch = await db.TestRecords
-                .Where(x => x.MeasuredItemMask == null)
-                .OrderBy(x => x.AddTime)
-                .ThenBy(x => x.RecId)
-                .Take(batchSize)
-                .ToListAsync(ct);
-            if (batch.Count == 0) return;
+            "CREATE INDEX IF NOT EXISTS \"IX_testrecord_ModelName_AddTime_RecId\" ON \"testrecord\" (\"ModelName\", \"AddTime\", \"RecId\");",
+            "CREATE INDEX IF NOT EXISTS \"IX_testrecord_TestValue_AddTime_RecId\" ON \"testrecord\" (\"TestValue\", \"AddTime\", \"RecId\");",
+            "CREATE INDEX IF NOT EXISTS \"IX_testrecord_ModelName_TestValue_AddTime_RecId\" ON \"testrecord\" (\"ModelName\", \"TestValue\", \"AddTime\", \"RecId\");",
+            "CREATE INDEX IF NOT EXISTS \"IX_testrecord_SpecVersionKey_AddTime_RecId\" ON \"testrecord\" (\"SpecVersionKey\", \"AddTime\", \"RecId\");",
+            "CREATE INDEX IF NOT EXISTS \"IX_test_sample_RunRecId_ElapsedMs_Sequence\" ON \"test_sample\" (\"RunRecId\", \"ElapsedMs\", \"Sequence\");",
+            "DROP INDEX IF EXISTS \"IX_testrecord_ModelName\";",
+            "DROP INDEX IF EXISTS \"IX_testrecord_TestValue\";",
+            "DROP INDEX IF EXISTS \"IX_test_sample_RunRecId_Step_Sequence\";",
+            "DROP INDEX IF EXISTS \"IX_test_sample_RunRecId\";"
+        };
+        foreach (string sql in statements)
+            await db.Database.ExecuteSqlRawAsync(sql, ct);
+    }
 
-            foreach (var record in batch)
-                TestRecordItemIndex.ApplyTo(record);
-            await db.SaveChangesAsync(ct);
+    /// <summary>回填状态表的任务键。</summary>
+    public const string BackfillTaskKey = "testrecord-index";
 
-            foreach (var record in batch)
-                db.Entry(record).State = EntityState.Detached;
-            if (batch.Count < batchSize) return;
-        }
+    /// <summary>
+    /// 创建历史索引回填所需的状态表与部分索引（幂等）。
+    /// <para>
+    /// 部分索引只包含 MeasuredItemMask 仍为 NULL 的行：已迁移的库索引为空，
+    /// 回填分页查询与启动 EXISTS 探测都能命中该索引，不再全表扫描。
+    /// </para>
+    /// </summary>
+    public static async Task EnsureBackfillSchemaAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "CREATE TABLE IF NOT EXISTS \"backfill_state\" (" +
+            "\"TaskKey\" TEXT NOT NULL CONSTRAINT \"PK_backfill_state\" PRIMARY KEY," +
+            "\"Processed\" INTEGER NOT NULL," +
+            "\"Total\" INTEGER NOT NULL," +
+            "\"LastRecId\" TEXT NULL," +
+            "\"IsCompleted\" INTEGER NOT NULL," +
+            "\"UpdatedAt\" TEXT NOT NULL);",
+            ct);
+        await db.Database.ExecuteSqlRawAsync(
+            "CREATE INDEX IF NOT EXISTS \"IX_testrecord_backfill_pending\" " +
+            "ON \"testrecord\" (\"AddTime\", \"RecId\") WHERE \"MeasuredItemMask\" IS NULL;",
+            ct);
     }
 
     /// <summary>
@@ -301,6 +342,53 @@ public static class DatabaseInitializer
                 MustChangePassword = enforcePasswordChange,
                 CreatedAt = DateTime.Now
             });
+    }
+
+    /// <summary>
+    /// 创建业务版本表与 testrecord 增删改触发器（幂等）。
+    /// 触发器在任何写入路径（主记录、补存、归档删除、恢复、演示数据、直接 SQL）后递增版本号，
+    /// 解决「补存旧记录/删除/修改时最大 AddTime 不变导致缓存不失效」的问题。
+    /// </summary>
+    public static async Task EnsureBusinessVersionSchemaAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "CREATE TABLE IF NOT EXISTS \"data_version\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_data_version\" PRIMARY KEY, \"Version\" INTEGER NOT NULL);",
+            ct);
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT OR IGNORE INTO \"data_version\" (\"Id\", \"Version\") VALUES (1, 0);", ct);
+        await db.Database.ExecuteSqlRawAsync(
+            "CREATE TRIGGER IF NOT EXISTS \"trg_testrecord_insert_bump_version\" AFTER INSERT ON \"testrecord\" " +
+            "BEGIN UPDATE \"data_version\" SET \"Version\" = \"Version\" + 1 WHERE \"Id\" = 1; END;", ct);
+        await db.Database.ExecuteSqlRawAsync(
+            "CREATE TRIGGER IF NOT EXISTS \"trg_testrecord_update_bump_version\" AFTER UPDATE ON \"testrecord\" " +
+            "BEGIN UPDATE \"data_version\" SET \"Version\" = \"Version\" + 1 WHERE \"Id\" = 1; END;", ct);
+        await db.Database.ExecuteSqlRawAsync(
+            "CREATE TRIGGER IF NOT EXISTS \"trg_testrecord_delete_bump_version\" AFTER DELETE ON \"testrecord\" " +
+            "BEGIN UPDATE \"data_version\" SET \"Version\" = \"Version\" + 1 WHERE \"Id\" = 1; END;", ct);
+    }
+
+    /// <summary>读取业务版本号；未初始化触发器的基础设施（如测试只 EnsureCreated）时按需补建。</summary>
+    public static async Task<long> GetBusinessVersionAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        try
+        {
+            long version = await db.Database
+                .SqlQueryRaw<long>("SELECT COALESCE((SELECT \"Version\" FROM \"data_version\" WHERE \"Id\" = 1), -1) AS \"Value\"")
+                .SingleAsync(ct);
+            if (version >= 0) return version;
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+        }
+        return await CreateAndReadVersionAsync(db, ct);
+    }
+
+    private static async Task<long> CreateAndReadVersionAsync(AppDbContext db, CancellationToken ct)
+    {
+        await EnsureBusinessVersionSchemaAsync(db, ct);
+        return await db.Database
+            .SqlQueryRaw<long>("SELECT \"Version\" AS \"Value\" FROM \"data_version\" WHERE \"Id\" = 1")
+            .SingleAsync(ct);
     }
 
     private static async Task EnsureMigrationsHistoryBaselineIfEnsureCreatedAsync(AppDbContext db, CancellationToken ct)
@@ -513,7 +601,11 @@ public static class DatabaseInitializer
             await ColumnExistsAsync(conn, "testrecord", "SpecVersionKey", ct)
             && await ColumnExistsAsync(conn, "testrecord", "MeasuredItemMask", ct)
             && await ColumnExistsAsync(conn, "testrecord", "NgItemMask", ct)
-            && await IndexExistsAsync(conn, "testrecord", "IX_testrecord_AddTime_RecId", ct))
+            && await IndexExistsAsync(conn, "testrecord", "IX_testrecord_AddTime_RecId", ct)),
+        // 电参数仪端口列改名：新列存在且旧列已移除
+        ("RenamePowerMeterPortColumn", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "runtime_settings", "ComZWD415", ct)
+            && !await ColumnExistsAsync(conn, "runtime_settings", "Com871XC", ct))
     };
 
     private static async Task<bool> IndexExistsAsync(

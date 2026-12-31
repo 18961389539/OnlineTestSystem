@@ -362,8 +362,15 @@ public sealed class TestReportDataBuilder
     /// 不读取当前配方，保证历史记录重新导出不受后续配方修改影响。
     /// </summary>
     public IReadOnlyDictionary<string, ReportMeasurement> BuildMeasurements(TestRecord record)
+        => BuildMeasurements(record, SpecSnapshot.TryParse(record.SpecSnapshotJson));
+
+    /// <summary>
+    /// 使用已解析的规格快照构建测量值：批量导出时同一配方快照会被大量记录复用，
+    /// 复用解析结果可显著减少重复反序列化分配。
+    /// </summary>
+    public IReadOnlyDictionary<string, ReportMeasurement> BuildMeasurements(
+        TestRecord record, SpecSnapshot? snapshot)
     {
-        var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
         var standard = TestStandardCatalog.Parse(snapshot?.Standard ?? record.Standard);
         string vacuumUnit = TestStandardCatalog.VacuumUnitLabel(standard);
         var map = new Dictionary<string, ReportMeasurement>(StringComparer.OrdinalIgnoreCase);

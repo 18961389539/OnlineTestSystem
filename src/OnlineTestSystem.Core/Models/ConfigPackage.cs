@@ -43,10 +43,17 @@ public sealed class ConfigSettings
 
     public string Com4I4D { get; set; } = "COM1";
     public string Com218A { get; set; } = "COM3";
-    public string Com871XC { get; set; } = "COM2";
+    public string ComZWD415 { get; set; } = "COM2";
     public string ComDwsp { get; set; } = "COM4";
     public string ComPowerSupply { get; set; } = "COM5";
     public string ComAcPowerSource { get; set; } = "COM6";
+
+    /// <summary>
+    /// 旧配置包（871XC 时代）的电参数仪端口别名：仅在导入旧 .otspkg 时读入，导出时不写出，
+    /// 避免历史工位配置导入后静默丢失端口设置。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Com871XC { get; set; }
     public bool EnablePowerSupply { get; set; } = true;
     public PowerSupplyProtocol PowerSupplyProtocol { get; set; } = PowerSupplyProtocol.ModbusRtu;
     public bool EnableAcPowerSource { get; set; } = true;
@@ -71,7 +78,7 @@ public sealed class ConfigSettings
         ActiveModelName = s.ActiveModelName,
         Com4I4D = s.Com4I4D,
         Com218A = s.Com218A,
-        Com871XC = s.Com871XC,
+        ComZWD415 = s.ComZWD415,
         ComDwsp = s.ComDwsp,
         ComPowerSupply = s.ComPowerSupply,
         ComAcPowerSource = s.ComAcPowerSource,
@@ -94,7 +101,7 @@ public sealed class ConfigSettings
         target.ActiveModelName = ActiveModelName;
         target.Com4I4D = Com4I4D;
         target.Com218A = Com218A;
-        target.Com871XC = Com871XC;
+        target.ComZWD415 = Com871XC ?? ComZWD415;
         target.ComDwsp = ComDwsp;
         target.ComPowerSupply = ComPowerSupply;
         target.ComAcPowerSource = ComAcPowerSource;

@@ -30,7 +30,7 @@ public partial class SystemSettingsViewModel : ObservableObject
 
     [ObservableProperty] private bool _useMockHardware;
     [ObservableProperty] private string _com4I4D = "COM1";
-    [ObservableProperty] private string _com871XC = "COM2";
+    [ObservableProperty] private string _comZWD415 = "COM2";
     [ObservableProperty] private string _com218A = "COM3";
     [ObservableProperty] private string _comDwsp = "COM4";
     [ObservableProperty] private string _comPowerSupply = "COM5";
@@ -88,7 +88,7 @@ public partial class SystemSettingsViewModel : ObservableObject
     [ObservableProperty] private string _statusNotice = string.Empty;
     [ObservableProperty] private Brush _statusNoticeBrush = Brushes.Gray;
     [ObservableProperty] private PortStatus _com4I4DStatus = new(string.Empty, Brushes.Gray);
-    [ObservableProperty] private PortStatus _com871XCStatus = new(string.Empty, Brushes.Gray);
+    [ObservableProperty] private PortStatus _comZWD415Status = new(string.Empty, Brushes.Gray);
     [ObservableProperty] private PortStatus _com218AStatus = new(string.Empty, Brushes.Gray);
     [ObservableProperty] private PortStatus _comDwspStatus = new(string.Empty, Brushes.Gray);
     [ObservableProperty] private PortStatus _comPowerSupplyStatus = new(string.Empty, Brushes.Gray);
@@ -137,7 +137,7 @@ public partial class SystemSettingsViewModel : ObservableObject
 
         PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(Com4I4D) or nameof(Com871XC) or nameof(Com218A)
+            if (e.PropertyName is nameof(Com4I4D) or nameof(ComZWD415) or nameof(Com218A)
                 or nameof(ComDwsp) or nameof(ComPowerSupply) or nameof(ComAcPowerSource)
                 or nameof(EnableTempHumiSensor) or nameof(EnablePowerSupply) or nameof(EnableAcPowerSource)
                 or nameof(UseMockHardware))
@@ -153,7 +153,7 @@ public partial class SystemSettingsViewModel : ObservableObject
                 nameof(StatusNotice) or nameof(StatusNoticeBrush) or
                 nameof(PortValidationMessage) or nameof(PortValidationBrush) or
                 nameof(ConnectionSummary) or nameof(ConnectionErrorTip) or nameof(ConnectionSummaryBrush) or
-                nameof(Com4I4DStatus) or nameof(Com871XCStatus) or nameof(Com218AStatus) or nameof(ComDwspStatus)
+                nameof(Com4I4DStatus) or nameof(ComZWD415Status) or nameof(Com218AStatus) or nameof(ComDwspStatus)
                 or nameof(ComPowerSupplyStatus) or nameof(ComAcPowerSourceStatus) or
                 nameof(SelectedCategoryIndex) or nameof(DetectedPortsSummary) or
                 nameof(PortOverviewState) or nameof(OverviewBadgeText) or
@@ -179,7 +179,7 @@ public partial class SystemSettingsViewModel : ObservableObject
             var runtime = await _repo.GetRuntimeSettingsAsync();
             UseMockHardware = runtime.UseMockHardware;
             Com4I4D = runtime.Com4I4D;
-            Com871XC = runtime.Com871XC;
+            ComZWD415 = runtime.ComZWD415;
             Com218A = runtime.Com218A;
             ComDwsp = runtime.ComDwsp;
             ComPowerSupply = runtime.ComPowerSupply;
@@ -382,7 +382,7 @@ public partial class SystemSettingsViewModel : ObservableObject
     {
         settings.UseMockHardware = UseMockHardware;
         settings.Com4I4D = Com4I4D.Trim();
-        settings.Com871XC = Com871XC.Trim();
+        settings.ComZWD415 = ComZWD415.Trim();
         settings.Com218A = Com218A.Trim();
         settings.ComDwsp = ComDwsp.Trim();
         settings.ComPowerSupply = ComPowerSupply.Trim();
@@ -445,7 +445,7 @@ public partial class SystemSettingsViewModel : ObservableObject
         var defs = new (string Device, string Value, bool Required)[]
         {
             ("4I4D", Com4I4D, true),
-            ("871XC", Com871XC, true),
+            ("ZWD415", ComZWD415, true),
             ("218A", Com218A, true),
             ("BDSWL", ComDwsp, EnableTempHumiSensor),
             ("PSU", ComPowerSupply, EnablePowerSupply),
@@ -512,7 +512,7 @@ public partial class SystemSettingsViewModel : ObservableObject
         foreach (var port in detected)
             if (!string.IsNullOrWhiteSpace(port)) _detectedPorts.Add(port.Trim());
 
-        var configured = new[] { Com4I4D, Com871XC, Com218A, ComDwsp, ComPowerSupply, ComAcPowerSource }
+        var configured = new[] { Com4I4D, ComZWD415, Com218A, ComDwsp, ComPowerSupply, ComAcPowerSource }
             .Where(port => !string.IsNullOrWhiteSpace(port))
             .Select(port => port.Trim())
             .ToArray();
@@ -575,7 +575,7 @@ public partial class SystemSettingsViewModel : ObservableObject
                 var preferred = new Dictionary<DeviceKind, SerialConnectionParams>
                 {
                     [DeviceKind.Io] = SerialConnectionParams.FromSettings(DeviceKind.Io, Com4I4D),
-                    [DeviceKind.Electric] = SerialConnectionParams.FromSettings(DeviceKind.Electric, Com871XC),
+                    [DeviceKind.Electric] = SerialConnectionParams.FromSettings(DeviceKind.Electric, ComZWD415),
                     [DeviceKind.Pressure] = SerialConnectionParams.FromSettings(DeviceKind.Pressure, Com218A),
                     [DeviceKind.TempHumi] = SerialConnectionParams.FromSettings(DeviceKind.TempHumi, ComDwsp),
                     [DeviceKind.PowerSupply] = SerialConnectionParams.FromSettings(
@@ -592,7 +592,7 @@ public partial class SystemSettingsViewModel : ObservableObject
                 switch (hit.Device)
                 {
                     case DeviceKind.Io: Com4I4D = hit.Parameters.PortName; break;
-                    case DeviceKind.Electric: Com871XC = hit.Parameters.PortName; break;
+                    case DeviceKind.Electric: ComZWD415 = hit.Parameters.PortName; break;
                     case DeviceKind.Pressure: Com218A = hit.Parameters.PortName; break;
                     case DeviceKind.TempHumi: ComDwsp = hit.Parameters.PortName; break;
                     case DeviceKind.PowerSupply:
@@ -662,7 +662,7 @@ public partial class SystemSettingsViewModel : ObservableObject
         {
             var mockStatus = new PortStatus(Loc.T("PortStatusMock", "● simulated"), OkBrush);
             Com4I4DStatus = mockStatus;
-            Com871XCStatus = mockStatus;
+            ComZWD415Status = mockStatus;
             Com218AStatus = mockStatus;
             ComDwspStatus = mockStatus;
             ComPowerSupplyStatus = mockStatus;
@@ -684,7 +684,7 @@ public partial class SystemSettingsViewModel : ObservableObject
 
         var checks = CheckPorts();
         Com4I4DStatus = StatusFor(checks[0]);
-        Com871XCStatus = StatusFor(checks[1]);
+        ComZWD415Status = StatusFor(checks[1]);
         Com218AStatus = StatusFor(checks[2]);
         ComDwspStatus = StatusFor(checks[3]);
         ComPowerSupplyStatus = StatusFor(checks[4]);
@@ -746,7 +746,7 @@ public partial class SystemSettingsViewModel : ObservableObject
         {
             $"4I4D {Mark(_hardware.IO.IsConnected)}",
             $"218A {Mark(_hardware.Pressure.IsConnected)}",
-            $"871XC {Mark(_hardware.Electric.IsConnected)}",
+            $"ZWD415 {Mark(_hardware.Electric.IsConnected)}",
             $"BDSWL {Mark(_hardware.TempHumi.IsConnected, EnableTempHumiSensor)}",
             $"PSU {Mark(_hardware.PowerSupply.IsConnected, EnablePowerSupply)}",
             $"PA63000 {Mark(_hardware.AcPowerSource.IsConnected, EnableAcPowerSource)}"

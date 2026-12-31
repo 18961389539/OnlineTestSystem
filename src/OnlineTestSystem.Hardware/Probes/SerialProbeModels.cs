@@ -1,5 +1,6 @@
 using System.IO.Ports;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Hardware.Drivers;
 
 namespace OnlineTestSystem.Hardware.Probes;
 
@@ -17,7 +18,8 @@ public sealed record SerialConnectionParams(
     PowerSupplyProtocol Protocol = PowerSupplyProtocol.ModbusRtu)
 {
     /// <summary>
-    /// 按设备既有协议默认值构造参数（218A 为两停止位；IO 模块按手册默认 38400，S/X 外壳型号为 9600，由自动探测覆盖）。
+    /// 按设备既有协议默认值构造参数（218A 为两停止位；ZWD415 默认从站 2；
+    /// IO 模块按手册默认 38400，S/X 外壳型号为 9600，由自动探测覆盖）。
     /// </summary>
     public static SerialConnectionParams FromSettings(
         DeviceKind kind,
@@ -25,6 +27,7 @@ public sealed record SerialConnectionParams(
         PowerSupplyProtocol protocol = PowerSupplyProtocol.ModbusRtu) => kind switch
     {
         DeviceKind.Pressure => new(portName, 9600, StopBits: System.IO.Ports.StopBits.Two),
+        DeviceKind.Electric => new(portName, 9600, SlaveAddress: Zwd415ElectricMeter.DefaultSlaveAddress),
         DeviceKind.PowerSupply => new(portName, 9600, Protocol: protocol),
         DeviceKind.Io => new(portName, 38400),
         _ => new(portName, 9600)

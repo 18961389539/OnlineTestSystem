@@ -38,9 +38,9 @@ public class ProtocolAndCrcTests
     [Fact]
     public void Zwd415ParseResponse_ParsesBigEndianFloats()
     {
-        // 构造 25 字节返回帧：V=220.0, I=3.5, P=770.0, PF=50.0
+        // 构造 25 字节返回帧（默认从站 2）：V=220.0, I=3.5, P=770.0, PF=50.0
         var payload = new byte[23];
-        payload[0] = 0x01;
+        payload[0] = Zwd415ElectricMeter.DefaultSlaveAddress;
         payload[1] = 0x03;
         payload[2] = 0x14;
         WriteBigEndianFloat(payload.AsSpan(3, 4), 220.0f);
@@ -56,6 +56,26 @@ public class ProtocolAndCrcTests
         Assert.Equal(3.5, parsed.Value.Current, 2);
         Assert.Equal(770.0, parsed.Value.Power, 2);
         Assert.Equal(50.0, parsed.Value.Frequency, 0);
+    }
+
+    [Fact]
+    public void Zwd415ParseResponse_SlaveAddressIsConfigurableAndDefaultsToTwo()
+    {
+        Assert.Equal((byte)0x02, Zwd415ElectricMeter.DefaultSlaveAddress);
+
+        // 从站 1 的应答按默认（从站 2）不认，显式指定期望从站 1 才认
+        var payload = new byte[23];
+        payload[0] = 0x01;
+        payload[1] = 0x03;
+        payload[2] = 0x14;
+        WriteBigEndianFloat(payload.AsSpan(3, 4), 220.0f);
+        WriteBigEndianFloat(payload.AsSpan(7, 4), 3.5f);
+        WriteBigEndianFloat(payload.AsSpan(11, 4), 770.0f);
+        WriteBigEndianFloat(payload.AsSpan(19, 4), 50.0f);
+        var full = Crc16Helper.AppendModbusCrc(payload);
+
+        Assert.Null(Zwd415ElectricMeter.ParseResponse(full));
+        Assert.NotNull(Zwd415ElectricMeter.ParseResponse(full, expectedSlaveAddress: 0x01));
     }
 
     [Fact]
@@ -92,7 +112,7 @@ public class ProtocolAndCrcTests
     public void Zwd415ParseResponse_RejectsNonFiniteFloats()
     {
         var payload = new byte[23];
-        payload[0] = 0x01;
+        payload[0] = Zwd415ElectricMeter.DefaultSlaveAddress;
         payload[1] = 0x03;
         payload[2] = 0x14;
         WriteBigEndianFloat(payload.AsSpan(3, 4), float.NaN);

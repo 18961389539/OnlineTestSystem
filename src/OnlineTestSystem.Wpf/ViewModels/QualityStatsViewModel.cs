@@ -357,42 +357,78 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public async Task RefreshAsync()
     {
-        if (IsBusy) return;
+        if (ToDate.Date < FromDate.Date)
+        {
+            ErrorText = Loc.T("QaErrRange", "The end date cannot be earlier than the start date.");
+            return;
+        }
+
+        // 新查询立即取消/作废旧查询：每层结果落地前校验版本，旧查询即使晚返回也不会覆盖新结果。
+        CancelRefresh();
+        int version = ++_refreshVersion;
+        var cts = new CancellationTokenSource();
+        _refreshCts = cts;
+        var token = cts.Token;
+        var query = BuildQuery();
+        _currentQuery = query;
+        _capabilityLoaded = false;
+        _comparisonLoaded = false;
+        IsBusy = true;
+        ErrorText = string.Empty;
 
         try
         {
-            IsBusy = true;
-            ErrorText = string.Empty;
+            // 第一层：概览（总数 / OK / NG / 良率）立即返回并显示，不等待明细/Cpk/对比。
+            var overview = await _service.GetQualityOverviewAsync(query, ct: token);
+            if (!IsCurrentRefresh(version)) return;
+            ApplyOverview(overview);
+            _appliedOverviewVersion = version;
 
-            if (ToDate.Date < FromDate.Date)
-            {
-                ErrorText = Loc.T("QaErrRange", "The end date cannot be earlier than the start date.");
-                return;
-            }
+            // 第二层（趋势）、第三层（NG 原因/节拍）与数据健康并行加载，各自完成即刷新界面。
+            var trendTask = _service.GetQualityTrendAsync(query, ct: token);
+            var ngTask = _service.GetNgAnalysisAsync(query, ct: token);
+            var healthTask = _service.GetDataHealthAsync(query, ct: token);
 
-            var query = BuildQuery();
-            var summary = await _service.BuildAsync(query);
-            ApplySummary(summary);
+            var trend = await trendTask;
+            if (!IsCurrentRefresh(version)) return;
+            ApplyTrend(trend);
 
-            // 主动预警：每次刷新顺带扫描当前区间，识别连续偏移/波动异常/不良突增并落库。
-            await EvaluateAlertsAsync(query, notify: false);
+            var ng = await ngTask;
+            if (!IsCurrentRefresh(version)) return;
+            ApplyNgAnalysis(ng);
 
-            // 深入分析/专项分析都是懒加载的：条件变化只标脏，用户停留在对应标签时才重新计算。
+            var health = await healthTask;
+            if (!IsCurrentRefresh(version)) return;
+            ApplyDataHealthLayer(health);
+
+            // 主动预警：每次刷新顺带扫描当前区间；旧查询结果不得回写新查询界面。
+            await EvaluateAlertsAsync(
+                query, notify: false, ct: token, isCurrent: () => IsCurrentRefresh(version));
+            if (!IsCurrentRefresh(version)) return;
+
+            // 深入分析/专项分析/SPC 都是懒加载的：条件变化只标脏，用户停留在对应标签时才重新计算。
             Insights?.Invalidate(query);
             Advanced?.Invalidate(query);
             Spc?.Invalidate(query);
+            if (SelectedTabIndex == 2) await EnsureCapabilityAsync();
             if (SelectedTabIndex == 3) await EnsureInsightsAsync();
             if (SelectedTabIndex == 4) await EnsureAdvancedAsync();
             if (SelectedTabIndex == 5) await EnsureSpcAsync();
         }
+        catch (OperationCanceledException)
+        {
+            // 被更新的查询取消：忽略旧查询，不显示错误。
+        }
         catch (Exception ex)
         {
+            if (!IsCurrentRefresh(version)) return;
             Log.Error(ex, "Quality statistics refresh failed");
             ErrorText = Loc.F("QaErrRefresh", "Statistics failed: {0}", ex.Message);
         }
         finally
         {
-            IsBusy = false;
+            if (IsCurrentRefresh(version))
+                IsBusy = false;
         }
     }
 

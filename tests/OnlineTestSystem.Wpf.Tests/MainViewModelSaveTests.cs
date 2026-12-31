@@ -495,7 +495,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             };
             await vm.QueryAsync();
             Assert.Equal(1003, vm.TotalRecordCount);
-            Assert.Equal(1000, vm.Records.Count);
+            Assert.Equal(HistoryQueryViewModel.DefaultPageSize, vm.Records.Count);
             vm.RecordFilter = "SN1002";
             Assert.Equal(1, vm.VisibleRecordCount);
 
@@ -552,9 +552,9 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                     HasQueried = true,
                     TotalRecordCount = 3
                 };
-                vm.Records.Add(new TestRecord { RecId = "R1", Sn = "SN-A" });
-                vm.Records.Add(new TestRecord { RecId = "R2", Sn = "SN-B" });
-                vm.Records.Add(new TestRecord { RecId = "R3", Sn = "SN-C" });
+                vm.Records.Add(new HistoryRecordRow { RecId = "R1", Sn = "SN-A" });
+                vm.Records.Add(new HistoryRecordRow { RecId = "R2", Sn = "SN-B" });
+                vm.Records.Add(new HistoryRecordRow { RecId = "R3", Sn = "SN-C" });
                 vm.RecordFilter = "SN-B";
 
                 using var services = new ServiceCollection().BuildServiceProvider();

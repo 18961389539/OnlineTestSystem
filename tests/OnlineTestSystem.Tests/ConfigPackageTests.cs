@@ -288,6 +288,36 @@ public class ConfigPackageTests : IDisposable
         Assert.True(stored.EnableEta3Test);
     }
 
+    [Fact]
+    public async Task Import_LegacyCom871XCKey_MapsToComZWD415()
+    {
+        var package = await _service.BuildAsync("1.0.0");
+        string path = Path.Combine(_tempDir, "legacy.otspkg");
+        await ConfigPackageService.WriteAsync(package, path);
+
+        // 模拟 871XC 时代的旧配置包：只有旧字段名，且端口值与默认值不同
+        string legacyJson = (await File.ReadAllTextAsync(path))
+            .Replace("\"ComZWD415\": \"COM2\"", "\"Com871XC\": \"COM7\"");
+        await File.WriteAllTextAsync(path, legacyJson);
+
+        var read = await ConfigPackageService.ReadAsync(path);
+        Assert.Equal("COM7", read.Settings.Com871XC);
+        await _service.ImportAsync(read, ConfigImportScope.Runtime, Path.Combine(_tempDir, "backup"), "1.0.0");
+
+        await using (var db = _factory.CreateDbContext())
+        {
+            var runtime = await db.RuntimeSettings.FirstAsync();
+            Assert.Equal("COM7", runtime.ComZWD415);
+        }
+
+        // 新导出只写新键，不再带旧别名
+        string exported = Path.Combine(_tempDir, "current.otspkg");
+        await _service.ExportAsync(exported, "1.0.0");
+        string exportedJson = await File.ReadAllTextAsync(exported);
+        Assert.Contains("\"ComZWD415\":", exportedJson);
+        Assert.DoesNotContain("\"Com871XC\":", exportedJson);
+    }
+
     public void Dispose()
     {
         try

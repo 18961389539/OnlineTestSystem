@@ -58,7 +58,7 @@ public sealed class DeviceHealthMonitor : IAsyncDisposable
             _portMap.Clear();
             AddPort(settings.Com4I4D, DeviceKind.Io);
             AddPort(settings.Com218A, DeviceKind.Pressure);
-            AddPort(settings.Com871XC, DeviceKind.Electric);
+            AddPort(settings.ComZWD415, DeviceKind.Electric);
             AddPort(settings.ComDwsp, DeviceKind.TempHumi);
             AddPort(settings.ComPowerSupply, DeviceKind.PowerSupply);
             AddPort(settings.ComAcPowerSource, DeviceKind.AcPowerSource);
@@ -119,7 +119,7 @@ public sealed class DeviceHealthMonitor : IAsyncDisposable
     {
         DeviceKind.Io => _settings.Com4I4D,
         DeviceKind.Pressure => _settings.Com218A,
-        DeviceKind.Electric => _settings.Com871XC,
+        DeviceKind.Electric => _settings.ComZWD415,
         DeviceKind.TempHumi => _settings.ComDwsp,
         DeviceKind.PowerSupply => _settings.ComPowerSupply,
         DeviceKind.AcPowerSource => _settings.ComAcPowerSource,

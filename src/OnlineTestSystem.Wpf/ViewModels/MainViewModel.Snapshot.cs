@@ -24,8 +24,11 @@ public partial class MainViewModel
     private readonly object _snapshotFrameGate = new();
     private TestSnapshot? _pendingSnapshot;
     private LiveSnapshot? _pendingLive;
+    private LiveSnapshot? _lastAppliedLiveFrame;
     private int _snapshotDispatchScheduled;
     private int _pendingResultPersistenceReset;
+    private int _liveDisplayActive = 1;
+    private bool _windowDisplayVisible = true;
     private long _lastAppliedLiveRevision = -1;
 
     private EnvironmentReading? _lastAppliedEnvironment;
@@ -46,6 +49,9 @@ public partial class MainViewModel
         if (justStarted)
         {
             _activeShiftSerialNumber = SerialNumber;
+            // 新测试开始即让上一台产品尚未执行的完成态 UI 更新失效，并释放上一台保存状态上下文。
+            Interlocked.Increment(ref _testUiBatchId);
+            ClearRecordSaveStatus();
             Interlocked.Exchange(ref _pendingResultPersistenceReset, 1);
         }
         bool justCompleted = snap.Phase == TestPhase.Completed && _lastSnapshotPhase != TestPhase.Completed;
@@ -61,12 +67,64 @@ public partial class MainViewModel
 
     internal void OnLiveUpdated(LiveSnapshot live)
     {
+        // 页面不可见/最小化时引擎已暂停非必要实时帧；这里再兜底一次，避免迟到的帧排队。
+        if (Volatile.Read(ref _liveDisplayActive) == 0) return;
+
         lock (_snapshotFrameGate)
         {
-            if (_pendingLive is null || live.Revision > _pendingLive.Value.Revision)
-                _pendingLive = live;
+            // 展示内容无变化（电参数、可用性、秒级时间戳、计时都相同）时不重新排队 UI 更新。
+            if (_lastAppliedLiveFrame is { } applied && LiveContentEquals(applied, live)) return;
+            if (_pendingLive is { } pending)
+            {
+                if (LiveContentEquals(pending, live)) return;
+                if (live.Revision <= pending.Revision) return;
+            }
+            _pendingLive = live;
         }
         ScheduleSnapshotDrain();
+    }
+
+    private static bool LiveContentEquals(in LiveSnapshot a, in LiveSnapshot b)
+    {
+        if (!a.Electric.Equals(b.Electric)) return false;
+        if (a.ElapsedSeconds != b.ElapsedSeconds) return false;
+        if (a.IsAvailable != b.IsAvailable) return false;
+        if (a.UpdatedAt is null) return b.UpdatedAt is null;
+        if (b.UpdatedAt is null) return false;
+        return a.UpdatedAt.Value.ToUnixTimeSeconds() == b.UpdatedAt.Value.ToUnixTimeSeconds();
+    }
+
+    private void MarkLiveApplied(LiveSnapshot live)
+    {
+        _lastAppliedLiveRevision = live.Revision;
+        lock (_snapshotFrameGate)
+            _lastAppliedLiveFrame = live with { Revision = 0 };
+    }
+
+    internal long AppliedLiveRevision => Volatile.Read(ref _lastAppliedLiveRevision);
+    internal bool LiveDisplayActive => Volatile.Read(ref _liveDisplayActive) != 0;
+
+    /// <summary>窗口可见性与当前页面共同决定实时显示是否活跃；隐藏时暂停非必要显示更新。</summary>
+    internal void SetWindowDisplayVisible(bool visible)
+    {
+        if (_windowDisplayVisible == visible) return;
+        _windowDisplayVisible = visible;
+        UpdateLiveDisplayActive();
+    }
+
+    partial void OnCurrentPageChanged(WorkbenchPage value) => UpdateLiveDisplayActive();
+
+    private void UpdateLiveDisplayActive()
+    {
+        bool active = _windowDisplayVisible && CurrentPage == WorkbenchPage.TestBench;
+        int next = active ? 1 : 0;
+        if (Interlocked.Exchange(ref _liveDisplayActive, next) == next) return;
+        if (!active)
+        {
+            lock (_snapshotFrameGate)
+                _pendingLive = null;
+        }
+        _engine.SetLiveDisplayActive(active);
     }
 
     /// <summary>
@@ -112,7 +170,7 @@ public partial class MainViewModel
         if (live is { } latest && latest.Revision > _lastAppliedLiveRevision)
         {
             ApplyLive(latest);
-            _lastAppliedLiveRevision = latest.Revision;
+            MarkLiveApplied(latest);
         }
     }
 
@@ -191,13 +249,14 @@ public partial class MainViewModel
 
         if (snap.LiveRevision >= _lastAppliedLiveRevision)
         {
-            ApplyLive(new LiveSnapshot(
+            var snapLive = new LiveSnapshot(
                 snap.LiveElectric,
                 snap.LiveElectricUpdatedAt,
                 snap.ElapsedSeconds,
                 snap.IsLiveElectricAvailable,
-                snap.LiveRevision));
-            _lastAppliedLiveRevision = snap.LiveRevision;
+                snap.LiveRevision);
+            ApplyLive(snapLive);
+            MarkLiveApplied(snapLive);
         }
     }
 

@@ -73,7 +73,7 @@ namespace OnlineTestSystem.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Com871XC")
+                    b.Property<string>("ComZWD415")
                         .IsRequired()
                         .HasColumnType("TEXT");
 

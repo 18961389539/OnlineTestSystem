@@ -21,7 +21,6 @@ public sealed partial class TestEngine
         string? journalRecId = null;
         bool journalCompleted = false;
         bool journalResultPending = false;
-        TaskCompletionSource<bool>? rawJournalGate = null;
         try
         {
             var scopeFactory = BeginTestScope;
@@ -438,12 +437,45 @@ public sealed partial class TestEngine
             // 测量已经完成：先把完整结果连同原始数据快照一起冻结进 Journal，再去落库。
             // 「数据库写不进去 + 进程随后崩溃」时，重启能从 Journal 快照重新入待补存队列；
             // 原始数据（采样/步骤/事件/快照）归档写盘与明细入表转入后台队列，不再阻塞放行。
-            var preparedRunData = FinalizeTestRunData(record, calib, calibrationSelection, env, startedAt);
+            TestRunData? finalizedRunData = FinalizeTestRunData(record, calib, calibrationSelection, env, startedAt);
+            string? rawDataPath = null;
+            bool journalPendingCommitted = false;
             if (journalRecId != null)
             {
                 journalResultPending = true;
-                await SafeJournalAsync(
-                    () => Journal!.MarkResultPendingAsync(record, preparedRunData?.RawJson, ct), "result-pending");
+                await SafeJournalAsync(async () =>
+                {
+                    if (finalizedRunData != null)
+                    {
+                        // 流式写 raw.json/result.json，最后提交 ResultPending manifest。
+                        await Journal!.MarkResultPendingAsync(record, finalizedRunData, ct);
+                        string path = Journal.GetEntryPath(journalRecId);
+                        if (File.Exists(path))
+                        {
+                            rawDataPath = path;
+                            journalPendingCommitted = true;
+                        }
+                    }
+                    else
+                    {
+                        await Journal!.MarkResultPendingAsync(record, rawRunDataJson: null, ct);
+                        journalPendingCommitted = true;
+                    }
+                }, "result-pending");
+            }
+
+            // Journal 写失败（SafeJournalAsync 不阻断主流程）或未配置 Journal 时，
+            // 必须在释放内存前把原始数据流式写到可靠落盘的兜底 spool 目录。
+            if (finalizedRunData != null && rawDataPath == null)
+            {
+                rawDataPath = await TryWriteRawFallbackSpoolAsync(record, finalizedRunData, ct);
+                if (journalRecId != null && !journalPendingCommitted)
+                {
+                    await SafeJournalAsync(
+                        () => Journal!.MarkAbortedAsync(
+                            journalRecId, "result-pending journal write failed; raw data persisted to fallback spool"),
+                        "abort");
+                }
             }
 
             string? persistFailure = null;
@@ -477,12 +509,18 @@ public sealed partial class TestEngine
 
             // 主记录已落库（或确定不再重试）之后才启动后台原始数据持久化：
             // 一是避免明细写入抢占主记录的数据库写锁，二是保证放行关键路径上只有主记录写。
-            if (preparedRunData != null)
+            // 队列只接收 RawDataJob（RecId + 已落盘文件路径），不再持有 TestRunData/JSON 闭包。
+            if (finalizedRunData != null)
             {
-                rawJournalGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                _ = EnqueueRawDataPersistence(
-                    recId, preparedRunData.Data, preparedRunData.RawJson, rawJournalGate.Task);
-                rawJournalGate.TrySetResult(journalMayComplete);
+                if (!string.IsNullOrEmpty(rawDataPath))
+                {
+                    EnqueueRawDataPersistence(recId, rawDataPath, journalMayComplete);
+                }
+                else
+                {
+                    LogMessage?.Invoke(
+                        $"[RawData] Raw data for {recId} was not persisted to disk; background raw persistence skipped.");
+                }
             }
             else if (journalMayComplete)
             {
@@ -547,9 +585,6 @@ public sealed partial class TestEngine
         }
         finally
         {
-            // 异常/取消路径下解除后台队列对 Journal 收口的等待，避免队列项挂住。
-            rawJournalGate?.TrySetResult(false);
-
             // 走到这里还没收口：测量中被打断或是异常路径。只对 Running 打 Aborted；
             // ResultPending 必须原样保留，里面的结果快照是恢复的唯一依据。
             if (journalRecId != null && !journalCompleted && !journalResultPending)

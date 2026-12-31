@@ -115,11 +115,13 @@ public partial class MainWindow : Window
         {
             _hasLoaded = true;
             UpdateMaximizeVisual();
+            UpdateDisplayVisibility();
             if (_preferences != null && !_preferences.LoadHasSeenOnboarding())
                 _vm.IsOnboardingVisible = true;
             FocusBarcodeInput();
         };
         Activated += (_, _) => FocusBarcodeInput();
+        IsVisibleChanged += (_, _) => UpdateDisplayVisibility();
         Closing += OnWindowClosing;
 
         // 切换语言后，把各 VM 里用 C# 拼接的文案也刷一遍，避免中英混排。
@@ -1127,7 +1129,15 @@ public partial class MainWindow : Window
     private void OnNavQualityClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.Quality);
     private void OnNavUsersAuditClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.UsersAudit);
 
-    private void OnWindowStateChanged(object? sender, EventArgs e) => UpdateMaximizeVisual();
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        UpdateMaximizeVisual();
+        UpdateDisplayVisibility();
+    }
+
+    /// <summary>窗口最小化或被隐藏时暂停测试台实时数据显示（监控与安全判定仍按安全周期运行）。</summary>
+    private void UpdateDisplayVisibility()
+        => _vm.SetWindowDisplayVisible(_hasLoaded && IsVisible && WindowState != WindowState.Minimized);
 
     private void UpdateMaximizeVisual()
     {

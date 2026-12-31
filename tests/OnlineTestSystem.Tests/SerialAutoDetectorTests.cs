@@ -71,6 +71,26 @@ public class SerialAutoDetectorTests
     }
 
     [Fact]
+    public async Task DetectElectric_FastPathUsesDefaultSlaveTwo()
+    {
+        // FromSettings(Electric) 默认从站 2：首选参数快路径直接按 02 发帧并命中
+        var fake = new FakeProbeChannel((port, baud, _, request) =>
+            port == "COM2" && baud == 9600 && BitConverter.ToString(request) == "02-03-10-00-00-0A-C1-3E"
+                ? BuildElectricResponse(0x02, 220.5f, 1.25f, 275.6f, 0.99f)
+                : null);
+        var detector = new SerialDeviceDetector(() => new[] { "COM1", "COM2" }, () => fake);
+
+        var hit = await detector.DetectAsync(
+            DeviceKind.Electric,
+            SerialConnectionParams.FromSettings(DeviceKind.Electric, "COM2"));
+
+        Assert.NotNull(hit);
+        Assert.Equal((byte)0x02, hit!.Parameters.SlaveAddress);
+        Assert.Equal("COM2", hit.Parameters.PortName);
+        Assert.Single(fake.OpenCalls);
+    }
+
+    [Fact]
     public async Task DetectTempHumi_ValidatesPhysicalRanges()
     {
         // 温湿度协议：温度原始值 = 温度×100 + 2000，4250 → 22.5℃

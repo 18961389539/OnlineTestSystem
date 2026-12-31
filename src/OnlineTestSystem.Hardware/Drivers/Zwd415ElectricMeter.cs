@@ -7,11 +7,14 @@ using OnlineTestSystem.Hardware.Serial;
 namespace OnlineTestSystem.Hardware.Drivers;
 
 /// <summary>
-/// 青智单相电参数仪 ZWD415 / 871XC 驱动，串口参数 9600, N, 8, 1。
+/// 青智单相电参数仪 ZWD415 驱动，串口参数 9600, N, 8, 1。
+/// 从站地址可在运行期配置（<see cref="SlaveAddress"/>），默认 2（现场仪表面板地址）。
 /// </summary>
 public sealed class Zwd415ElectricMeter : IElectricMeter
 {
-    private static readonly byte[] ReadCommand = Crc16Helper.HexToBytes("01031000000AC10D");
+    /// <summary>默认从站地址：现场 ZWD415 为 2（面板可改，自动探测命中后可覆盖）。</summary>
+    public const byte DefaultSlaveAddress = 0x02;
+
     private readonly ISerialChannel _channel;
 
     /// <summary>
@@ -23,6 +26,9 @@ public sealed class Zwd415ElectricMeter : IElectricMeter
     /// <summary>运行期串口参数；由 HardwareManager 按自动探测结果同步，默认保持原厂 9600,N,8,1。</summary>
     public int BaudRate { get; set; } = 9600;
     public StopBits StopBits { get; set; } = StopBits.One;
+
+    /// <summary>从站地址：组帧与应答校验都按它匹配，默认 2。</summary>
+    public byte SlaveAddress { get; set; } = DefaultSlaveAddress;
 
     public bool IsConnected => _channel.IsOpen;
     public event Action<string>? FrameLogged
@@ -41,24 +47,33 @@ public sealed class Zwd415ElectricMeter : IElectricMeter
     /// 帧长同样按响应头推导（请求 10 个寄存器 = 20 数据字节，但设备实际返回量不保证）。
     /// </summary>
     public Task<ElectricReading?> ReadAsync(CancellationToken ct = default)
-        => SerialRetry.RetryAsync(
+    {
+        byte slave = SlaveAddress;
+        return SerialRetry.RetryAsync(
             async () => ParseResponse(await _channel.SendAndReceiveBytesAsync(
-                ReadCommand, 25, 80, 600, ct, PeekFrameLength)),
+                BuildReadCommand(slave), 25, 80, 600, ct,
+                (header, count) => PeekFrameLength(header, count, slave)),
+                slave),
             ct);
+    }
 
-    /// <summary>按响应头推算整帧长度：地址 0x01、功能码 0x03、数据字节 ≥20。</summary>
-    private static int PeekFrameLength(byte[] header, int count)
-        => Crc16Helper.TryPeekReadResponseLength(header.AsSpan(0, count), 20, out int length, expectedSlaveAddress: 0x01)
+    /// <summary>构造 FC03 读 0x1000 起 10 个寄存器的请求帧：{从站} 03 10 00 00 0A + CRC。</summary>
+    public static byte[] BuildReadCommand(byte slaveAddress)
+        => Crc16Helper.AppendModbusCrc(new byte[] { slaveAddress, 0x03, 0x10, 0x00, 0x00, 0x0A });
+
+    /// <summary>按响应头推算整帧长度：从站地址匹配、功能码 0x03、数据字节 ≥20。</summary>
+    private static int PeekFrameLength(byte[] header, int count, byte slaveAddress)
+        => Crc16Helper.TryPeekReadResponseLength(header.AsSpan(0, count), 20, out int length, expectedSlaveAddress: slaveAddress)
             ? length
             : 0;
 
-    public static ElectricReading? ParseResponse(byte[]? resp)
+    public static ElectricReading? ParseResponse(byte[]? resp, byte expectedSlaveAddress = DefaultSlaveAddress)
     {
         if (resp == null) return null;
 
         // 帧长按响应自描述的字节数推导，不再写死 25。
         // 解析需要偏移 3/7/11/19 的四个 4 字节浮点 → 至少 20 个数据字节。
-        if (!Crc16Helper.TryGetReadResponseFrameLength(resp, 20, out int frameLen, expectedSlaveAddress: 0x01))
+        if (!Crc16Helper.TryGetReadResponseFrameLength(resp, 20, out int frameLen, expectedSlaveAddress: expectedSlaveAddress))
             return null;
 
         if (!Crc16Helper.VerifyModbusCrc(resp.AsSpan(0, frameLen)))

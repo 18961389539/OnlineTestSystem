@@ -323,9 +323,8 @@ public sealed class DatabaseArchiveService
     private async Task EnsureArchiveDatabaseAsync(string archivePath, CancellationToken ct)
     {
         if (File.Exists(archivePath)) return;
-        var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlite($"Data Source={archivePath}")
-            .Options;
+        var options = SqliteRuntimeConfiguration.Configure(
+            new DbContextOptionsBuilder<AppDbContext>(), archivePath).Options;
         await using var archive = new AppDbContext(options);
         await archive.Database.EnsureCreatedAsync(ct);
     }

@@ -23,7 +23,7 @@ public class SnapshotRefreshViewModelTests(WpfDispatcherFixture ui)
     public Task LiveFrames_CoalesceToLatest_AndSkipUnchangedValues()
         => ui.RunAsync(async () =>
         {
-            var (vm, _) = await CreateViewModelAsync();
+            var (vm, _, _) = await CreateViewModelAsync();
 
             var counts = new Dictionary<string, int>();
             vm.PropertyChanged += (_, e) =>
@@ -90,7 +90,7 @@ public class SnapshotRefreshViewModelTests(WpfDispatcherFixture ui)
     public Task StructuralSnapshot_SkipsUnchangedEnvironmentAndNgRebuild()
         => ui.RunAsync(async () =>
         {
-            var (vm, _) = await CreateViewModelAsync();
+            var (vm, _, _) = await CreateViewModelAsync();
 
             var counts = new Dictionary<string, int>();
             vm.PropertyChanged += (_, e) =>
@@ -160,10 +160,83 @@ public class SnapshotRefreshViewModelTests(WpfDispatcherFixture ui)
             Assert.Equal(1, counts.GetValueOrDefault(nameof(vm.NgReasonText)));
         });
 
+    [Fact]
+    public Task DuplicateLiveContent_DoesNotRescheduleUiOrAdvanceAppliedRevision()
+        => ui.RunAsync(async () =>
+        {
+            var (vm, _, _) = await CreateViewModelAsync();
+            var snapshot = new TestSnapshot
+            {
+                Phase = TestPhase.WaitingStart,
+                LiveElectric = new ElectricReading(220, 3.45, 690, 50),
+                LiveElectricUpdatedAt = BaseTime,
+                IsLiveElectricAvailable = true,
+                ElapsedSeconds = 0,
+                LiveRevision = 1
+            };
+            vm.OnSnapshotUpdated(snapshot);
+            await FlushUiAsync();
+            Assert.Equal(1, vm.AppliedLiveRevision);
+
+            var counts = new Dictionary<string, int>();
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is { } name)
+                    counts[name] = counts.GetValueOrDefault(name) + 1;
+            };
+
+            // 与已应用帧内容相同（同秒时间戳）：即使 Revision 增长，也不排队 UI 刷新、不推进已应用版本。
+            vm.OnLiveUpdated(new LiveSnapshot(
+                new ElectricReading(220, 3.45, 690, 50), BaseTime.AddMilliseconds(400), 0, true, 2));
+            await FlushUiAsync();
+            Assert.Equal(1, vm.AppliedLiveRevision);
+            Assert.Equal(0, counts.GetValueOrDefault(nameof(vm.RtVoltage)));
+            Assert.Equal(0, counts.GetValueOrDefault(nameof(vm.LastMeterUpdateText)));
+
+            // 数值变化才应用并推进版本。
+            vm.OnLiveUpdated(Live(221, 3, BaseTime.AddMilliseconds(500)));
+            await FlushUiAsync();
+            Assert.Equal("221.00", vm.RtVoltage);
+            Assert.Equal(3, vm.AppliedLiveRevision);
+        });
+
+    [Fact]
+    public Task HiddenPageOrMinimizedWindow_PausesLiveDisplay_AndReturnsToActive()
+        => ui.RunAsync(async () =>
+        {
+            var (vm, _, engine) = await CreateViewModelAsync();
+            var firstLive = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            engine.LiveUpdated += _ => firstLive.TrySetResult();
+            engine.StartMonitor();
+            try
+            {
+                await firstLive.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.True(engine.IsLiveDisplayActive);
+                Assert.True(vm.LiveDisplayActive);
+
+                vm.CurrentPage = WorkbenchPage.History;
+                Assert.False(engine.IsLiveDisplayActive);
+                Assert.False(vm.LiveDisplayActive);
+
+                vm.CurrentPage = WorkbenchPage.TestBench;
+                Assert.True(engine.IsLiveDisplayActive);
+                Assert.True(vm.LiveDisplayActive);
+
+                vm.SetWindowDisplayVisible(false);
+                Assert.False(engine.IsLiveDisplayActive);
+                vm.SetWindowDisplayVisible(true);
+                Assert.True(engine.IsLiveDisplayActive);
+            }
+            finally
+            {
+                await engine.StopMonitorAsync();
+            }
+        });
+
     private static LiveSnapshot Live(double voltage, long revision, DateTimeOffset updatedAt)
         => new(new ElectricReading(voltage, 3.45, 690, 50), updatedAt, 0, true, revision);
 
-    private static async Task<(MainViewModel Vm, HardwareManager Hw)> CreateViewModelAsync()
+    private static async Task<(MainViewModel Vm, HardwareManager Hw, TestEngine Engine)> CreateViewModelAsync()
     {
         var hw = new HardwareManager();
         await hw.ApplySettingsAsync(new AppRuntimeSettings { UseMockHardware = true }, 220);
@@ -173,7 +246,7 @@ public class SnapshotRefreshViewModelTests(WpfDispatcherFixture ui)
         var engine = new TestEngine(
             hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         var vm = new MainViewModel(repo, hw, engine);
-        return (vm, hw);
+        return (vm, hw, engine);
     }
 
     private static Task FlushUiAsync() => Application.Current.Dispatcher

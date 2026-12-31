@@ -40,20 +40,8 @@ public sealed class TestResultCoordinator
     {
         try
         {
-            await _repo.SaveShiftSerialNumberAsync(shiftSerialNumber, ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Failed to persist shift SN before saving TestRecord {RecId}", record.RecId);
-        }
-
-        try
-        {
-            var statistics = await _repo.RecordTestResultAndUpdateStatsAsync(record, ct);
+            // 班次号与测试记录/产量合并为一次主业务事务，不再单独读写一次班次表。
+            var statistics = await _repo.RecordTestResultAndUpdateStatsAsync(record, shiftSerialNumber, ct);
             return new TestResultSaveOutcome(true, statistics, 0, null);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

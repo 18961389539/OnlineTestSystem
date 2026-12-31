@@ -40,11 +40,22 @@ public class TestRunJournalTests : IDisposable
         var entry = Assert.Single(unfinished);
         Assert.Equal(TestRunJournalState.ResultPending, entry.State);
         Assert.Equal(recId, entry.RecId);
-        Assert.Contains("SN-001", entry.ResultJson);
-        Assert.Contains("42.5", entry.ResultJson);
-        // 原始数据快照也要跨重启保留：后台归档/入表未完成时靠它重放。
-        Assert.Contains(recId, entry.RawRunDataJson ?? string.Empty);
-        Assert.Contains("Samples", entry.RawRunDataJson ?? string.Empty);
+        Assert.Equal(JournalFileStore.CurrentFileVersion, entry.FileVersion);
+        Assert.Null(entry.ResultJson);
+        Assert.Null(entry.RawRunDataJson);
+        Assert.True(File.Exists(JournalFileStore.ManifestPath(afterRestart.GetEntryDirectory(recId))));
+        Assert.True(File.Exists(JournalFileStore.ResultPath(afterRestart.GetEntryDirectory(recId))));
+        Assert.True(File.Exists(JournalFileStore.RawPath(afterRestart.GetEntryDirectory(recId))));
+        var restoredRecord = await afterRestart.ReadResultAsync(recId);
+        Assert.NotNull(restoredRecord);
+        Assert.Equal("SN-001", restoredRecord!.Sn);
+        Assert.Equal(42.5, restoredRecord.TestQ);
+        var restoredRaw = await afterRestart.ReadRawRunDataAsync(recId);
+        Assert.NotNull(restoredRaw);
+        Assert.Equal(recId, restoredRaw!.Run.RecId);
+        string rawFile = await File.ReadAllTextAsync(JournalFileStore.RawPath(afterRestart.GetEntryDirectory(recId)));
+        Assert.Contains("Samples", rawFile);
+        Assert.DoesNotContain("\\\"Samples\\\"", rawFile); // raw.json 独立文件，不再被外层 JSON 二次转义
     }
 
     [Fact]

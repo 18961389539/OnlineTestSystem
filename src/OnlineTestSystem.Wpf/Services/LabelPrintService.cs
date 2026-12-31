@@ -10,7 +10,7 @@ namespace OnlineTestSystem.Wpf.Services;
 /// 标签打印。支持指定打印机队列与自定义纸张尺寸；
 /// 自动打印走独立 STA 线程，打印机脱机时不会卡住测试主流程。
 /// </summary>
-public sealed class LabelPrintService
+public class LabelPrintService
 {
     private const double DipPerMm = 96.0 / 25.4;
     private readonly LabelDocumentBuilder _builder = new();
@@ -103,7 +103,7 @@ public sealed class LabelPrintService
     /// <summary>
     /// 测试完成后自动打印：独立 STA 线程构建并发送，失败只回调错误、不影响主流程。
     /// </summary>
-    public void PrintInBackground(TestRecord record, LabelOptions options, Action<string>? onError = null)
+    public virtual void PrintInBackground(TestRecord record, LabelOptions options, Action<string>? onError = null)
     {
         var thread = new Thread(() =>
         {

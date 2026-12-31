@@ -1,8 +1,11 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Globalization;
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Db;
@@ -39,12 +42,57 @@ public sealed record HistoryRecordQuery(
     /// <summary>精确记录号（SPC 异常点下钻）；为空时不过滤。</summary>
     string? RecId = null);
 
+/// <summary>
+/// 历史列表轻量行：只包含表格实际显示的字段，不带规格快照/采样 JSON/报告/操作员等大字段。
+/// 详情、打印与导出需要完整记录时按 RecId 或可见行号单独查询。
+/// </summary>
+public sealed class HistoryRecordRow
+{
+    public string RecId { get; init; } = string.Empty;
+    public string Sn { get; init; } = string.Empty;
+    public string ModelName { get; init; } = string.Empty;
+    public DateTime AddTime { get; init; }
+    public string TestValue { get; init; } = string.Empty;
+    public int LineNum { get; init; }
+    public double TestOpenPower { get; init; }
+    public double TestOpenCurrent { get; init; }
+    public double TestQ { get; init; }
+    public double TestP2 { get; init; }
+    public double TestEta { get; init; }
+    public double TestVacuum { get; init; }
+    public double TestCur1 { get; init; }
+    public double TestPow1 { get; init; }
+    public double TestQ1 { get; init; }
+    public double TestVacuum1 { get; init; }
+    public string Unit { get; init; } = "L/s";
+}
+
+/// <summary>历史分页统计聚合结果（用于 SqlQueryRaw 映射，避免 EF GroupBy 生成临时 B-Tree）。</summary>
+public sealed class HistoryRecordCountRow
+{
+    public int Total { get; set; }
+    public int Ok { get; set; }
+    public int Ng { get; set; }
+}
+
 /// <summary>一次历史分页查询的记录与全量计数。</summary>
 public sealed record HistoryRecordPage(
-    List<TestRecord> Records,
+    List<HistoryRecordRow> Records,
     int TotalCount,
     int OkCount,
     int NgCount);
+
+/// <summary>
+/// 历史列表游标：上一页最后一行按 (AddTime DESC, RecId DESC) 排序的键，
+/// 下一页取严格位于该键之后（更旧）的行，避免深分页 OFFSET 与新增记录造成的重复。
+/// </summary>
+public readonly record struct HistoryRecordCursor(DateTime AddTime, string RecId);
+
+/// <summary>游标分页结果：只含当前页与是否还有下一页，不重复执行全量统计。</summary>
+public sealed record HistoryRecordSlice(
+    List<HistoryRecordRow> Records,
+    bool HasMore,
+    HistoryRecordCursor? NextCursor);
 
 /// <summary>
 /// 详情抽屉一次取回的数据：同 SN 复测链、当前运行原始数据、对比运行原始数据。
@@ -58,10 +106,36 @@ public sealed record HistoryDetailBundle(
 public sealed class OnlineTestRepository
 {
     private readonly IDbContextFactory<AppDbContext> _factory;
+    private readonly ITestRecordIndexBackfillState? _backfillState;
 
-    public OnlineTestRepository(IDbContextFactory<AppDbContext> factory)
+    /// <summary>历史列表轻量投影：列表分页与游标分页共用，保证列集合与显示字段一致。</summary>
+    private static readonly Expression<Func<TestRecord, HistoryRecordRow>> HistoryRowProjection = x => new HistoryRecordRow
+    {
+        RecId = x.RecId,
+        Sn = x.Sn,
+        ModelName = x.ModelName,
+        AddTime = x.AddTime,
+        TestValue = x.TestValue,
+        LineNum = x.LineNum,
+        TestOpenPower = x.TestOpenPower,
+        TestOpenCurrent = x.TestOpenCurrent,
+        TestQ = x.TestQ,
+        TestP2 = x.TestP2,
+        TestEta = x.TestEta,
+        TestVacuum = x.TestVacuum,
+        TestCur1 = x.TestCur1,
+        TestPow1 = x.TestPow1,
+        TestQ1 = x.TestQ1,
+        TestVacuum1 = x.TestVacuum1,
+        Unit = x.Unit
+    };
+
+    public OnlineTestRepository(
+        IDbContextFactory<AppDbContext> factory,
+        ITestRecordIndexBackfillState? backfillState = null)
     {
         _factory = factory;
+        _backfillState = backfillState;
     }
 
     public async Task<bool> VerifyPasswordAsync(string password, CancellationToken ct = default)
@@ -356,7 +430,7 @@ public sealed class OnlineTestRepository
         // 因此这里刻意不复制，避免「改了配方却把全局值冲掉」。
         existing.Com4I4D = settings.Com4I4D;
         existing.Com218A = settings.Com218A;
-        existing.Com871XC = settings.Com871XC;
+        existing.ComZWD415 = settings.ComZWD415;
         existing.ComDwsp = settings.ComDwsp;
         existing.ComPowerSupply = settings.ComPowerSupply;
         existing.ComAcPowerSource = settings.ComAcPowerSource;
@@ -430,16 +504,51 @@ public sealed class OnlineTestRepository
         return await db.ShiftStatistics.AsNoTracking().FirstOrDefaultAsync(ct) ?? new ShiftStatistics();
     }
 
-    public async Task<ShiftStatistics> RecordTestResultAndUpdateStatsAsync(TestRecord record, CancellationToken ct = default)
+    /// <summary>
+    /// 补存/恢复路径：高优先级（待补存结果），不修改当前班次编号。
+    /// </summary>
+    public Task<ShiftStatistics> RecordTestResultAndUpdateStatsAsync(TestRecord record, CancellationToken ct = default)
+        => RecordTestResultAndUpdateStatsCoreAsync(
+            record,
+            shiftSerialNumber: null,
+            DatabaseWritePriority.High,
+            "pending-record",
+            ct);
+
+    /// <summary>
+    /// 主业务事务（最高优先级）：测试记录、产量统计与班次编号在同一个数据库写入锁、
+    /// 同一个 DbContext、同一次 SaveChanges（同一事务）里提交。
+    /// <para>
+    /// <paramref name="shiftSerialNumber"/> 为 null 表示不改班次编号（补存旧记录走这条路径，
+    /// 绝不能把历史记录的班次号覆盖到当前班次上）；非 null 且与当前值相同时也不产生额外更新。
+    /// </para>
+    /// </summary>
+    public Task<ShiftStatistics> RecordTestResultAndUpdateStatsAsync(
+        TestRecord record,
+        string? shiftSerialNumber,
+        CancellationToken ct = default)
+        => RecordTestResultAndUpdateStatsCoreAsync(
+            record,
+            shiftSerialNumber,
+            DatabaseWritePriority.Highest,
+            "main-record",
+            ct);
+
+    private async Task<ShiftStatistics> RecordTestResultAndUpdateStatsCoreAsync(
+        TestRecord record,
+        string? shiftSerialNumber,
+        DatabaseWritePriority priority,
+        string operation,
+        CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(record.RecId))
             record.RecId = OnlineTestSystem.Core.Services.TestRecordId.Create();
 
-        using var statisticsWrite = await DatabaseWriteGate.EnterStatisticsAsync(ct);
+        using var write = await DatabaseWriteScheduler.EnterAsync(priority, operation, ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
 
         // 幂等保存：同一 RecId 已存在说明这条记录之前已经写成功（只是调用方没收到结果），
-        // 直接返回当前产量，绝不能再改号插入或重复累计产量。
+        // 直接返回当前产量，绝不能再改号插入、重复累计产量或改写当前班次编号。
         if (await db.TestRecords.AsNoTracking().AnyAsync(x => x.RecId == record.RecId, ct))
             return await db.ShiftStatistics.AsNoTracking().FirstOrDefaultAsync(ct) ?? new ShiftStatistics();
 
@@ -452,6 +561,14 @@ public sealed class OnlineTestRepository
             db.ShiftStatistics.Add(stats);
         }
 
+        // 只在调用方明确传入新班次号且确实变化时赋值；未变化不写 SerialNumber，
+        // 避免无意义的“班次号已更新”语义，也不额外产生独立保存。
+        if (shiftSerialNumber != null
+            && !string.Equals(stats.SerialNumber, shiftSerialNumber, StringComparison.Ordinal))
+        {
+            stats.SerialNumber = shiftSerialNumber;
+        }
+
         if (string.Equals(record.TestValue, "OK", StringComparison.OrdinalIgnoreCase))
             stats.OkNum++;
         else
@@ -461,14 +578,15 @@ public sealed class OnlineTestRepository
         stats.OkPercent = stats.TotalNum > 0 ? Math.Round(stats.OkNum * 100.0 / stats.TotalNum, 1) : 0;
         stats.UpdatedAt = DateTime.Now;
 
-        // 记录与产量在同一个 SaveChanges（同一事务）里提交，避免只落一边。
+        // 记录、产量与班次编号在同一个 SaveChanges（同一事务）里提交，避免只落一边或多次提交。
         await db.SaveChangesAsync(ct);
         return stats;
     }
 
     public async Task<ShiftStatistics> ResetShiftStatisticsAsync(CancellationToken ct = default)
     {
-        using var statisticsWrite = await DatabaseWriteGate.EnterStatisticsAsync(ct);
+        using var write = await DatabaseWriteScheduler.EnterAsync(
+            DatabaseWritePriority.Low, "statistics", ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         var stats = await db.ShiftStatistics.FirstOrDefaultAsync(ct);
         if (stats == null)
@@ -493,7 +611,8 @@ public sealed class OnlineTestRepository
     public async Task SaveShiftSerialNumberAsync(string? serialNumber, CancellationToken ct = default)
     {
         if (serialNumber == null) return;
-        using var statisticsWrite = await DatabaseWriteGate.EnterStatisticsAsync(ct);
+        using var write = await DatabaseWriteScheduler.EnterAsync(
+            DatabaseWritePriority.Low, "statistics", ct);
         await using var db = await _factory.CreateDbContextAsync(ct);
         var stats = await db.ShiftStatistics.FirstOrDefaultAsync(ct);
         if (stats == null)
@@ -511,45 +630,140 @@ public sealed class OnlineTestRepository
         string? keyword,
         DateTime? fromDate,
         DateTime? toDate,
-        int maxRows = 1000,
+        int maxRows = 200,
         int skipRows = 0,
         bool ngOnly = false,
         CancellationToken ct = default)
     {
-        var page = await QueryRecordsPageAsync(
+        return await QueryFullRecordsPagedAsync(
             LegacyQuery(queryType, keyword, fromDate, toDate, ngOnly),
             maxRows,
             skipRows,
             ct);
-        return (page.Records, page.TotalCount);
     }
 
     public async Task<(List<TestRecord> Records, int TotalCount)> QueryRecordsPagedAsync(
         HistoryRecordQuery query,
-        int maxRows = 1000,
+        int maxRows = 200,
         int skipRows = 0,
         CancellationToken ct = default)
     {
-        var page = await QueryRecordsPageAsync(query, maxRows, skipRows, ct);
-        return (page.Records, page.TotalCount);
+        return await QueryFullRecordsPagedAsync(query, maxRows, skipRows, ct);
     }
 
     /// <summary>
-    /// 分页查询并一次返回全量 OK/NG 计数。所有条件（含测量项与规格版本）都下推为 SQL 谓词：
-    /// 测量项命中保存时写入的位掩码列，规格版本命中 SpecVersionKey 列，不再全量拉内存解析 JSON。
+    /// 历史列表分页查询：只投影表格显示列，不再把规格快照/采样 JSON 等大字段拉进列表。
+    /// 统计与分页条件全部下推 SQL，返回全量 OK/NG 计数。
     /// </summary>
     public async Task<HistoryRecordPage> QueryRecordsPageAsync(
         HistoryRecordQuery query,
-        int maxRows = 1000,
+        int maxRows = 200,
         int skipRows = 0,
         CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        var q = BuildRecordQuery(db, query);
         int pageSize = Math.Clamp(maxRows, 1, 5000);
         int offset = Math.Max(0, skipRows);
 
-        var (total, ok, ng) = await CountRecordsAsync(q, ct);
+        if (UseCompatibilityQuery(query))
+        {
+            var all = await LoadCompatibleRecordsAsync(db, query, null, ct);
+            var compatRows = all.Skip(offset).Take(pageSize).Select(ToHistoryRow).ToList();
+            return new HistoryRecordPage(compatRows, all.Count, CountOk(all), CountNg(all));
+        }
+
+        var q = BuildRecordQuery(db, query);
+        var (total, ok, ng) = await CountRecordsAsync(db, query, ct);
+        var rows = total == 0
+            ? new List<HistoryRecordRow>()
+            : await q
+                .OrderByDescending(x => x.AddTime)
+                .ThenByDescending(x => x.RecId)
+                .Skip(offset)
+                .Take(pageSize)
+                .Select(HistoryRowProjection)
+                .ToListAsync(ct);
+
+        return new HistoryRecordPage(rows, total, ok, ng);
+    }
+
+    /// <summary>
+    /// 游标分页（历史列表「加载更多」）：按 (AddTime DESC, RecId DESC) 取游标之后的一页，
+    /// 使用 (AddTime, RecId) 复合索引且不执行 OFFSET 跳过与全量统计。
+    /// 同一时间戳按 RecId 严格比较，保证相同时间戳记录不重复也不遗漏；
+    /// 多取 1 行判断是否还有下一页，避免额外 COUNT。
+    /// </summary>
+    public async Task<HistoryRecordSlice> QueryRecordsPageAfterAsync(
+        HistoryRecordQuery query,
+        HistoryRecordCursor? cursor,
+        int maxRows = 200,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        int pageSize = Math.Clamp(maxRows, 1, 5000);
+        if (UseCompatibilityQuery(query))
+        {
+            var all = await LoadCompatibleRecordsAsync(db, query, null, ct);
+            if (cursor is { } compatCursor)
+            {
+                DateTime t = compatCursor.AddTime;
+                string id = compatCursor.RecId;
+                all = all.Where(x => x.AddTime < t
+                                     || (x.AddTime == t && string.CompareOrdinal(x.RecId, id) < 0)).ToList();
+            }
+            var taken = all.Take(pageSize + 1).ToList();
+            bool compatMore = taken.Count > pageSize;
+            if (compatMore) taken.RemoveAt(taken.Count - 1);
+            HistoryRecordCursor? compatNext = compatMore && taken.Count > 0
+                ? new HistoryRecordCursor(taken[^1].AddTime, taken[^1].RecId)
+                : null;
+            return new HistoryRecordSlice(taken.Select(ToHistoryRow).ToList(), compatMore, compatNext);
+        }
+
+        var q = BuildRecordQuery(db, query);
+        if (cursor is { } c)
+        {
+            DateTime cursorTime = c.AddTime;
+            string cursorId = c.RecId;
+            q = q.Where(x => x.AddTime < cursorTime
+                || (x.AddTime == cursorTime && string.Compare(x.RecId, cursorId) < 0));
+        }
+
+        var rows = await q
+            .OrderByDescending(x => x.AddTime)
+            .ThenByDescending(x => x.RecId)
+            .Take(pageSize + 1)
+            .Select(HistoryRowProjection)
+            .ToListAsync(ct);
+
+        bool hasMore = rows.Count > pageSize;
+        if (hasMore) rows.RemoveAt(rows.Count - 1);
+
+        HistoryRecordCursor? next = hasMore && rows.Count > 0
+            ? new HistoryRecordCursor(rows[^1].AddTime, rows[^1].RecId)
+            : null;
+        return new HistoryRecordSlice(rows, hasMore, next);
+    }
+
+    /// <summary>兼容旧调用：需要完整记录的分页查询（最近记录摘要等）。</summary>
+    public async Task<(List<TestRecord> Records, int TotalCount)> QueryFullRecordsPagedAsync(
+        HistoryRecordQuery query,
+        int maxRows = 200,
+        int skipRows = 0,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        int pageSize = Math.Clamp(maxRows, 1, 5000);
+        int offset = Math.Max(0, skipRows);
+
+        if (UseCompatibilityQuery(query))
+        {
+            var all = await LoadCompatibleRecordsAsync(db, query, null, ct);
+            return (all.Skip(offset).Take(pageSize).ToList(), all.Count);
+        }
+
+        var q = BuildRecordQuery(db, query);
+        var (total, _, _) = await CountRecordsAsync(db, query, ct);
         var rows = total == 0
             ? new List<TestRecord>()
             : await q
@@ -558,8 +772,44 @@ public sealed class OnlineTestRepository
                 .Skip(offset)
                 .Take(pageSize)
                 .ToListAsync(ct);
+        return (rows, total);
+    }
 
-        return new HistoryRecordPage(rows, total, ok, ng);
+    /// <summary>打开详情/打印时按记录号加载完整记录（含规格快照等大字段）。</summary>
+    public async Task<TestRecord?> GetRecordByRecIdAsync(string recId, CancellationToken ct = default)
+    {
+        string id = (recId ?? string.Empty).Trim();
+        if (id.Length == 0) return null;
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.TestRecords.AsNoTracking().FirstOrDefaultAsync(x => x.RecId == id, ct);
+    }
+
+    /// <summary>导出当前可见行时按记录号批量取回完整记录（分段避免 SQLite 参数上限）。</summary>
+    public async Task<Dictionary<string, TestRecord>> GetRecordsByRecIdsAsync(
+        IReadOnlyCollection<string> recIds,
+        CancellationToken ct = default)
+    {
+        var result = new Dictionary<string, TestRecord>(StringComparer.Ordinal);
+        if (recIds == null || recIds.Count == 0) return result;
+
+        var ids = recIds
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (ids.Count == 0) return result;
+
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        const int chunkSize = 400;
+        for (int offset = 0; offset < ids.Count; offset += chunkSize)
+        {
+            var chunk = ids.GetRange(offset, Math.Min(chunkSize, ids.Count - offset));
+            var rows = await db.TestRecords.AsNoTracking()
+                .Where(x => chunk.Contains(x.RecId))
+                .ToListAsync(ct);
+            foreach (var row in rows)
+                result[row.RecId] = row;
+        }
+        return result;
     }
 
     public async Task<List<TestRecord>> QueryRecordsAsync(
@@ -580,6 +830,9 @@ public sealed class OnlineTestRepository
         CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
+        if (UseCompatibilityQuery(query))
+            return await LoadCompatibleRecordsAsync(db, query, null, ct);
+
         var q = BuildRecordQuery(db, query);
         return await q
             .OrderByDescending(x => x.AddTime)
@@ -606,9 +859,100 @@ public sealed class OnlineTestRepository
         CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        var q = BuildRecordQuery(db, query);
-        return await CountRecordsAsync(q, ct);
+        if (UseCompatibilityQuery(query))
+        {
+            var all = await LoadCompatibleRecordsAsync(db, query, null, ct);
+            return (all.Count, CountOk(all), CountNg(all));
+        }
+        return await CountRecordsAsync(db, query, ct);
     }
+
+    /// <summary>
+    /// 导出开始时冻结 SQLite 行号上界：后续只读取 rowid ≤ 该值的记录。
+    /// 导出期间新写入的记录（包括补存的旧时间记录）不会进入本批次导出，避免流式游标分页重复或遗漏。
+    /// </summary>
+    public async Task<long> GetMaxRowIdAsync(CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        return await db.Database
+            .SqlQueryRaw<long>("SELECT COALESCE(MAX(\"rowid\"), 0) AS \"Value\" FROM \"testrecord\"")
+            .SingleAsync(ct);
+    }
+
+    /// <summary>冻结范围（rowid ≤ maxRowId）内的全量统计，用于导出进度总数与阈值判断。</summary>
+    public async Task<(int Total, int Ok, int Ng)> GetFrozenRecordCountsAsync(
+        HistoryRecordQuery query,
+        long maxRowId,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        if (UseCompatibilityQuery(query))
+        {
+            var all = await LoadCompatibleRecordsAsync(db, query, maxRowId, ct);
+            return (all.Count, CountOk(all), CountNg(all));
+        }
+        return await CountRecordsAsync(db, query, ct, maxRowId);
+    }
+
+    /// <summary>
+    /// 冻结导出范围内的标准分布：只投影去重后的规格快照 JSON（配方版本数量有限），
+    /// 不加载完整记录，用于决定流式工作簿创建 IEC / ASTM / 混合工作表。
+    /// </summary>
+    public async Task<ExportStandardScope> GetExportStandardScopeAsync(
+        HistoryRecordQuery query,
+        long maxRowId,
+        CancellationToken ct = default)
+    {
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        List<string> snapshots;
+        if (UseCompatibilityQuery(query))
+        {
+            var all = await LoadCompatibleRecordsAsync(db, query, maxRowId, ct);
+            snapshots = all.Select(x => x.SpecSnapshotJson).Distinct().ToList();
+        }
+        else
+        {
+            snapshots = await BuildFrozenRecordQuery(db, query, maxRowId)
+                .Select(x => x.SpecSnapshotJson)
+                .Distinct()
+                .ToListAsync(ct);
+        }
+
+        bool hasUs = false;
+        bool hasMetric = false;
+        foreach (string? json in snapshots)
+        {
+            var snapshot = SpecSnapshot.TryParse(json);
+            var standard = TestStandardCatalog.Parse(snapshot?.Standard);
+            if (standard == TestStandard.US) hasUs = true;
+            else hasMetric = true;
+            if (hasUs && hasMetric) break;
+        }
+
+        if (!hasUs && !hasMetric) hasMetric = true;
+        return new ExportStandardScope(hasMetric, hasUs);
+    }
+
+    /// <summary>为流式导出创建分批读取器（复用当前仓储的数据库连接工厂）。</summary>
+    public ExportBatchReader CreateExportBatchReader() => new(_factory, _backfillState);
+
+    internal static IQueryable<TestRecord> BuildFrozenRecordQuery(
+        AppDbContext db,
+        HistoryRecordQuery query,
+        long maxRowId)
+        => BuildRecordQuery(BuildFrozenSource(db, maxRowId), query, includeDerived: true);
+
+    internal static IQueryable<TestRecord> BuildFrozenRecordQuery(
+        AppDbContext db,
+        HistoryRecordQuery query,
+        long maxRowId,
+        bool includeDerived)
+        => BuildRecordQuery(BuildFrozenSource(db, maxRowId), query, includeDerived);
+
+    internal static IQueryable<TestRecord> BuildFrozenSource(AppDbContext db, long maxRowId)
+        => db.TestRecords
+            .FromSqlInterpolated($"SELECT * FROM \"testrecord\" WHERE \"rowid\" <= {maxRowId}")
+            .AsNoTracking();
 
     /// <summary>按 SN 精确查询测试记录，用于详情抽屉中的同 SN 复测链。</summary>
     public async Task<List<TestRecord>> GetRecordsBySnAsync(
@@ -672,11 +1016,22 @@ public sealed class OnlineTestRepository
         return new HistoryDetailBundle(sameSn, data, comparison);
     }
 
-    private static IQueryable<TestRecord> BuildRecordQuery(
+    internal static IQueryable<TestRecord> BuildRecordQuery(
         AppDbContext db,
         HistoryRecordQuery query)
+        => BuildRecordQuery(db.TestRecords.AsNoTracking(), query, includeDerived: true);
+
+    internal static IQueryable<TestRecord> BuildRecordQuery(
+        IQueryable<TestRecord> source,
+        HistoryRecordQuery query)
+        => BuildRecordQuery(source, query, includeDerived: true);
+
+    internal static IQueryable<TestRecord> BuildRecordQuery(
+        IQueryable<TestRecord> source,
+        HistoryRecordQuery query,
+        bool includeDerived)
     {
-        IQueryable<TestRecord> q = db.TestRecords.AsNoTracking();
+        IQueryable<TestRecord> q = source;
 
         // 字段条件与时间条件相互独立、可叠加（原 ByTimeRange 互斥分支导致"填了关键字却查全部"）。
         var term = query.Keyword?.Trim() ?? string.Empty;
@@ -727,30 +1082,108 @@ public sealed class OnlineTestRepository
             string recId = query.RecId.Trim();
             q = q.Where(x => x.RecId == recId);
         }
-        if (!string.IsNullOrWhiteSpace(query.SpecVersionKey))
+        if (includeDerived)
         {
-            string versionKey = query.SpecVersionKey;
-            q = q.Where(x => x.SpecVersionKey == versionKey);
-        }
-        if (!string.IsNullOrWhiteSpace(query.ItemKey))
-        {
-            if (string.Equals(query.ItemKey, QualityStatisticsKeys.UnknownReason, StringComparison.Ordinal))
+            if (!string.IsNullOrWhiteSpace(query.SpecVersionKey))
             {
-                // NG 但定位不到任何超差项
-                q = q.Where(x => x.TestValue == "NG" && (x.NgItemMask ?? 0) == 0);
+                string versionKey = query.SpecVersionKey;
+                q = q.Where(x => x.SpecVersionKey == versionKey);
             }
-            else
+            if (!string.IsNullOrWhiteSpace(query.ItemKey))
             {
-                int bit = TestRecordItemIndex.BitOf(query.ItemKey);
-                if (bit == 0)
-                    return q.Where(_ => false);
-                q = query.ItemMustBeNg
-                    ? q.Where(x => ((x.NgItemMask ?? 0) & bit) != 0)
-                    : q.Where(x => ((x.MeasuredItemMask ?? 0) & bit) != 0);
+                if (string.Equals(query.ItemKey, QualityStatisticsKeys.UnknownReason, StringComparison.Ordinal))
+                {
+                    // NG 但定位不到任何超差项
+                    q = q.Where(x => x.TestValue == "NG" && (x.NgItemMask ?? 0) == 0);
+                }
+                else
+                {
+                    int bit = TestRecordItemIndex.BitOf(query.ItemKey);
+                    if (bit == 0)
+                        return q.Where(_ => false);
+                    q = query.ItemMustBeNg
+                        ? q.Where(x => ((x.NgItemMask ?? 0) & bit) != 0)
+                        : q.Where(x => ((x.MeasuredItemMask ?? 0) & bit) != 0);
+                }
             }
         }
         return q;
     }
+
+    // ── 历史索引回填未完成时的兼容查询路径 ───────────────────────────────
+    // 未回填行的派生列为 NULL，直接按派生列过滤会漏掉它们。回填未完成且
+    // 查询带测量项/规格版本条件时，SQL 只下推其余条件，再按记录内容在内存中
+    // 计算派生列并过滤，保证与新旧回填状态无关的正确结果；回填完成后自动走 SQL 路径。
+
+    private bool UseCompatibilityQuery(HistoryRecordQuery query)
+        => _backfillState is { IsComplete: false } && HasDerivedFilter(query);
+
+    internal static bool HasDerivedFilter(HistoryRecordQuery query)
+        => !string.IsNullOrWhiteSpace(query.ItemKey)
+           || !string.IsNullOrWhiteSpace(query.SpecVersionKey);
+
+    internal static bool MatchesDerivedFilter(TestRecord record, HistoryRecordQuery query)
+    {
+        TestRecordItemIndex.ApplyTo(record);
+        if (!string.IsNullOrWhiteSpace(query.SpecVersionKey)
+            && !string.Equals(record.SpecVersionKey, query.SpecVersionKey, StringComparison.Ordinal))
+            return false;
+        if (!string.IsNullOrWhiteSpace(query.ItemKey))
+        {
+            if (string.Equals(query.ItemKey, QualityStatisticsKeys.UnknownReason, StringComparison.Ordinal))
+                return string.Equals(record.TestValue, "NG", StringComparison.OrdinalIgnoreCase)
+                       && ((record.NgItemMask ?? 0) == 0);
+            int bit = TestRecordItemIndex.BitOf(query.ItemKey);
+            if (bit == 0) return false;
+            int mask = query.ItemMustBeNg ? record.NgItemMask ?? 0 : record.MeasuredItemMask ?? 0;
+            if ((mask & bit) == 0) return false;
+        }
+        return true;
+    }
+
+    private static async Task<List<TestRecord>> LoadCompatibleRecordsAsync(
+        AppDbContext db,
+        HistoryRecordQuery query,
+        long? maxRowId,
+        CancellationToken ct)
+    {
+        IQueryable<TestRecord> source = maxRowId.HasValue
+            ? BuildFrozenSource(db, maxRowId.Value)
+            : db.TestRecords.AsNoTracking();
+        var list = await BuildRecordQuery(source, query, includeDerived: false)
+            .OrderByDescending(x => x.AddTime)
+            .ThenByDescending(x => x.RecId)
+            .ToListAsync(ct);
+        list.RemoveAll(r => !MatchesDerivedFilter(r, query));
+        return list;
+    }
+
+    private static int CountOk(IEnumerable<TestRecord> records)
+        => records.Count(x => string.Equals(x.TestValue, "OK", StringComparison.OrdinalIgnoreCase));
+
+    private static int CountNg(IEnumerable<TestRecord> records)
+        => records.Count(x => string.Equals(x.TestValue, "NG", StringComparison.OrdinalIgnoreCase));
+
+    private static HistoryRecordRow ToHistoryRow(TestRecord x) => new()
+    {
+        RecId = x.RecId,
+        Sn = x.Sn,
+        ModelName = x.ModelName,
+        AddTime = x.AddTime,
+        TestValue = x.TestValue,
+        LineNum = x.LineNum,
+        TestOpenPower = x.TestOpenPower,
+        TestOpenCurrent = x.TestOpenCurrent,
+        TestQ = x.TestQ,
+        TestP2 = x.TestP2,
+        TestEta = x.TestEta,
+        TestVacuum = x.TestVacuum,
+        TestCur1 = x.TestCur1,
+        TestPow1 = x.TestPow1,
+        TestQ1 = x.TestQ1,
+        TestVacuum1 = x.TestVacuum1,
+        Unit = x.Unit
+    };
 
     /// <summary>生成 LIKE 前缀模式并转义通配符，保证用户输入的 % _ \ 按字面量匹配。</summary>
     private static string PrefixLikePattern(string term)
@@ -770,32 +1203,107 @@ public sealed class OnlineTestRepository
             Result: ngOnly ? "NG" : null);
 
     /// <summary>
-    /// 一次查询同时拿到总数与 OK/NG 计数：SUM(CASE WHEN ...) 只扫一遍命中集合，替代三次全表 COUNT。
-    /// TestValue 列是 COLLATE NOCASE，因此大小写混合的 "ok"/"Ok" 与此前内存统计口径一致。
-    /// 空集合时 GroupBy 无行返回，按 (0,0,0) 处理。
+    /// 一次查询同时拿到总数与 OK/NG 计数：直接聚合 SUM(CASE WHEN ...) 只扫一遍覆盖索引，
+    /// 避免 EF 的 GroupBy 常量键生成临时 B-Tree（百万级会多耗一倍时间）。
+    /// 过滤条件与 <see cref="BuildRecordQuery"/> 完全一致；TestValue 列 COLLATE NOCASE 保持大小写兼容。
     /// </summary>
     private static async Task<(int Total, int Ok, int Ng)> CountRecordsAsync(
-        IQueryable<TestRecord> query,
-        CancellationToken ct)
+        AppDbContext db,
+        HistoryRecordQuery query,
+        CancellationToken ct,
+        long? maxRowId = null)
     {
-        var row = await query
-            .GroupBy(_ => 1)
-            .Select(g => new
+        var sql = new System.Text.StringBuilder(
+            "SELECT COUNT(*) AS \"Total\", " +
+            "COALESCE(SUM(CASE WHEN \"TestValue\" = 'OK' THEN 1 ELSE 0 END), 0) AS \"Ok\", " +
+            "COALESCE(SUM(CASE WHEN \"TestValue\" = 'NG' THEN 1 ELSE 0 END), 0) AS \"Ng\" " +
+            "FROM \"testrecord\" WHERE 1 = 1");
+        var args = new List<object>();
+
+        void Add(string condition)
+        {
+            sql.Append(" AND ").Append(condition);
+        }
+
+        string Placeholder(object value)
+        {
+            args.Add(value);
+            return "{" + (args.Count - 1) + "}";
+        }
+
+        if (maxRowId.HasValue)
+            Add($"\"rowid\" <= {Placeholder(maxRowId.Value)}");
+
+        string term = query.Keyword?.Trim() ?? string.Empty;
+        switch (query.QueryType)
+        {
+            case HistoryQueryType.ByRecId when !string.IsNullOrEmpty(term):
+                Add($"\"RecId\" = {Placeholder(term)}");
+                break;
+            case HistoryQueryType.BySn when !string.IsNullOrEmpty(term):
+                Add($"\"Sn\" LIKE {Placeholder(PrefixLikePattern(term))} ESCAPE '\\'");
+                break;
+            case HistoryQueryType.ByModelName when !string.IsNullOrEmpty(term):
+                Add($"\"ModelName\" LIKE {Placeholder(PrefixLikePattern(term))} ESCAPE '\\'");
+                break;
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.ModelName))
+            Add($"\"ModelName\" = {Placeholder(query.ModelName.Trim())}");
+        if (query.LineNum.HasValue)
+            Add($"\"LineNum\" = {Placeholder(query.LineNum.Value)}");
+        if (query.FromInclusive.HasValue)
+            Add($"\"AddTime\" >= {Placeholder(query.FromInclusive.Value)}");
+        if (query.ToExclusive.HasValue)
+            Add($"\"AddTime\" < {Placeholder(query.ToExclusive.Value)}");
+        if (!string.IsNullOrWhiteSpace(query.Result))
+            Add($"\"TestValue\" = {Placeholder(query.Result.Trim())}");
+        if (!string.IsNullOrWhiteSpace(query.Standard))
+            Add($"\"Standard\" = {Placeholder(query.Standard.Trim())}");
+        if (!string.IsNullOrWhiteSpace(query.RecId))
+            Add($"\"RecId\" = {Placeholder(query.RecId.Trim())}");
+        if (!string.IsNullOrWhiteSpace(query.SpecVersionKey))
+            Add($"\"SpecVersionKey\" = {Placeholder(query.SpecVersionKey)}");
+        if (!string.IsNullOrWhiteSpace(query.ItemKey))
+        {
+            if (string.Equals(query.ItemKey, QualityStatisticsKeys.UnknownReason, StringComparison.Ordinal))
             {
-                Total = g.Count(),
-                Ok = g.Sum(x => x.TestValue == "OK" ? 1 : 0),
-                Ng = g.Sum(x => x.TestValue == "NG" ? 1 : 0)
-            })
+                Add("\"TestValue\" = 'NG' AND COALESCE(\"NgItemMask\", 0) = 0");
+            }
+            else
+            {
+                int bit = TestRecordItemIndex.BitOf(query.ItemKey);
+                if (bit == 0) return (0, 0, 0);
+                string column = query.ItemMustBeNg ? "NgItemMask" : "MeasuredItemMask";
+                Add($"(COALESCE(\"{column}\", 0) & {bit}) != 0");
+            }
+        }
+
+        var row = await db.Database
+            .SqlQueryRaw<HistoryRecordCountRow>(sql.ToString(), args.ToArray())
             .FirstOrDefaultAsync(ct);
         return row == null ? (0, 0, 0) : (row.Total, row.Ok, row.Ng);
     }
 
     // ── 原始采样数据（TestRun / TestStepRecord / TestSample / TestEvent / 计算与设备快照）──
 
+    private static readonly ConcurrentDictionary<Type, EntityRowPlan> RowInsertPlans = new();
+
+    private sealed class EntityRowPlan
+    {
+        public required string Sql { get; init; }
+        public required string[] ParameterNames { get; init; }
+        public required Func<object, object?>[] Getters { get; init; }
+        public required ValueConverter?[] Converters { get; init; }
+    }
+
     /// <summary>
     /// 保存一次测试的原始运行数据。按 RecId 幂等：已存在则直接返回，不重复插入。
-    /// EF 的 SQLite Provider 批大小为 1（每行一次 INSERT 往返），样本上千行时会把测试收尾拖到秒级；
-    /// 这里改为单连接单事务、按 EF 模型元数据生成并预编译 INSERT，逐行只换参数值，一次提交。
+    /// <para>
+    /// 统计摘要、外键回填与采样值展平都在写锁外完成；持锁后只做一次事务内的预编译批量写入。
+    /// 采样明细属于中优先级（主记录等待时暂缓启动），且单次事务必须短小——
+    /// 调度器无法抢占已经开始的事务。
+    /// </para>
     /// </summary>
     public async Task SaveTestRunAsync(TestRunData data, CancellationToken ct = default)
     {
@@ -804,28 +1312,34 @@ public sealed class OnlineTestRepository
         if (string.IsNullOrWhiteSpace(data.Run.RecId))
             throw new ArgumentException("TestRun.RecId is required.", nameof(data));
 
-        using var statisticsWrite = await DatabaseWriteGate.EnterStatisticsAsync(ct);
-        await using var db = await _factory.CreateDbContextAsync(ct);
-
-        if (await db.TestRuns.AsNoTracking().AnyAsync(x => x.RecId == data.Run.RecId, ct))
-            return;
-
+        // ── 写锁外准备（纯内存计算）────────────────────────────────────────
         data.Run.CreatedAt = data.Run.CreatedAt == default ? DateTime.Now : data.Run.CreatedAt;
         data.Run.SampleCount = data.Samples.Count;
         data.Run.AbnormalSampleCount = data.Samples.Count(x =>
             !string.Equals(x.Quality, "Ok", StringComparison.OrdinalIgnoreCase));
         data.Run.StepCount = data.Steps.Count;
 
+        string recId = data.Run.RecId;
         foreach (var step in data.Steps)
-            step.RunRecId = data.Run.RecId;
+            step.RunRecId = recId;
         foreach (var sample in data.Samples)
-            sample.RunRecId = data.Run.RecId;
+            sample.RunRecId = recId;
         foreach (var ev in data.Events)
-            ev.RunRecId = data.Run.RecId;
+            ev.RunRecId = recId;
         if (data.Calculation != null)
-            data.Calculation.RunRecId = data.Run.RecId;
+            data.Calculation.RunRecId = recId;
         if (data.Device != null)
-            data.Device.RunRecId = data.Run.RecId;
+            data.Device.RunRecId = recId;
+
+        PreparedSampleBatch preparedSamples = TestSampleBatchWriter.Prepare(data.Samples);
+
+        using var write = await DatabaseWriteScheduler.EnterAsync(
+            DatabaseWritePriority.Medium, "raw-data", ct);
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        TestSampleBatchWriter.ValidateSchema(db.Model);
+
+        if (await db.TestRuns.AsNoTracking().AnyAsync(x => x.RecId == recId, ct))
+            return;
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var connection = db.Database.GetDbConnection();
@@ -833,7 +1347,7 @@ public sealed class OnlineTestRepository
 
         await InsertRowsAsync(db, connection, tx, new[] { data.Run }, ct);
         await InsertRowsAsync(db, connection, tx, data.Steps, ct);
-        await InsertRowsAsync(db, connection, tx, data.Samples, ct);
+        await TestSampleBatchWriter.WriteAsync(connection, tx, preparedSamples, ct);
         await InsertRowsAsync(db, connection, tx, data.Events, ct);
         if (data.Calculation != null)
             await InsertRowsAsync(db, connection, tx, new[] { data.Calculation }, ct);
@@ -844,12 +1358,11 @@ public sealed class OnlineTestRepository
     }
 
     /// <summary>
-    /// 生成并预编译一条 INSERT，复用同一个连接/事务逐行执行；列名与列序取自 EF 模型，
-    /// 与查询侧映射保持同源，新增列时不会悄悄写漏。只跳过数据库生成的整型主键。
+    /// 生成并预编译一条单行 INSERT，复用同一个连接/事务逐行执行。
+    /// 实体表名、列名、列序与属性读取委托按实体类型缓存一次（编译表达式），
+    /// 后续插入不再做反射；只跳过数据库生成的整型主键。新增列在首次构型时自动纳入。
     /// </summary>
-    private static async Task InsertRowsAsync<TEntity>(
-        AppDbContext db, DbConnection connection, DbTransaction transaction,
-        IEnumerable<TEntity> rows, CancellationToken ct)
+    private static EntityRowPlan BuildRowPlan<TEntity>(AppDbContext db)
         where TEntity : class
     {
         var entityType = db.Model.FindEntityType(typeof(TEntity))
@@ -860,38 +1373,72 @@ public sealed class OnlineTestRepository
         var properties = entityType.GetProperties()
             .Where(p => p.PropertyInfo != null && !IsStoreGeneratedKey(p))
             .ToList();
-        if (properties.Count == 0) return;
 
-        string columns = string.Join(", ", properties.Select(p => $"\"{p.GetColumnName()}\""));
-        string parameters = string.Join(", ", properties.Select((_, index) => $"$p{index}"));
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = $"INSERT INTO \"{table}\" ({columns}) VALUES ({parameters})";
-
-        var values = new DbParameter[properties.Count];
+        var getters = new Func<object, object?>[properties.Count];
+        var converters = new ValueConverter?[properties.Count];
+        var parameterNames = new string[properties.Count];
+        var parameter = Expression.Parameter(typeof(object), "row");
+        Expression typed = Expression.Convert(parameter, typeof(TEntity));
         for (int i = 0; i < properties.Count; i++)
         {
+            IProperty property = properties[i];
+            Expression access = Expression.Property(typed, property.PropertyInfo!);
+            Expression boxed = Expression.Convert(access, typeof(object));
+            getters[i] = Expression.Lambda<Func<object, object?>>(boxed, parameter).Compile();
+            converters[i] = property.GetValueConverter();
+            parameterNames[i] = "$p" + i.ToString(CultureInfo.InvariantCulture);
+        }
+
+        string columns = string.Join(", ", properties.Select(p => $"\"{p.GetColumnName()}\""));
+        string sql = properties.Count == 0
+            ? string.Empty
+            : $"INSERT INTO \"{table}\" ({columns}) VALUES ({string.Join(", ", parameterNames)})";
+        return new EntityRowPlan
+        {
+            Sql = sql,
+            ParameterNames = parameterNames,
+            Getters = getters,
+            Converters = converters
+        };
+    }
+
+    private static async Task InsertRowsAsync<TEntity>(
+        AppDbContext db, DbConnection connection, DbTransaction transaction,
+        IEnumerable<TEntity> rows, CancellationToken ct)
+        where TEntity : class
+    {
+        EntityRowPlan plan = RowInsertPlans.GetOrAdd(typeof(TEntity), _ => BuildRowPlan<TEntity>(db));
+        if (plan.ParameterNames.Length == 0) return;
+
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = plan.Sql;
+
+        var parameters = new DbParameter[plan.ParameterNames.Length];
+        for (int i = 0; i < parameters.Length; i++)
+        {
             var parameter = command.CreateParameter();
-            parameter.ParameterName = $"$p{i}";
+            parameter.ParameterName = plan.ParameterNames[i];
             command.Parameters.Add(parameter);
-            values[i] = parameter;
+            parameters[i] = parameter;
         }
         await command.PrepareAsync(ct);
 
-        foreach (var row in rows)
+        foreach (TEntity row in rows)
         {
             ct.ThrowIfCancellationRequested();
-            for (int i = 0; i < properties.Count; i++)
+            object boxed = row;
+            for (int i = 0; i < parameters.Length; i++)
             {
-                var property = properties[i];
-                object? value = property.PropertyInfo!.GetValue(row);
+                object? value = plan.Getters[i](boxed);
                 if (value != null)
                 {
-                    var converter = property.GetValueConverter();
-                    if (converter != null) value = converter.ConvertToProvider(value);
-                    if (value is Enum) value = Convert.ToInt64(value, CultureInfo.InvariantCulture);
+                    if (plan.Converters[i] is { } converter)
+                        value = converter.ConvertToProvider(value);
+                    if (value is Enum)
+                        value = Convert.ToInt64(value, CultureInfo.InvariantCulture);
                 }
-                values[i].Value = value ?? DBNull.Value;
+                parameters[i].Value = value ?? DBNull.Value;
             }
             await command.ExecuteNonQueryAsync(ct);
         }

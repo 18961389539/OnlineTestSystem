@@ -11,6 +11,31 @@ public sealed partial class TestEngine : IAsyncDisposable
     /// </summary>
     public CalibrationRawSample? LastRawSample { get; private set; }
 
+    /// <summary>
+    /// 待机监控轮询周期配置（按运行状态区分的周期、环境刷新、退避与日志合并窗口）。
+    /// 写入时按安全范围钳制；安全相关周期（断电复位/Unsafe）不允许比已验证的 250ms 更慢。
+    /// </summary>
+    public MonitorPollingOptions MonitorPolling
+    {
+        get => Volatile.Read(ref _monitorPolling);
+        set => Volatile.Write(ref _monitorPolling, (value ?? MonitorPollingOptions.Default).Normalized());
+    }
+
+    /// <summary>
+    /// 实时电参数展示是否活跃。页面不可见/窗口最小化时宿主可置 false：
+    /// 监控与安全判定继续按周期读取电表，但不再向 UI 发送非必要的实时帧；恢复时立即补发最新一帧。
+    /// </summary>
+    public bool IsLiveDisplayActive => Volatile.Read(ref _liveDisplayActive) != 0;
+
+    public void SetLiveDisplayActive(bool active)
+    {
+        int next = active ? 1 : 0;
+        if (Interlocked.Exchange(ref _liveDisplayActive, next) == next) return;
+        if (!active) return;
+        Interlocked.Exchange(ref _forceLivePublish, 1);
+        WakeMonitor();
+    }
+
     private readonly IIOController _io;
     private readonly IPressureMeter _pressure;
     private readonly IElectricMeter _electric;
@@ -38,6 +63,11 @@ public sealed partial class TestEngine : IAsyncDisposable
     private bool _waitingPowerOffAfterTest;
     private DateTimeOffset? _resetCurrentQualifiedAt;
     private int _startRequested;
+    private MonitorPollingOptions _monitorPolling = MonitorPollingOptions.Default;
+    private readonly SemaphoreSlim _monitorWake = new(0, 1);
+    private int _liveDisplayActive = 1;
+    private int _forceLivePublish;
+    private long _lastLiveNotifyTick;
     private int _stepIndex;
     private int _totalSteps;
     private DateTime _holdMessageUntilUtc = DateTime.MinValue;
@@ -299,11 +329,32 @@ public sealed partial class TestEngine : IAsyncDisposable
         }
 
         if (Interlocked.CompareExchange(ref _startRequested, 1, 0) == 0)
+        {
             Publish(CurrentSnapshot with
             {
                 StartBlockReason = string.Empty,
                 StartBlockReasonCode = string.Empty
             });
+            // 无产品待机可以放慢到 500ms，但操作员按 F9 后必须立刻醒来开测，不能等满一个待机节拍。
+            WakeMonitor();
+        }
+    }
+
+    private void WakeMonitor()
+    {
+        if (_monitorWake.CurrentCount > 0) return;
+        try
+        {
+            _monitorWake.Release();
+        }
+        catch (SemaphoreFullException)
+        {
+            // 已有唤醒信号在排队，无需重复。
+        }
+        catch (ObjectDisposedException)
+        {
+            // 引擎已释放，忽略迟到的唤醒。
+        }
     }
 
     private TestStartContext BuildStartContext()
@@ -379,6 +430,7 @@ public sealed partial class TestEngine : IAsyncDisposable
         await StopMonitorAsync().ConfigureAwait(false);
         TestRunRawDataQueue? queue = _rawDataQueue;
         if (queue != null) await queue.DisposeAsync().ConfigureAwait(false);
+        _monitorWake.Dispose();
         _sequenceGate.Dispose();
     }
 
@@ -510,14 +562,22 @@ public sealed partial class TestEngine : IAsyncDisposable
     /// <summary>
     /// 发布高频实时信号：不复制 TestSnapshot 记录，只分配一个轻量值类型帧。
     /// 调用方保证实时量在单线程（监控循环）内按拍推进。
+    /// <paramref name="notify"/> 为 false 时只更新内部最新读数与版本号（供结构快照补齐），
+    /// 不通知 UI（页面隐藏/最小化时的非必要显示更新）。
     /// </summary>
-    private void PublishLive(ElectricReading electric, DateTimeOffset? updatedAt, bool? isAvailable, int elapsedSeconds)
+    private void PublishLive(
+        ElectricReading electric,
+        DateTimeOffset? updatedAt,
+        bool? isAvailable,
+        int elapsedSeconds,
+        bool notify = true)
     {
         _latestLiveElectric = electric;
         _latestLiveUpdatedAt = updatedAt;
         _latestLiveAvailable = isAvailable;
         var live = new LiveSnapshot(
             electric, updatedAt, elapsedSeconds, isAvailable, Interlocked.Increment(ref _liveRevision));
+        if (!notify) return;
         var handlers = Volatile.Read(ref _liveUpdatedCache);
         for (int i = 0; i < handlers.Length; i++)
         {
@@ -533,23 +593,24 @@ public sealed partial class TestEngine : IAsyncDisposable
     }
 
     /// <summary>
-    /// 电表不可用：只有可用性真正翻转时才发布结构快照，其余按拍只推进轻量实时帧，
-    /// 避免每 250ms 复制整份 TestSnapshot。
+    /// 电表不可用：只有可用性真正翻转时才发布结构快照与实时帧；
+    /// 持续不可用期间由退避重试驱动，不重复通知 UI 相同状态。
     /// </summary>
-    private void PublishLiveUnavailable()
+    private void PublishLiveUnavailable(bool allowLiveNotification)
     {
-        if (CurrentSnapshot.IsLiveElectricAvailable != false)
-            Publish(CurrentSnapshot with
-            {
-                LiveElectric = _latestLiveElectric,
-                LiveElectricUpdatedAt = _latestLiveUpdatedAt,
-                IsLiveElectricAvailable = false
-            });
+        if (CurrentSnapshot.IsLiveElectricAvailable == false) return;
+        Publish(CurrentSnapshot with
+        {
+            LiveElectric = _latestLiveElectric,
+            LiveElectricUpdatedAt = null,
+            IsLiveElectricAvailable = false
+        });
         PublishLive(
             _latestLiveElectric,
-            _latestLiveUpdatedAt,
+            null,
             false,
-            CurrentSnapshot.ElapsedSeconds);
+            CurrentSnapshot.ElapsedSeconds,
+            allowLiveNotification);
     }
 
     /// <summary>
@@ -581,161 +642,228 @@ public sealed partial class TestEngine : IAsyncDisposable
             IsLiveElectricAvailable = null
         });
 
-        // 待机监控：电表保持 250ms 节拍（断电复位 / 启动电流判定靠它），
-        // 温湿度环境量变化慢，每 1~2s 读一次并复用缓存值；两路并发读，
-        // 单拍耗时 = 最慢一路，而不是电表读 + 温湿度读之和。
+        // 待机监控：电表与环境两路并发读，环境量按配置的 2~5s 慢周期刷新并复用缓存。
+        // 轮询周期按运行状态区分：
+        //   无产品待机 250~500ms；检测到产品带电/等待上电 100~250ms；
+        //   断电复位与 Unsafe 保持 ≤250ms（安全相关，不允许为了省 CPU 降频）；
+        //   通信异常按 1s→2s→4s→5s 渐进退避，恢复后立即回到正常周期并补发最新实时帧。
+        // 正式采样由配方/采样调度器驱动，不经过本循环。
         EnvironmentReading? cachedEnv = null;
         DateTimeOffset envFetchedAt = DateTimeOffset.MinValue;
-        int envRefreshMs = ResolveStandbyEnvironmentRefreshMs();
+        int electricFailures = 0;
+        int loopFailures = 0;
+        MonitorPollingOptions initialOptions = MonitorPolling;
+        var errorLog = new MonitorErrorLogCoalescer(
+            message => LogMessage?.Invoke(message),
+            initialOptions.ErrorLogRepeatWindowMs);
 
-        while (!ct.IsCancellationRequested)
+        try
         {
-            try
+            while (!ct.IsCancellationRequested)
             {
-                bool envDue = cachedEnv == null
-                              || (DateTimeOffset.UtcNow - envFetchedAt).TotalMilliseconds >= envRefreshMs;
-
-                var elecTask = CaptureDeviceReadAsync(() => _electric.ReadAsync(ct), ct);
-                Task<(EnvironmentReading Value, Exception? Error)> envTask = envDue
-                    ? CaptureDeviceReadAsync(() => ReadEnvironmentSafeAsync(ct), ct)
-                    : Task.FromResult<(EnvironmentReading Value, Exception? Error)>(((EnvironmentReading)cachedEnv!, null));
-
-                // 两路都落定再处理失败，避免某一路异常时另一路串口读悬空、与下一拍叠在一起。
-                await Task.WhenAll(elecTask, envTask).ConfigureAwait(false);
-                var (rawElec, elecError) = await elecTask.ConfigureAwait(false);
-                var (freshEnv, envError) = await envTask.ConfigureAwait(false);
-
-                if (elecError != null)
+                MonitorPollingOptions options = MonitorPolling;
+                try
                 {
-                    LogMessage?.Invoke($"Electric meter read failed: {elecError.Message}");
-                    PublishLiveUnavailable();
-                    await Task.Delay(300, ct);
-                    continue;
-                }
+                    DateTimeOffset now = DateTimeOffset.UtcNow;
+                    int envRefreshMs = ResolveStandbyEnvironmentRefreshMs(options);
+                    bool envDue = envFetchedAt == DateTimeOffset.MinValue
+                                  || (now - envFetchedAt).TotalMilliseconds >= envRefreshMs;
 
-                EnvironmentReading env;
-                if (envDue && envError == null)
-                {
-                    cachedEnv = freshEnv;
-                    envFetchedAt = DateTimeOffset.UtcNow;
-                    env = freshEnv;
-                }
-                else
-                {
-                    if (envError != null)
-                        LogMessage?.Invoke($"Environment read failed: {envError.Message}");
-                    // 还没到刷新点：复用上一拍缓存；首拍就读失败时保留旧快照值，下一拍重试。
-                    env = cachedEnv ?? CurrentSnapshot.Environment;
-                }
+                    var elecTask = CaptureDeviceReadAsync(() => _electric.ReadAsync(ct), ct);
+                    Task<(EnvironmentReading Value, Exception? Error)> envTask = envDue
+                        ? CaptureDeviceReadAsync(() => ReadEnvironmentSafeAsync(ct, errorLog), ct)
+                        : Task.FromResult<(EnvironmentReading Value, Exception? Error)>(((EnvironmentReading)cachedEnv!, null));
 
-                if (rawElec is null)
-                {
-                    PublishLiveUnavailable();
-                    await Task.Delay(300, ct);
-                    continue;
-                }
+                    // 两路都落定再处理失败，避免某一路异常时另一路串口读悬空、与下一拍叠在一起。
+                    await Task.WhenAll(elecTask, envTask).ConfigureAwait(false);
+                    var (rawElec, elecError) = await elecTask.ConfigureAwait(false);
+                    var (freshEnv, envError) = await envTask.ConfigureAwait(false);
 
-                var liveElec = rawElec.Value;
-                var liveUpdatedAt = DateTimeOffset.UtcNow;
-
-                // 环境量每 1.5s 才刷新一次，只有刷新出不同的环境读数（或电表可用性翻转）
-                // 才发布结构快照；其余 250ms 拍只发轻量实时帧。
-                bool envChanged = !EnvironmentContentEquals(env, CurrentSnapshot.Environment);
-                bool availabilityChanged = CurrentSnapshot.IsLiveElectricAvailable != true;
-                if (envChanged || availabilityChanged)
-                {
-                    Publish(CurrentSnapshot with
+                    // 环境结果先处理：即使电表这一拍失败，成功的环境读数也缓存下来，避免每个退避拍重复读串口。
+                    EnvironmentReading env;
+                    if (envDue)
                     {
-                        LiveElectric = liveElec,
-                        Environment = env,
-                        LiveElectricUpdatedAt = liveUpdatedAt,
-                        IsLiveElectricAvailable = true
-                    });
-                }
-
-                PublishLive(liveElec, liveUpdatedAt, true, CurrentSnapshot.ElapsedSeconds);
-
-                if (CurrentSnapshot.Phase == TestPhase.Unsafe)
-                {
-                    await Task.Delay(250, ct);
-                    continue;
-                }
-
-                // 断电复位判据随配方走，并要求电流连续稳定达到 StartCurrentHoldMs，
-                // 避免上一次残留电流抖动一次就放行下一台测试。
-                if (_waitingPowerOffAfterTest)
-                {
-                    var now = DateTimeOffset.UtcNow;
-                    if (liveElec.Current <= _model.PowerOffResetCurrentA)
-                    {
-                        _resetCurrentQualifiedAt ??= now;
-                        if (now - _resetCurrentQualifiedAt.Value
-                            >= TimeSpan.FromMilliseconds(Math.Max(0, _model.StartCurrentHoldMs)))
+                        envFetchedAt = now;
+                        if (envError == null)
                         {
-                            _waitingPowerOffAfterTest = false;
-                            _resetCurrentQualifiedAt = null;
-                            if (DateTime.UtcNow >= _holdMessageUntilUtc)
-                            {
-                                Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0, IsWaitingPowerOff = false });
-                            }
-                            else
-                            {
-                                Publish(CurrentSnapshot with { IsWaitingPowerOff = false });
-                            }
+                            cachedEnv = freshEnv;
+                            env = freshEnv;
+                            errorLog.Recover("environment", "Environment read recovered", now);
                         }
-                        else if (!CurrentSnapshot.IsWaitingPowerOff)
+                        else
                         {
-                            Publish(CurrentSnapshot with { IsWaitingPowerOff = true });
+                            errorLog.Report("environment", $"Environment read failed: {envError.Message}", now);
+                            env = cachedEnv ?? CurrentSnapshot.Environment;
                         }
                     }
                     else
                     {
-                        _resetCurrentQualifiedAt = null;
-                        if (!CurrentSnapshot.IsWaitingPowerOff)
-                            Publish(CurrentSnapshot with { IsWaitingPowerOff = true });
+                        env = cachedEnv ?? CurrentSnapshot.Environment;
                     }
-                    await Task.Delay(250, ct);
-                    continue;
-                }
 
-                if (CurrentSnapshot.Phase == TestPhase.Failed && DateTime.UtcNow >= _holdMessageUntilUtc && liveElec.Current < _model.PowerOffResetCurrentA)
-                {
-                    Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0 });
-                }
-
-                // 手动启动：请求标志只消费一次，执行前再通过统一守卫复核（防止排队期间状态变化）
-                if (Interlocked.Exchange(ref _startRequested, 0) == 1)
-                {
-                    var manualCheck = EvaluateStart();
-                    if (!manualCheck.Allowed)
+                    if (elecError != null || rawElec is null)
                     {
-                        PublishRejection(manualCheck);
-                        await Task.Delay(250, ct);
+                        if (elecError != null)
+                            errorLog.Report("electric", $"Electric meter read failed: {elecError.Message}", now);
+                        electricFailures = Math.Min(electricFailures + 1, 30);
+                        PublishLiveUnavailable(IsLiveDisplayActive);
+                        await DelayMonitorAsync(options.FailureBackoffMs(electricFailures), ct);
                         continue;
                     }
 
-                    _waitingPowerOffAfterTest = true;
-                    Publish(CurrentSnapshot with
+                    if (electricFailures > 0)
                     {
-                        StartBlockReason = string.Empty,
-                        StartBlockReasonCode = string.Empty
-                    });
-                    await RunSingleTestSequenceAsync(liveElec, env, ct);
-                    await Task.Delay(250, ct);
-                    continue;
+                        errorLog.Recover("electric", "Electric meter read recovered", now);
+                        electricFailures = 0;
+                    }
+                    loopFailures = 0;
+                    errorLog.Recover("monitor", "Monitor loop recovered", now);
+
+                    var liveElec = rawElec.Value;
+                    var liveUpdatedAt = now;
+
+                    // 只有环境读数内容变化或电表可用性翻转才发布结构快照；
+                    // 其余拍只发轻量实时帧，且状态无变化时不重复通知。
+                    bool envChanged = !EnvironmentContentEquals(env, CurrentSnapshot.Environment);
+                    bool availabilityChanged = CurrentSnapshot.IsLiveElectricAvailable != true;
+                    if (envChanged || availabilityChanged)
+                    {
+                        Publish(CurrentSnapshot with
+                        {
+                            LiveElectric = liveElec,
+                            Environment = env,
+                            LiveElectricUpdatedAt = liveUpdatedAt,
+                            IsLiveElectricAvailable = true
+                        });
+                    }
+
+                    bool displayActive = IsLiveDisplayActive;
+                    long nowTick = Environment.TickCount64;
+                    bool forcePublish = Interlocked.Exchange(ref _forceLivePublish, 0) == 1;
+                    bool notifyLive = displayActive
+                        && (forcePublish || _lastLiveNotifyTick == 0
+                            || nowTick - _lastLiveNotifyTick >= options.DisplayIntervalMs);
+                    PublishLive(liveElec, liveUpdatedAt, true, CurrentSnapshot.ElapsedSeconds, notifyLive);
+                    if (notifyLive) _lastLiveNotifyTick = nowTick;
+
+                    if (CurrentSnapshot.Phase == TestPhase.Unsafe)
+                    {
+                        await DelayMonitorAsync(options.SafetyIntervalMs, ct);
+                        continue;
+                    }
+
+                    // 断电复位判据随配方走，并要求电流连续稳定达到 StartCurrentHoldMs，
+                    // 避免上一次残留电流抖动一次就放行下一台测试。
+                    // 这里的轮询周期钳制在 ≤250ms，保证断电检测不被降频拖慢。
+                    if (_waitingPowerOffAfterTest)
+                    {
+                        if (liveElec.Current <= _model.PowerOffResetCurrentA)
+                        {
+                            _resetCurrentQualifiedAt ??= now;
+                            if (now - _resetCurrentQualifiedAt.Value
+                                >= TimeSpan.FromMilliseconds(Math.Max(0, _model.StartCurrentHoldMs)))
+                            {
+                                _waitingPowerOffAfterTest = false;
+                                _resetCurrentQualifiedAt = null;
+                                if (DateTime.UtcNow >= _holdMessageUntilUtc)
+                                {
+                                    Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0, IsWaitingPowerOff = false });
+                                }
+                                else
+                                {
+                                    Publish(CurrentSnapshot with { IsWaitingPowerOff = false });
+                                }
+                            }
+                            else if (!CurrentSnapshot.IsWaitingPowerOff)
+                            {
+                                Publish(CurrentSnapshot with { IsWaitingPowerOff = true });
+                            }
+                        }
+                        else
+                        {
+                            _resetCurrentQualifiedAt = null;
+                            if (!CurrentSnapshot.IsWaitingPowerOff)
+                                Publish(CurrentSnapshot with { IsWaitingPowerOff = true });
+                        }
+                        await DelayMonitorAsync(options.PowerOffResetIntervalMs, ct);
+                        continue;
+                    }
+
+                    if (CurrentSnapshot.Phase == TestPhase.Failed && DateTime.UtcNow >= _holdMessageUntilUtc && liveElec.Current < _model.PowerOffResetCurrentA)
+                    {
+                        Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0 });
+                    }
+
+                    // 手动启动：请求标志只消费一次，执行前再通过统一守卫复核（防止排队期间状态变化）
+                    if (Interlocked.Exchange(ref _startRequested, 0) == 1)
+                    {
+                        var manualCheck = EvaluateStart();
+                        if (!manualCheck.Allowed)
+                        {
+                            PublishRejection(manualCheck);
+                            await DelayMonitorAsync(options.WaitingPowerOnIntervalMs, ct);
+                            continue;
+                        }
+
+                        _waitingPowerOffAfterTest = true;
+                        Publish(CurrentSnapshot with
+                        {
+                            StartBlockReason = string.Empty,
+                            StartBlockReasonCode = string.Empty
+                        });
+                        await RunSingleTestSequenceAsync(liveElec, env, ct);
+                        await DelayMonitorAsync(options.PowerOffResetIntervalMs, ct);
+                        continue;
+                    }
+
+                    await DelayMonitorAsync(ResolveStandbyPollIntervalMs(options, liveElec), ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    MonitorPollingOptions current = MonitorPolling;
+                    loopFailures = Math.Min(loopFailures + 1, 30);
+                    errorLog.Report("monitor", $"MonitorLoop error: {ex.Message}", DateTimeOffset.UtcNow);
+                    try
+                    {
+                        await DelayMonitorAsync(current.FailureBackoffMs(loopFailures), ct);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
                 }
             }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-            catch (Exception ex)
-            {
-                LogMessage?.Invoke($"MonitorLoop error: {ex.Message}");
-                await Task.Delay(500, ct);
-            }
-
-            await Task.Delay(250, ct);
         }
+        finally
+        {
+            errorLog.Flush();
+        }
+    }
+
+    private async Task DelayMonitorAsync(int delayMs, CancellationToken ct)
+    {
+        if (delayMs < 1) delayMs = 1;
+        await _monitorWake.WaitAsync(delayMs, ct).ConfigureAwait(false);
+    }
+
+    private int ResolveStandbyPollIntervalMs(MonitorPollingOptions options, in ElectricReading liveElec)
+    {
+        MonitorPollingState state;
+        if (_waitingPowerOffAfterTest || CurrentSnapshot.IsWaitingPowerOff)
+        {
+            state = MonitorPollingState.PowerOffReset;
+        }
+        else
+        {
+            double resetCurrent = _model.PowerOffResetCurrentA;
+            state = double.IsFinite(resetCurrent) && resetCurrent >= 0 && liveElec.Current > resetCurrent
+                ? MonitorPollingState.WaitingPowerOn
+                : MonitorPollingState.Standby;
+        }
+        return options.ResolveIntervalMs(state);
     }
 }

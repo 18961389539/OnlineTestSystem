@@ -213,7 +213,7 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
                 {
                     DeviceKind.Io => Loc.T("DevIo", "IO board (4I4D)"),
                     DeviceKind.Pressure => Loc.T("DevPressure", "Vacuum gauge (218A)"),
-                    DeviceKind.Electric => Loc.T("DevElectric", "Power meter (871XC)"),
+                    DeviceKind.Electric => Loc.T("DevElectric", "Power meter (ZWD415)"),
                     DeviceKind.TempHumi => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),
                     DeviceKind.PowerSupply => Loc.T("DevPowerSupply", "DC power supply (PSU)"),
                     DeviceKind.AcPowerSource => Loc.T("DevAcPowerSource", "AC power source (PA63000)"),
@@ -357,7 +357,7 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
     {
         DeviceKind.Io => Loc.T("DevIo", "IO board (4I4D)"),
         DeviceKind.Pressure => Loc.T("DevPressure", "Vacuum gauge (218A)"),
-        DeviceKind.Electric => Loc.T("DevElectric", "Power meter (871XC)"),
+        DeviceKind.Electric => Loc.T("DevElectric", "Power meter (ZWD415)"),
         DeviceKind.TempHumi => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),
         DeviceKind.PowerSupply => Loc.T("DevPowerSupply", "DC power supply (PSU)"),
         DeviceKind.AcPowerSource => Loc.T("DevAcPowerSource", "AC power source (PA63000)"),

@@ -84,28 +84,35 @@ public sealed class ExcelReportExporter
         if (!File.Exists(templatePath))
             throw new FileNotFoundException("Excel report template not found.", templatePath);
 
-        var outDir = Path.GetDirectoryName(outputPath);
-        if (!string.IsNullOrEmpty(outDir))
-            Directory.CreateDirectory(outDir);
-
-        File.Copy(templatePath, outputPath, overwrite: true);
-
-        using var workbook = new XLWorkbook(outputPath);
-        if (standard == TestStandard.US)
+        EnsureDirectory(outputPath);
+        string tempPath = CreateTempPath(outputPath);
+        try
         {
-            FillAstmSheets(
-                workbook.Worksheet(1),
-                workbook.Worksheets.Count >= 2 ? workbook.Worksheet(2) : null,
-                records,
-                rawSheetName);
+            File.Copy(templatePath, tempPath, overwrite: true);
+            using (var workbook = new XLWorkbook(tempPath))
+            {
+                if (standard == TestStandard.US)
+                {
+                    FillAstmSheets(
+                        workbook.Worksheet(1),
+                        workbook.Worksheets.Count >= 2 ? workbook.Worksheet(2) : null,
+                        records,
+                        rawSheetName);
+                }
+                else
+                {
+                    FillIecSheets(workbook, records, outputPath, rawSheetName);
+                }
+                workbook.Save();
+            }
+            File.Move(tempPath, outputPath, overwrite: true);
+            return outputPath;
         }
-        else
+        catch
         {
-            FillIecSheets(workbook, records, outputPath, rawSheetName);
+            TryDelete(tempPath);
+            throw;
         }
-
-        workbook.Save();
-        return outputPath;
     }
 
     /// <summary>混合标准：IEC 模板作为主工作簿，复制 ASTM 两张表写入美标记录。</summary>
@@ -124,24 +131,32 @@ public sealed class ExcelReportExporter
         if (!File.Exists(astmTemplate))
             throw new FileNotFoundException("Excel report template not found.", astmTemplate);
 
-        var outDir = Path.GetDirectoryName(outputPath);
-        if (!string.IsNullOrEmpty(outDir))
-            Directory.CreateDirectory(outDir);
+        EnsureDirectory(outputPath);
+        string tempPath = CreateTempPath(outputPath);
+        try
+        {
+            File.Copy(iecTemplate, tempPath, overwrite: true);
+            using (var workbook = new XLWorkbook(tempPath))
+            {
+                FillIecSheets(workbook, metricRecords, outputPath, rawSheetName);
 
-        File.Copy(iecTemplate, outputPath, overwrite: true);
+                using var astmSource = new XLWorkbook(astmTemplate);
+                string summaryName = UniqueSheetName(workbook, AstmSummarySheetName);
+                string rawName = UniqueSheetName(workbook, SanitizeSheetName(astmRawSheetName));
+                astmSource.Worksheet(1).CopyTo(workbook, summaryName);
+                astmSource.Worksheet(2).CopyTo(workbook, rawName);
 
-        using var workbook = new XLWorkbook(outputPath);
-        FillIecSheets(workbook, metricRecords, outputPath, rawSheetName);
-
-        using var astmSource = new XLWorkbook(astmTemplate);
-        string summaryName = UniqueSheetName(workbook, AstmSummarySheetName);
-        string rawName = UniqueSheetName(workbook, SanitizeSheetName(astmRawSheetName));
-        astmSource.Worksheet(1).CopyTo(workbook, summaryName);
-        astmSource.Worksheet(2).CopyTo(workbook, rawName);
-
-        FillAstmSheets(workbook.Worksheet(summaryName), workbook.Worksheet(rawName), usRecords, rawName);
-        workbook.Save();
-        return outputPath;
+                FillAstmSheets(workbook.Worksheet(summaryName), workbook.Worksheet(rawName), usRecords, rawName);
+                workbook.Save();
+            }
+            File.Move(tempPath, outputPath, overwrite: true);
+            return outputPath;
+        }
+        catch
+        {
+            TryDelete(tempPath);
+            throw;
+        }
     }
 
     // ── IEC / 公制布局 ──────────────────────────────────────────────────
@@ -152,6 +167,14 @@ public sealed class ExcelReportExporter
         string outputPath,
         string rawSheetName)
     {
+        var layout = PrepareIecLayout(workbook, outputPath, rawSheetName);
+        for (int i = 0; i < records.Count; i++)
+            layout.WriteRow(records[i], 3 + i);
+    }
+
+    /// <summary>准备 IEC 模板的汇总/原始记录两张表（解保护、重命名、补齐派生列表头）。</summary>
+    private static IecLayout PrepareIecLayout(XLWorkbook workbook, string outputPath, string rawSheetName)
+    {
         var sheet1 = workbook.Worksheet(1);
         if (sheet1.IsProtected) sheet1.Unprotect();
 
@@ -160,29 +183,10 @@ public sealed class ExcelReportExporter
         // 而这时模板已经复制成输出文件，用户会得到一个打不开的残留 xlsx + 一个报错。
         sheet1.Name = SanitizeSheetName(Path.GetFileNameWithoutExtension(outputPath));
 
-        var builder = new TestReportDataBuilder();
-        for (int i = 0; i < records.Count; i++)
-        {
-            var r = records[i];
-            var m = builder.BuildMeasurements(r);
-            int row = 3 + i;
-            sheet1.Cell(row, 1).Value = r.RecId;
-            sheet1.Cell(row, 2).Value = r.Sn;
-            sheet1.Cell(row, 3).Value = r.ModelName;
-            sheet1.Cell(row, 4).Value = r.LineNum;
-            WriteMeasurement(sheet1, row, 5, Measurement(m, "OpenPower"));
-            WriteMeasurement(sheet1, row, 6, Measurement(m, "OpenCurrent"));
-            WriteMeasurementWithUnit(sheet1, row, 7, Measurement(m, "Q"), "0.###");
-            WriteMeasurement(sheet1, row, 8, Measurement(m, "TestP2"));
-            WriteMeasurement(sheet1, row, 9, Measurement(m, "TestEta"));
-            WriteMeasurement(sheet1, row, 10, Measurement(m, "Vacuum"));
-            sheet1.Cell(row, 11).Value = r.TestValue;
-            sheet1.Cell(row, 12).Value = r.AddTime.ToString("yyyy-MM-dd HH:mm:ss");
-        }
-
+        IXLWorksheet? sheet2 = null;
         if (workbook.Worksheets.Count >= 2)
         {
-            var sheet2 = workbook.Worksheet(2);
+            sheet2 = workbook.Worksheet(2);
             if (sheet2.IsProtected) sheet2.Unprotect();
             sheet2.Name = DistinctSheetName(SanitizeSheetName(rawSheetName), sheet1.Name);
 
@@ -203,39 +207,70 @@ public sealed class ExcelReportExporter
                     sheet2.Cell(2, 17 + c).Style = sheet2.Cell(2, 16).Style;
                 }
             }
+        }
 
-            for (int i = 0; i < records.Count; i++)
-            {
-                var r = records[i];
-                var m = builder.BuildMeasurements(r);
-                int row = 3 + i;
-                sheet2.Cell(row, 1).Value = r.RecId;
-                sheet2.Cell(row, 2).Value = r.Sn;
-                sheet2.Cell(row, 3).Value = r.ModelName;
-                sheet2.Cell(row, 4).Value = r.LineNum;
-                WriteMeasurement(sheet2, row, 5, Measurement(m, "OpenPower"));
-                WriteMeasurement(sheet2, row, 6, Measurement(m, "OpenCurrent"));
-                WriteMeasurementWithUnit(sheet2, row, 7, Measurement(m, "Q"), "0.###");
-                WriteMeasurement(sheet2, row, 8, Measurement(m, "TestP2"));
-                WriteMeasurement(sheet2, row, 9, Measurement(m, "TestEta"));
-                WriteMeasurement(sheet2, row, 10, Measurement(m, "Eta1Current"));
-                WriteMeasurement(sheet2, row, 11, Measurement(m, "Eta1Power"));
-                WriteMeasurementWithUnit(sheet2, row, 12, Measurement(m, "Eta1Flow"), "0.###");
-                WriteMeasurement(sheet2, row, 13, Measurement(m, "Eta1Vacuum"));
-                WriteMeasurement(sheet2, row, 14, Measurement(m, "Vacuum"));
-                sheet2.Cell(row, 15).Value = r.TestValue;
-                sheet2.Cell(row, 16).Value = r.AddTime.ToString("yyyy-MM-dd HH:mm:ss");
-                WriteMeasurement(sheet2, row, 17, Measurement(m, "OpenVacuum"));
-                WriteMeasurement(sheet2, row, 18, Measurement(m, "OpenP2"));
-                WriteMeasurement(sheet2, row, 19, Measurement(m, "OpenEta"));
-                WriteMeasurement(sheet2, row, 20, Measurement(m, "VacPower"));
-                WriteMeasurement(sheet2, row, 21, Measurement(m, "VacCurrent"));
-                WriteMeasurement(sheet2, row, 22, Measurement(m, "VacQ"));
-                WriteMeasurement(sheet2, row, 23, Measurement(m, "VacP2"));
-                WriteMeasurement(sheet2, row, 24, Measurement(m, "VacEta"));
-                sheet2.Cell(row, 25).Value = r.Standard;
-                WriteMeasurement(sheet2, row, 26, Measurement(m, "AirWatts"));
-            }
+        return new IecLayout(sheet1, sheet2);
+    }
+
+    /// <summary>IEC 布局逐行写出（汇总页 + 原始记录页），模板导出与分批导出共用。</summary>
+    private sealed class IecLayout
+    {
+        private readonly IXLWorksheet _summary;
+        private readonly IXLWorksheet? _raw;
+        private readonly TestReportDataBuilder _builder = new();
+        private readonly ExportSpecSnapshotCache _snapshots = new();
+
+        public IecLayout(IXLWorksheet summary, IXLWorksheet? raw)
+        {
+            _summary = summary;
+            _raw = raw;
+        }
+
+        public void WriteRow(TestRecord r, int row)
+        {
+            var m = _builder.BuildMeasurements(r, _snapshots.Get(r.SpecSnapshotJson));
+
+            _summary.Cell(row, 1).Value = r.RecId;
+            _summary.Cell(row, 2).Value = r.Sn;
+            _summary.Cell(row, 3).Value = r.ModelName;
+            _summary.Cell(row, 4).Value = r.LineNum;
+            WriteMeasurement(_summary, row, 5, Measurement(m, "OpenPower"));
+            WriteMeasurement(_summary, row, 6, Measurement(m, "OpenCurrent"));
+            WriteMeasurementWithUnit(_summary, row, 7, Measurement(m, "Q"), "0.###");
+            WriteMeasurement(_summary, row, 8, Measurement(m, "TestP2"));
+            WriteMeasurement(_summary, row, 9, Measurement(m, "TestEta"));
+            WriteMeasurement(_summary, row, 10, Measurement(m, "Vacuum"));
+            _summary.Cell(row, 11).Value = r.TestValue;
+            _summary.Cell(row, 12).Value = r.AddTime.ToString("yyyy-MM-dd HH:mm:ss");
+
+            if (_raw == null) return;
+
+            _raw.Cell(row, 1).Value = r.RecId;
+            _raw.Cell(row, 2).Value = r.Sn;
+            _raw.Cell(row, 3).Value = r.ModelName;
+            _raw.Cell(row, 4).Value = r.LineNum;
+            WriteMeasurement(_raw, row, 5, Measurement(m, "OpenPower"));
+            WriteMeasurement(_raw, row, 6, Measurement(m, "OpenCurrent"));
+            WriteMeasurementWithUnit(_raw, row, 7, Measurement(m, "Q"), "0.###");
+            WriteMeasurement(_raw, row, 8, Measurement(m, "TestP2"));
+            WriteMeasurement(_raw, row, 9, Measurement(m, "TestEta"));
+            WriteMeasurement(_raw, row, 10, Measurement(m, "Eta1Current"));
+            WriteMeasurement(_raw, row, 11, Measurement(m, "Eta1Power"));
+            WriteMeasurementWithUnit(_raw, row, 12, Measurement(m, "Eta1Flow"), "0.###");
+            WriteMeasurement(_raw, row, 13, Measurement(m, "Eta1Vacuum"));
+            WriteMeasurement(_raw, row, 14, Measurement(m, "Vacuum"));
+            _raw.Cell(row, 15).Value = r.TestValue;
+            _raw.Cell(row, 16).Value = r.AddTime.ToString("yyyy-MM-dd HH:mm:ss");
+            WriteMeasurement(_raw, row, 17, Measurement(m, "OpenVacuum"));
+            WriteMeasurement(_raw, row, 18, Measurement(m, "OpenP2"));
+            WriteMeasurement(_raw, row, 19, Measurement(m, "OpenEta"));
+            WriteMeasurement(_raw, row, 20, Measurement(m, "VacPower"));
+            WriteMeasurement(_raw, row, 21, Measurement(m, "VacCurrent"));
+            WriteMeasurement(_raw, row, 22, Measurement(m, "VacQ"));
+            WriteMeasurement(_raw, row, 23, Measurement(m, "VacP2"));
+            WriteMeasurement(_raw, row, 24, Measurement(m, "VacEta"));
+            _raw.Cell(row, 25).Value = r.Standard;
+            WriteMeasurement(_raw, row, 26, Measurement(m, "AirWatts"));
         }
     }
 
@@ -247,6 +282,16 @@ public sealed class ExcelReportExporter
         IReadOnlyList<TestRecord> records,
         string rawSheetName)
     {
+        var layout = PrepareAstmLayout(summary, raw, rawSheetName);
+        for (int i = 0; i < records.Count; i++)
+            layout.WriteRow(records[i], 3 + i);
+    }
+
+    private static AstmLayout PrepareAstmLayout(
+        IXLWorksheet summary,
+        IXLWorksheet? raw,
+        string rawSheetName)
+    {
         if (summary.IsProtected) summary.Unprotect();
         // 汇总页名称由模板（ASTM F558）或混合导出时的唯一命名决定，这里不再重命名，避免覆盖调用方指定的唯一名
 
@@ -256,67 +301,240 @@ public sealed class ExcelReportExporter
             raw.Name = DistinctSheetName(SanitizeSheetName(rawSheetName), summary.Name);
         }
 
-        var builder = new TestReportDataBuilder();
-        for (int i = 0; i < records.Count; i++)
+        return new AstmLayout(summary, raw);
+    }
+
+    /// <summary>ASTM 布局逐行写出（汇总页 + 原始记录页），模板导出与分批导出共用。</summary>
+    private sealed class AstmLayout
+    {
+        private readonly IXLWorksheet _summary;
+        private readonly IXLWorksheet? _raw;
+        private readonly TestReportDataBuilder _builder = new();
+        private readonly ExportSpecSnapshotCache _snapshots = new();
+
+        public AstmLayout(IXLWorksheet summary, IXLWorksheet? raw)
         {
-            var r = records[i];
-            var m = builder.BuildMeasurements(r);
-            int row = 3 + i;
+            _summary = summary;
+            _raw = raw;
+        }
+
+        public void WriteRow(TestRecord r, int row)
+        {
+            var m = _builder.BuildMeasurements(r, _snapshots.Get(r.SpecSnapshotJson));
             var exportPower = ResolveExportPower(m);
 
             // 汇总页：Air Flow(CFM) / Suction Power(W) / Efficiency(%) / Max Vacuum(inH2O) / Air Watts(AW)
-            summary.Cell(row, 1).Value = r.RecId;
-            summary.Cell(row, 2).Value = r.Sn;
-            summary.Cell(row, 3).Value = r.ModelName;
-            summary.Cell(row, 4).Value = r.LineNum;
-            WriteMeasurement(summary, row, 5, Measurement(m, "OpenPower"));
-            WriteMeasurement(summary, row, 6, Measurement(m, "OpenCurrent"));
-            WriteMeasurement(summary, row, 7, Measurement(m, "Q"));
-            WriteMeasurement(summary, row, 8, exportPower);
-            WriteMeasurement(summary, row, 9, Measurement(m, "Eta"));
-            WriteMeasurement(summary, row, 10, Measurement(m, "Vacuum"));
-            WriteMeasurement(summary, row, 11, Measurement(m, "AirWatts"));
-            summary.Cell(row, 12).Value = TestStandardCatalog.CodeOf(ResolveStandard(r));
-            summary.Cell(row, 13).Value = r.TestValue;
-            summary.Cell(row, 14).Value = r.AddTime.ToString("yyyy-MM-dd HH:mm:ss");
+            _summary.Cell(row, 1).Value = r.RecId;
+            _summary.Cell(row, 2).Value = r.Sn;
+            _summary.Cell(row, 3).Value = r.ModelName;
+            _summary.Cell(row, 4).Value = r.LineNum;
+            WriteMeasurement(_summary, row, 5, Measurement(m, "OpenPower"));
+            WriteMeasurement(_summary, row, 6, Measurement(m, "OpenCurrent"));
+            WriteMeasurement(_summary, row, 7, Measurement(m, "Q"));
+            WriteMeasurement(_summary, row, 8, exportPower);
+            WriteMeasurement(_summary, row, 9, Measurement(m, "Eta"));
+            WriteMeasurement(_summary, row, 10, Measurement(m, "Vacuum"));
+            WriteMeasurement(_summary, row, 11, Measurement(m, "AirWatts"));
+            _summary.Cell(row, 12).Value = TestStandardCatalog.CodeOf(ResolveStandard(r));
+            _summary.Cell(row, 13).Value = r.TestValue;
+            _summary.Cell(row, 14).Value = r.AddTime.ToString("yyyy-MM-dd HH:mm:ss");
 
-            if (raw == null) continue;
+            if (_raw == null) return;
 
             // 原始记录页：与 IEC 同结构，但风量 CFM / 真空度 inH2O，并追加 Air Watts 与 Standard
-            raw.Cell(row, 1).Value = r.RecId;
-            raw.Cell(row, 2).Value = r.Sn;
-            raw.Cell(row, 3).Value = r.ModelName;
-            raw.Cell(row, 4).Value = r.LineNum;
-            WriteMeasurement(raw, row, 5, Measurement(m, "OpenPower"));
-            WriteMeasurement(raw, row, 6, Measurement(m, "OpenCurrent"));
-            WriteMeasurement(raw, row, 7, Measurement(m, "Q"));
-            WriteMeasurement(raw, row, 8, exportPower);
-            WriteMeasurement(raw, row, 9, Measurement(m, "Eta"));
-            WriteMeasurement(raw, row, 10, Measurement(m, "Eta1Current"));
-            WriteMeasurement(raw, row, 11, Measurement(m, "Eta1Power"));
-            WriteMeasurement(raw, row, 12, Measurement(m, "Eta1Flow"));
-            WriteMeasurement(raw, row, 13, Measurement(m, "Eta1Vacuum"));
-            WriteMeasurement(raw, row, 14, Measurement(m, "Vacuum"));
-            raw.Cell(row, 15).Value = r.TestValue;
-            raw.Cell(row, 16).Value = r.AddTime.ToString("yyyy-MM-dd HH:mm:ss");
-            WriteMeasurement(raw, row, 17, Measurement(m, "OpenVacuum"));
-            WriteMeasurement(raw, row, 18, Measurement(m, "OpenP2"));
-            WriteMeasurement(raw, row, 19, Measurement(m, "OpenEta"));
-            WriteMeasurement(raw, row, 20, Measurement(m, "VacPower"));
-            WriteMeasurement(raw, row, 21, Measurement(m, "VacCurrent"));
-            WriteMeasurement(raw, row, 22, Measurement(m, "VacQ"));
-            WriteMeasurement(raw, row, 23, Measurement(m, "VacP2"));
-            WriteMeasurement(raw, row, 24, Measurement(m, "VacEta"));
-            WriteMeasurement(raw, row, 25, Measurement(m, "AirWatts"));
-            raw.Cell(row, 26).Value = TestStandardCatalog.CodeOf(ResolveStandard(r));
+            _raw.Cell(row, 1).Value = r.RecId;
+            _raw.Cell(row, 2).Value = r.Sn;
+            _raw.Cell(row, 3).Value = r.ModelName;
+            _raw.Cell(row, 4).Value = r.LineNum;
+            WriteMeasurement(_raw, row, 5, Measurement(m, "OpenPower"));
+            WriteMeasurement(_raw, row, 6, Measurement(m, "OpenCurrent"));
+            WriteMeasurement(_raw, row, 7, Measurement(m, "Q"));
+            WriteMeasurement(_raw, row, 8, exportPower);
+            WriteMeasurement(_raw, row, 9, Measurement(m, "Eta"));
+            WriteMeasurement(_raw, row, 10, Measurement(m, "Eta1Current"));
+            WriteMeasurement(_raw, row, 11, Measurement(m, "Eta1Power"));
+            WriteMeasurement(_raw, row, 12, Measurement(m, "Eta1Flow"));
+            WriteMeasurement(_raw, row, 13, Measurement(m, "Eta1Vacuum"));
+            WriteMeasurement(_raw, row, 14, Measurement(m, "Vacuum"));
+            _raw.Cell(row, 15).Value = r.TestValue;
+            _raw.Cell(row, 16).Value = r.AddTime.ToString("yyyy-MM-dd HH:mm:ss");
+            WriteMeasurement(_raw, row, 17, Measurement(m, "OpenVacuum"));
+            WriteMeasurement(_raw, row, 18, Measurement(m, "OpenP2"));
+            WriteMeasurement(_raw, row, 19, Measurement(m, "OpenEta"));
+            WriteMeasurement(_raw, row, 20, Measurement(m, "VacPower"));
+            WriteMeasurement(_raw, row, 21, Measurement(m, "VacCurrent"));
+            WriteMeasurement(_raw, row, 22, Measurement(m, "VacQ"));
+            WriteMeasurement(_raw, row, 23, Measurement(m, "VacP2"));
+            WriteMeasurement(_raw, row, 24, Measurement(m, "VacEta"));
+            WriteMeasurement(_raw, row, 25, Measurement(m, "AirWatts"));
+            _raw.Cell(row, 26).Value = TestStandardCatalog.CodeOf(ResolveStandard(r));
         }
     }
 
-    private static ReportMeasurement? Measurement(
+    // ── 分批模板导出（2001～20000 条）──────────────────────────────────
+
+    /// <summary>
+    /// 分批读取并填充 ClosedXML 模板：记录集合不会一次性进入内存，只保留当前批次与工作簿；
+    /// 输出先写临时文件，全部成功后再重命名覆盖目标，失败/取消自动清理临时文件。
+    /// </summary>
+    public async Task<string> ExportRecordsRoutedBatchedAsync(
+        Func<CancellationToken, IAsyncEnumerable<IReadOnlyList<TestRecord>>> batchSource,
+        long totalCount,
+        bool hasMetric,
+        bool hasUs,
+        string reportDirectory,
+        string outputPath,
+        string rawSheetName,
+        string astmRawSheetName,
+        ExportProgressReporter progress,
+        ExportCancellationHandler cancellation,
+        CancellationToken ct = default)
+    {
+        string tempPath = CreateTempPath(outputPath);
+        try
+        {
+            long processed = 0;
+            using (var workbook = PrepareBatchWorkbook(
+                out IecLayout? iecLayout,
+                out AstmLayout? astmLayout,
+                hasMetric,
+                hasUs,
+                reportDirectory,
+                tempPath,
+                outputPath,
+                rawSheetName,
+                astmRawSheetName))
+            {
+                long metricRows = 0;
+                long usRows = 0;
+                await foreach (var batch in batchSource(ct).WithCancellation(ct))
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    foreach (var record in batch)
+                    {
+                        cancellation.WaitIfPaused();
+                        if (ResolveStandard(record) == TestStandard.US && astmLayout != null)
+                            astmLayout.WriteRow(record, 3 + (int)usRows++);
+                        else if (iecLayout != null)
+                            iecLayout.WriteRow(record, 3 + (int)metricRows++);
+                        else
+                            astmLayout!.WriteRow(record, 3 + (int)usRows++);
+                        processed++;
+                    }
+                    progress.Report(processed);
+                }
+
+                cancellation.ThrowIfCancellationRequested();
+                workbook.Save();
+            }
+
+            cancellation.ThrowIfCancellationRequested();
+            File.Move(tempPath, outputPath, overwrite: true);
+            progress.Report(processed, force: true);
+            return outputPath;
+        }
+        catch
+        {
+            TryDelete(tempPath);
+            throw;
+        }
+    }
+
+    private static XLWorkbook PrepareBatchWorkbook(
+        out IecLayout? iecLayout,
+        out AstmLayout? astmLayout,
+        bool hasMetric,
+        bool hasUs,
+        string reportDirectory,
+        string tempPath,
+        string outputPath,
+        string rawSheetName,
+        string astmRawSheetName)
+    {
+        iecLayout = null;
+        astmLayout = null;
+
+        if (hasMetric)
+        {
+            string iecTemplate = Path.Combine(reportDirectory, IecTemplateFileName);
+            if (!File.Exists(iecTemplate))
+                throw new FileNotFoundException("Excel report template not found.", iecTemplate);
+            EnsureDirectory(outputPath);
+            File.Copy(iecTemplate, tempPath, overwrite: true);
+            var workbook = new XLWorkbook(tempPath);
+            try
+            {
+                iecLayout = PrepareIecLayout(workbook, outputPath, rawSheetName);
+                if (hasUs)
+                {
+                    string astmTemplate = Path.Combine(reportDirectory, AstmTemplateFileName);
+                    if (!File.Exists(astmTemplate))
+                        throw new FileNotFoundException("Excel report template not found.", astmTemplate);
+                    using var astmSource = new XLWorkbook(astmTemplate);
+                    string summaryName = UniqueSheetName(workbook, AstmSummarySheetName);
+                    string rawName = UniqueSheetName(workbook, SanitizeSheetName(astmRawSheetName));
+                    astmSource.Worksheet(1).CopyTo(workbook, summaryName);
+                    astmSource.Worksheet(2).CopyTo(workbook, rawName);
+                    astmLayout = PrepareAstmLayout(workbook.Worksheet(summaryName), workbook.Worksheet(rawName), rawName);
+                }
+                return workbook;
+            }
+            catch
+            {
+                workbook.Dispose();
+                throw;
+            }
+        }
+
+        string usTemplate = Path.Combine(reportDirectory, AstmTemplateFileName);
+        if (!File.Exists(usTemplate))
+            throw new FileNotFoundException("Excel report template not found.", usTemplate);
+        EnsureDirectory(outputPath);
+        File.Copy(usTemplate, tempPath, overwrite: true);
+        var usWorkbook = new XLWorkbook(tempPath);
+        try
+        {
+            var summary = usWorkbook.Worksheet(1);
+            var raw = usWorkbook.Worksheets.Count >= 2 ? usWorkbook.Worksheet(2) : null;
+            astmLayout = PrepareAstmLayout(summary, raw, astmRawSheetName);
+            return usWorkbook;
+        }
+        catch
+        {
+            usWorkbook.Dispose();
+            throw;
+        }
+    }
+
+    internal static string CreateTempPath(string outputPath)
+    {
+        string dir = Path.GetDirectoryName(outputPath) ?? string.Empty;
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        return Path.Combine(dir, $".{Path.GetFileName(outputPath)}.{Guid.NewGuid():N}.tmp.xlsx");
+    }
+
+    internal static void EnsureDirectory(string outputPath)
+    {
+        string? dir = Path.GetDirectoryName(outputPath);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+    }
+
+    internal static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch
+        {
+        }
+    }
+
+    internal static ReportMeasurement? Measurement(
         IReadOnlyDictionary<string, ReportMeasurement> map, string key)
         => map.TryGetValue(key, out var measurement) ? measurement : null;
 
-    private static ReportMeasurement? ResolveExportPower(IReadOnlyDictionary<string, ReportMeasurement> map)
+    internal static ReportMeasurement? ResolveExportPower(IReadOnlyDictionary<string, ReportMeasurement> map)
     {
         var exportP = Measurement(map, "ExportP");
         if (exportP is { IsMeasured: true }) return exportP;

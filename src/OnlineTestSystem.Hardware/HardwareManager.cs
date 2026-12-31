@@ -147,7 +147,7 @@ public sealed class HardwareManager : IAsyncDisposable
                 if (!await ActivePressure.SwitchUnitAsync(PressureUnit.KPa, ct))
                     throw new InvalidOperationException(L("HwErrSwitchUnitKpaFailed", "Switch unit to kPa failed"));
             }),
-            ("871XC", electricPort, () => ActiveElectric.ConnectAsync(electricPort, ct))
+            ("ZWD415", electricPort, () => ActiveElectric.ConnectAsync(electricPort, ct))
         };
 
         if (includeTempHumi)
@@ -213,7 +213,7 @@ public sealed class HardwareManager : IAsyncDisposable
         {
             DeviceKind.Io => _lastSettings?.Com4I4D ?? string.Empty,
             DeviceKind.Pressure => _lastSettings?.Com218A ?? string.Empty,
-            DeviceKind.Electric => _lastSettings?.Com871XC ?? string.Empty,
+            DeviceKind.Electric => _lastSettings?.ComZWD415 ?? string.Empty,
             DeviceKind.TempHumi => _lastSettings?.ComDwsp ?? string.Empty,
             DeviceKind.PowerSupply => _lastSettings?.ComPowerSupply ?? string.Empty,
             DeviceKind.AcPowerSource => _lastSettings?.ComAcPowerSource ?? string.Empty,
@@ -224,7 +224,7 @@ public sealed class HardwareManager : IAsyncDisposable
     {
         _runtimeParams[DeviceKind.Io] = SerialConnectionParams.FromSettings(DeviceKind.Io, settings.Com4I4D);
         _runtimeParams[DeviceKind.Pressure] = SerialConnectionParams.FromSettings(DeviceKind.Pressure, settings.Com218A);
-        _runtimeParams[DeviceKind.Electric] = SerialConnectionParams.FromSettings(DeviceKind.Electric, settings.Com871XC);
+        _runtimeParams[DeviceKind.Electric] = SerialConnectionParams.FromSettings(DeviceKind.Electric, settings.ComZWD415);
         _runtimeParams[DeviceKind.TempHumi] = SerialConnectionParams.FromSettings(DeviceKind.TempHumi, settings.ComDwsp);
         _runtimeParams[DeviceKind.PowerSupply] = SerialConnectionParams.FromSettings(
             DeviceKind.PowerSupply, settings.ComPowerSupply, settings.PowerSupplyProtocol);
@@ -292,7 +292,7 @@ public sealed class HardwareManager : IAsyncDisposable
         {
             case DeviceKind.Io: settings.Com4I4D = port; break;
             case DeviceKind.Pressure: settings.Com218A = port; break;
-            case DeviceKind.Electric: settings.Com871XC = port; break;
+            case DeviceKind.Electric: settings.ComZWD415 = port; break;
             case DeviceKind.TempHumi: settings.ComDwsp = port; break;
             case DeviceKind.PowerSupply: settings.ComPowerSupply = port; break;
             case DeviceKind.AcPowerSource: settings.ComAcPowerSource = port; break;
@@ -316,6 +316,7 @@ public sealed class HardwareManager : IAsyncDisposable
         {
             _realElectric.BaudRate = electric.BaudRate;
             _realElectric.StopBits = electric.StopBits;
+            _realElectric.SlaveAddress = electric.SlaveAddress;
         }
         if (_runtimeParams.TryGetValue(DeviceKind.TempHumi, out var tempHumi))
         {
@@ -520,14 +521,14 @@ public sealed class HardwareManager : IAsyncDisposable
     {
         await SafeDisconnectAsync("4I4D", _realIo.DisconnectAsync);
         await SafeDisconnectAsync("218A", _realPressure.DisconnectAsync);
-        await SafeDisconnectAsync("871XC", _realElectric.DisconnectAsync);
+        await SafeDisconnectAsync("ZWD415", _realElectric.DisconnectAsync);
         await SafeDisconnectAsync("BDSWL", _realTempHumi.DisconnectAsync);
         await SafeDisconnectAsync("PSU", _realPowerSupply.DisconnectAsync);
         await SafeDisconnectAsync("PA63000", _realAcPowerSource.DisconnectAsync);
 
         await SafeDisconnectAsync("Mock4I4D", _mockIo.DisconnectAsync);
         await SafeDisconnectAsync("Mock218A", _mockPressure.DisconnectAsync);
-        await SafeDisconnectAsync("Mock871XC", _mockElectric.DisconnectAsync);
+        await SafeDisconnectAsync("MockZWD415", _mockElectric.DisconnectAsync);
         await SafeDisconnectAsync("MockBDSWL", _mockTempHumi.DisconnectAsync);
         await SafeDisconnectAsync("MockPSU", _mockPowerSupply.DisconnectAsync);
         await SafeDisconnectAsync("MockPA63000", _mockAcPowerSource.DisconnectAsync);

@@ -26,7 +26,7 @@ namespace OnlineTestSystem.Data.Services;
 /// · 规格快照每条只解析一次，测量项在 NG 原因与过程能力之间共用，不再各自重建；
 /// · 结果按「查询条件 + 数据版本（区间最大 AddTime）」缓存，数据没变时反复进出页签直接命中。
 /// </summary>
-public sealed class QualityStatisticsService
+public class QualityStatisticsService
 {
     public const int DefaultShiftStartHour = 8;
     public const int DefaultShiftLengthHours = 12;
@@ -39,21 +39,232 @@ public sealed class QualityStatisticsService
     /// <summary>与 <see cref="QualityAnalysisShared.IsOk(string?)"/> 等价的 SQL 判定值（忽略大小写）。</summary>
     private const string OkValueLower = "ok";
 
-    /// <summary>结果缓存上限：只保留最近几次筛选条件，避免长时间运行后无限增长。</summary>
-    private const int SummaryCacheCapacity = 8;
+    /// <summary>分层结果缓存上限：只保留最近若干筛选条件/层级，避免长时间运行后无限增长。</summary>
+    private const int LayerCacheCapacity = 24;
 
     private readonly IDbContextFactory<AppDbContext> _factory;
     private readonly TestReportDataBuilder _builder = new();
 
-    // 质量统计页每次进入都会调用 BuildAsync；数据没变时没必要把同一区间再算一遍。
-    // 键 = 查询条件 + 数据版本（区间最大 AddTime），写入新记录后版本变化自动失效。
+    // 每层独立缓存。键 = 层级 + 查询条件/参数 + 数据库业务版本号（触发器在 testrecord 新增/更新/删除/补存后递增）。
     private readonly object _cacheGate = new();
-    private readonly Dictionary<SummaryCacheKey, QualitySummary> _cache = new();
-    private readonly Queue<SummaryCacheKey> _cacheOrder = new();
+    private readonly Dictionary<LayerCacheKey, object> _cache = new();
+    private readonly Queue<LayerCacheKey> _cacheOrder = new();
+
+    private enum QualityLayer
+    {
+        Summary,
+        Overview,
+        Trend,
+        NgAnalysis,
+        Capability,
+        Comparison,
+        DataHealth
+    }
 
     public QualityStatisticsService(IDbContextFactory<AppDbContext> factory) => _factory = factory;
 
-    public async Task<QualitySummary> BuildAsync(
+    /// <summary>
+    /// 第一层：质量概览（总数/OK/NG/良率）。只做计数聚合，不加载明细，页面打开立即返回。
+    /// </summary>
+    public virtual Task<QualityOverview> GetQualityOverviewAsync(
+        QualityQuery query,
+        int shiftStartHour = DefaultShiftStartHour,
+        int shiftLengthHours = DefaultShiftLengthHours,
+        CancellationToken ct = default)
+    {
+        shiftStartHour = Math.Clamp(shiftStartHour, 0, 23);
+        shiftLengthHours = Math.Clamp(shiftLengthHours, 1, 24);
+        return Task.Run(async () =>
+        {
+            await using var db = await _factory.CreateDbContextAsync(ct);
+            long version = await DatabaseInitializer.GetBusinessVersionAsync(db, ct);
+            var key = BuildCacheKey(
+                QualityLayer.Overview, query, shiftStartHour, shiftLengthHours, DefaultIdleThresholdSeconds, version);
+            if (GetCached<QualityOverview>(key) is { } cached) return cached;
+
+            var range = BuildRangeQuery(db, query);
+            var (total, ok) = await QueryTotalsAsync(range, ct);
+            var overview = new QualityOverview(
+                From: query.RangeStart,
+                To: query.RangeEndExclusive.AddDays(-1),
+                ModelName: string.IsNullOrWhiteSpace(query.ModelName) ? null : query.ModelName,
+                LineNum: query.LineNum,
+                GroupBy: query.GroupBy,
+                Standard: string.IsNullOrWhiteSpace(query.Standard) ? null : query.Standard.Trim(),
+                ShiftStartHour: shiftStartHour,
+                ShiftLengthHours: shiftLengthHours,
+                Total: total,
+                Ok: ok,
+                Ng: total - ok);
+            StoreCached(key, overview);
+            return overview;
+        }, ct);
+    }
+
+    /// <summary>
+    /// 第二层：按小时/班次/天/机型分桶与前后半段良率差。计数走 SQL GROUP BY，
+    /// 趋势只投影 AddTime/TestValue 两列，不加载规格快照与大字段。
+    /// </summary>
+    public virtual Task<QualityTrendData> GetQualityTrendAsync(
+        QualityQuery query,
+        int shiftStartHour = DefaultShiftStartHour,
+        int shiftLengthHours = DefaultShiftLengthHours,
+        CancellationToken ct = default)
+    {
+        shiftStartHour = Math.Clamp(shiftStartHour, 0, 23);
+        shiftLengthHours = Math.Clamp(shiftLengthHours, 1, 24);
+        return Task.Run(async () =>
+        {
+            await using var db = await _factory.CreateDbContextAsync(ct);
+            long version = await DatabaseInitializer.GetBusinessVersionAsync(db, ct);
+            var key = BuildCacheKey(
+                QualityLayer.Trend, query, shiftStartHour, shiftLengthHours, DefaultIdleThresholdSeconds, version);
+            if (GetCached<QualityTrendData>(key) is { } cached) return cached;
+
+            var range = BuildRangeQuery(db, query);
+            var (buckets, total, ok) = await BuildBucketsAsync(
+                range, query.GroupBy, shiftStartHour, shiftLengthHours, ct);
+            var trendRows = await range
+                .OrderBy(x => x.AddTime)
+                .Select(x => new TestRecord { AddTime = x.AddTime, TestValue = x.TestValue })
+                .ToListAsync(ct);
+            var data = new QualityTrendData(buckets, BuildTrend(trendRows), total, ok, total - ok);
+            StoreCached(key, data);
+            return data;
+        }, ct);
+    }
+
+    /// <summary>
+    /// 第三层：NG 原因 Pareto 与节拍。只加载 NG 明细（用于定位超差项）和节拍所需时间列，
+    /// 不加载 OK 记录的规格快照/数值；节拍只投影 AddTime。
+    /// </summary>
+    public virtual Task<QualityNgAnalysis> GetNgAnalysisAsync(
+        QualityQuery query,
+        double idleThresholdSeconds = DefaultIdleThresholdSeconds,
+        CancellationToken ct = default)
+    {
+        if (idleThresholdSeconds <= 0) idleThresholdSeconds = DefaultIdleThresholdSeconds;
+        return Task.Run(async () =>
+        {
+            await using var db = await _factory.CreateDbContextAsync(ct);
+            long version = await DatabaseInitializer.GetBusinessVersionAsync(db, ct);
+            var key = BuildCacheKey(
+                QualityLayer.NgAnalysis, query, DefaultShiftStartHour, DefaultShiftLengthHours,
+                idleThresholdSeconds, version);
+            if (GetCached<QualityNgAnalysis>(key) is { } cached) return cached;
+
+            var range = BuildRangeQuery(db, query);
+            var ngRange = range.Where(x => x.TestValue == null || x.TestValue.ToLower() != OkValueLower);
+            var ngDetails = await LoadDetailsAsync(ngRange, ct);
+            var contexts = BuildContexts(ngDetails);
+            var measured = new Dictionary<TestRecord, IReadOnlyList<MeasuredItem>>(ReferenceEqualityComparer.Instance);
+            foreach (var context in contexts)
+                measured[context.Record] = _builder.BuildMeasuredItems(context.Record, context.Snapshot);
+
+            var (reasons, occurrences, withoutReason) = BuildNgReasons(contexts, measured);
+            var timestamps = await range
+                .OrderBy(x => x.AddTime)
+                .Select(x => new TestRecord { AddTime = x.AddTime })
+                .ToListAsync(ct);
+            var analysis = new QualityNgAnalysis(
+                reasons, occurrences, withoutReason, BuildTakt(timestamps, idleThresholdSeconds));
+            StoreCached(key, analysis);
+            return analysis;
+        }, ct);
+    }
+
+    /// <summary>
+    /// 第四层：过程能力（Cp/Cpk/Pp/Ppk）。仅在打开过程能力页或显式调用时计算。
+    /// </summary>
+    public virtual Task<IReadOnlyList<CapabilityRow>> GetCapabilityAsync(
+        QualityQuery query,
+        CancellationToken ct = default)
+        => Task.Run(async () =>
+        {
+            await using var db = await _factory.CreateDbContextAsync(ct);
+            long version = await DatabaseInitializer.GetBusinessVersionAsync(db, ct);
+            var key = BuildCacheKey(
+                QualityLayer.Capability, query, DefaultShiftStartHour, DefaultShiftLengthHours,
+                DefaultIdleThresholdSeconds, version);
+            if (GetCached<CapabilityRow[]>(key) is { } cached) return (IReadOnlyList<CapabilityRow>)cached;
+
+            var range = BuildRangeQuery(db, query);
+            var details = await LoadDetailsAsync(range, ct);
+            var contexts = BuildContexts(details);
+            var rows = BuildCapability(contexts).ToArray();
+            StoreCached(key, rows);
+            return (IReadOnlyList<CapabilityRow>)rows;
+        }, ct);
+
+    /// <summary>
+    /// 第五层：周期对比（上一等长区间 / 去年同期）。由用户主动查询，独立计算当前及对比周期。
+    /// </summary>
+    public virtual Task<QualityComparisonSummary> GetComparisonAsync(
+        QualityQuery query,
+        double idleThresholdSeconds = DefaultIdleThresholdSeconds,
+        CancellationToken ct = default)
+    {
+        if (idleThresholdSeconds <= 0) idleThresholdSeconds = DefaultIdleThresholdSeconds;
+        return Task.Run(async () =>
+        {
+            await using var db = await _factory.CreateDbContextAsync(ct);
+            long version = await DatabaseInitializer.GetBusinessVersionAsync(db, ct);
+            var key = BuildCacheKey(
+                QualityLayer.Comparison, query, DefaultShiftStartHour, DefaultShiftLengthHours,
+                idleThresholdSeconds, version);
+            if (GetCached<QualityComparisonSummary>(key) is { } cached) return cached;
+
+            var range = BuildRangeQuery(db, query);
+            var (total, ok) = await QueryTotalsAsync(range, ct);
+            IReadOnlyList<CapabilityRow> capability = Array.Empty<CapabilityRow>();
+            var takt = new TaktStats(0, 0, 0, 0, 0, 0, 0);
+            if (total > 0)
+            {
+                var details = await LoadDetailsAsync(range, ct);
+                var contexts = BuildContexts(details);
+                capability = BuildCapability(contexts);
+                takt = BuildTakt(details, idleThresholdSeconds);
+            }
+            var comparisons = await BuildComparisonsAsync(
+                db, query, total, ok, capability, takt, idleThresholdSeconds, ct);
+            StoreCached(key, comparisons);
+            return comparisons;
+        }, ct);
+    }
+
+    /// <summary>
+    /// 数据健康度（追溯率、快照有效率、环境可用率、NG 定位率、能力样本充分度）。
+    /// 只为健康分统计能力序列数量与样本数，不执行 Cp/Cpk 计算。
+    /// </summary>
+    public virtual Task<QualityDataHealth> GetDataHealthAsync(
+        QualityQuery query,
+        CancellationToken ct = default)
+        => Task.Run(async () =>
+        {
+            await using var db = await _factory.CreateDbContextAsync(ct);
+            long version = await DatabaseInitializer.GetBusinessVersionAsync(db, ct);
+            var key = BuildCacheKey(
+                QualityLayer.DataHealth, query, DefaultShiftStartHour, DefaultShiftLengthHours,
+                DefaultIdleThresholdSeconds, version);
+            if (GetCached<QualityDataHealth>(key) is { } cached) return cached;
+
+            var range = BuildRangeQuery(db, query);
+            var details = await LoadDetailsAsync(range, ct);
+            var contexts = BuildContexts(details);
+            var measured = new Dictionary<TestRecord, IReadOnlyList<MeasuredItem>>(ReferenceEqualityComparer.Instance);
+            foreach (var context in contexts)
+            {
+                if (!IsOk(context.Record))
+                    measured[context.Record] = _builder.BuildMeasuredItems(context.Record, context.Snapshot);
+            }
+            var (_, _, withoutReason) = BuildNgReasons(contexts, measured);
+            int series = CountCapabilitySeries(contexts, measured, out int sufficient);
+            var health = BuildDataHealth(contexts, withoutReason, series, sufficient);
+            StoreCached(key, health);
+            return health;
+        }, ct);
+
+    public virtual async Task<QualitySummary> BuildAsync(
         QualityQuery query,
         int shiftStartHour = DefaultShiftStartHour,
         int shiftLengthHours = DefaultShiftLengthHours,
@@ -64,26 +275,12 @@ public sealed class QualityStatisticsService
         shiftLengthHours = Math.Clamp(shiftLengthHours, 1, 24);
         if (idleThresholdSeconds <= 0) idleThresholdSeconds = DefaultIdleThresholdSeconds;
 
-        string? modelName = string.IsNullOrWhiteSpace(query.ModelName) ? null : query.ModelName;
-        string? standard = string.IsNullOrWhiteSpace(query.Standard) ? null : query.Standard.Trim();
-
         await using var db = await _factory.CreateDbContextAsync(ct);
+        long version = await DatabaseInitializer.GetBusinessVersionAsync(db, ct);
+        var key = BuildCacheKey(
+            QualityLayer.Summary, query, shiftStartHour, shiftLengthHours, idleThresholdSeconds, version);
 
-        // 数据版本戳只走一次 AddTime 索引倒序查询；有新记录落库时键变化，缓存自动失效。
-        var key = new SummaryCacheKey(
-            query.RangeStart,
-            query.RangeEndExclusive,
-            modelName,
-            query.LineNum,
-            query.GroupBy,
-            standard,
-            shiftStartHour,
-            shiftLengthHours,
-            idleThresholdSeconds,
-            await ReadDataVersionAsync(db, query, ct));
-
-        var cached = GetCached(key);
-        if (cached != null) return cached;
+        if (GetCached<QualitySummary>(key) is { } cached) return cached;
 
         var summary = await ComputeAsync(db, query, shiftStartHour, shiftLengthHours, idleThresholdSeconds, ct);
         StoreCached(key, summary);
@@ -102,37 +299,39 @@ public sealed class QualityStatisticsService
 
     // ── 缓存 ───────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// 数据版本戳：查询区间内的最大 AddTime。
-    /// 走 AddTime 索引倒序取第一条，比整段统计便宜几个数量级；
-    /// 只要区间内落了新记录（记录按写入时间追加），版本就会变化，缓存自然失效。
-    /// </summary>
-    private async Task<DateTime> ReadDataVersionAsync(
-        AppDbContext db,
+    private static LayerCacheKey BuildCacheKey(
+        QualityLayer layer,
         QualityQuery query,
-        CancellationToken ct)
-    {
-        DateTime? latest = await BuildFilteredRecordQuery(db, query)
-            .Where(x => x.AddTime >= query.RangeStart && x.AddTime < query.RangeEndExclusive)
-            .OrderByDescending(x => x.AddTime)
-            .Select(x => (DateTime?)x.AddTime)
-            .FirstOrDefaultAsync(ct);
-        return latest ?? DateTime.MinValue;
-    }
+        int shiftStartHour,
+        int shiftLengthHours,
+        double idleThresholdSeconds,
+        long dataVersion)
+        => new(
+            layer,
+            query.RangeStart,
+            query.RangeEndExclusive,
+            string.IsNullOrWhiteSpace(query.ModelName) ? null : query.ModelName,
+            query.LineNum,
+            query.GroupBy,
+            string.IsNullOrWhiteSpace(query.Standard) ? null : query.Standard.Trim(),
+            shiftStartHour,
+            shiftLengthHours,
+            idleThresholdSeconds,
+            dataVersion);
 
-    private QualitySummary? GetCached(SummaryCacheKey key)
+    private T? GetCached<T>(LayerCacheKey key) where T : class
     {
         lock (_cacheGate)
-            return _cache.TryGetValue(key, out var cached) ? cached : null;
+            return _cache.TryGetValue(key, out var cached) ? cached as T : null;
     }
 
-    private void StoreCached(SummaryCacheKey key, QualitySummary summary)
+    private void StoreCached(LayerCacheKey key, object value)
     {
         lock (_cacheGate)
         {
             if (!_cache.ContainsKey(key)) _cacheOrder.Enqueue(key);
-            _cache[key] = summary;
-            while (_cache.Count > SummaryCacheCapacity && _cacheOrder.Count > 0)
+            _cache[key] = value;
+            while (_cache.Count > LayerCacheCapacity && _cacheOrder.Count > 0)
                 _cache.Remove(_cacheOrder.Dequeue());
         }
     }
@@ -174,7 +373,9 @@ public sealed class QualityStatisticsService
         var (reasons, occurrences, withoutReason) = BuildNgReasons(contexts, measured);
         var capability = BuildCapability(contexts, measured);
         var takt = BuildTakt(details, idleThresholdSeconds);
-        var dataHealth = BuildDataHealth(contexts, withoutReason, capability);
+        int capabilitySeries = capability.Count;
+        int sufficientSeries = capability.Count(x => x.EnoughSamples);
+        var dataHealth = BuildDataHealth(contexts, withoutReason, capabilitySeries, sufficientSeries);
         var comparisons = await BuildComparisonsAsync(
             db,
             query,
@@ -213,7 +414,8 @@ public sealed class QualityStatisticsService
     private static QualityDataHealth BuildDataHealth(
         IReadOnlyList<RecordContext> records,
         int unlocatedNgRecords,
-        IReadOnlyList<CapabilityRow> capability)
+        int capabilitySeries,
+        int sufficientCapabilitySeries)
     {
         if (records.Count == 0) return QualityDataHealth.Empty;
 
@@ -245,7 +447,6 @@ public sealed class QualityStatisticsService
                 usableEnvironment++;
         }
 
-        int sufficient = capability.Count(x => x.EnoughSamples);
         return new QualityDataHealth(
             TotalRecords: records.Count,
             TraceableRecords: traceable,
@@ -255,8 +456,8 @@ public sealed class QualityStatisticsService
             UsableEnvironmentRecords: usableEnvironment,
             NgRecords: ng,
             LocatedNgRecords: Math.Max(0, ng - unlocatedNgRecords),
-            CapabilitySeries: capability.Count,
-            SufficientCapabilitySeries: sufficient);
+            CapabilitySeries: capabilitySeries,
+            SufficientCapabilitySeries: sufficientCapabilitySeries);
     }
 
     private async Task<QualityComparisonSummary> BuildComparisonsAsync(
@@ -901,11 +1102,60 @@ public sealed class QualityStatisticsService
         // 时间范围由调用方追加：同一份查询既要出明细也要出计数，重复构造会多扫一遍表
         => FilterRecords(db.TestRecords.AsNoTracking(), query);
 
+    private static IQueryable<TestRecord> BuildRangeQuery(AppDbContext db, QualityQuery query)
+        => BuildFilteredRecordQuery(db, query)
+            .Where(x => x.AddTime >= query.RangeStart && x.AddTime < query.RangeEndExclusive);
+
+    /// <summary>
+    /// 只统计能力序列数量/样本充分度，不计算均值、移动极差与 Cp/Cpk。
+    /// 分组口径与 <see cref="BuildCapability"/> 完全一致（正式数据、机型、规格版本、受监控测量项）。
+    /// </summary>
+    private int CountCapabilitySeries(
+        IReadOnlyList<RecordContext> records,
+        IReadOnlyDictionary<TestRecord, IReadOnlyList<MeasuredItem>> measured,
+        out int sufficient)
+    {
+        int series = 0;
+        sufficient = 0;
+        foreach (var group in records
+                     .Where(x => QualityRecordData.ClassifyProcessData(x.Record, x.Snapshot)
+                                 == QualityFormalExclusion.None)
+                     .GroupBy(x => x.Record.ModelName, StringComparer.OrdinalIgnoreCase))
+        {
+            var ordered = group.OrderBy(x => x.Record.AddTime);
+            foreach (var version in ordered
+                         .Where(x => x.Snapshot != null)
+                         .GroupBy(x => SnapshotKey(x.Snapshot!)))
+            {
+                var snapshot = version.First().Snapshot!;
+                var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var context in version.OrderBy(x => x.Record.AddTime))
+                {
+                    var items = measured.TryGetValue(context.Record, out var cached)
+                        ? cached
+                        : _builder.BuildMeasuredItems(context.Record, context.Snapshot);
+                    foreach (var item in items)
+                        counts[item.Key] = counts.GetValueOrDefault(item.Key) + 1;
+                }
+
+                foreach (var key in QualityStatisticsKeys.ItemOrder)
+                {
+                    if (!counts.TryGetValue(key, out int count) || count < 2) continue;
+                    if (!TryGetLimits(key, snapshot, out _, out _)) continue;
+                    series++;
+                    if (count >= RecommendedCapabilitySamples) sufficient++;
+                }
+            }
+        }
+        return series;
+    }
+
     /// <summary>一条记录 + 只解析一次的规格快照：健康度、能力、NG 原因与正式数据判定共用。</summary>
     private sealed record RecordContext(TestRecord Record, SpecSnapshot? Snapshot);
 
-    /// <summary>统计结果缓存键：查询条件（含班次/停线参数）+ 数据版本（最大 AddTime）。</summary>
-    private readonly record struct SummaryCacheKey(
+    /// <summary>分层结果缓存键：层级 + 查询条件（含班次/停线参数）+ 数据库业务版本号。</summary>
+    private readonly record struct LayerCacheKey(
+        QualityLayer Layer,
         DateTime RangeStart,
         DateTime RangeEndExclusive,
         string? ModelName,
@@ -915,5 +1165,5 @@ public sealed class QualityStatisticsService
         int ShiftStartHour,
         int ShiftLengthHours,
         double IdleThresholdSeconds,
-        DateTime MaxAddTime);
+        long DataVersion);
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using OnlineTestSystem.Core.Models;
 
@@ -12,12 +13,37 @@ public sealed partial class TestEngine
 {
     private TestRunData _currentRunData = new();
     private TestRunRawDataQueue? _rawDataQueue;
+    private RawDataSpoolStore? _rawDataSpool;
+    private readonly ConcurrentDictionary<string, bool> _rawJobMayComplete = new(StringComparer.Ordinal);
 
     /// <summary>原始数据归档存储；宿主可覆盖目录。</summary>
     public TestRunArchiveStore ArchiveStore { get; set; } = new();
 
+    /// <summary>原始数据磁盘兜底存储（Journal 写失败或未配置 Journal 时使用）。</summary>
+    public RawDataSpoolStore RawDataSpool
+    {
+        get => _rawDataSpool ??= new RawDataSpoolStore();
+        set => _rawDataSpool = value;
+    }
+
     /// <summary>最近一次完成测试的完整原始数据（含归档路径与摘要）。</summary>
     public TestRunData? LastTestRunData { get; private set; }
+
+    /// <summary>当前尚未完成的原始数据后台任务数（含内存队列与磁盘待处理）。</summary>
+    public int PendingRawDataJobCount => _rawDataQueue?.PendingCount ?? 0;
+
+    /// <summary>原始数据积压达到 9 条及以上时为 true，宿主据此暂缓自动 SPC 等非必要统计任务。</summary>
+    public bool ShouldDeferNonEssentialTasks => _rawDataQueue?.ShouldDeferNonEssentialTasks == true;
+
+    /// <summary>关闭时未能处理完、已写回磁盘等待恢复的原始数据任务。</summary>
+    public IReadOnlyList<RawDataJob> UnfinishedRawDataJobs => _rawDataQueue?.UnfinishedJobs ?? Array.Empty<RawDataJob>();
+
+    /// <summary>当前尚未完成的原始数据任务快照（诊断/关闭提示）。</summary>
+    public IReadOnlyList<RawDataJob> GetPendingRawDataJobs()
+        => _rawDataQueue?.GetPendingJobs() ?? Array.Empty<RawDataJob>();
+
+    /// <summary>原始数据无法可靠落盘/入队时的明确告警（后台线程触发，宿主负责切回 UI 线程）。</summary>
+    public event Action<string>? RawDataPersistenceFailed;
 
     /// <summary>测试原始数据完成事件；宿主用于把索引/摘要/明细写入数据库。</summary>
     public event Func<TestRunData, Task>? TestRunCompletedAsync;
@@ -31,9 +57,6 @@ public sealed partial class TestEngine
         TestRunRawDataQueue? queue = _rawDataQueue;
         if (queue != null) await queue.DrainAsync(ct).ConfigureAwait(false);
     }
-
-    /// <summary>测量完成时冻结的原始数据与同一份 JSON 文本（Journal 兜底与归档复用，避免重复序列化）。</summary>
-    private sealed record PreparedTestRunData(TestRunData Data, string RawJson);
 
     private void BeginTestRunData(string recId, string barcode, DateTime startedAtUtc, EnvironmentReading env)
     {
@@ -263,17 +286,17 @@ public sealed partial class TestEngine
     }
 
     /// <summary>
-    /// 冻结测量完成时的原始运行数据：补齐 Run 摘要、计算/设备快照，并序列化一份 JSON。
-    /// 序列化结果随 TestRecord 一起写入 Journal（崩溃兜底），后台归档直接复用同一份文本。
+    /// 冻结测量完成时的原始运行数据：补齐 Run 摘要、计算/设备快照。
+    /// 这里不再同步序列化完整原始 JSON——流式序列化由 Journal 直接写入 raw.json 完成。
     /// 任何异常只记日志，绝不向上抛出中止已完成测量的测试收尾流程。
     /// </summary>
-    private PreparedTestRunData? FinalizeTestRunData(
+    private TestRunData? FinalizeTestRunData(
         TestRecord record, CalibrationProfile calibration, CalibrationSelection selection,
         EnvironmentReading env, DateTime startedUtc)
     {
         if (_currentRunData?.Run == null) return null;
 
-        string? rawJson = null;
+        bool ok = true;
         try
         {
             var run = _currentRunData.Run;
@@ -298,38 +321,154 @@ public sealed partial class TestEngine
 
             _currentRunData.DataQuality = _currentDataQuality;
             BuildTestCalculationSnapshot(record, calibration, selection, env);
-            rawJson = JsonSerializer.Serialize(_currentRunData, TestRunArchiveStore.JsonOptions);
         }
         catch (Exception ex)
         {
+            ok = false;
             LogMessage?.Invoke($"[RawData] Snapshot failed: {ex.Message}");
         }
 
         LastTestRunData = _currentRunData;
-        return rawJson == null ? null : new PreparedTestRunData(_currentRunData, rawJson);
+        return ok ? _currentRunData : null;
     }
 
     /// <summary>
-    /// 把「归档写盘 + 宿主明细入表」放到后台队列，返回任务在该条数据持久化结束时完成。
-    /// completeJournalGate 由主流程在确定主记录已保存后置位：置 true 才会删除 Journal。
+    /// 把已经可靠落盘的原始数据交给有界后台队列：队列里只传递 RawDataJob，
+    /// 完整数据由后台从 Journal/spool 文件读取。返回 false 表示队列满且磁盘待处理也写不进去。
     /// </summary>
-    private Task<bool> EnqueueRawDataPersistence(
-        string recId, TestRunData data, string rawJson, Task<bool> completeJournalGate)
+    private bool EnqueueRawDataPersistence(string recId, string journalPath, bool journalMayComplete)
     {
-        TestRunArchiveStore archive = ArchiveStore;
-        TestRunRawDataQueue queue = _rawDataQueue
-            ??= new TestRunRawDataQueue(message => LogMessage?.Invoke(message));
-        return queue.Enqueue(async token =>
+        _rawJobMayComplete[recId] = journalMayComplete;
+        TestRunRawDataQueue queue = EnsureRawDataQueue();
+        var job = new RawDataJob(recId, journalPath, DateTime.Now);
+        if (queue.TryEnqueue(job)) return true;
+
+        _rawJobMayComplete.TryRemove(recId, out _);
+        NotifyRawDataPersistenceFailed(
+            $"Raw data job for {recId} could not be queued: queue is full and disk spool is unavailable.");
+        return false;
+    }
+
+    private TestRunRawDataQueue EnsureRawDataQueue()
+        => _rawDataQueue ??= new TestRunRawDataQueue(
+            ProcessRawDataJobAsync,
+            message => LogMessage?.Invoke(message),
+            spoolDirectory: RawDataSpool.JobsDirectoryPath,
+            onPersistentFailure: (job, ex) =>
+            {
+                _rawJobMayComplete.TryRemove(job.RecId, out _);
+                NotifyRawDataPersistenceFailed(
+                    $"Raw data background persistence failed for {job.RecId}: {ex.Message}");
+            });
+
+    /// <summary>
+    /// 后台任务：从可靠落盘文件读取原始数据 → 写归档 → 写明细库 →（满足条件时）收口 Journal。
+    /// 文件在选择路径前已经验证存在，队列和闭包不再持有 TestRunData/原始 JSON。
+    /// </summary>
+    private async Task ProcessRawDataJobAsync(RawDataJob job, CancellationToken token)
+    {
+        if (!File.Exists(job.JournalPath))
         {
-            // 归档必须先于入表：数据库行记录归档路径/哈希/字节数，「行存在」即代表归档已落盘。
-            await archive.SaveJsonAsync(data, rawJson, token).ConfigureAwait(false);
-            await InvokeTestRunCompletedHandlersAsync(data).ConfigureAwait(false);
-            if (await completeJournalGate.ConfigureAwait(false))
+            // 重启后队列扫描到的残留任务：若启动恢复已经收口并删除源文件，直接跳过。
+            if (!_rawJobMayComplete.ContainsKey(job.RecId))
+            {
+                LogMessage?.Invoke($"[RawData] Skipping stale raw data job {job.RecId}: source file no longer exists.");
+                return;
+            }
+            throw new FileNotFoundException(
+                $"Raw data source file missing for job {job.RecId}.", job.JournalPath);
+        }
+
+        TestRunData? data = await JournalFileStore.ReadRawDataAsync(job.JournalPath, token).ConfigureAwait(false);
+        if (data?.Run == null)
+            throw new InvalidDataException($"Journal raw run data file is invalid for job {job.RecId} ({job.JournalPath}).");
+        if (string.IsNullOrWhiteSpace(data.Run.RecId))
+            data.Run.RecId = job.RecId;
+
+        // 归档必须先于入表：从 raw.json 流式压缩并计算 SHA-256/字节数，不创建完整 JSON 字符串。
+        await ArchiveStore.SaveRawFileAsync(data, job.JournalPath, token).ConfigureAwait(false);
+        SyncArchiveInfoToLastRunData(data);
+        await InvokeTestRunCompletedHandlersAsync(data).ConfigureAwait(false);
+
+        bool mayComplete = _rawJobMayComplete.TryRemove(job.RecId, out bool gate) && gate;
+        bool isJournalFile = Journal != null
+                             && string.Equals(
+                                 job.JournalPath,
+                                 Journal.GetEntryPath(job.RecId),
+                                 StringComparison.OrdinalIgnoreCase);
+        if (mayComplete)
+        {
+            if (!isJournalFile)
+                RawDataSpoolStore.TryDeleteEntryFile(job.JournalPath);
+            if (Journal != null)
             {
                 await SafeJournalAsync(
-                    () => Journal!.MarkCompletedAsync(recId, CancellationToken.None), "complete").ConfigureAwait(false);
+                    () => Journal.MarkCompletedAsync(job.RecId, CancellationToken.None), "complete")
+                    .ConfigureAwait(false);
             }
-        });
+        }
+        else if (!isJournalFile && Journal == null)
+        {
+            // 没有 Journal 的宿主：原始数据已成功归档/入表，主记录由待补存队列兜底。
+            RawDataSpoolStore.TryDeleteEntryFile(job.JournalPath);
+        }
+    }
+
+    /// <summary>后台从文件反序列化数据完成归档后，把归档信息同步回最近一次运行的实例。</summary>
+    private void SyncArchiveInfoToLastRunData(TestRunData archived)
+    {
+        TestRunData? last = LastTestRunData;
+        if (last?.Run == null || archived.Run == null) return;
+        if (!string.Equals(last.Run.RecId, archived.Run.RecId, StringComparison.Ordinal)) return;
+        last.Run.ArchivePath = archived.Run.ArchivePath;
+        last.Run.ArchiveSha256 = archived.Run.ArchiveSha256;
+        last.Run.ArchiveBytes = archived.Run.ArchiveBytes;
+    }
+
+    /// <summary>Journal 写失败或未配置时，流式把原始数据/主记录写入兜底 spool 目录。</summary>
+    private async Task<string?> TryWriteRawFallbackSpoolAsync(
+        TestRecord record, TestRunData runData, CancellationToken ct)
+    {
+        try
+        {
+            var entry = new TestRunJournalEntry
+            {
+                RecId = record.RecId,
+                ModelName = record.ModelName,
+                Sn = record.Sn,
+                StartedAt = record.TestStartedAt ?? DateTime.Now,
+                UpdatedAt = DateTime.Now,
+                State = TestRunJournalState.ResultPending,
+                ProcessId = Environment.ProcessId,
+                AppVersion = typeof(TestEngine).Assembly.GetName().Version?.ToString() ?? string.Empty
+            };
+            string path = await RawDataSpool.WriteRawEntryAsync(entry, record, runData, ct).ConfigureAwait(false);
+            LogMessage?.Invoke($"[Journal] Raw data persisted to fallback spool: {path}");
+            return path;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            NotifyRawDataPersistenceFailed(
+                $"Raw data for {record.RecId} could not be persisted to disk: {ex.Message}");
+            return null;
+        }
+    }
+
+    private void NotifyRawDataPersistenceFailed(string message)
+    {
+        LogMessage?.Invoke($"[RawData] {message}");
+        try
+        {
+            RawDataPersistenceFailed?.Invoke(message);
+        }
+        catch (Exception ex)
+        {
+            LogMessage?.Invoke($"[RawData] Persistence failure handler threw: {ex.Message}");
+        }
     }
 
     private async Task InvokeTestRunCompletedHandlersAsync(TestRunData data)

@@ -669,7 +669,7 @@ public partial class QualityAdvancedViewModel : ObservableObject
     {
         nameof(DeviceKind.Io) => Loc.T("DevIo", "IO board (4I4D)"),
         nameof(DeviceKind.Pressure) => Loc.T("DevPressure", "Vacuum gauge (218A)"),
-        nameof(DeviceKind.Electric) => Loc.T("DevElectric", "Power meter (871XC)"),
+        nameof(DeviceKind.Electric) => Loc.T("DevElectric", "Power meter (ZWD415)"),
         nameof(DeviceKind.TempHumi) => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),
         nameof(DeviceKind.PowerSupply) => Loc.T("DevPowerSupply", "DC power supply (PSU)"),
         nameof(DeviceKind.AcPowerSource) => Loc.T("DevAcPowerSource", "AC power source (PA63000)"),

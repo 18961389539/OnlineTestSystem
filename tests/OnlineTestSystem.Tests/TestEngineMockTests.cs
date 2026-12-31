@@ -1,7 +1,10 @@
+using System.IO.Ports;
 using OnlineTestSystem.Core.Interfaces;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Hardware;
+using OnlineTestSystem.Hardware.Probes;
+using OnlineTestSystem.Hardware.Serial;
 
 namespace OnlineTestSystem.Tests;
 
@@ -612,7 +615,9 @@ public class TestEngineMockTests
     [Fact]
     public async Task HardwareManager_ApplySettings_WithMissingPortsDoesNotThrow_AndForcesKpaInMock()
     {
-        await using var hw = new HardwareManager();
+        // 真实模式下 ApplySettingsAsync 会先自动探测本机串口；单元测试必须隔离真实设备，
+        // 否则本机恰好插着设备时探测会改写配置端口，测试结果随环境漂移且被串口扫描拖慢。
+        await using var hw = CreateOfflineHardwareManager();
         hw.MockState.CurrentUnit = PressureUnit.InH2O;
 
         var mockErrors = await hw.ApplySettingsAsync(new AppRuntimeSettings { UseMockHardware = true }, 220);
@@ -626,7 +631,7 @@ public class TestEngineMockTests
             EnableAcPowerSource = false,
             Com4I4D = "COM250",
             Com218A = "COM251",
-            Com871XC = "COM252"
+            ComZWD415 = "COM252"
         }, 220);
         Assert.Equal(3, realErrors.Count);
         Assert.Equal(3, hw.LastConnectionErrors.Count);
@@ -994,18 +999,18 @@ public class TestEngineMockTests
     {
         // 回归 P0-9 收尾：端口重名 / 未配置时必须给出明确原因，
         // 而不是让第二个设备抛晦涩的 IO 异常后静默离线；其余设备仍要正常尝试连接。
-        await using var hw = new HardwareManager();
+        await using var hw = CreateOfflineHardwareManager();
 
         var errors = await hw.ApplySettingsAsync(new AppRuntimeSettings
         {
             UseMockHardware = false,
             Com4I4D = "COM250",
             Com218A = "COM250",   // 与 4I4D 重复
-            Com871XC = ""         // 未配置
+            ComZWD415 = ""         // 未配置
         }, 220);
 
         Assert.Contains(errors, e => e.Contains("218A") && e.Contains("Duplicate port"));
-        Assert.Contains(errors, e => e.Contains("871XC") && e.Contains("Port not configured"));
+        Assert.Contains(errors, e => e.Contains("ZWD415") && e.Contains("Port not configured"));
         // 4I4D 独占 COM250，仍会被尝试连接（端口不存在 → 报错）
         Assert.Contains(errors, e => e.StartsWith("4I4D"));
         Assert.Equal(errors.Count, hw.LastConnectionErrors.Count);
@@ -1270,5 +1275,35 @@ public class TestEngineMockTests
         {
             await engine.StopMonitorAsync();
         }
+    }
+
+    /// <summary>
+    /// 不依赖本机物理串口的 HardwareManager：自动探测使用空端口枚举 + 永不返回应答的假通道，
+    /// 这样配置的 COM250 等测试端口不会被本机真实设备自动纠正。
+    /// </summary>
+    private static HardwareManager CreateOfflineHardwareManager()
+        => new(new SerialDeviceDetector(
+            () => Array.Empty<string>(),
+            () => new OfflineProbeChannel()));
+
+    private sealed class OfflineProbeChannel : ISerialProbeChannel
+    {
+        public bool IsOpen => false;
+
+        public Task OpenAsync(
+            string portName, int baudRate, Parity parity, int dataBits, StopBits stopBits,
+            CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task CloseAsync() => Task.CompletedTask;
+
+        public Task<byte[]?> ProbeBytesAsync(
+            byte[] request, int minBytes, int timeoutMs, CancellationToken ct = default)
+            => Task.FromResult<byte[]?>(null);
+
+        public Task<string?> ProbeLineAsync(string command, int timeoutMs, CancellationToken ct = default)
+            => Task.FromResult<string?>(null);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

@@ -83,6 +83,7 @@ public sealed partial class QualityStatsViewModel
 
     public void Dispose()
     {
+        CancelRefresh();
         App.LanguageChanged -= OnLanguageChanged;
     }
 }

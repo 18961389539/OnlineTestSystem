@@ -22,6 +22,7 @@ public partial class App : Application
     private Mutex? _instanceMutex;
     private bool _ownsMutex;
     private bool _restartRequested;
+    private CancellationTokenSource? _backfillCts;
     public IServiceProvider Services { get; private set; } = null!;
 
     /// <summary>导出文件的可写目录。安装目录只读时自动回退到 LocalAppData（与 DB/日志同策略）。</summary>
@@ -105,8 +106,13 @@ public partial class App : Application
         Log.Information("Export directory: {ExportDirectory}", ExportDirectory);
 
         var services = new ServiceCollection();
-        services.AddDbContextFactory<AppDbContext>(opt => opt.UseSqlite($"Data Source={dbPath}"));
-        services.AddSingleton<OnlineTestRepository>();
+        services.AddDbContextFactory<AppDbContext>(opt =>
+            OnlineTestSystem.Data.Db.SqliteRuntimeConfiguration.Configure(opt, dbPath));
+        services.AddSingleton<TestRecordIndexBackfillService>();
+        services.AddSingleton<ITestRecordIndexBackfillState>(sp => sp.GetRequiredService<TestRecordIndexBackfillService>());
+        services.AddSingleton(sp => new OnlineTestRepository(
+            sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+            sp.GetRequiredService<TestRecordIndexBackfillService>()));
         services.AddSingleton<ExcelReportExporter>();
         services.AddSingleton<TestReportDataBuilder>();
         services.AddSingleton<PdfReportGenerator>();
@@ -124,6 +130,7 @@ public partial class App : Application
         services.AddSingleton<PendingTestRecordStore>(sp => sp.GetRequiredService<PendingResultStore>());
         services.AddSingleton<TestRunJournal>();
         services.AddSingleton(_ => new OnlineTestSystem.Core.Services.TestRunArchiveStore());
+        services.AddSingleton(_ => new RawDataSpoolStore());
         services.AddSingleton<ResultRecoveryService>();
         services.AddSingleton(sp => new DiskSpaceGuard(
             sp.GetRequiredService<IDbContextFactory<AppDbContext>>(),
@@ -174,9 +181,11 @@ public partial class App : Application
                 // 断电恢复：运行中写 Running、测量完成写 ResultPending，确认保存后删除。
                 Journal = sp.GetRequiredService<TestRunJournal>(),
                 ArchiveStore = sp.GetRequiredService<OnlineTestSystem.Core.Services.TestRunArchiveStore>(),
+                RawDataSpool = sp.GetRequiredService<RawDataSpoolStore>(),
                 ReleasePolicy = sp.GetRequiredService<IProductReleasePolicy>(),
                 AllowExpiredCalibration = bool.TryParse(
                     config["Release:AllowExpiredCalibration"], out bool allowExpired) && allowExpired,
+                MonitorPolling = ReadMonitorPollingOptions(config),
                 PlcReleaseSignal = sp.GetService<IPlcReleaseSignal>(),
                 MesQualifiedUpload = sp.GetService<IMesQualifiedUpload>()
             };
@@ -231,6 +240,11 @@ public partial class App : Application
 
             var session = Services.GetRequiredService<SessionService>();
             session.TimeoutMinutes = mainVm.RuntimeSettings.SessionTimeoutMinutes;
+
+            // 历史索引回填移到后台：启动阶段只建结构/恢复检查，不再同步扫历史表；
+            // 回填期间未完成时仓储历史筛选自动走兼容路径，保证结果正确。
+            _backfillCts = new CancellationTokenSource();
+            StartHistoryIndexBackfill(Services, _backfillCts.Token);
 
             splash.Close();
 
@@ -341,6 +355,36 @@ public partial class App : Application
         {
             Log.Warning(ex, "Auto sign-in audit failed");
         }
+    }
+
+    /// <summary>
+    /// 后台分批回填历史派生列：不阻塞启动；生产测试进行中自动让路；
+    /// 完成状态持久化后，下次启动只读状态表，不再探测历史表。
+    /// </summary>
+    private static void StartHistoryIndexBackfill(IServiceProvider services, CancellationToken ct)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var backfill = services.GetRequiredService<TestRecordIndexBackfillService>();
+                await backfill.InitializeAsync(ct).ConfigureAwait(false);
+                await backfill.RunAsync(ct, () => services.GetRequiredService<TestEngine>().IsTesting)
+                    .ConfigureAwait(false);
+                var progress = backfill.Progress;
+                Log.Information(
+                    "History index backfill finished: processed={Processed}, total={Total}",
+                    progress.Processed, progress.Total);
+            }
+            catch (OperationCanceledException)
+            {
+                // 应用退出或主动取消：已提交批次与进度保留，下次启动继续。
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "History index backfill failed; compatible history query path remains active");
+            }
+        });
     }
 
     /// <summary>启动维护：清理过期审计。自动备份由 DatabaseMaintenanceService 在后台按周期执行。</summary>
@@ -649,6 +693,31 @@ public partial class App : Application
     }
 
     /// <summary>
+    /// 待机监控轮询周期（appsettings.json 的 Monitor 段，均为可选）。
+    /// 非法/越界值由 <see cref="MonitorPollingOptions.Normalized"/> 按安全范围钳制：
+    /// 断电复位与 Unsafe 周期绝不允许超过 250ms，环境刷新不超过质量监视器过期阈值。
+    /// </summary>
+    private static MonitorPollingOptions ReadMonitorPollingOptions(IConfiguration config)
+    {
+        MonitorPollingOptions defaults = MonitorPollingOptions.Default;
+        int Read(string key, int fallback)
+            => int.TryParse(config[key], out int value) && value > 0 ? value : fallback;
+
+        return new MonitorPollingOptions
+        {
+            StandbyIntervalMs = Read("Monitor:StandbyIntervalMs", defaults.StandbyIntervalMs),
+            WaitingPowerOnIntervalMs = Read("Monitor:WaitingPowerOnIntervalMs", defaults.WaitingPowerOnIntervalMs),
+            PowerOffResetIntervalMs = Read("Monitor:PowerOffResetIntervalMs", defaults.PowerOffResetIntervalMs),
+            SafetyIntervalMs = Read("Monitor:SafetyIntervalMs", defaults.SafetyIntervalMs),
+            EnvironmentRefreshMs = Read("Monitor:EnvironmentRefreshMs", defaults.EnvironmentRefreshMs),
+            DisplayIntervalMs = Read("Monitor:DisplayIntervalMs", defaults.DisplayIntervalMs),
+            FailureInitialBackoffMs = Read("Monitor:FailureInitialBackoffMs", defaults.FailureInitialBackoffMs),
+            FailureMaxBackoffMs = Read("Monitor:FailureMaxBackoffMs", defaults.FailureMaxBackoffMs),
+            ErrorLogRepeatWindowMs = Read("Monitor:ErrorLogRepeatWindowMs", defaults.ErrorLogRepeatWindowMs)
+        }.Normalized();
+    }
+
+    /// <summary>
     /// 生产磁盘安全阈值：低于该值时禁止开测。默认 1 GB；配置为 0 可关闭拦截（不建议）。
     /// </summary>
     private static long ReadMinimumFreeDiskSpaceBytes(IConfiguration config)
@@ -660,6 +729,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        try { _backfillCts?.Cancel(); } catch { }
         var lifetime = Services?.GetService<ApplicationLifetimeService>();
         if (lifetime is { IsPrepared: false })
             Log.Error("Application exited without prepared lifecycle shutdown. Startup or forced-exit path may have skipped cleanup.");

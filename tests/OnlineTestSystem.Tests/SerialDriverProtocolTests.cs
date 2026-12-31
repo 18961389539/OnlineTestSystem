@@ -129,11 +129,45 @@ public class SerialDriverProtocolTests
     public async Task Zwd415_RejectsFrameFromAnotherSlave()
     {
         var channel = new FakeSerialChannel().EnqueueBytes(
-            BuildZwd415Frame(220.5f, 3.45f, 690.2f, 50.0f, address: 0x02));
+            BuildZwd415Frame(220.5f, 3.45f, 690.2f, 50.0f, address: 0x01));
 
         await using var meter = new Zwd415ElectricMeter(channel);
 
         Assert.Null(await meter.ReadAsync());
+    }
+
+    [Fact]
+    public async Task Zwd415_DefaultSlaveIsTwo_RequestTargetsSlaveTwo()
+    {
+        var channel = new FakeSerialChannel().EnqueueBytes(
+            BuildZwd415Frame(220.5f, 3.45f, 690.2f, 50.0f));
+        await using var meter = new Zwd415ElectricMeter(channel);
+
+        Assert.Equal((byte)0x02, meter.SlaveAddress);
+
+        var reading = await meter.ReadAsync();
+
+        Assert.NotNull(reading);
+        // FC03 读 0x1000 起 10 个寄存器，从站 2：02 03 10 00 00 0A C1 3E
+        Assert.Equal(Crc16Helper.HexToBytes("02031000000AC13E"), channel.LastRequest);
+        // 帧长推导同样按从站 2 校验：从站 1 的响应头不被接受
+        Assert.Equal(25, channel.LastFrameLengthResolver!([0x02, 0x03, 0x14], 3));
+        Assert.Equal(0, channel.LastFrameLengthResolver!([0x01, 0x03, 0x14], 3));
+    }
+
+    [Fact]
+    public async Task Zwd415_ConfiguredSlaveAddress_DrivesRequestAndResponseMatch()
+    {
+        var channel = new FakeSerialChannel().EnqueueBytes(
+            BuildZwd415Frame(220.5f, 3.45f, 690.2f, 50.0f, address: 0x05));
+        await using var meter = new Zwd415ElectricMeter(channel);
+        meter.SlaveAddress = 0x05;
+
+        var reading = await meter.ReadAsync();
+
+        Assert.NotNull(reading);
+        // 05 03 10 00 00 0A C0 89
+        Assert.Equal(Crc16Helper.HexToBytes("05031000000AC089"), channel.LastRequest);
     }
 
     // ── 两段式帧长推导 ────────────────────────────────────────────────────
@@ -219,7 +253,7 @@ public class SerialDriverProtocolTests
     }
 
     private static byte[] BuildZwd415Frame(
-        float voltage, float current, float power, float frequency, byte address = 0x01)
+        float voltage, float current, float power, float frequency, byte address = 0x02)
     {
         var data = new List<byte>();
         data.AddRange(BigEndianFloat(voltage));
@@ -284,11 +318,15 @@ public class SerialDriverProtocolTests
         /// <summary>最近一次调用传入的帧长解析器，用于断言驱动确实启用了两段式读取。</summary>
         public Func<byte[], int, int>? LastFrameLengthResolver { get; private set; }
 
+        /// <summary>最近一次发送的请求帧（用于断言驱动组帧的从站地址/功能码/寄存器）。</summary>
+        public byte[]? LastRequest { get; private set; }
+
         public Task<byte[]?> SendAndReceiveBytesAsync(
             byte[] request, int expectedMinBytes, int initialDelayMs = 40, int timeoutMs = 600,
             CancellationToken ct = default, Func<byte[], int, int>? frameLengthResolver = null)
         {
             LastFrameLengthResolver = frameLengthResolver;
+            LastRequest = request;
             ct.ThrowIfCancellationRequested();
             ByteSendCount++;
             RawFrameLogged?.Invoke($"TX[{PortName}]: {request.Length} bytes");

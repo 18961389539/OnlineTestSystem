@@ -366,6 +366,42 @@ public sealed record QualityComparisonSummary(
         QualityPeriodMetrics.Empty(DateTime.MinValue, DateTime.MinValue));
 }
 
+/// <summary>第一层：质量概览（总数 / OK / NG / 良率），页面打开立即返回。</summary>
+public sealed record QualityOverview(
+    DateTime From,
+    DateTime To,
+    string? ModelName,
+    int? LineNum,
+    QualityGroupBy GroupBy,
+    string? Standard,
+    int ShiftStartHour,
+    int ShiftLengthHours,
+    int Total,
+    int Ok,
+    int Ng)
+{
+    public double YieldPercent => Total > 0 ? Math.Round(Ok * 100.0 / Total, 1) : 0;
+
+    public double NgPercent => Total > 0 ? Math.Round(Ng * 100.0 / Total, 1) : 0;
+
+    public bool HasData => Total > 0;
+}
+
+/// <summary>第二层：趋势与分桶（按小时/班次/天/机型分组 + 前后半段良率差）。</summary>
+public sealed record QualityTrendData(
+    IReadOnlyList<QualityBucket> Buckets,
+    double TrendDeltaPoints,
+    int Total,
+    int Ok,
+    int Ng);
+
+/// <summary>第三层：NG 原因 Pareto 与节拍。</summary>
+public sealed record QualityNgAnalysis(
+    IReadOnlyList<NgReasonItem> NgReasons,
+    int NgOccurrences,
+    int NgWithoutReason,
+    TaktStats Takt);
+
 /// <summary>一次质量统计的完整结果。</summary>
 public sealed record QualitySummary(
     DateTime From,

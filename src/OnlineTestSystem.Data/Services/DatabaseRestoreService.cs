@@ -62,9 +62,8 @@ public sealed class DatabaseRestoreService
             File.Copy(backupPath, restoredPath, overwrite: false);
 
             stage = "open restored copy";
-            var options = new DbContextOptionsBuilder<AppDbContext>()
-                .UseSqlite($"Data Source={restoredPath}")
-                .Options;
+            var options = SqliteRuntimeConfiguration.Configure(
+                new DbContextOptionsBuilder<AppDbContext>(), restoredPath).Options;
             await using var db = new AppDbContext(options);
 
             stage = "integrity check";

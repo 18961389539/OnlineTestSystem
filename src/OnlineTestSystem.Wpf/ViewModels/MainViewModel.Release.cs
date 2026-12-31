@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
@@ -13,7 +12,41 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 /// </summary>
 public partial class MainViewModel
 {
-    private readonly ConcurrentDictionary<string, DataSaveStatus> _recordSaveResults = new(StringComparer.Ordinal);
+    /// <summary>
+    /// 保存状态只属于「当前测试上下文」：引擎仅在测试收尾与手动补存后的重新放行时查询当前记录。
+    /// 用不可变单槽整体替换，不再按 RecId 累积条目（长期运行内存恒定），
+    /// 读取无需加锁，也不会出现提前删除导致的查询为 null。
+    /// </summary>
+    private sealed record RecordSaveStatusEntry(string RecId, DataSaveStatus Status);
+
+    private RecordSaveStatusEntry? _currentRecordSaveStatus;
+
+    internal void SetRecordSaveStatus(string recId, DataSaveStatus status)
+        => Volatile.Write(ref _currentRecordSaveStatus, new RecordSaveStatusEntry(recId, status));
+
+    internal DataSaveStatus? GetRecordSaveStatus(string recId)
+    {
+        var entry = Volatile.Read(ref _currentRecordSaveStatus);
+        return entry is not null && string.Equals(entry.RecId, recId, StringComparison.Ordinal)
+            ? entry.Status
+            : null;
+    }
+
+    /// <summary>
+    /// 补存成功后把当前记录提升为已保存；若上下文已被下一台测试替换或清空则不做任何事，
+    /// 避免上一台产品的补存结果覆盖新产品的保存状态。
+    /// </summary>
+    private void PromoteCurrentRecordSaveStatus(string recId)
+    {
+        var entry = Volatile.Read(ref _currentRecordSaveStatus);
+        if (entry is null || !string.Equals(entry.RecId, recId, StringComparison.Ordinal))
+            return;
+        Volatile.Write(ref _currentRecordSaveStatus, entry with { Status = DataSaveStatus.Saved });
+    }
+
+    /// <summary>新测试开始时释放上一台测试上下文；历史记录无需保留。</summary>
+    internal void ClearRecordSaveStatus()
+        => Volatile.Write(ref _currentRecordSaveStatus, null);
 
     [ObservableProperty] private TestValidity _testValidityStatus = TestValidity.PendingReview;
     [ObservableProperty] private ReleaseDecision _productReleaseDecision = ReleaseDecision.Forbidden;
@@ -152,7 +185,11 @@ public partial class MainViewModel
             if (!persisted.Any(r => string.Equals(r.RecId, record.RecId, StringComparison.Ordinal)))
                 return;
 
-            _recordSaveResults[record.RecId] = DataSaveStatus.Saved;
+            // 查询期间可能已开下一台：当前放行目标变了就不再回写旧记录状态。
+            if (!ReferenceEquals(_engine.CurrentOutcomeRecord, record))
+                return;
+
+            PromoteCurrentRecordSaveStatus(record.RecId);
             await _engine.ReevaluateCurrentReleaseAsync();
         }
         catch (Exception ex)

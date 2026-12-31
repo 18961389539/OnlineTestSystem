@@ -110,8 +110,9 @@ public class RawDataBackgroundPersistenceTests : IDisposable
         // 主记录已保存、绿灯已亮，但后台原始数据还没写完：Journal 不能收口。
         var pending = Assert.Single(journal.GetUnfinished());
         Assert.Equal(TestRunJournalState.ResultPending, pending.State);
-        Assert.False(string.IsNullOrWhiteSpace(pending.RawRunDataJson));
-        Assert.Contains(record!.RecId, pending.RawRunDataJson);
+        string rawPath = journal.GetEntryPath(pending.RecId);
+        Assert.True(File.Exists(rawPath));
+        Assert.Contains(record!.RecId, await File.ReadAllTextAsync(rawPath));
 
         releaseRaw.TrySetResult(true);
         await engine.FlushRawDataAsync();
@@ -153,7 +154,7 @@ public class RawDataBackgroundPersistenceTests : IDisposable
         Assert.True(hw.MockState.GreenLightOn);
         var pending = Assert.Single(journal.GetUnfinished());
         Assert.Equal(TestRunJournalState.ResultPending, pending.State);
-        Assert.False(string.IsNullOrWhiteSpace(pending.RawRunDataJson));
+        Assert.True(File.Exists(journal.GetEntryPath(pending.RecId)));
 
         var afterRestart = new TestRunJournal(journalDir);
         Assert.Single(afterRestart.GetUnfinished());

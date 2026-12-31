@@ -645,7 +645,7 @@ public class AppRuntimeSettings
 
     public string Com4I4D { get; set; } = "COM1";
     public string Com218A { get; set; } = "COM3";
-    public string Com871XC { get; set; } = "COM2";
+    public string ComZWD415 { get; set; } = "COM2";
     public string ComDwsp { get; set; } = "COM4";
     public string ComPowerSupply { get; set; } = "COM5";
     public string ComAcPowerSource { get; set; } = "COM6";

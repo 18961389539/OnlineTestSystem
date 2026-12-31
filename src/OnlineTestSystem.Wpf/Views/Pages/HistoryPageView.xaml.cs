@@ -295,8 +295,18 @@ public partial class HistoryPageView : UserControl
 
     /// <summary>打开专业报告中心。批量/点检/重复性/标定/FAT/SAT 模板都可以从这里选择数据范围。</summary>
     private void OnReportCenterClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(OpenReportCenterAsync, Loc.T("BtnReportCenter", "Report Center"));
+
+    private async Task OpenReportCenterAsync()
     {
         if (DataContext is not HistoryQueryViewModel vm) return;
+
+        var record = await vm.GetSelectedRecordAsync();
+        if (record == null)
+        {
+            ShowSelectRecordHint();
+            return;
+        }
 
         var services = GetServices();
         var window = new ReportCenterWindow(
@@ -304,7 +314,7 @@ public partial class HistoryPageView : UserControl
             services.GetRequiredService<ProfessionalPdfReportGenerator>(),
             services.GetRequiredService<SessionService>(),
             services.GetService<AuditLogger>(),
-            vm.SelectedRecord)
+            record)
         {
             Owner = Window.GetWindow(this)
         };
@@ -317,7 +327,8 @@ public partial class HistoryPageView : UserControl
     private async Task PrintReportAsync()
     {
         if (DataContext is not HistoryQueryViewModel vm) return;
-        if (vm.SelectedRecord is not { } record)
+        var record = await vm.GetSelectedRecordAsync();
+        if (record == null)
         {
             ShowSelectRecordHint();
             return;
@@ -381,7 +392,8 @@ public partial class HistoryPageView : UserControl
     private async Task PrintLabelAsync()
     {
         if (DataContext is not HistoryQueryViewModel vm) return;
-        if (vm.SelectedRecord is not { } record)
+        var record = await vm.GetSelectedRecordAsync();
+        if (record == null)
         {
             ShowSelectRecordHint();
             return;
@@ -422,7 +434,7 @@ public partial class HistoryPageView : UserControl
 
     private void OnHistoryDataGridDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (DataContext is not HistoryQueryViewModel vm || vm.SelectedRecord == null) return;
+        if (DataContext is not HistoryQueryViewModel vm || vm.SelectedRow == null) return;
         if (vm.IsDetailOpen) return;
         if (!IsInsideDataGridRow(e.OriginalSource as DependencyObject)) return;
 

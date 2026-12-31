@@ -434,7 +434,7 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <!-- 871XC -->
+                                    <!-- ZWD415 -->
                                     <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Divider}"
                                             BorderThickness="1" CornerRadius="{StaticResource Radius.Md}" Padding="12,10" Margin="0,0,0,10">
                                         <StackPanel>
@@ -443,12 +443,12 @@
                                                            FontSize="{DynamicResource FontSize.Caption}"
                                                            Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
                                                 <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                           Text="{Binding Com871XCStatus.Text}" Foreground="{Binding Com871XCStatus.Brush}"
+                                                           Text="{Binding ComZWD415Status.Text}" Foreground="{Binding ComZWD415Status.Brush}"
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                             </Grid>
-                                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com871XC}"
+                                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComZWD415}"
                                                       IsEditable="True" Height="34" VerticalContentAlignment="Center"
-                                                      controls:ToolTipAssistant.Title="{DynamicResource TipSysPort871XCTitle}"
+                                                      controls:ToolTipAssistant.Title="{DynamicResource TipSysPortZWD415Title}"
                                                       controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
                                         </StackPanel>
                                     </Border>
@@ -1222,7 +1222,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="{DynamicResource DevElectric}" Style="{StaticResource OverviewRowLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding Com871XCStatus.Text}" Foreground="{Binding Com871XCStatus.Brush}"
+                                <TextBlock Grid.Column="1" Text="{Binding ComZWD415Status.Text}" Foreground="{Binding ComZWD415Status.Brush}"
                                            Style="{StaticResource OverviewRowValue}" />
                             </Grid>
                             <Border Height="1" Background="{DynamicResource Brush.Divider}" />

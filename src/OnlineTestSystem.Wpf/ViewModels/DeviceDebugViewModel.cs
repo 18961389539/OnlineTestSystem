@@ -815,7 +815,7 @@ public partial class DeviceDebugViewModel : ObservableObject
             if (!_hw.Electric.IsConnected)
             {
                 var settings = await _repo.GetRuntimeSettingsAsync();
-                await _hw.Electric.ConnectAsync(settings.Com871XC);
+                await _hw.Electric.ConnectAsync(settings.ComZWD415);
             }
             var val = await _hw.Electric.ReadAsync();
             if (val.HasValue)
@@ -825,16 +825,16 @@ public partial class DeviceDebugViewModel : ObservableObject
                 Power = val.Value.Power.ToString("0.00");
                 Frequency = val.Value.Frequency.ToString("0");
                 ElectricLastReadText = FormatLastReadText();
-                DebugNotice = Loc.T("MsgMeterReadOk", "871XC/ZWD415 read OK.");
+                DebugNotice = Loc.T("MsgMeterReadOk", "ZWD415 read OK.");
             }
             else
             {
-                DebugNotice = Loc.T("MsgMeterReadFail", "871XC/ZWD415 read failed or timed out.");
+                DebugNotice = Loc.T("MsgMeterReadFail", "ZWD415 read failed or timed out.");
             }
         }
         catch (Exception ex)
         {
-            DebugNotice = Loc.F("MsgMeterReadError", "871XC/ZWD415 read error: {0}", ex.Message);
+            DebugNotice = Loc.F("MsgMeterReadError", "ZWD415 read error: {0}", ex.Message);
         }
         finally
         {

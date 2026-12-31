@@ -1,10 +1,7 @@
-using System.Globalization;
+using System.IO;
 using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Db;
-
-using RecordWithItems = OnlineTestSystem.Data.Services.QualityRecordWithItems;
-using static OnlineTestSystem.Data.Services.QualityAnalysisShared;
 
 namespace OnlineTestSystem.Data.Services;
 
@@ -17,21 +14,26 @@ namespace OnlineTestSystem.Data.Services;
 /// · 中心线取均值，σ 用移动极差估计（MRbar / d2，d2=1.128），与 Cpk 的组内 σ 同源。
 /// · 判异取常用准则：单点越过 ±3σ、连续 7 点位于中心线同侧、移动极差越过 D4·MRbar、连续 3 台 NG。
 /// · 同一机型/项目/类型的持续异常只保留一条记录（AlertKey 去重），确认或处置后再次复现才新开一条。
+/// · 扫描使用轻量投影与增量窗口状态：正常新增一台只读取该条记录并更新受影响窗口，
+///   状态失效（跨天/补存/删除归档/乱序/规则或缓存异常）时自动回退到全量重建。
 /// </summary>
 public sealed class QualityAlertService
 {
-    /// <summary>移动极差法常数：MRbar / d2，d2(2) = 1.128。</summary>
-    private const double MovingRangeConstant = 1.128;
-
-    /// <summary>移动极差图的上控制限系数：D4(2) = 3.267。</summary>
-    private const double MovingRangeD4 = 3.267;
-
-    /// <summary>缺少有效规格快照的记录归入同一个版本组。</summary>
-    private const string InvalidVersionKey = "__invalid__";
-
     private readonly IDbContextFactory<AppDbContext> _factory;
+    private readonly SpcStateStore? _configuredStateStore;
+    private readonly object _analyzerGate = new();
+    private SpcIncrementalAnalyzer? _analyzer;
 
-    public QualityAlertService(IDbContextFactory<AppDbContext> factory) => _factory = factory;
+    public QualityAlertService(IDbContextFactory<AppDbContext> factory)
+        : this(factory, stateStore: null)
+    {
+    }
+
+    public QualityAlertService(IDbContextFactory<AppDbContext> factory, SpcStateStore? stateStore)
+    {
+        _factory = factory;
+        _configuredStateStore = stateStore;
+    }
 
     // ── 扫描与落库 ─────────────────────────────────────────────────────────
 
@@ -65,25 +67,57 @@ public sealed class QualityAlertService
         return new QualityAlertScanCounts(created, updated);
     }
 
-    /// <summary>读记录 → 建控制线判异 → 持门闩落库。列表读取不在这里。</summary>
+    /// <summary>读投影/更新增量窗口/判异 → 持门闩落库。列表读取不在这里。</summary>
     private async Task<(int Created, int Updated)> ScanCoreAsync(
         AppDbContext db,
         QualityQuery query,
         AlertRuleSettings? settings,
         CancellationToken ct)
     {
-        settings = Normalize(settings);
+        settings = SpcIncrementalAnalyzer.Normalize(settings);
 
-        // 读记录 + 算判异不持门闩：每完成一台测试都会扫一次，长区间要拉几万条记录、
-        // 逐机型逐测量项建控制线，持闩期间操作员点「确认/处置预警」会一直转圈。
-        // 门闩只保护「读现有预警 + SaveChanges」那一段（UpsertAsync 内部才读库写库），
-        // 并发扫描最多重复算一遍，落库仍按 AlertKey 幂等。
-        var records = await LoadRecordsAsync(db, query, ct);
-        var candidates = BuildCandidates(records, settings);
+        // 读投影 + 增量合并 + 判异不持门闩：每完成一台测试都会扫一次，
+        // 持闩期间操作员点「确认/处置预警」会一直转圈。门闩只保护落库那一段。
+        var analyzer = GetAnalyzer(db);
+        var outcome = await analyzer.AnalyzeAsync(db, query, settings, ct);
 
         using (await DatabaseWriteGate.EnterQualityAlertsAsync(ct))
         {
-            return await UpsertAsync(db, candidates, ct);
+            return await UpsertAsync(db, outcome.Candidates, ct);
+        }
+    }
+
+    private SpcIncrementalAnalyzer GetAnalyzer(AppDbContext db)
+    {
+        var analyzer = _analyzer;
+        if (analyzer != null) return analyzer;
+
+        lock (_analyzerGate)
+        {
+            if (_analyzer != null) return _analyzer;
+            var store = _configuredStateStore ?? new SpcStateStore(ResolveStateDirectory(db));
+            _analyzer = new SpcIncrementalAnalyzer(_factory, store);
+            return _analyzer;
+        }
+    }
+
+    private static string? ResolveStateDirectory(AppDbContext db)
+    {
+        try
+        {
+            string? dataSource = db.Database.GetDbConnection().DataSource;
+            if (string.IsNullOrWhiteSpace(dataSource)
+                || string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            string full = Path.GetFullPath(dataSource);
+            string? directory = Path.GetDirectoryName(full);
+            return string.IsNullOrEmpty(directory) ? null : Path.Combine(directory, ".spc-state");
+        }
+        catch (Exception)
+        {
+            // 无法获取数据库路径时退化为仅内存缓存，仍可通过重建保证正确性。
+            return null;
         }
     }
 
@@ -96,23 +130,28 @@ public sealed class QualityAlertService
         AlertRuleSettings? settings = null,
         CancellationToken ct = default)
     {
-        settings = Normalize(settings);
+        settings = SpcIncrementalAnalyzer.Normalize(settings);
         if (string.IsNullOrWhiteSpace(modelName) || string.IsNullOrWhiteSpace(itemKey)) return null;
 
         await using var db = await _factory.CreateDbContextAsync(ct);
         // 控制图只使用正式过程数据：模拟/演示数据与设备异常记录不得进入控制限或判异。
-        var rows = FlattenFormal(
-            await LoadRecordsAsync(db, new QualityQuery(from, to, modelName, null, QualityGroupBy.Day), ct));
-        if (rows.Count == 0) return null;
+        var rebuilder = new SpcRebuildService(_factory);
+        var projections = await rebuilder.LoadProjectionsAsync(
+            db, new QualityQuery(from, to, modelName, null, QualityGroupBy.Day), ct);
+        var formal = projections
+            .Where(x => x.IsFormal)
+            .OrderBy(x => x.AddTime)
+            .ThenBy(x => x.RecId, StringComparer.Ordinal)
+            .ToList();
+        if (formal.Count == 0) return null;
 
-        var ordered = rows.OrderBy(x => x.Record.AddTime).ToList();
-        string latestVersion = ordered[^1].VersionKey;
-        var versionRows = ordered.Where(x => x.VersionKey == latestVersion).ToList();
+        string latestVersion = formal[^1].SpecVersionKey;
+        var versionRows = formal.Where(x => x.SpecVersionKey == latestVersion).ToList();
 
-        var series = BuildSeries(versionRows, itemKey);
+        var series = SpcIncrementalAnalyzer.BuildSeries(versionRows, itemKey);
         if (series.Count < 2) return null;
 
-        return BuildChart(modelName, itemKey, series, versionRows[0].Snapshot, settings);
+        return BuildChart(modelName, itemKey, series, versionRows[0], settings);
     }
 
     // ── 查询与处置 ─────────────────────────────────────────────────────────
@@ -210,218 +249,19 @@ public sealed class QualityAlertService
         return true;
     }
 
-    // ── 判定 ───────────────────────────────────────────────────────────────
-
-    private List<AlertCandidate> BuildCandidates(
-        IReadOnlyList<TestRecord> records,
-        AlertRuleSettings settings)
-    {
-        var candidates = new List<AlertCandidate>();
-
-        // 模拟/演示数据与设备异常记录不参与正式 SPC 判异（NG 连发也只看正式过程数据）。
-        // 每条记录只解析一次规格快照、只摊平一次实测项；后续 6 个测量项建序列时直接复用，
-        // 不再对同一批记录反复反序列化 SpecSnapshotJson、反复重建 MeasuredItem。
-        var formal = FlattenFormal(records);
-        if (formal.Count == 0) return candidates;
-
-        foreach (var modelGroup in formal
-            .GroupBy(x => x.Record.ModelName ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
-        {
-            var ordered = modelGroup.OrderBy(x => x.Record.AddTime).ToList();
-
-            // 同一区间内改过限值时，按规格版本分别建控制线，避免用一套控制线解释两批数据。
-            foreach (var versionGroup in ordered.GroupBy(x => x.VersionKey).OrderBy(g => g.Min(r => r.Record.AddTime)))
-            {
-                var versionRecords = versionGroup.OrderBy(x => x.Record.AddTime).ToList();
-                var snapshot = versionRecords[0].Snapshot;
-                foreach (var itemKey in QualityStatisticsKeys.ItemOrder)
-                {
-                    var series = BuildSeries(versionRecords, itemKey);
-                    if (series.Count < settings.MinSamples) continue;
-                    candidates.AddRange(EvaluateSpc(modelGroup.Key, itemKey, series, snapshot, settings));
-                }
-            }
-
-            var ng = EvaluateNgRun(modelGroup.Key, ordered.Select(x => x.Record).ToList(), settings);
-            if (ng != null) candidates.Add(ng);
-        }
-
-        return candidates;
-    }
-
-    private static List<AlertCandidate> EvaluateSpc(
-        string modelName,
-        string itemKey,
-        IReadOnlyList<(DateTime Time, double Value)> series,
-        SpecSnapshot? snapshot,
-        AlertRuleSettings settings)
-    {
-        var result = new List<AlertCandidate>();
-        var stats = ComputeStats(series, settings);
-        if (!stats.HasSigma) return result; // 过程无波动信息，无法判定
-
-        string unit = UnitFor(itemKey, snapshot);
-        var rules = ClassifyPoints(stats, settings);
-        DateTime windowStart = series[0].Time;
-        DateTime windowEnd = series[^1].Time;
-
-        // R1：单点越过 ±3σ 控制限
-        int beyondCount = 0, worstIndex = -1;
-        double worstDeviation = 0;
-        for (int i = 0; i < stats.N; i++)
-        {
-            if (!string.Equals(rules[i], QualityAlertRules.BeyondLimits, StringComparison.Ordinal)) continue;
-            beyondCount++;
-            double deviation = Math.Abs(stats.Values[i] - stats.Center);
-            if (deviation > worstDeviation)
-            {
-                worstDeviation = deviation;
-                worstIndex = i;
-            }
-        }
-        if (beyondCount > 0 && worstIndex >= 0)
-        {
-            result.Add(new AlertCandidate(
-                Kind: QualityAlertKind.BeyondLimits,
-                Severity: QualityAlertSeverity.Critical,
-                ModelName: modelName,
-                ItemKey: itemKey,
-                Unit: unit,
-                RuleKey: QualityAlertRules.BeyondLimits,
-                Value: stats.Values[worstIndex],
-                CenterLine: stats.Center,
-                Ucl: stats.Ucl,
-                Lcl: stats.Lcl,
-                SampleCount: stats.N,
-                ViolationCount: beyondCount,
-                WindowStart: windowStart,
-                WindowEnd: windowEnd,
-                Message: string.Format(CultureInfo.InvariantCulture,
-                    "{0} beyond {1:0.##} sigma: {2:0.###} (CL {3:0.###}, UCL {4:0.###}, LCL {5:0.###}); {6}/{7} point(s)",
-                    itemKey, settings.SigmaLimit, stats.Values[worstIndex], stats.Center, stats.Ucl, stats.Lcl, beyondCount, stats.N)));
-        }
-
-        // R2：连续多点位于中心线同一侧（过程均值发生移动）
-        var (runLength, runEndIndex) = LongestRun(stats.Values, stats.Center);
-        if (runLength >= settings.RunLength && runEndIndex >= 0)
-        {
-            result.Add(new AlertCandidate(
-                Kind: QualityAlertKind.ContinuousShift,
-                Severity: QualityAlertSeverity.Warning,
-                ModelName: modelName,
-                ItemKey: itemKey,
-                Unit: unit,
-                RuleKey: QualityAlertRules.RunShift,
-                Value: stats.Values[runEndIndex],
-                CenterLine: stats.Center,
-                Ucl: stats.Ucl,
-                Lcl: stats.Lcl,
-                SampleCount: stats.N,
-                ViolationCount: runLength,
-                WindowStart: windowStart,
-                WindowEnd: windowEnd,
-                Message: string.Format(CultureInfo.InvariantCulture,
-                    "{0}: {1} consecutive point(s) on one side of CL {2:0.###} (n={3})",
-                    itemKey, runLength, stats.Center, stats.N)));
-        }
-
-        // R3：移动极差越过上控制限（过程波动变大）
-        int mrViolations = 0;
-        double maxMr = 0;
-        foreach (double mr in stats.MovingRanges)
-        {
-            if (mr <= stats.MrUcl) continue;
-            mrViolations++;
-            if (mr > maxMr) maxMr = mr;
-        }
-        if (mrViolations > 0)
-        {
-            result.Add(new AlertCandidate(
-                Kind: QualityAlertKind.VolatilitySpike,
-                Severity: QualityAlertSeverity.Warning,
-                ModelName: modelName,
-                ItemKey: itemKey,
-                Unit: unit,
-                RuleKey: QualityAlertRules.MovingRange,
-                Value: maxMr,
-                CenterLine: stats.Center,
-                Ucl: stats.Ucl,
-                Lcl: stats.Lcl,
-                SampleCount: stats.N,
-                ViolationCount: mrViolations,
-                WindowStart: windowStart,
-                WindowEnd: windowEnd,
-                Message: string.Format(CultureInfo.InvariantCulture,
-                    "{0}: moving range {1:0.###} over MR UCL {2:0.###} (MRbar {3:0.###}); {4} occurrence(s)",
-                    itemKey, maxMr, stats.MrUcl, stats.MrBar, mrViolations)));
-        }
-
-        return result;
-    }
-
-    private static AlertCandidate? EvaluateNgRun(
-        string modelName,
-        IReadOnlyList<TestRecord> ordered,
-        AlertRuleSettings settings)
-    {
-        int run = 0, runStart = -1;
-        int bestRun = 0, bestStart = -1, bestEnd = -1;
-
-        for (int i = 0; i < ordered.Count; i++)
-        {
-            if (!IsOk(ordered[i]))
-            {
-                if (run == 0) runStart = i;
-                run++;
-                if (run > bestRun)
-                {
-                    bestRun = run;
-                    bestStart = runStart;
-                    bestEnd = i;
-                }
-            }
-            else
-            {
-                run = 0;
-                runStart = -1;
-            }
-        }
-
-        if (bestRun < settings.NgRunLength || bestStart < 0) return null;
-
-        var endTime = ordered[bestEnd].AddTime;
-        return new AlertCandidate(
-            Kind: QualityAlertKind.NgSpike,
-            Severity: QualityAlertSeverity.Critical,
-            ModelName: modelName,
-            ItemKey: string.Empty,
-            Unit: string.Empty,
-            RuleKey: QualityAlertRules.NgRun,
-            Value: bestRun,
-            CenterLine: null,
-            Ucl: null,
-            Lcl: null,
-            SampleCount: ordered.Count,
-            ViolationCount: bestRun,
-            WindowStart: ordered[bestStart].AddTime,
-            WindowEnd: endTime,
-            Message: string.Format(CultureInfo.InvariantCulture,
-                "{0} consecutive NG unit(s), last at {1:yyyy-MM-dd HH:mm}",
-                bestRun, endTime));
-    }
-
     // ── 控制图 ─────────────────────────────────────────────────────────────
 
     private static SpcChart BuildChart(
         string modelName,
         string itemKey,
         IReadOnlyList<(DateTime Time, double Value)> series,
-        SpecSnapshot? snapshot,
+        SpcRecordProjection sample,
         AlertRuleSettings settings)
     {
-        var stats = ComputeStats(series, settings);
-        var rules = stats.HasSigma ? ClassifyPoints(stats, settings) : new string[stats.N];
+        var stats = SpcIncrementalAnalyzer.ComputeStats(series, settings);
+        var rules = stats.HasSigma
+            ? SpcIncrementalAnalyzer.ClassifyPoints(stats, settings)
+            : new string[stats.N];
 
         var points = new List<SpcPoint>(stats.N);
         for (int i = 0; i < stats.N; i++)
@@ -430,7 +270,7 @@ public sealed class QualityAlertService
         return new SpcChart(
             ModelName: modelName,
             ItemKey: itemKey,
-            Unit: UnitFor(itemKey, snapshot),
+            Unit: SpcIncrementalAnalyzer.UnitFor(itemKey, sample),
             SampleCount: stats.N,
             CenterLine: stats.Center,
             Sigma: stats.Sigma,
@@ -441,136 +281,11 @@ public sealed class QualityAlertService
             Points: points);
     }
 
-    // ── 统计与判异 ─────────────────────────────────────────────────────────
-
-    private sealed record SpcStats(
-        int N,
-        double Center,
-        double MrBar,
-        double Sigma,
-        double Ucl,
-        double Lcl,
-        double MrUcl,
-        double[] Values,
-        double[] MovingRanges)
-    {
-        public bool HasSigma => Sigma > 1e-9;
-    }
-
-    private static SpcStats ComputeStats(
-        IReadOnlyList<(DateTime Time, double Value)> series,
-        AlertRuleSettings settings)
-    {
-        int n = series.Count;
-        var values = new double[n];
-        for (int i = 0; i < n; i++) values[i] = series[i].Value;
-
-        double center = values.Average();
-
-        var movingRanges = new double[Math.Max(0, n - 1)];
-        double mrSum = 0;
-        for (int i = 1; i < n; i++)
-        {
-            movingRanges[i - 1] = Math.Abs(values[i] - values[i - 1]);
-            mrSum += movingRanges[i - 1];
-        }
-
-        double mrBar = movingRanges.Length > 0 ? mrSum / movingRanges.Length : 0;
-        double sigma = mrBar > 0 ? mrBar / MovingRangeConstant : 0;
-
-        return new SpcStats(
-            N: n,
-            Center: center,
-            MrBar: mrBar,
-            Sigma: sigma,
-            Ucl: center + settings.SigmaLimit * sigma,
-            Lcl: center - settings.SigmaLimit * sigma,
-            MrUcl: MovingRangeD4 * mrBar,
-            Values: values,
-            MovingRanges: movingRanges);
-    }
-
-    /// <summary>逐点标注命中的判异规则（越界优先于连续偏移，连续偏移优先于移动极差）。</summary>
-    private static string[] ClassifyPoints(SpcStats stats, AlertRuleSettings settings)
-    {
-        var rules = new string[stats.N];
-
-        // 单点越界
-        for (int i = 0; i < stats.N; i++)
-            if (Math.Abs(stats.Values[i] - stats.Center) > settings.SigmaLimit * stats.Sigma)
-                rules[i] = QualityAlertRules.BeyondLimits;
-
-        // 连续同侧
-        int run = 0, runStart = -1;
-        for (int i = 0; i < stats.N; i++)
-        {
-            bool counted = stats.Values[i] > stats.Center || stats.Values[i] < stats.Center;
-            if (!counted)
-            {
-                FlushRun(rules, runStart, run, settings);
-                run = 0;
-                runStart = -1;
-                continue;
-            }
-
-            bool continues = run > 0 && (stats.Values[i] > stats.Center) == (stats.Values[i - 1] > stats.Center);
-            if (continues)
-            {
-                run++;
-            }
-            else
-            {
-                FlushRun(rules, runStart, run, settings);
-                run = 1;
-                runStart = i;
-            }
-        }
-        FlushRun(rules, runStart, run, settings);
-
-        // 移动极差越界
-        for (int i = 1; i < stats.N; i++)
-            if (stats.MovingRanges[i - 1] > stats.MrUcl && string.IsNullOrEmpty(rules[i]))
-                rules[i] = QualityAlertRules.MovingRange;
-
-        return rules;
-    }
-
-    private static void FlushRun(string[] rules, int start, int length, AlertRuleSettings settings)
-    {
-        if (length < settings.RunLength || start < 0) return;
-        for (int k = start; k < start + length; k++)
-            if (string.IsNullOrEmpty(rules[k])) rules[k] = QualityAlertRules.RunShift;
-    }
-
-    private static (int Length, int EndIndex) LongestRun(IReadOnlyList<double> values, double center)
-    {
-        int bestLength = 0, bestEnd = -1, run = 0, end = -1;
-        for (int i = 0; i < values.Count; i++)
-        {
-            bool counted = values[i] > center || values[i] < center;
-            if (!counted)
-            {
-                run = 0;
-                end = -1;
-                continue;
-            }
-
-            run = run > 0 && (values[i] > center) == (values[end] > center) ? run + 1 : 1;
-            end = i;
-            if (run > bestLength)
-            {
-                bestLength = run;
-                bestEnd = i;
-            }
-        }
-        return (bestLength, bestEnd);
-    }
-
     // ── 落库 ───────────────────────────────────────────────────────────────
 
     private static async Task<(int Created, int Updated)> UpsertAsync(
         AppDbContext db,
-        IReadOnlyList<AlertCandidate> candidates,
+        IReadOnlyList<SpcAlertCandidate> candidates,
         CancellationToken ct)
     {
         int created = 0, updated = 0;
@@ -623,14 +338,14 @@ public sealed class QualityAlertService
         return (created, updated);
     }
 
-    private static QualityAlert NewEntity(AlertCandidate c, string key, DateTime now)
+    private static QualityAlert NewEntity(SpcAlertCandidate c, string key, DateTime now)
     {
         var entity = new QualityAlert { AlertKey = key, DetectedAt = now };
         ApplyCandidate(entity, c, now, keepStatus: false);
         return entity;
     }
 
-    private static void ApplyCandidate(QualityAlert entity, AlertCandidate c, DateTime now, bool keepStatus)
+    private static void ApplyCandidate(QualityAlert entity, SpcAlertCandidate c, DateTime now, bool keepStatus)
     {
         entity.Kind = c.Kind;
         entity.Severity = c.Severity;
@@ -650,102 +365,4 @@ public sealed class QualityAlertService
         entity.Value = c.Value;
         entity.Message = c.Message;
     }
-
-    // ── 辅助 ───────────────────────────────────────────────────────────────
-
-    private static async Task<List<TestRecord>> LoadRecordsAsync(
-        AppDbContext db,
-        QualityQuery query,
-        CancellationToken ct)
-    {
-        return await FilterRecordsInRange(db.TestRecords.AsNoTracking(), query)
-            .OrderBy(x => x.AddTime)
-            .ToListAsync(ct);
-    }
-
-    /// <summary>
-    /// 一条记录 + 已解析的规格快照 + 已摊平的实测项。SPC 判异时需要按 6 个测量项分别建序列，
-    /// 逐项重新解析快照/重建测量项既慢又浪费，所以记录进入判异前统一先摊平一次。
-    /// </summary>
-    private sealed record FlattenedRecord(
-        RecordWithItems Row,
-        SpecSnapshot? Snapshot,
-        string VersionKey)
-    {
-        public TestRecord Record => Row.Record;
-        public IReadOnlyDictionary<string, MeasuredItem> Items => Row.Items;
-    }
-
-    /// <summary>只保留正式过程数据（模拟/设备异常记录不参与控制限与判异），并逐条摊平一次。</summary>
-    private static List<FlattenedRecord> FlattenFormal(IReadOnlyList<TestRecord> records)
-    {
-        var result = new List<FlattenedRecord>(records.Count);
-        foreach (var record in records)
-        {
-            var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
-            if (QualityRecordData.ClassifyProcessData(record, snapshot) != QualityFormalExclusion.None) continue;
-            result.Add(new FlattenedRecord(
-                new RecordWithItems(record, BuildItemMap(record, snapshot)),
-                snapshot,
-                VersionKey(snapshot)));
-        }
-        return result;
-    }
-
-    private static List<(DateTime Time, double Value)> BuildSeries(
-        IReadOnlyList<FlattenedRecord> records,
-        string itemKey)
-    {
-        var series = new List<(DateTime, double)>(records.Count);
-        foreach (var record in records)
-        {
-            if (!record.Items.TryGetValue(itemKey, out var item)) continue;
-            series.Add((record.Record.AddTime, item.Value));
-        }
-        return series;
-    }
-
-    private static string VersionKey(SpecSnapshot? snapshot)
-        => snapshot == null ? InvalidVersionKey : QualityStatisticsService.SnapshotKey(snapshot);
-
-    private static string UnitFor(string itemKey, SpecSnapshot? snapshot) => itemKey switch
-    {
-        QualityStatisticsKeys.ItemFlow => snapshot?.FlowUnit ?? "L/s",
-        QualityStatisticsKeys.ItemPower or QualityStatisticsKeys.ItemP2 => "W",
-        QualityStatisticsKeys.ItemCurrent => "A",
-        QualityStatisticsKeys.ItemEfficiency => "%",
-        QualityStatisticsKeys.ItemVacuum => snapshot != null
-            ? TestStandardCatalog.VacuumUnitLabel(TestStandardCatalog.Parse(snapshot.Standard))
-            : "kPa",
-        _ => string.Empty
-    };
-
-    private static AlertRuleSettings Normalize(AlertRuleSettings? settings)
-    {
-        settings ??= AlertRuleSettings.Default;
-        return settings with
-        {
-            MinSamples = Math.Clamp(settings.MinSamples, 4, 200),
-            SigmaLimit = settings.SigmaLimit is > 0 and <= 6 ? settings.SigmaLimit : 3.0,
-            RunLength = Math.Clamp(settings.RunLength, 4, 20),
-            NgRunLength = Math.Clamp(settings.NgRunLength, 2, 20)
-        };
-    }
-
-    private sealed record AlertCandidate(
-        QualityAlertKind Kind,
-        QualityAlertSeverity Severity,
-        string ModelName,
-        string ItemKey,
-        string Unit,
-        string RuleKey,
-        double? Value,
-        double? CenterLine,
-        double? Ucl,
-        double? Lcl,
-        int SampleCount,
-        int ViolationCount,
-        DateTime WindowStart,
-        DateTime WindowEnd,
-        string Message);
 }

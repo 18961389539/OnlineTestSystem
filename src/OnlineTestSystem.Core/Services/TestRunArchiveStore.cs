@@ -100,6 +100,56 @@ public sealed class TestRunArchiveStore
         }
     }
 
+    /// <summary>
+    /// 从已经落盘的 raw.json 流式生成压缩归档（边读边压缩边算 SHA-256，不把整份 JSON 读进内存/字符串）。
+    /// 并把归档相对路径/校验和/字节数写回 <see cref="TestRun"/>。
+    /// </summary>
+    public async Task SaveRawFileAsync(TestRunData data, string rawJsonPath, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(data.Run);
+        if (string.IsNullOrWhiteSpace(data.Run.RecId))
+            throw new ArgumentException("TestRun.RecId is required.", nameof(data));
+        if (!File.Exists(rawJsonPath))
+            throw new FileNotFoundException("Raw data file does not exist.", rawJsonPath);
+
+        Directory.CreateDirectory(DirectoryPath);
+        string fileName = data.Run.RecId + ".json.gz";
+        string target = Path.Combine(DirectoryPath, fileName);
+        string temp = Path.Combine(DirectoryPath, $".{data.Run.RecId}.{Guid.NewGuid():N}.tmp");
+
+        byte[] hash;
+        long archivedBytes;
+        try
+        {
+            await using var source = new FileStream(
+                rawJsonPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+            await using (var file = new FileStream(
+                temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true))
+            using (var hashing = new HashingWriteStream(file))
+            {
+                await using (var gzip = new GZipStream(hashing, CompressionLevel.Fastest, leaveOpen: true))
+                {
+                    await source.CopyToAsync(gzip, 65536, ct);
+                }
+                await hashing.FlushAsync(ct);
+                hash = hashing.GetHash();
+                archivedBytes = hashing.BytesWritten;
+            }
+            File.Move(temp, target, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(temp);
+            throw;
+        }
+
+        data.Run.ArchivePath = fileName;
+        data.Run.ArchiveSha256 = Convert.ToHexString(hash).ToLowerInvariant();
+        data.Run.ArchiveBytes = archivedBytes;
+    }
+
     /// <summary>写通路上的哈希包装：每个字节既写入底层文件、也喂给 IncrementalHash。</summary>
     private sealed class HashingWriteStream(Stream inner) : Stream
     {

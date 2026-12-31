@@ -248,6 +248,7 @@ public sealed partial class QualityStatsViewModel
 
     partial void OnSelectedTabIndexChanged(int value)
     {
+        if (value == 2) _ = EnsureCapabilityAsync();
         if (value == 3) _ = EnsureInsightsAsync();
         if (value == 4) _ = EnsureAdvancedAsync();
         if (value == 5) _ = EnsureSpcAsync();

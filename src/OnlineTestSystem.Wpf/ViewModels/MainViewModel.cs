@@ -584,7 +584,9 @@ public partial class MainViewModel : ObservableObject
         _engine.AugmentStartContext = ctx => ctx with
         {
             ConfigurationBlocked = _configurationBlocked,
-            HasPendingSaveFailure = ResultPersistenceStatus == ResultSaveState.Failed
+            // 业务侧失败标记同步更新，不依赖延迟执行的 UI 刷新；其余状态保留作兜底。
+            HasPendingSaveFailure = _saveFailurePending
+                                    || ResultPersistenceStatus == ResultSaveState.Failed
                                     || HasRecordSaveError
                                     || (_pendingStore?.Count() ?? 0) > 0,
             BarcodeRequired = UseBarcode,
@@ -594,11 +596,11 @@ public partial class MainViewModel : ObservableObject
             RequestBarcodeHandler != null ? RequestBarcodeHandler() : Task.FromResult<string?>(null);
         _engine.TestCompletedAsync += OnTestCompletedAsync;
         _engine.TestRunCompletedAsync += OnTestRunCompletedAsync;
+        _engine.RawDataPersistenceFailed += OnRawDataPersistenceFailed;
         // 统一放行所需的宿主事实：模拟模式、条码确认、真实落库结果。引擎在收尾后据此调用 IProductReleasePolicy。
         _engine.IsSimulationMode = () => IsMockMode || Training.IsActive || RuntimeSettings.UseMockHardware;
         _engine.IsBarcodeConfirmed = () => IsBarcodeConfirmed;
-        _engine.GetRecordSaveStatus = record =>
-            _recordSaveResults.TryGetValue(record.RecId, out var status) ? status : null;
+        _engine.GetRecordSaveStatus = record => GetRecordSaveStatus(record.RecId);
     }
 
     /// <param name="report">启动进度回调（阶段文案, 0~1），供 SplashWindow 显示真实进度。</param>
@@ -668,6 +670,7 @@ public partial class MainViewModel : ObservableObject
         RefreshPendingCount();
         RefreshReadiness();
 
+        _saveFailurePending = result.PendingRemaining > 0;
         if (result.PendingRemaining > 0)
         {
             RecordSaveError = Loc.F(
@@ -1065,7 +1068,7 @@ public partial class MainViewModel : ObservableObject
         {
             (Loc.T("DevIo", "IO board (4I4D)"), _hw.IO.IsConnected, true),
             (Loc.T("DevPressure", "Vacuum gauge (218A)"), _hw.Pressure.IsConnected, true),
-            (Loc.T("DevElectric", "Power meter (871XC)"), _hw.Electric.IsConnected, true),
+            (Loc.T("DevElectric", "Power meter (ZWD415)"), _hw.Electric.IsConnected, true),
             (Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"), _hw.TempHumi.IsConnected, RuntimeSettings.EnableTempHumiSensor),
             (Loc.T("DevPowerSupply", "DC power supply (PSU)"), _hw.PowerSupply.IsConnected, RuntimeSettings.EnablePowerSupply),
             (Loc.T("DevAcPowerSource", "AC power source (PA63000)"), _hw.AcPowerSource.IsConnected, RuntimeSettings.EnableAcPowerSource)

@@ -88,12 +88,20 @@ public sealed class AppDbContext : DbContext
             e.Property(x => x.SamplePointsJson).HasMaxLength(8000);
             e.Property(x => x.SpecVersionKey).HasMaxLength(1000);
             e.HasIndex(x => x.Sn);
-            e.HasIndex(x => x.ModelName);
             // 历史页固定 ORDER BY AddTime DESC, RecId DESC + 时间范围过滤，复合索引可同时消掉排序与回表。
             e.HasIndex(x => new { x.AddTime, x.RecId });
+            // 分页统计（时间范围内 OK/NG 计数）覆盖索引：避免为了读 TestValue 回表扫描大 JSON 列。
+            e.HasIndex(x => new { x.AddTime, x.TestValue });
             e.HasIndex(x => x.ReportNo);
-            // 结果筛选（OK/NG）与顶部汇总计数走索引。
-            e.HasIndex(x => x.TestValue);
+            // 按机型查询历史 / 5 分钟质量统计：机型等值 + (AddTime, RecId) 排序，消除临时 B-tree 与回表。
+            // 前缀可覆盖原单列 ModelName 的等值、计数与前缀 LIKE，故不再保留单列索引。
+            e.HasIndex(x => new { x.ModelName, x.AddTime, x.RecId });
+            // NG 记录筛选 / 汇总计数：TestValue 等值 + (AddTime, RecId) 排序，覆盖列表与统计。
+            e.HasIndex(x => new { x.TestValue, x.AddTime, x.RecId });
+            // 指定机型的不合格记录：双等值前缀 + 时间/记录号排序，覆盖列表与计数。
+            e.HasIndex(x => new { x.ModelName, x.TestValue, x.AddTime, x.RecId });
+            // 配方版本追溯：SpecVersionKey 等值 + (AddTime, RecId) 排序，含 RecId 消除同时间戳右侧排序。
+            e.HasIndex(x => new { x.SpecVersionKey, x.AddTime, x.RecId });
         });
 
         modelBuilder.Entity<CalibrationProfile>(e =>
@@ -199,8 +207,9 @@ public sealed class AppDbContext : DbContext
             e.Property(x => x.QualityReason).HasMaxLength(200);
             e.Property(x => x.DiscardReason).HasMaxLength(200);
             e.Property(x => x.DataQualityFlags).HasMaxLength(200);
-            e.HasIndex(x => new { x.RunRecId, x.Step, x.Sequence });
-            e.HasIndex(x => x.RunRecId);
+            // 原始曲线读取固定按 RunRecId 过滤 + (ElapsedMs, Sequence) 排序。
+            // 该复合索引取代原 (RunRecId, Step, Sequence) 与单列 RunRecId，减少采样写入索引数量并消除排序临时表。
+            e.HasIndex(x => new { x.RunRecId, x.ElapsedMs, x.Sequence });
         });
 
         modelBuilder.Entity<TestEvent>(e =>

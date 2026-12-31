@@ -390,6 +390,12 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <TextBlock Text="{DynamicResource LblHistoryPageSize}" Style="{StaticResource FieldLabel}"
+                                   Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <ComboBox Width="64" Height="30" VerticalContentAlignment="Center" Margin="0,0,10,0"
+                                  ItemsSource="{Binding PageSizeOptions}" SelectedItem="{Binding PageSize}"
+                                  controls:ToolTipAssistant.Title="{DynamicResource LblHistoryPageSize}"
+                                  controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryPageSize}" />
                         <Button Content="{DynamicResource BtnLoadMore}" Height="30" Padding="10,0" Margin="0,0,8,0"
                                 Style="{StaticResource DialogButton}"
                                 Command="{Binding LoadMoreCommand}" IsEnabled="{Binding CanLoadMore}"
@@ -529,7 +535,7 @@
                               controls:ToolTipAssistant.Title="{DynamicResource LblHistoryResults}"
                               controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryGridDetail}"
                               MouseDoubleClick="OnHistoryDataGridDoubleClick"
-                              SelectedItem="{Binding SelectedRecord}"
+                              SelectedItem="{Binding SelectedRow}"
                               CanUserAddRows="False" CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True"
                               SelectionMode="Single" SelectionUnit="FullRow"
                               Background="{DynamicResource Brush.Surface}"

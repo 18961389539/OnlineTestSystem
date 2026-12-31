@@ -132,9 +132,11 @@ public class HistoryQueryIndexTests : IDisposable
     }
 
     [Fact]
-    public async Task LegacyRows_AreBackfilledOnInitialize_ThenItemFilterWorks()
+    public async Task LegacyRows_AreBackfilledByBackgroundService_AndCompatibleQueryIsCorrectBeforeCompletion()
     {
-        var repo = new OnlineTestRepository(_factory);
+        var backfill = new TestRecordIndexBackfillService(
+            _factory, batchSize: 1, idlePause: TimeSpan.Zero, productionBusyPause: TimeSpan.Zero);
+        var repo = new OnlineTestRepository(_factory, backfill);
         var start = new DateTime(2026, 12, 30, 10, 0, 0);
         string snapshot = BuildSnapshot();
 
@@ -144,18 +146,52 @@ public class HistoryQueryIndexTests : IDisposable
             db.TestRecords.Add(Record("LEGACY-NG", "SN-L2", start.AddMinutes(1), "NG", 50, 400, snapshot));
             await db.SaveChangesAsync();
 
-            // 模拟升级前的老行：派生列为 NULL、未建索引
+            // 模拟升级前的老行：派生列为 NULL
             await db.Database.ExecuteSqlRawAsync(
                 "UPDATE testrecord SET SpecVersionKey = NULL, MeasuredItemMask = NULL, NgItemMask = NULL");
         }
 
-        _sql.Clear();
-        var before = await repo.QueryRecordsAsync(new HistoryRecordQuery(
-            ItemKey: QualityStatisticsKeys.ItemFlow, ItemMustBeNg: true));
-        Assert.Empty(before);
-
+        // 初始化只建结构与状态表，不在启动路径同步回填历史记录。
         await using (var db = _factory.CreateDbContext())
             await DatabaseInitializer.InitializeAsync(db);
+        await using (var db = _factory.CreateDbContext())
+            Assert.Equal(2, await db.TestRecords.CountAsync(x => x.MeasuredItemMask == null));
+
+        var progress = await backfill.InitializeAsync();
+        Assert.False(backfill.IsComplete);
+        Assert.False(progress.IsCompleted);
+
+        // 回填未完成期间，测量项筛选仍要把未回填旧记录计算在内（兼容路径）。
+        var flowBefore = await repo.QueryRecordsAsync(new HistoryRecordQuery(
+            ItemKey: QualityStatisticsKeys.ItemFlow, ItemMustBeNg: true));
+        Assert.Equal(new[] { "LEGACY-Q" }, flowBefore.Select(x => x.RecId));
+
+        var unknownBefore = await repo.QueryRecordsAsync(new HistoryRecordQuery(
+            ItemKey: QualityStatisticsKeys.UnknownReason, ItemMustBeNg: true));
+        Assert.Equal(new[] { "LEGACY-NG" }, unknownBefore.Select(x => x.RecId));
+
+        var expectedVersion = Record("probe", "SN-P", start, "NG", 70, 400, snapshot);
+        TestRecordItemIndex.ApplyTo(expectedVersion);
+        var versionBefore = await repo.QueryRecordsAsync(new HistoryRecordQuery(
+            SpecVersionKey: expectedVersion.SpecVersionKey));
+        Assert.Equal(2, versionBefore.Count);
+
+        var compatiblePage = await repo.QueryRecordsPageAsync(new HistoryRecordQuery(
+            ItemKey: QualityStatisticsKeys.ItemFlow, ItemMustBeNg: true));
+        Assert.Equal(1, compatiblePage.TotalCount);
+        Assert.Equal(0, compatiblePage.OkCount);
+        Assert.Equal(1, compatiblePage.NgCount);
+        Assert.Equal("LEGACY-Q", Assert.Single(compatiblePage.Records).RecId);
+
+        var compatibleCounts = await repo.GetRecordCountsAsync(new HistoryRecordQuery(
+            ItemKey: QualityStatisticsKeys.ItemFlow, ItemMustBeNg: true));
+        Assert.Equal((1, 0, 1), compatibleCounts);
+
+        // 后台回填完成后，老行派生列补齐，查询结果保持一致。
+        var done = await backfill.RunAsync();
+        Assert.True(done.IsCompleted);
+        Assert.Equal(2, done.Processed);
+        Assert.True(backfill.IsComplete);
 
         await using (var db = _factory.CreateDbContext())
         {
@@ -168,13 +204,13 @@ public class HistoryQueryIndexTests : IDisposable
             });
         }
 
-        var flow = await repo.QueryRecordsAsync(new HistoryRecordQuery(
+        var flowAfter = await repo.QueryRecordsAsync(new HistoryRecordQuery(
             ItemKey: QualityStatisticsKeys.ItemFlow, ItemMustBeNg: true));
-        Assert.Equal(new[] { "LEGACY-Q" }, flow.Select(x => x.RecId));
+        Assert.Equal(new[] { "LEGACY-Q" }, flowAfter.Select(x => x.RecId));
 
-        var unknown = await repo.QueryRecordsAsync(new HistoryRecordQuery(
+        var unknownAfter = await repo.QueryRecordsAsync(new HistoryRecordQuery(
             ItemKey: QualityStatisticsKeys.UnknownReason, ItemMustBeNg: true));
-        Assert.Equal(new[] { "LEGACY-NG" }, unknown.Select(x => x.RecId));
+        Assert.Equal(new[] { "LEGACY-NG" }, unknownAfter.Select(x => x.RecId));
     }
 
     private static string BuildSnapshot()
