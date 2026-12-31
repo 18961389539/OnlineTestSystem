@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Hardware;
+using OnlineTestSystem.Hardware.Configuration;
 using OnlineTestSystem.Wpf.ViewModels;
 using OnlineTestSystem.Wpf.Views.Pages;
 
@@ -111,6 +113,43 @@ public class SystemSettingsPageTests : IDisposable
             Assert.Equal(Visibility.Visible, realPanel.Visibility);
             Assert.Equal(Visibility.Collapsed, mockPanel.Visibility);
             Assert.EndsWith("/ 5", vm.ReadyDevicesFractionText);
+        });
+
+    [Fact]
+    public Task ValidatePortSettings_AllowsCom2SharedByIoAndElectric_WithTrackedCommunicationConfig()
+        => _ui.RunAsync(async () =>
+        {
+            // 仓库 communication.json 把 4I4D（从站 1）与 ZWD415（从站 2）都放在 COM2@9600：
+            // 设置页校验必须允许这条共用总线，但 218A 等不兼容设备重复占用 COM2 仍要拦截。
+            var sharedConfig = CommunicationConfigLoader.Parse("""
+            {
+              "devices": {
+                "4I4D":   { "port": "COM2", "baudRate": 9600, "stopBits": "One", "slaveAddress": 1 },
+                "ZWD415": { "port": "COM2", "baudRate": 9600, "stopBits": "One", "slaveAddress": 2 }
+              }
+            }
+            """);
+            var hardware = new HardwareManager { CommunicationConfig = sharedConfig };
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo, hardware);
+            await vm.LoadAsync();
+
+            vm.UseMockHardware = false;
+            vm.Com4I4D = "COM2";
+            vm.ComZWD415 = "COM2";
+            vm.Com218A = "COM6";
+            vm.ComPowerSupply = "COM5";
+            vm.ComAcPowerSource = "COM3";
+            vm.EnableTempHumiSensor = false;
+            vm.EnablePowerSupply = true;
+            vm.EnableAcPowerSource = true;
+
+            Assert.True(vm.ValidatePortSettings(out var error), error);
+            Assert.Equal(string.Empty, error);
+
+            vm.Com218A = "COM2";
+            Assert.False(vm.ValidatePortSettings(out error));
+            Assert.Contains("218A", error);
         });
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

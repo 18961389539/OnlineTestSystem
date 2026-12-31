@@ -7,6 +7,7 @@ using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
 using OnlineTestSystem.Hardware.Probes;
+using OnlineTestSystem.Hardware.Serial;
 using OnlineTestSystem.Wpf.Services;
 using Serilog;
 
@@ -441,18 +442,19 @@ public partial class SystemSettingsViewModel : ObservableObject
     private List<PortCheck> CheckPorts()
     {
         var result = new List<PortCheck>(6);
-        var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var defs = new (string Device, string Value, bool Required)[]
+        var owners = new Dictionary<string, List<(string Device, DeviceKind Kind, SerialConnectionParams Params)>>(
+            StringComparer.OrdinalIgnoreCase);
+        var defs = new (string Device, DeviceKind Kind, string Value, bool Required)[]
         {
-            ("4I4D", Com4I4D, true),
-            ("ZWD415", ComZWD415, true),
-            ("218A", Com218A, true),
-            ("BDSWL", ComDwsp, EnableTempHumiSensor),
-            ("PSU", ComPowerSupply, EnablePowerSupply),
-            ("PA63000", ComAcPowerSource, EnableAcPowerSource)
+            ("4I4D", DeviceKind.Io, Com4I4D, true),
+            ("ZWD415", DeviceKind.Electric, ComZWD415, true),
+            ("218A", DeviceKind.Pressure, Com218A, true),
+            ("BDSWL", DeviceKind.TempHumi, ComDwsp, EnableTempHumiSensor),
+            ("PSU", DeviceKind.PowerSupply, ComPowerSupply, EnablePowerSupply),
+            ("PA63000", DeviceKind.AcPowerSource, ComAcPowerSource, EnableAcPowerSource)
         };
 
-        foreach (var (device, value, required) in defs)
+        foreach (var (device, kind, value, required) in defs)
         {
             if (!required)
             {
@@ -471,13 +473,38 @@ public partial class SystemSettingsViewModel : ObservableObject
                 result.Add(new PortCheck(device, port, "Invalid", null));
                 continue;
             }
-            if (owners.TryGetValue(port, out var first))
+
+            SerialConnectionParams parameters = _hardware?.ResolveConnectionParams(
+                kind, port, CurrentPowerSupplyProtocol)
+                ?? SerialConnectionParams.FromSettings(kind, port, CurrentPowerSupplyProtocol);
+            if (owners.TryGetValue(port, out var existing))
             {
-                result.Add(new PortCheck(device, port, "Duplicate", first));
-                continue;
+                // 同一条 RS485 总线上线路参数一致、从站地址不同的 Modbus 从站允许共用端口
+                // （如 4I4D + ZWD415 共用 COM2）；其余重复端口仍判为冲突。
+                string? conflict = null;
+                foreach (var owner in existing)
+                {
+                    if (!SerialPortSharing.CanShare(owner.Kind, owner.Params, kind, parameters))
+                    {
+                        conflict = owner.Device;
+                        break;
+                    }
+                }
+                if (conflict != null)
+                {
+                    result.Add(new PortCheck(device, port, "Duplicate", conflict));
+                    continue;
+                }
+                existing.Add((device, kind, parameters));
+            }
+            else
+            {
+                owners[port] = new List<(string, DeviceKind, SerialConnectionParams)>
+                {
+                    (device, kind, parameters)
+                };
             }
 
-            owners[port] = device;
             result.Add(new PortCheck(device, port, _detectedPorts.Contains(port) ? "Ok" : "Missing", null));
         }
         return result;

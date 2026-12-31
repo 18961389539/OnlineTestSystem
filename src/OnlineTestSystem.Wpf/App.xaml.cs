@@ -10,6 +10,7 @@ using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
+using OnlineTestSystem.Hardware.Configuration;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
 using OnlineTestSystem.Wpf.Views;
@@ -115,6 +116,23 @@ public partial class App : Application
         RegisterGlobalExceptionHandlers();
         Log.Information("Data root: {DataRoot}", storage.Root);
 
+        // 通信参数以仓库跟踪的 communication.json 为准：文件在构建时复制到输出目录。
+        // 读取失败只记日志并回退数据库设置，不让一个格式错误阻断整个程序启动。
+        DeviceCommunicationConfig? communicationConfig = null;
+        try
+        {
+            string communicationPath = CommunicationConfigLoader.DefaultPath;
+            communicationConfig = CommunicationConfigLoader.LoadOrDefault(communicationPath);
+            if (communicationConfig != null)
+                Log.Information("Communication config loaded: {Path}", communicationPath);
+            else
+                Log.Warning("Communication config not found at {Path}; falling back to database serial settings", communicationPath);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Communication config is invalid; falling back to database serial settings");
+        }
+
         // 主题、字号缩放、语言与提示音只依赖本地偏好，必须在创建任何窗口和 MainViewModel 之前应用：
         // 否则 MainViewModel 会先缓存默认浅色，顶栏主题按钮随后只能切到深色、无法切回；
         // 且闪屏首帧也能立即呈现用户的界面语言，避免英文/德文环境先闪一轮中文。
@@ -196,7 +214,8 @@ public partial class App : Application
         services.AddSingleton(_ => new HardwareManager
         {
             // 与 TestEngine 同机制：按 key 动态查当前语言字典，连接错误提示随界面语言切换。
-            Localize = key => Current?.TryFindResource(key) as string
+            Localize = key => Current?.TryFindResource(key) as string,
+            CommunicationConfig = communicationConfig
         });
         services.AddSingleton(sp =>
         {
@@ -251,6 +270,9 @@ public partial class App : Application
                 await DatabaseInitializer.InitializeAsync(db);
             }
 
+            // 把仓库跟踪的通信参数同步到运行设置（数据库只保存副本，Data/ 不入库）。
+            await ApplyCommunicationConfigAsync(Services, communicationConfig);
+
             // 升级前没有链哈希的旧审计在这里一次补齐，后续写入才能继续串链。
             await Services.GetRequiredService<AuditService>().EnsureChainAsync();
 
@@ -294,6 +316,38 @@ public partial class App : Application
             }
             UiNotifier.ShowDialog(null, Loc.F("MsgStartupFailed", "Startup failed: {0}", ConfigErrorText.Describe(ex)), Loc.T("TitleError", "Error"), MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(-1);
+        }
+    }
+
+    /// <summary>
+    /// 将 communication.json 的通信参数写入 runtime_settings，并记录审计。
+    /// 仅在字段实际变化时保存，避免每次启动产生无意义审计与写库。
+    /// </summary>
+    private static async Task ApplyCommunicationConfigAsync(IServiceProvider services, DeviceCommunicationConfig? communicationConfig)
+    {
+        if (communicationConfig == null) return;
+        try
+        {
+            var repo = services.GetRequiredService<OnlineTestRepository>();
+            var before = await repo.GetRuntimeSettingsAsync();
+            var current = await repo.GetRuntimeSettingsAsync();
+            if (!CommunicationConfigSynchronizer.Apply(current, communicationConfig, out var changes))
+                return;
+
+            var auditLogger = services.GetRequiredService<AuditLogger>();
+            var audit = auditLogger.Create(
+                AuditActions.SaveRuntimeSettings,
+                "communication.json",
+                before,
+                current,
+                "communication.json: " + string.Join("; ", changes));
+            await repo.SaveRuntimeSettingsWithAuditAsync(current, audit);
+            if (audit != null) await auditLogger.AnchorAsync(audit);
+            Log.Information("Communication config applied to runtime settings: {Changes}", string.Join("; ", changes));
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to apply communication config to runtime settings");
         }
     }
 

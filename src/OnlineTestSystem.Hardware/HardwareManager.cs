@@ -1,8 +1,10 @@
 using OnlineTestSystem.Core.Interfaces;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Hardware.Configuration;
 using OnlineTestSystem.Hardware.Drivers;
 using OnlineTestSystem.Hardware.Mock;
 using OnlineTestSystem.Hardware.Probes;
+using OnlineTestSystem.Hardware.Serial;
 
 namespace OnlineTestSystem.Hardware;
 
@@ -20,6 +22,12 @@ public sealed class HardwareManager : IAsyncDisposable
 
     public SerialDeviceDetector Detector { get; }
     public IReadOnlyDictionary<DeviceKind, SerialConnectionParams> RuntimeParams => _runtimeParams;
+
+    /// <summary>
+    /// 仓库跟踪的通信参数（communication.json）。非空时优先于驱动内置默认值提供
+    /// 波特率/校验/数据位/停止位/从站地址/协议；端口仍以运行设置为准（启动时已由配置同步）。
+    /// </summary>
+    public DeviceCommunicationConfig? CommunicationConfig { get; set; }
 
     /// <summary>最近一次自动探测实际生效的设备参数摘要，供设置页透明展示。</summary>
     public string LastAutoDetectSummary { get; private set; } = string.Empty;
@@ -136,37 +144,49 @@ public sealed class HardwareManager : IAsyncDisposable
         var powerSupplyPort = GetPort(DeviceKind.PowerSupply);
         var acPowerSourcePort = GetPort(DeviceKind.AcPowerSource);
 
-        var plan = new List<(string Device, string Port, Func<Task> Connect)>
+        var plan = new List<(string Device, DeviceKind Kind, string Port, Func<Task> Connect)>
         {
-            ("4I4D", ioPort, () => ActiveIo.ConnectAsync(ioPort, ct)),
-            ("218A", pressurePort, async () =>
+            ("4I4D", DeviceKind.Io, ioPort, () => ActiveIo.ConnectAsync(ioPort, ct)),
+            ("218A", DeviceKind.Pressure, pressurePort, async () =>
             {
                 await ActivePressure.ConnectAsync(pressurePort, ct);
-                // 启动必须强制 kPa：VB6 从不设置单位，调试窗还能切成 inH2O（frmDebug.frm:632），
-                // 一旦单位不是 kPa，后续全部气动量都会错且无任何告警。
-                if (!await ActivePressure.SwitchUnitAsync(PressureUnit.KPa, ct))
-                    throw new InvalidOperationException(L("HwErrSwitchUnitKpaFailed", "Switch unit to kPa failed"));
+                try
+                {
+                    // 启动必须强制 kPa：VB6 从不设置单位，调试窗还能切成 inH2O（frmDebug.frm:632），
+                    // 一旦单位不是 kPa，后续全部气动量都会错且无任何告警。
+                    if (!await ActivePressure.SwitchUnitAsync(PressureUnit.KPa, ct))
+                        throw new InvalidOperationException(L("HwErrSwitchUnitKpaFailed", "Switch unit to kPa failed"));
+                }
+                catch
+                {
+                    // 握手失败不能把已经打开的串口留在手里：否则 IsConnected 仍为 true，
+                    // 健康监控误判在线不再重连，且该端口会被占用到重启，其他设备也无法使用。
+                    try { await ActivePressure.DisconnectAsync(); } catch { /* 清理失败不改写原始错误 */ }
+                    throw;
+                }
             }),
-            ("ZWD415", electricPort, () => ActiveElectric.ConnectAsync(electricPort, ct))
+            ("ZWD415", DeviceKind.Electric, electricPort, () => ActiveElectric.ConnectAsync(electricPort, ct))
         };
 
         if (includeTempHumi)
-            plan.Add(("BDSWL", tempHumiPort, () => ActiveTempHumi.ConnectAsync(tempHumiPort, ct)));
+            plan.Add(("BDSWL", DeviceKind.TempHumi, tempHumiPort, () => ActiveTempHumi.ConnectAsync(tempHumiPort, ct)));
         if (includePowerSupply)
-            plan.Add(("PSU", powerSupplyPort, () => ActivePowerSupply.ConnectAsync(powerSupplyPort, ct)));
+            plan.Add(("PSU", DeviceKind.PowerSupply, powerSupplyPort, () => ActivePowerSupply.ConnectAsync(powerSupplyPort, ct)));
         if (includeAcPowerSource)
-            plan.Add(("PA63000", acPowerSourcePort, () => ActiveAcPowerSource.ConnectAsync(acPowerSourcePort, ct)));
+            plan.Add(("PA63000", DeviceKind.AcPowerSource, acPowerSourcePort, () => ActiveAcPowerSource.ConnectAsync(acPowerSourcePort, ct)));
 
-        var pending = new List<(string Device, string Port, Func<Task> Connect)>();
+        var pending = new List<(string Device, DeviceKind Kind, string Port, Func<Task> Connect)>();
         if (UseMock)
         {
             pending.AddRange(plan);
         }
         else
         {
-            // 端口预检：空端口名 / 多设备配同一端口。
-            // 直接 Open 只会得到晦涩的 IO 异常，且重复的那个设备会静默离线，这里前置拦截并给出明确原因。
-            var owner = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            // 端口预检：空端口名 / 不兼容的多设备共口。
+            // 同一条 RS485 总线上允许 Modbus 从站共用端口（4I4D + ZWD415），其余重复端口前置拦截并给出明确原因；
+            // 直接 Open 只会得到晦涩的 IO 异常，且重复的那个设备会静默离线。
+            var owners = new Dictionary<string, List<(string Device, DeviceKind Kind, SerialConnectionParams Params)>>(
+                StringComparer.OrdinalIgnoreCase);
             foreach (var item in plan)
             {
                 var port = (item.Port ?? string.Empty).Trim();
@@ -175,17 +195,29 @@ public sealed class HardwareManager : IAsyncDisposable
                     errors.Add(() => F("HwErrPortNotConfigured", "{0}: Port not configured", item.Device));
                     continue;
                 }
-                if (owner.TryGetValue(port, out var first))
+
+                SerialConnectionParams parameters = GetRuntimeParam(item.Kind) with { PortName = port };
+                if (owners.TryGetValue(port, out var existing))
                 {
-                    errors.Add(() => F("HwErrPortDuplicate", "{0}({1}): Duplicate port with {2}, not connected", item.Device, port, first));
-                    continue;
+                    var conflict = existing.FirstOrDefault(owner =>
+                        !SerialPortSharing.CanShare(owner.Kind, owner.Params, item.Kind, parameters));
+                    if (conflict.Device != null)
+                    {
+                        errors.Add(() => F("HwErrPortDuplicate", "{0}({1}): Duplicate port with {2}, not connected", item.Device, port, conflict.Device));
+                        continue;
+                    }
+                    existing.Add((item.Device, item.Kind, parameters));
                 }
-                owner[port] = item.Device;
+                else
+                {
+                    owners[port] = new List<(string, DeviceKind, SerialConnectionParams)> { (item.Device, item.Kind, parameters) };
+                }
+
                 pending.Add(item);
             }
         }
 
-        foreach (var (device, port, connect) in pending)
+        foreach (var (device, _, port, connect) in pending)
             await TryConnectAsync(device, port, connect, errors);
 
         _connectionErrorBuilders.Clear();
@@ -222,14 +254,31 @@ public sealed class HardwareManager : IAsyncDisposable
 
     private void InitializeRuntimeParams(AppRuntimeSettings settings)
     {
-        _runtimeParams[DeviceKind.Io] = SerialConnectionParams.FromSettings(DeviceKind.Io, settings.Com4I4D);
-        _runtimeParams[DeviceKind.Pressure] = SerialConnectionParams.FromSettings(DeviceKind.Pressure, settings.Com218A);
-        _runtimeParams[DeviceKind.Electric] = SerialConnectionParams.FromSettings(DeviceKind.Electric, settings.ComZWD415);
-        _runtimeParams[DeviceKind.TempHumi] = SerialConnectionParams.FromSettings(DeviceKind.TempHumi, settings.ComDwsp);
-        _runtimeParams[DeviceKind.PowerSupply] = SerialConnectionParams.FromSettings(
+        _runtimeParams[DeviceKind.Io] = ResolveConnectionParams(DeviceKind.Io, settings.Com4I4D);
+        _runtimeParams[DeviceKind.Pressure] = ResolveConnectionParams(DeviceKind.Pressure, settings.Com218A);
+        _runtimeParams[DeviceKind.Electric] = ResolveConnectionParams(DeviceKind.Electric, settings.ComZWD415);
+        _runtimeParams[DeviceKind.TempHumi] = ResolveConnectionParams(DeviceKind.TempHumi, settings.ComDwsp);
+        _runtimeParams[DeviceKind.PowerSupply] = ResolveConnectionParams(
             DeviceKind.PowerSupply, settings.ComPowerSupply, settings.PowerSupplyProtocol);
-        _runtimeParams[DeviceKind.AcPowerSource] = SerialConnectionParams.FromSettings(
+        _runtimeParams[DeviceKind.AcPowerSource] = ResolveConnectionParams(
             DeviceKind.AcPowerSource, settings.ComAcPowerSource);
+    }
+
+    /// <summary>
+    /// 按仓库跟踪的通信参数解析设备串口参数；未配置该设备时回退驱动默认值。
+    /// 端口始终取传入的实时运行设置端口，保证设置页修改端口后立即生效。
+    /// </summary>
+    public SerialConnectionParams ResolveConnectionParams(
+        DeviceKind kind,
+        string port,
+        PowerSupplyProtocol protocol = PowerSupplyProtocol.ModbusRtu)
+    {
+        string trimmed = (port ?? string.Empty).Trim();
+        if (CommunicationConfig != null && CommunicationConfig.TryGet(kind, out DeviceSerialConfig? entry))
+        {
+            return entry.ToParams(kind, trimmed, kind == DeviceKind.PowerSupply ? protocol : null) with { PortName = trimmed };
+        }
+        return SerialConnectionParams.FromSettings(kind, trimmed, protocol);
     }
 
     private SerialConnectionParams GetRuntimeParam(DeviceKind device)
@@ -261,19 +310,38 @@ public sealed class HardwareManager : IAsyncDisposable
         AppRuntimeSettings settings,
         List<Func<string>>? errors = null)
     {
-        var claimed = new Dictionary<string, DeviceKind>(StringComparer.OrdinalIgnoreCase);
+        var claimed = new Dictionary<string, List<(DeviceKind Kind, SerialConnectionParams Params)>>(
+            StringComparer.OrdinalIgnoreCase);
         var applied = new List<string>();
         foreach (var hit in hits)
         {
             var port = hit.Parameters.PortName;
-            if (claimed.TryGetValue(port, out var owner))
+            if (claimed.TryGetValue(port, out var portOwners))
             {
-                errors?.Add(() => F("HwErrProbePortConflict", "{0}({1}): Detected port conflicts with {2}, not applied", hit.Device, port, owner));
-                FrameLogged?.Invoke($"AUTO_DETECT_CONFLICT[{hit.Device}]: {hit.Device}({port}): detected port conflicts with {owner}, not applied");
-                continue;
+                DeviceKind? conflictingKind = null;
+                foreach (var owner in portOwners)
+                {
+                    if (!SerialPortSharing.CanShare(owner.Kind, owner.Params, hit.Device, hit.Parameters))
+                    {
+                        conflictingKind = owner.Kind;
+                        break;
+                    }
+                }
+                if (conflictingKind.HasValue)
+                {
+                    // 同一端口上不兼容的设备（或 Modbus 从站地址冲突）不能同时应用。
+                    DeviceKind conflicting = conflictingKind.Value;
+                    errors?.Add(() => F("HwErrProbePortConflict", "{0}({1}): Detected port conflicts with {2}, not applied", hit.Device, port, conflicting));
+                    FrameLogged?.Invoke($"AUTO_DETECT_CONFLICT[{hit.Device}]: {hit.Device}({port}): detected port conflicts with {conflicting}, not applied");
+                    continue;
+                }
+                portOwners.Add((hit.Device, hit.Parameters));
+            }
+            else
+            {
+                claimed[port] = new List<(DeviceKind, SerialConnectionParams)> { (hit.Device, hit.Parameters) };
             }
 
-            claimed[port] = hit.Device;
             _runtimeParams[hit.Device] = hit.Parameters;
             SetSettingsPort(settings, hit.Device, port);
             // 自动探测命中的电源通讯模式回填，避免端口对了但模式仍不匹配
@@ -423,9 +491,17 @@ public sealed class HardwareManager : IAsyncDisposable
                         await TryConnectWithAutoDetectAsync(DeviceKind.Pressure, async () =>
                         {
                             await _realPressure.ConnectAsync(GetPort(DeviceKind.Pressure), ct);
-                            // 单位必须回到 kPa，否则气动量全部错且无告警
-                            if (!await _realPressure.SwitchUnitAsync(PressureUnit.KPa, ct))
-                                throw new InvalidOperationException(L("HwErrSwitchUnitKpaFailed", "Switch unit to kPa failed"));
+                            try
+                            {
+                                // 单位必须回到 kPa，否则气动量全部错且无告警
+                                if (!await _realPressure.SwitchUnitAsync(PressureUnit.KPa, ct))
+                                    throw new InvalidOperationException(L("HwErrSwitchUnitKpaFailed", "Switch unit to kPa failed"));
+                            }
+                            catch
+                            {
+                                try { await _realPressure.DisconnectAsync(); } catch { /* 清理失败不改写原始错误 */ }
+                                throw;
+                            }
                         }, ct);
                         break;
 

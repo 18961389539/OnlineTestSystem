@@ -260,6 +260,55 @@ public class SerialAutoDetectorTests
         Assert.Equal(4, fake.OpenCalls.Count); // 每台设备仅快路径打开一次，无全量扫描
     }
 
+    [Fact]
+    public async Task DetectPressure_RetriesWhenFirstQueryIsDropped()
+    {
+        // 现场 218A 刚打开端口后的首帧查询可能被丢弃，第二次查询才返回数据。
+        int calls = 0;
+        var fake = new FakeProbeChannel(
+            (_, _, _, _) => null,
+            (port, baud, stopBits, command) =>
+                port == "COM6" && baud == 9600 && stopBits == StopBits.Two && command == "PRESsure? 1"
+                && Interlocked.Increment(ref calls) >= 2
+                    ? "-0.061,kPa\r\n"
+                    : null);
+        var detector = new SerialDeviceDetector(() => new[] { "COM6" }, () => fake);
+
+        var hit = await detector.DetectAsync(
+            DeviceKind.Pressure,
+            SerialConnectionParams.FromSettings(DeviceKind.Pressure, "COM6"));
+
+        Assert.NotNull(hit);
+        Assert.Equal("COM6", hit!.Parameters.PortName);
+        Assert.Equal(2, calls);
+        Assert.Contains("0.061", hit.Summary);
+    }
+
+    [Fact]
+    public async Task DetectAll_AllowsCompatibleModbusSlavesOnSamePort()
+    {
+        // 4I4D（从站 1）与 ZWD415（从站 2）同接 COM2：线路参数一致、从站地址不同，应同时被识别。
+        var fake = new FakeProbeChannel((port, baud, stopBits, request) =>
+        {
+            if (port != "COM2" || baud != 9600 || stopBits != StopBits.One) return null;
+            return (request[0], request[1]) switch
+            {
+                (0x01, 0x01) => BuildIoResponse(0x01, 0x00),
+                (0x02, 0x03) => BuildElectricResponse(0x02, 220.5f, 1.25f, 275.6f, 0.99f),
+                _ => null
+            };
+        });
+        var detector = new SerialDeviceDetector(() => new[] { "COM2" }, () => fake);
+
+        var hits = await detector.DetectAllAsync(includeTempHumi: false);
+
+        Assert.Equal(2, hits.Count);
+        Assert.Contains(hits, h => h.Device == DeviceKind.Io && h.Parameters.PortName == "COM2"
+                                   && h.Parameters.SlaveAddress == 1);
+        Assert.Contains(hits, h => h.Device == DeviceKind.Electric && h.Parameters.PortName == "COM2"
+                                   && h.Parameters.SlaveAddress == 2);
+    }
+
     private static byte[] BuildIoResponse(byte slave, byte coils, byte[]? badCrc = null)
     {
         var frame = Crc16Helper.AppendModbusCrc(new[] { slave, (byte)0x01, (byte)0x01, coils });

@@ -41,6 +41,10 @@
     <None Update="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <!-- 通信参数由仓库跟踪（config/communication.json），构建时复制到输出目录供启动时同步。 -->
+    <None Include="..\..\config\communication.json" Link="communication.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <!-- license.json 是按机器签发的部署产物，不进仓库；本机开发时若放了 license 才复制到输出目录，
          洁净检出/发布产物不会携带开发机的授权文件。 -->
     <None Update="license.json" Condition="Exists('license.json')">

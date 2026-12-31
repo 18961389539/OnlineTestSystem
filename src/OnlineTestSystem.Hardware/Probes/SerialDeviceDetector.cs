@@ -10,8 +10,9 @@ namespace OnlineTestSystem.Hardware.Probes;
 /// 串口名称与参数自动探测器。
 ///
 /// 按「已配置/首选参数优先 → 常见波特率 → 从站地址」在可用 COM 口上发送只读探针，
-/// 用 CRC、帧结构、物理量范围三重校验识别 4 台设备的真实端口、波特率、停止位和从站地址。
-/// 同一端口命中一台设备即被认领，不会被第二台设备重复认领。
+/// 用 CRC、帧结构、物理量范围三重校验识别设备的真实端口、波特率、停止位和从站地址。
+/// 同一条总线上的多个兼容 Modbus 从站（线路参数一致、从站地址不同）可共用同一端口；
+/// 非 Modbus 设备或地址冲突仍按端口冲突拒绝。
 ///
 /// 安全约束：所有探针都是只读命令（FC01 / FC03 / SCPI 查询），
 /// 绝不写继电器线圈、绝不改压力表单位，探测过程对产线零副作用。
@@ -59,7 +60,7 @@ public sealed class SerialDeviceDetector
             foreach (var port in OrderedPorts(preferred?.PortName))
             {
                 ct.ThrowIfCancellationRequested();
-                var hit = await ScanPortAsync(port, new[] { device }, preferred, slaves, ct);
+                var hit = await ScanPortAsync(port, new[] { device }, preferred, slaves, existingOnPort: null, ct);
                 if (hit != null) return hit;
             }
         }
@@ -67,8 +68,9 @@ public sealed class SerialDeviceDetector
     }
 
     /// <summary>
-    /// 全量探测：先对每台设备用首选参数快连，然后对尚未识别的端口做参数扫描。
-    /// 命中的结果按设备去重，且一台设备命中的端口不再分配给其他设备。
+    /// 全量探测：先对每台设备用首选参数快连，然后对尚未识别的设备做参数扫描。
+    /// 命中的结果按设备去重；同一条 RS485 总线上兼容的 Modbus 从站可共用端口
+    /// （如 4I4D 与 ZWD415），其余设备仍按端口冲突拒绝。
     /// </summary>
     public async Task<IReadOnlyList<SerialProbeResult>> DetectAllAsync(
         IReadOnlyDictionary<DeviceKind, SerialConnectionParams>? preferred = null,
@@ -108,8 +110,6 @@ public sealed class SerialDeviceDetector
 
         if (found.Count == devices.Length) return results;
 
-        var claimed = new HashSet<string>(
-            results.Select(r => r.Parameters.PortName), StringComparer.OrdinalIgnoreCase);
         var hints = preferred?.Values
             .Where(p => !string.IsNullOrWhiteSpace(p.PortName))
             .Select(p => p.PortName)
@@ -119,29 +119,38 @@ public sealed class SerialDeviceDetector
             ? preferred.Values.First().SlaveAddress
             : null;
 
-        foreach (var slaves in SlavePasses(preferredSlave))
+        // 同一端口允许挂多个兼容的 Modbus 从站：按从站轮次反复扫描，
+        // 直到一整轮都没有新命中（通常两轮内完成：1 号从站轮 + 其余从站轮）。
+        var slavePasses = SlavePasses(preferredSlave).ToList();
+        bool progress = true;
+        while (progress && found.Count < devices.Length)
         {
-            foreach (var port in OrderedPorts(hints))
+            progress = false;
+            foreach (var slaves in slavePasses)
             {
+                foreach (var port in OrderedPorts(hints))
+                {
+                    if (found.Count == devices.Length) break;
+
+                    var remaining = devices.Where(d => !found.Contains(d)).ToArray();
+                    // 全量扫描时多台设备共用一次串口打开，只有剩单台时才套用它的首选参数排序。
+                    SerialConnectionParams? preferredForScan = remaining.Length == 1
+                                                               && preferred != null
+                                                               && preferred.TryGetValue(remaining[0], out var singlePreferred)
+                        ? singlePreferred
+                        : null;
+                    var existingOnPort = results
+                        .Where(r => string.Equals(r.Parameters.PortName, port, StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+                    var hit = await ScanPortAsync(port, remaining, preferredForScan, slaves, existingOnPort, ct);
+                    if (hit == null) continue;
+
+                    results.Add(hit);
+                    found.Add(hit.Device);
+                    progress = true;
+                }
                 if (found.Count == devices.Length) break;
-                if (claimed.Contains(port)) continue;
-
-                var remaining = devices.Where(d => !found.Contains(d)).ToArray();
-                // 全量扫描时多台设备共用一次串口打开，只有剩单台时才套用它的首选参数排序；
-                // 传字典会与 ScanPortAsync 的串口参数形参类型不符（HEAD 遗留编译错误）。
-                SerialConnectionParams? preferredForScan = remaining.Length == 1
-                                                           && preferred != null
-                                                           && preferred.TryGetValue(remaining[0], out var singlePreferred)
-                    ? singlePreferred
-                    : null;
-                var hit = await ScanPortAsync(port, remaining, preferredForScan, slaves, ct);
-                if (hit == null) continue;
-
-                results.Add(hit);
-                found.Add(hit.Device);
-                claimed.Add(port);
             }
-            if (found.Count == devices.Length) break;
         }
 
         return results;
@@ -177,6 +186,7 @@ public sealed class SerialDeviceDetector
         DeviceKind[] devices,
         SerialConnectionParams? preferred,
         IReadOnlyList<byte> slavePasses,
+        IReadOnlyList<SerialProbeResult>? existingOnPort,
         CancellationToken ct)
     {
         await using var channel = _channelFactory();
@@ -205,7 +215,7 @@ public sealed class SerialDeviceDetector
                             var candidate = new SerialConnectionParams(
                                 port, baud, StopBits: stopBits, SlaveAddress: slave);
                             var hit = await ProbeOnceAsync(channel, device, candidate, ct);
-                            if (hit != null) return hit;
+                            if (hit != null && IsCompatibleWithPort(existingOnPort, hit)) return hit;
                         }
                     }
                 }
@@ -234,6 +244,18 @@ public sealed class SerialDeviceDetector
             if (first != StopBits.Two)
                 yield return (StopBits.Two, new[] { DeviceKind.Pressure });
         }
+    }
+
+    /// <summary>与同端口已命中设备兼容才接受：同为 Modbus 从站、线路参数一致且从站地址不重复。</summary>
+    private static bool IsCompatibleWithPort(IReadOnlyList<SerialProbeResult>? existingOnPort, SerialProbeResult candidate)
+    {
+        if (existingOnPort == null || existingOnPort.Count == 0) return true;
+        foreach (var existing in existingOnPort)
+        {
+            if (!SerialPortSharing.CanShare(existing.Device, existing.Parameters, candidate.Device, candidate.Parameters))
+                return false;
+        }
+        return true;
     }
 
     private static async Task<SerialProbeResult?> ProbeOnceAsync(
@@ -335,6 +357,12 @@ public sealed class SerialDeviceDetector
         ISerialProbeChannel channel, SerialConnectionParams p, CancellationToken ct)
     {
         var raw = await channel.ProbeLineAsync("PRESsure? 1", LineTimeoutMs, ct);
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            // 现场 218A 刚打开端口后的首帧查询可能被丢弃（随后查询正常），
+            // 重发一次只读查询，避免把在线设备误判为不在线。
+            raw = await channel.ProbeLineAsync("PRESsure? 1", LineTimeoutMs, ct);
+        }
         if (string.IsNullOrWhiteSpace(raw)) return null;
         if (!raw.Contains("KPA", StringComparison.OrdinalIgnoreCase)) return null;
 

@@ -1,0 +1,59 @@
+{
+  "devices": {
+    "4I4D": {
+      "enabled": true,
+      "port": "COM2",
+      "baudRate": 9600,
+      "parity": "None",
+      "dataBits": 8,
+      "stopBits": "One",
+      "slaveAddress": 1
+    },
+    "ZWD415": {
+      "enabled": true,
+      "port": "COM2",
+      "baudRate": 9600,
+      "parity": "None",
+      "dataBits": 8,
+      "stopBits": "One",
+      "slaveAddress": 2
+    },
+    "218A": {
+      "enabled": true,
+      "port": "COM6",
+      "baudRate": 9600,
+      "parity": "None",
+      "dataBits": 8,
+      "stopBits": "Two",
+      "slaveAddress": 1
+    },
+    "BDSWL": {
+      "enabled": false,
+      "port": "COM4",
+      "baudRate": 9600,
+      "parity": "None",
+      "dataBits": 8,
+      "stopBits": "One",
+      "slaveAddress": 1
+    },
+    "PSU": {
+      "enabled": true,
+      "port": "COM5",
+      "baudRate": 9600,
+      "parity": "None",
+      "dataBits": 8,
+      "stopBits": "One",
+      "slaveAddress": 1,
+      "protocol": "ModbusRtu"
+    },
+    "PA63000": {
+      "enabled": true,
+      "port": "COM3",
+      "baudRate": 9600,
+      "parity": "None",
+      "dataBits": 8,
+      "stopBits": "One",
+      "slaveAddress": 1
+    }
+  }
+}
