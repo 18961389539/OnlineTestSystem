@@ -10,6 +10,7 @@ namespace OnlineTestSystem.Tests;
 /// 暂停监控、切换页面、退出程序都要等这一步；驱动死等串口应答时若没有超时，
 /// 整个停机流程会一起挂住，操作员只能断电或强杀进程。
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class TestEngineShutdownTests
 {
     [Fact]

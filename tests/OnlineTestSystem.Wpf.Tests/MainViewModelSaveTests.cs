@@ -965,18 +965,19 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
                     using var services = new ServiceCollection().BuildServiceProvider();
                     var mainWindow = new MainWindow(main, services);
-                    var debugWindow = new DeviceDebugWindow(debug);
-                    foreach (var window in new Window[] { mainWindow, debugWindow })
-                    {
-                        var content = (FrameworkElement)window.Content;
-                        content.Measure(new Size(1200, 800));
-                        content.Arrange(new Rect(0, 0, 1200, 800));
-                        content.UpdateLayout();
-                    }
+                    // 旧的独立调试窗口已移除，调试能力统一在设备调试页；这里验证调试页与主界面显示同一频率读数。
+                    var debugPage = new DeviceDebugPageView();
+                    debugPage.BindViewModel(debug);
+                    ((FrameworkElement)mainWindow.Content).Measure(new Size(1200, 800));
+                    ((FrameworkElement)mainWindow.Content).Arrange(new Rect(0, 0, 1200, 800));
+                    ((FrameworkElement)mainWindow.Content).UpdateLayout();
+                    debugPage.Measure(new Size(1200, 800));
+                    debugPage.Arrange(new Rect(0, 0, 1200, 800));
+                    debugPage.UpdateLayout();
 
                     var mainValue = Assert.Single(Descendants<TextBlock>((FrameworkElement)mainWindow.Content)
                         .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "RtFrequency"));
-                    var debugContent = (FrameworkElement)debugWindow.Content;
+                    var debugContent = debugPage;
                     var debugValue = Assert.Single(Descendants<TextBox>(debugContent)
                         .Where(t => BindingOperations.GetBinding(t, TextBox.TextProperty)?.Path.Path == "Frequency"));
                     Assert.Equal("50", mainValue.Text);

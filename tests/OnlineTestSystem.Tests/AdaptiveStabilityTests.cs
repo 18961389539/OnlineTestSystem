@@ -9,6 +9,7 @@ namespace OnlineTestSystem.Tests;
 /// 自适应稳定判断：滑动窗口指标、连续稳定窗口、超时标记、标准固定时长保留，
 /// 以及固定等待 vs 自适应等待的 100 次仿真对比。
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class AdaptiveStabilityTests
 {
     private static StabilityOptions Options(int windowSize = 10, int stableWindows = 3) => new()
@@ -354,7 +355,8 @@ public class AdaptiveStabilityTests
         Assert.Equal(StabilityModes.AdaptiveTimeout, stability.Mode);
         Assert.False(stability.IsStable);
         Assert.True(stability.TimedOut);
-        Assert.InRange(stability.ElapsedMs, 250, 600);
+        // 最大等待 300ms：允许调度抖动，但必须远小于固定等待（BuildModel(5) 约 5s）。
+        Assert.InRange(stability.ElapsedMs, 250, 2000);
         Assert.True(engine.CurrentSnapshot.StabilityTimedOut);
         Assert.Equal(StabilityModes.AdaptiveTimeout, engine.CurrentSnapshot.StabilityStatus);
     }

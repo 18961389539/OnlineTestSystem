@@ -292,12 +292,17 @@ public partial class App : Application
 
             splash.Close();
 
-            // 单机单用户模式：不再显示登录窗口，启动后直接进入主界面，
-            // 操作记录与测试记录统一归属固定的本机身份（LocalUser）。
+            // 主窗口构造耗时单独落日志：启动优化（功能页按需实例化）前后用真机数据对比。
+            var windowWatch = Stopwatch.StartNew();
             var mainWindow = new MainWindow(mainVm, new ServiceProviderViewFactory(Services));
+            long windowBuildMs = windowWatch.ElapsedMilliseconds;
             MainWindow = mainWindow;
             ShutdownMode = ShutdownMode.OnMainWindowClose;
+            windowWatch.Restart();
             mainWindow.Show();
+            Log.Information(
+                "Main window built in {BuildMs} ms and shown in {ShowMs} ms",
+                windowBuildMs, windowWatch.ElapsedMilliseconds);
 
             // 设备健康监控与后台维护：都不阻塞主界面
             Services.GetRequiredService<DeviceHealthMonitor>().Start();

@@ -11,6 +11,7 @@ namespace OnlineTestSystem.Tests;
 /// 自动探测器协议回归测试：用假通道注入真实帧应答，验证端口/波特率/停止位/从站识别、
 /// CRC 严格校验与端口认领去重，不依赖物理串口。
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class SerialAutoDetectorTests
 {
     [Fact]

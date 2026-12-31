@@ -14,6 +14,7 @@ namespace OnlineTestSystem.Tests;
 /// 原始数据有界队列验收：容量/溢出磁盘待处理、模拟后台 5/30/60 秒延迟、磁盘恢复自动继续、
 /// 重启恢复剩余任务、关闭识别未完成任务、Journal 失败兜底 spool 与明确保存异常提示。
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class RawDataBoundedQueueTests : IDisposable
 {
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"ots_rawqueue_{Guid.NewGuid():N}");

@@ -482,8 +482,7 @@
     <sys:String x:Key="LblFrom">从</sys:String>
     <sys:String x:Key="LblTo">至</sys:String>
 
-    <!-- DeviceDebugWindow -->
-    <sys:String x:Key="WinDebugTitle">硬件设备调试</sys:String>
+    <!-- Device debug page -->
     <sys:String x:Key="LblDeviceConnected">已连接</sys:String>
     <sys:String x:Key="LblDeviceDisconnected">未连接</sys:String>
     <sys:String x:Key="MsgDebugNeverRead">未读取</sys:String>

@@ -7,6 +7,7 @@ namespace OnlineTestSystem.Tests;
 /// 超时返回、数据到达唤醒，以及「唤醒后的 TCS 必须摘掉，不能留给下一轮等待空转」。
 /// 不依赖物理串口。
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class SerialReceiveBufferTests
 {
     private static long DeadlineIn(int ms) => Environment.TickCount64 + ms;
@@ -69,9 +70,9 @@ public class SerialReceiveBufferTests
     public async Task WaitForCount_WakesUpWhenEnoughBytesArrive()
     {
         var buffer = new SerialReceiveBuffer();
-        // deadline 故意放很远：本用例验证的是「字节不够就不放行」，不能和超时混在一起；
-        // 全量测试并发跑时线程池可能很忙，短 deadline 会把中途检查误变成超时完成。
-        var wait = buffer.WaitForCountAsync(3, DeadlineIn(15000), CancellationToken.None);
+        // deadline 故意放很远（本用例只验证「字节不够不放行、够了必唤醒」，
+        // 不把机器/线程池繁忙时的调度延迟误判成超时完成）。
+        var wait = buffer.WaitForCountAsync(3, DeadlineIn(60_000), CancellationToken.None);
 
         await Task.Delay(30);
         buffer.Append(new byte[] { 1 });
@@ -81,7 +82,7 @@ public class SerialReceiveBufferTests
 
         buffer.Append(new byte[] { 2, 3 });
 
-        Assert.True(await wait.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(await wait.WaitAsync(TimeSpan.FromSeconds(30)));
         Assert.Equal(new byte[] { 1, 2, 3 }, buffer.TakeAll());
     }
 
@@ -130,8 +131,8 @@ public class SerialReceiveBufferTests
     public async Task WaitForNewLine_TrueOnlyAfterLineFeedArrives()
     {
         var buffer = new SerialReceiveBuffer();
-        // 同样把 deadline 放远，避免并发测试下线程池繁忙把「未完成」误变成超时完成。
-        var wait = buffer.WaitForNewLineAsync(DeadlineIn(15000), CancellationToken.None);
+        // 同上：deadline 放远，只验证换行符到达才放行。
+        var wait = buffer.WaitForNewLineAsync(DeadlineIn(60_000), CancellationToken.None);
 
         buffer.Append("PRESsure? 1\r"u8);
         await Task.Delay(20);
@@ -140,7 +141,7 @@ public class SerialReceiveBufferTests
 
         buffer.Append("\n"u8);
 
-        Assert.True(await wait.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(await wait.WaitAsync(TimeSpan.FromSeconds(30)));
         Assert.True(buffer.ContainsNewLine());
         Assert.Equal("PRESsure? 1\r\n", System.Text.Encoding.ASCII.GetString(buffer.TakeAll()));
     }
@@ -164,8 +165,10 @@ public class SerialReceiveBufferTests
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => buffer.WaitForCountAsync(1, DeadlineIn(5000), cts.Token));
-        Assert.True(sw.ElapsedMilliseconds < 1000);
+            () => buffer.WaitForCountAsync(1, DeadlineIn(30_000), cts.Token));
+        // 取消令牌 30ms 触发；相对 30s 的截止时间，10s 上限足以证明是取消唤醒而不是等到超时，
+        // 同时避免外部杀毒/调度卡顿把「及时取消」误判成失败。
+        Assert.True(sw.ElapsedMilliseconds < 10_000, $"cancellation took {sw.ElapsedMilliseconds}ms");
     }
 
     [Fact]

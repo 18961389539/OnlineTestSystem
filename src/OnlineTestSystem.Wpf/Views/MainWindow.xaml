@@ -357,7 +357,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
 
-                    <Button Style="{StaticResource NavRailButtonStyle}"
+                    <Button x:Name="NavTestBenchButton" Style="{StaticResource NavRailButtonStyle}"
                             Tag="{Binding IsTestBenchPage}"
                             Click="OnNavTestBenchClick"
                             controls:ToolTipAssistant.Title="{DynamicResource NavTestBench}"
@@ -1786,51 +1786,35 @@
                 <!-- 2. 历史记录页 —— Visibility 绑在外层 Host 上：
                      页面自身会被赋 DataContext（业务 VM），若直接绑在页面上，绑定源会被替换而永久显示。 -->
                 <Grid x:Name="HistoryHost" Margin="14,10"
-                      Visibility="{Binding IsHistoryPage, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <pages:HistoryPageView x:Name="HistoryPage" />
-                </Grid>
+                      Visibility="{Binding IsHistoryPage, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                 <!-- 3. 机种配方页 -->
                 <Grid x:Name="ModelSettingsHost" Margin="14,10"
-                      Visibility="{Binding IsModelSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <pages:ModelSettingsPageView x:Name="ModelSettingsPage" />
-                </Grid>
+                      Visibility="{Binding IsModelSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                 <!-- 4. 校准页 -->
                 <Grid x:Name="CalibrationHost" Margin="14,10"
-                      Visibility="{Binding IsCalibrationPage, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <pages:CalibrationPageView x:Name="CalibrationPage" />
-                </Grid>
+                      Visibility="{Binding IsCalibrationPage, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                 <!-- 5. 设备调试页 -->
                 <Grid x:Name="DeviceDebugHost" Margin="14,10"
-                      Visibility="{Binding IsDeviceDebugPage, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <pages:DeviceDebugPageView x:Name="DeviceDebugPage" />
-                </Grid>
+                      Visibility="{Binding IsDeviceDebugPage, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                 <!-- 6. 系统设置页 -->
                 <Grid x:Name="SystemSettingsHost" Margin="14,10"
-                      Visibility="{Binding IsSystemSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <pages:SystemSettingsPageView x:Name="SystemSettingsPage" />
-                </Grid>
+                      Visibility="{Binding IsSystemSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                 <!-- 7. 设备运维页 -->
                 <Grid x:Name="DeviceOpsHost" Margin="14,10"
-                      Visibility="{Binding IsDeviceOpsPage, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <pages:DeviceOpsPageView x:Name="DeviceOpsPage" />
-                </Grid>
+                      Visibility="{Binding IsDeviceOpsPage, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                 <!-- 数据库维护中心 -->
                 <Grid x:Name="DatabaseMaintenanceHost" Margin="14,10"
-                      Visibility="{Binding IsDatabaseMaintenancePage, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <pages:DatabaseMaintenancePageView x:Name="DatabaseMaintenancePage" />
-                </Grid>
+                      Visibility="{Binding IsDatabaseMaintenancePage, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                 <!-- 8. 质量统计页 -->
                 <Grid x:Name="QualityHost" Margin="14,10"
-                      Visibility="{Binding IsQualityPage, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <pages:QualityStatsPageView x:Name="QualityPage" />
-                </Grid>
+                      Visibility="{Binding IsQualityPage, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                     <!-- 非阻塞轻提示 Toast 容器：放右下角，避免遮挡页头操作按钮 -->
                     <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalAlignment="Right" VerticalAlignment="Bottom"

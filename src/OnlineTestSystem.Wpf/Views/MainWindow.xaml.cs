@@ -18,6 +18,7 @@ using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.Shortcuts;
 using OnlineTestSystem.Wpf.ViewModels;
+using OnlineTestSystem.Wpf.Views.Pages;
 using Serilog;
 
 namespace OnlineTestSystem.Wpf.Views;
@@ -45,6 +46,30 @@ public partial class MainWindow : Window
     private DeviceOpsViewModel? _opsVm;
     private DatabaseMaintenanceViewModel? _databaseMaintenanceVm;
     private QualityStatsViewModel? _qualityVm;
+
+    // 功能页控件按首次导航实例化：冷启动只构建首屏测试台，其余 8 个页面首次切入时再构造。
+    private HistoryPageView? _historyPage;
+    private ModelSettingsPageView? _modelSettingsPage;
+    private CalibrationPageView? _calibrationPage;
+    private DeviceDebugPageView? _deviceDebugPage;
+    private SystemSettingsPageView? _systemSettingsPage;
+    private DeviceOpsPageView? _deviceOpsPage;
+    private DatabaseMaintenancePageView? _databaseMaintenancePage;
+    private QualityStatsPageView? _qualityPage;
+
+    /// <summary>
+    /// 取得（必要时创建）功能页控件并挂到对应 Host。Host 的 Visibility 已绑定 IsXxxPage，
+    /// 页面自身只负责内容；首次进入某页时才构造，避免启动时一次性解析/构建全部页面。
+    /// </summary>
+    private static T EnsurePage<T>(Grid host, ref T? page) where T : UserControl, new()
+    {
+        if (page == null)
+        {
+            page = new T();
+            host.Children.Add(page);
+        }
+        return page;
+    }
 
     /// <summary>
     /// 兼容重载：老调用方（以及现有测试）传容器即可，内部包装成 <see cref="IViewFactory"/>。
@@ -653,9 +678,9 @@ public partial class MainWindow : Window
     /// <summary>当前页是否需要在定位前做前置动作（切类别）——目前只有系统设置需要。</summary>
     private ISectionFocusHost? CurrentSectionHost() => _vm.CurrentPage switch
     {
-        WorkbenchPage.ModelSettings => ModelSettingsPage as ISectionFocusHost,
-        WorkbenchPage.Calibration => CalibrationPage as ISectionFocusHost,
-        WorkbenchPage.SystemSettings => SystemSettingsPage as ISectionFocusHost,
+        WorkbenchPage.ModelSettings => _modelSettingsPage as ISectionFocusHost,
+        WorkbenchPage.Calibration => _calibrationPage as ISectionFocusHost,
+        WorkbenchPage.SystemSettings => _systemSettingsPage as ISectionFocusHost,
         WorkbenchPage.TestBench => null,
         _ => null
     };
@@ -712,21 +737,23 @@ public partial class MainWindow : Window
         {
             case WorkbenchPage.History:
                 _historyVm ??= _views.History;
-                HistoryPage.DataContext = _historyVm;
+                EnsurePage(HistoryHost, ref _historyPage).DataContext = _historyVm;
                 break;
 
             case WorkbenchPage.ModelSettings:
                 await EnsureModelSettingsLoadedAsync();
-                ModelSettingsPage.DataContext = _modelSettingsVm;
+                var modelSettingsPage = EnsurePage(ModelSettingsHost, ref _modelSettingsPage);
+                modelSettingsPage.DataContext = _modelSettingsVm;
                 // 走降级路径：配方被拒时只弹顶部告警条 + 暂停生产，不把异常抛进 async void 处理器
-                ModelSettingsPage.OnModelSettingsCommittedAsync = () => _vm.TryReloadConfigurationAsync();
+                modelSettingsPage.OnModelSettingsCommittedAsync = () => _vm.TryReloadConfigurationAsync();
                 break;
 
             case WorkbenchPage.SystemSettings:
                 await EnsureSystemSettingsLoadedAsync();
-                SystemSettingsPage.DataContext = _systemSettingsVm;
-                SystemSettingsPage.ToggleThemeRequested = RequestThemeChangeAsync;
-                SystemSettingsPage.OnSettingsSavedAsync = async () =>
+                var systemSettingsPage = EnsurePage(SystemSettingsHost, ref _systemSettingsPage);
+                systemSettingsPage.DataContext = _systemSettingsVm;
+                systemSettingsPage.ToggleThemeRequested = RequestThemeChangeAsync;
+                systemSettingsPage.OnSettingsSavedAsync = async () =>
                 {
                     await _vm.TryReloadConfigurationAsync();
                     if (_modelSettingsVm != null) await _modelSettingsVm.LoadAsync();
@@ -740,7 +767,7 @@ public partial class MainWindow : Window
 
             case WorkbenchPage.Calibration:
                 _calibVm ??= _views.Calibration;
-                CalibrationPage.BindViewModel(_calibVm);
+                EnsurePage(CalibrationHost, ref _calibrationPage).BindViewModel(_calibVm);
                 double.TryParse(_vm.RtVoltage, out double liveV);
                 await _calibVm.LoadAsync(liveV, _vm.ActiveModel.RotateVol);
                 // 试算预览用"最近一次全开步骤的原始读数"；没测过就传 null，界面会说明原因
@@ -749,21 +776,21 @@ public partial class MainWindow : Window
 
             case WorkbenchPage.DeviceDebug:
                 _debugVm ??= _views.DeviceDebug;
-                DeviceDebugPage.BindViewModel(_debugVm);
+                EnsurePage(DeviceDebugHost, ref _deviceDebugPage).BindViewModel(_debugVm);
                 await _debugVm.InitializeAsync();
                 break;
 
             case WorkbenchPage.DeviceOps:
                 // 运维页不暂停监控：它本身就在看设备健康
                 _opsVm ??= _views.DeviceOps;
-                DeviceOpsPage.Bind(_opsVm);
+                EnsurePage(DeviceOpsHost, ref _deviceOpsPage).Bind(_opsVm);
                 await _opsVm.ActivateAsync();
                 break;
 
             case WorkbenchPage.DatabaseMaintenance:
                 // 维护中心只读库/文件，不接管硬件；测试中由各命令自行拒绝执行。
                 _databaseMaintenanceVm ??= _views.DatabaseMaintenance;
-                DatabaseMaintenancePage.Bind(_databaseMaintenanceVm);
+                EnsurePage(DatabaseMaintenanceHost, ref _databaseMaintenancePage).Bind(_databaseMaintenanceVm);
                 await _databaseMaintenanceVm.ActivateAsync();
                 break;
 
@@ -771,7 +798,7 @@ public partial class MainWindow : Window
                 // 质量统计只读库，不占硬件，也不需要暂停监控
                 _qualityVm ??= _views.QualityStats;
                 _qualityVm.DrilldownRequested = OpenQualityDrilldownAsync;
-                QualityPage.Bind(_qualityVm);
+                EnsurePage(QualityHost, ref _qualityPage).Bind(_qualityVm);
                 await _qualityVm.ActivateAsync();
                 break;
         }
@@ -904,7 +931,8 @@ public partial class MainWindow : Window
         if (isModelPage)
         {
             if (_modelSettingsVm == null) return false;
-            if (!ModelSettingsPage.EnsureInputsValidForSave(out var message))
+            var modelSettingsPage = EnsurePage(ModelSettingsHost, ref _modelSettingsPage);
+            if (!modelSettingsPage.EnsureInputsValidForSave(out var message))
             {
                 UiNotifier.ShowDialog(this, message, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;

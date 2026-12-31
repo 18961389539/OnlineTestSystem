@@ -482,8 +482,7 @@
     <sys:String x:Key="LblFrom">From</sys:String>
     <sys:String x:Key="LblTo">To</sys:String>
 
-    <!-- DeviceDebugWindow -->
-    <sys:String x:Key="WinDebugTitle">Device Debug</sys:String>
+    <!-- Device debug page -->
     <sys:String x:Key="LblDeviceConnected">Connected</sys:String>
     <sys:String x:Key="LblDeviceDisconnected">Disconnected</sys:String>
     <sys:String x:Key="MsgDebugNeverRead">Not read</sys:String>

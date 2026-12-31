@@ -11,6 +11,7 @@ namespace OnlineTestSystem.Tests;
 /// 待机监控按运行状态调整轮询频率：状态周期、环境慢刷新、通信退避与恢复、
 /// 错误日志合并、无变化不重复通知、页面隐藏暂停非必要显示。
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class MonitorPollingTests
 {
     [Fact]

@@ -9,6 +9,7 @@ namespace OnlineTestSystem.Tests;
 /// 切断供电并发布 <see cref="TestPhase.WaitingNgConfirm"/>；操作员确认「结束判 NG」或
 /// 「继续剩余步骤」后才继续后续流程。
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class NgHoldTests
 {
     // 并行测试负载下后台序列线程可能被拖慢；超时只防挂死，不放宽任何业务断言。

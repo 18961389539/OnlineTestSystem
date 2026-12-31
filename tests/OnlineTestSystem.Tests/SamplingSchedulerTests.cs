@@ -7,6 +7,7 @@ namespace OnlineTestSystem.Tests;
 /// 采样周期调度器：验证起始间隔补偿、超时不追赶、禁止重叠、取消、应答后静默保护与统计指标。
 /// 使用虚拟 TimeProvider，避免依赖 Windows 15.6ms 定时器抖动。
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class SamplingSchedulerTests
 {
     [Fact]

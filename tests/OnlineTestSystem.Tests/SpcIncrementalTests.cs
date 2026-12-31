@@ -11,6 +11,7 @@ namespace OnlineTestSystem.Tests;
 /// SPC 质量预警增量计算验收：轻量投影、增量更新与全量结果一致、
 /// 自动重建触发条件、缓存损坏恢复，以及 2 万条历史下的增量性能。
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class SpcIncrementalTests : IDisposable
 {
     private const string ModelName = "SPC-INC";

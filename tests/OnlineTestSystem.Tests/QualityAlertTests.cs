@@ -10,6 +10,7 @@ namespace OnlineTestSystem.Tests;
 /// 主动质量预警引擎（SPC X-MR 判异）的落库与处置闭环测试。
 /// 与 QualityStatisticsTests 用同一份规格快照夹具，保证控制图口径与过程能力表一致。
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class QualityAlertTests : IDisposable
 {
     private const string ModelName = "QA-ALERT";
