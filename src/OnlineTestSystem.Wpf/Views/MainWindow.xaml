@@ -617,8 +617,11 @@
                         </Border>
                     </StackPanel>
 
+                    <!-- 主测试台不再整页滚动：VerticalScrollBarVisibility=Disabled 让三栏拿到有限的视口高度，
+                         中栏测量区在空间不足时只滚动自身、底部「总判定」判定条始终固定可见；
+                         左栏步骤轨、中栏测量行各自在栏内滚动，右栏波形随剩余高度伸缩。 -->
                     <ScrollViewer x:Name="MainContentScrollViewer" Grid.Row="1"
-                                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"
                                   CanContentScroll="False">
                     <Grid Margin="16,10,16,10" MinWidth="900" MinHeight="460">
                         <Grid.ColumnDefinitions>
@@ -882,7 +885,7 @@
                                 </StackPanel>
 
                                 <!-- 当前动作：原顶部大卡压缩进左轨，仍用 OperatorActionTone 驱动语义色 -->
-                                <Border Grid.Row="1" Padding="11,10" BorderThickness="1" Margin="0,0,0,10"
+                                <Border x:Name="OperatorActionCard" Grid.Row="1" Padding="11,10" BorderThickness="1" Margin="0,0,0,10"
                                         CornerRadius="{StaticResource Radius.Md}"
                                         controls:SectionHighlighter.Key="{x:Static services:SectionKeys.BenchAction}"
                                         AutomationProperties.Name="{Binding OperatorActionTitle}"
@@ -1273,8 +1276,8 @@
                                     </Grid>
                                 </ScrollViewer>
 
-                                <!-- 判定条：横置在中栏底部，视线正中，宽而不挤 -->
-                                <Border Grid.Row="2" CornerRadius="{StaticResource Radius.Lg}" BorderThickness="2"
+                                <!-- 判定条：横置在中栏底部，视线正中，宽而不挤；中栏有限高度时固定在底部，不随测量行滚走 -->
+                                <Border x:Name="VerdictBar" Grid.Row="2" CornerRadius="{StaticResource Radius.Lg}" BorderThickness="2"
                                         Padding="14,10" Margin="0,12,0,0" MinHeight="96">
                                     <Border.Style>
                                         <Style TargetType="Border">
