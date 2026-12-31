@@ -223,6 +223,14 @@ public partial class ModelSettingsViewModel : ObservableObject
     public string EstimatedTestDurationText =>
         Loc.F("ModelEstimatedDuration", "Est. cycle time: {0}s", EstimatedTestDurationSeconds);
 
+    /// <summary>步骤卡标题旁的规模摘要：总步数 / 启用步数 / 参与判定项数。</summary>
+    public string StepScaleText => Loc.F(
+        "ModelStepScale",
+        "{0} steps · {1} enabled · {2} judged",
+        StepRows.Count,
+        StepRows.Count(r => r.IsEnabled),
+        StepRows.Sum(r => r.JudgeCount));
+
     // ── 风量单位：L/s、m³/min、CFM（美标）──────────────────────────────
     [ObservableProperty] private FlowUnit _flowUnit = FlowUnit.LiterPerSecond;
 
@@ -583,6 +591,7 @@ public partial class ModelSettingsViewModel : ObservableObject
                 nameof(UnitIsLiterPerSec) or nameof(UnitIsCfm) or
                 nameof(Standard) or nameof(StandardMethodText) or nameof(VacuumUnitLabel) or
                 nameof(EstimatedTestDurationSeconds) or nameof(EstimatedTestDurationText) or
+                nameof(StepScaleText) or
                 // 折叠区的展开/收起与"是否自定义"只是展示态：点一下折叠就标脏的话，
                 // 保存按钮会凭空空亮，还会把「选用」锁住（CanActivate 要求 !IsDirty）。
                 nameof(IsCaliberExpanded) or nameof(HasCustomCaliber) or
@@ -860,6 +869,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(ActivateBlockedReason));
         OnPropertyChanged(nameof(ActivateToolTipDetail));
         OnPropertyChanged(nameof(EstimatedTestDurationText));
+        OnPropertyChanged(nameof(StepScaleText));
         OnPropertyChanged(nameof(PostSaveActivateHintText));
         OnPropertyChanged(nameof(StepGridHintText));
         OnPropertyChanged(nameof(StepToolsToggleText));

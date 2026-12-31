@@ -95,5 +95,21 @@
                 </Style>
             </Rectangle.Style>
         </Rectangle>
+
+        <!-- 键盘焦点在 L/H 任一输入框时亮一圈蓝框，密集录入时明确当前格。 -->
+        <Rectangle Margin="1" RadiusX="3" RadiusY="3"
+                   Stroke="{DynamicResource Brush.Info}" StrokeThickness="1.5"
+                   IsHitTestVisible="False">
+            <Rectangle.Style>
+                <Style TargetType="Rectangle">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsKeyboardFocusWithin, ElementName=Root}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Rectangle.Style>
+        </Rectangle>
     </Grid>
 </UserControl>

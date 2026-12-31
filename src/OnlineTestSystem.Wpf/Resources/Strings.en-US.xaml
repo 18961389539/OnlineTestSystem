@@ -2279,6 +2279,12 @@ Open file now?</sys:String>
     <sys:String x:Key="BarcodeDialogHint">Scan or type the barcode and press Enter to confirm, or press Esc to discard saving this record.</sys:String>
     <sys:String x:Key="ModelEstimatedDuration">Est. cycle time: {0}s</sys:String>
     <sys:String x:Key="TipModelEstimatedDuration">Total configured duration of enabled test steps (excluding handling time).</sys:String>
+    <sys:String x:Key="ModelStepScale">{0} steps · {1} enabled · {2} judged</sys:String>
+    <sys:String x:Key="StepGroupSteps">Step definition</sys:String>
+    <sys:String x:Key="StepGroupTiming">Time / hole</sys:String>
+    <sys:String x:Key="StepGroupInput">Input power / current</sys:String>
+    <sys:String x:Key="StepGroupFlowVac">Air flow / vacuum</sys:String>
+    <sys:String x:Key="StepGroupInlet">Inlet power / efficiency</sys:String>
     <sys:String x:Key="MsgRecipeFieldInvalid">Check '{0}': fix the highlighted numeric field before continuing.</sys:String>
     <sys:String x:Key="MsgHistoryNoMatchesWithFilters">No matching records. Active filters: {0}</sys:String>
     <sys:String x:Key="MsgHistoryClearTimeAndRequery">Requery without date limit</sys:String>

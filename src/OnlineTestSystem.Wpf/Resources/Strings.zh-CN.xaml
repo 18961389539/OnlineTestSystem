@@ -2279,6 +2279,12 @@
     <sys:String x:Key="BarcodeDialogHint">扫描或输入条码后按 Enter 确认，按 Esc 可选择放弃保存本条记录。</sys:String>
     <sys:String x:Key="ModelEstimatedDuration">预计单台耗时：{0} s</sys:String>
     <sys:String x:Key="TipModelEstimatedDuration">当前已启用测试步骤的理论稳定采样总时长（不含上下料时间）。</sys:String>
+    <sys:String x:Key="ModelStepScale">{0} 步 · 启用 {1} · 判定 {2} 项</sys:String>
+    <sys:String x:Key="StepGroupSteps">步骤定义</sys:String>
+    <sys:String x:Key="StepGroupTiming">时长 / 孔径</sys:String>
+    <sys:String x:Key="StepGroupInput">输入功率 / 电流</sys:String>
+    <sys:String x:Key="StepGroupFlowVac">风量 / 真空</sys:String>
+    <sys:String x:Key="StepGroupInlet">进风功率 / 效率</sys:String>
     <sys:String x:Key="MsgRecipeFieldInvalid">请检查「{0}」：修正高亮的数值输入后再继续。</sys:String>
     <sys:String x:Key="MsgHistoryNoMatchesWithFilters">未找到符合条件的记录。当前筛选：{0}</sys:String>
     <sys:String x:Key="MsgHistoryClearTimeAndRequery">不限时间重查</sys:String>

@@ -2273,6 +2273,12 @@
     <sys:String x:Key="BarcodeDialogHint">Barcode scannen oder eingeben und mit Enter bestätigen, oder Esc zum Verwerfen.</sys:String>
     <sys:String x:Key="ModelEstimatedDuration">Gesch. Zykluszeit: {0} s</sys:String>
     <sys:String x:Key="TipModelEstimatedDuration">Gesamtdauer der aktivierten Testschritte (ohne Handhabungszeit).</sys:String>
+    <sys:String x:Key="ModelStepScale">{0} Schritte · {1} aktiv · {2} bewertet</sys:String>
+    <sys:String x:Key="StepGroupSteps">Schrittdefinition</sys:String>
+    <sys:String x:Key="StepGroupTiming">Zeit / Bohrung</sys:String>
+    <sys:String x:Key="StepGroupInput">Eingangsleistung / Strom</sys:String>
+    <sys:String x:Key="StepGroupFlowVac">Volumenstrom / Vakuum</sys:String>
+    <sys:String x:Key="StepGroupInlet">Einlassleistung / Effizienz</sys:String>
     <sys:String x:Key="MsgRecipeFieldInvalid">Bitte „{0}“ prüfen: hervorgehobenes Zahlenfeld korrigieren.</sys:String>
     <sys:String x:Key="MsgHistoryNoMatchesWithFilters">Keine passenden Datensätze. Aktive Filter: {0}</sys:String>
     <sys:String x:Key="MsgHistoryClearTimeAndRequery">Ohne Zeitlimit abfragen</sys:String>

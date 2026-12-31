@@ -46,6 +46,22 @@
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextDisabled}" />
             <Setter Property="HorizontalAlignment" Value="Center" />
         </Style>
+        <!-- 表格 / 矩阵分段切换：复用 ChipToggleStyle 的选中态，两枚并排 -->
+        <Style x:Key="SegmentedViewToggle" TargetType="RadioButton" BasedOn="{StaticResource ChipToggleStyle}">
+            <Setter Property="GroupName" Value="StepViewMode" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="12,0" />
+        </Style>
+        <!-- 步骤表格中的独立数值输入框：聚焦时强调边框 -->
+        <Style x:Key="StepCellTextBox" TargetType="TextBox">
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+            <Style.Triggers>
+                <Trigger Property="IsFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Info}" />
+                    <Setter Property="BorderThickness" Value="1.5" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="RecipeItem" TargetType="ListBoxItem">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Padding" Value="0" />
@@ -1045,25 +1061,168 @@
                     <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,10"
                             controls:SectionHighlighter.Key="{x:Static services:SectionKeys.ModelSteps}">
                         <StackPanel>
-                            <DockPanel Margin="0,0,0,3">
+                            <DockPanel Margin="0,0,0,6">
+                                <!-- 分段视图切换：表格适合批量录入，矩阵适合横向对照 -->
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                                            Margin="0,0,10,0">
+                                    <RadioButton Style="{StaticResource SegmentedViewToggle}"
+                                                 Content="{DynamicResource LblTableView}"
+                                                 IsChecked="{Binding IsTableView}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblTableView}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipTableView}" />
+                                    <RadioButton Style="{StaticResource SegmentedViewToggle}"
+                                                 Content="{DynamicResource LblMatrixView}"
+                                                 IsChecked="{Binding IsMatrixView}" Margin="6,0,0,0"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblMatrixView}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipMatrixView}" />
+                                </StackPanel>
                                 <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.InfoSurface}"
                                         BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
-                                        CornerRadius="{StaticResource Radius.Sm}" Padding="8,2" VerticalAlignment="Center">
+                                        CornerRadius="{StaticResource Radius.Sm}" Padding="8,2" VerticalAlignment="Center"
+                                        Margin="0,0,8,0">
                                     <TextBlock Text="{Binding EstimatedTestDurationText}"
                                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.InfoTextAlt}" />
                                 </Border>
-                                <!-- 只保留一个视图开关：勾选看指标矩阵，取消回到表格（批量录入仍走表格）。 -->
-                                <CheckBox DockPanel.Dock="Right" Content="{DynamicResource LblMatrixView}"
-                                          IsChecked="{Binding IsMatrixView}"
-                                          VerticalAlignment="Center" Margin="0,0,10,0"
-                                          controls:ToolTipAssistant.Title="{DynamicResource LblMatrixView}"
-                                          controls:ToolTipAssistant.Detail="{DynamicResource TipMatrixView}" />
+                                <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.SurfaceMuted}"
+                                        BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                        CornerRadius="{StaticResource Radius.Sm}" Padding="8,2" VerticalAlignment="Center"
+                                        Margin="0,0,6,0">
+                                    <TextBlock Text="{Binding StepScaleText}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextSecondary}" />
+                                </Border>
                                 <TextBlock Text="{DynamicResource GrpStepLimits}" Style="{StaticResource CardTitle}"
                                            Margin="0" VerticalAlignment="Center" />
                             </DockPanel>
-                            <!-- 辅助区（说明 / 执行顺序 / 预演 / 历史 / 参考 / 对比 / 限值复制）
-                                 默认折叠，纵向空间优先留给表格或矩阵；这是查看偏好，不写入配方。 -->
+
+                            <!-- 高频工具常驻：不必先展开辅助区才能打开预演 / 历史 / 参考 / 对比 -->
+                            <WrapPanel Margin="0,0,0,6">
+                                <Button Content="{Binding PlanToggleText}"
+                                        Style="{StaticResource HeaderPillButton}"
+                                        Height="24" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Command="{Binding TogglePlanPreviewCommand}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewPlan}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewPlan}" />
+                                <Button Content="{DynamicResource BtnRecipeHistory}"
+                                        Style="{StaticResource HeaderPillButton}"
+                                        Height="24" Padding="10,0" Margin="8,0,0,0"
+                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Visibility="{Binding CanViewRecipeHistory, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        Click="OnOpenHistoryClick"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnRecipeHistory}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipRecipeHistory}" />
+                                <Button Content="{DynamicResource BtnReferenceData}"
+                                        Style="{StaticResource HeaderPillButton}"
+                                        Height="24" Padding="10,0" Margin="8,0,0,0"
+                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Visibility="{Binding CanUseReferenceData, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        Click="OnOpenReferenceClick"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnReferenceData}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipReferenceData}" />
+                                <Button Content="{DynamicResource BtnCompareRecipes}"
+                                        Style="{StaticResource HeaderPillButton}"
+                                        Height="24" Padding="10,0" Margin="8,0,0,0"
+                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Visibility="{Binding CanCompareRecipes, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        Click="OnCompareRecipesClick"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnCompareRecipes}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCompareRecipes}" />
+                                <TextBlock Text="{Binding PlanSummaryText}" Margin="10,0,0,0"
+                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           VerticalAlignment="Center" />
+                            </WrapPanel>
+
+                            <!-- 预演执行计划：只读展示「机器会按什么顺序、什么气路跑」，
+                                 不切气缸、不采样、不产生记录；独立于辅助区折叠。 -->
+                            <Border Visibility="{Binding ShowPlanPreview, Converter={StaticResource BoolToVisibilityConverter}}"
+                                    Background="{DynamicResource Brush.Surface}"
+                                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Sm}" Padding="10,8" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <Grid Height="22">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="30" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="140" />
+                                            <ColumnDefinition Width="64" />
+                                            <ColumnDefinition Width="64" />
+                                            <ColumnDefinition Width="96" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="#" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource ColTestItem}" Style="{StaticResource StepHeader}" />
+                                        <TextBlock Grid.Column="2" Text="{DynamicResource PlanColChannels}" Style="{StaticResource StepHeader}" />
+                                        <TextBlock Grid.Column="3" Text="{DynamicResource ColTestDuration}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
+                                        <TextBlock Grid.Column="4" Text="{DynamicResource ColHoleSize}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
+                                        <TextBlock Grid.Column="5" Text="{DynamicResource ColJudgeCount}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
+                                    </Grid>
+
+                                    <ItemsControl ItemsSource="{Binding PlanSteps}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Height="24">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="30" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="140" />
+                                                        <ColumnDefinition Width="64" />
+                                                        <ColumnDefinition Width="64" />
+                                                        <ColumnDefinition Width="96" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="16" Height="16" CornerRadius="8"
+                                                            Background="{DynamicResource Brush.AccentDeep}"
+                                                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Order}" FontSize="9" FontWeight="Bold"
+                                                                   Foreground="{DynamicResource Brush.Surface}"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
+                                                               FontSize="{DynamicResource FontSize.Caption}"
+                                                               Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding Channels}" VerticalAlignment="Center"
+                                                               FontSize="{DynamicResource FontSize.Caption}"
+                                                               FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                               Foreground="{DynamicResource Brush.TextSecondary}" />
+                                                    <TextBlock Grid.Column="3" Text="{Binding Duration}" VerticalAlignment="Center"
+                                                               FontSize="{DynamicResource FontSize.Caption}"
+                                                               FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                               Foreground="{DynamicResource Brush.TextPrimary}"
+                                                               HorizontalAlignment="Center" />
+                                                    <TextBlock Grid.Column="4" Text="{Binding Hole}" VerticalAlignment="Center"
+                                                               FontSize="{DynamicResource FontSize.Caption}"
+                                                               FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                               Foreground="{DynamicResource Brush.TextPrimary}"
+                                                               HorizontalAlignment="Center" />
+                                                    <TextBlock Grid.Column="5" Text="{Binding Judges}" VerticalAlignment="Center"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                                               HorizontalAlignment="Center" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <TextBlock Text="{Binding PlanSkippedText}" Margin="0,6,0,0"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextDisabled}"
+                                               Visibility="{Binding HasSkippedSteps, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <TextBlock Text="{DynamicResource PlanDryRunHint}" Margin="0,4,0,0"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 表格 / 矩阵与辅助区抽屉叠放：展开抽屉不把表格向下推 -->
+                            <Grid>
+                            <!-- 辅助区抽屉（说明 / 执行顺序 / 限值复制），默认折叠，查看偏好不写入配方 -->
+                            <Border Panel.ZIndex="5" VerticalAlignment="Top" HorizontalAlignment="Stretch"
+                                    MaxHeight="380" Margin="0,0,4,0" Padding="12"
+                                    Background="{DynamicResource Brush.Surface}"
+                                    BorderBrush="{DynamicResource Brush.DividerStrong}" BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Md}"
+                                    Visibility="{Binding ShowStepTools, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel x:Name="StepToolsPanel"
                                         Visibility="{Binding ShowStepTools, Converter={StaticResource BoolToVisibilityConverter}}">
                                 <TextBlock Text="{DynamicResource ModelStepLimitsHint}"
@@ -1147,123 +1306,11 @@
                                     </DockPanel>
                                 </Border>
 
-                                <!-- 预演执行计划：只读展示「机器会按什么顺序、什么气路跑」，
-                                     不切气缸、不采样、不产生记录。顺序/时长/孔板/通道与引擎共用映射。 -->
-                                <DockPanel Margin="0,0,0,6">
-                                    <Button DockPanel.Dock="Left" Content="{Binding PlanToggleText}"
-                                            Style="{StaticResource HeaderPillButton}"
-                                            Height="24" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                            Command="{Binding TogglePlanPreviewCommand}"
-                                            controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewPlan}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewPlan}" />
-                                    <!-- 历史版本：查看所有角色可用；载入编辑区在弹窗内再过管理员门禁。 -->
-                                    <Button DockPanel.Dock="Left" Content="{DynamicResource BtnRecipeHistory}"
-                                            Style="{StaticResource HeaderPillButton}"
-                                            Height="24" Padding="10,0" Margin="8,0,0,0"
-                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                            Visibility="{Binding CanViewRecipeHistory, Converter={StaticResource BoolToVisibilityConverter}}"
-                                            Click="OnOpenHistoryClick"
-                                            controls:ToolTipAssistant.Title="{DynamicResource BtnRecipeHistory}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipRecipeHistory}" />
-                                    <Button DockPanel.Dock="Left" Content="{DynamicResource BtnReferenceData}"
-                                            Style="{StaticResource HeaderPillButton}"
-                                            Height="24" Padding="10,0" Margin="8,0,0,0"
-                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                            Visibility="{Binding CanUseReferenceData, Converter={StaticResource BoolToVisibilityConverter}}"
-                                            Click="OnOpenReferenceClick"
-                                            controls:ToolTipAssistant.Title="{DynamicResource BtnReferenceData}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipReferenceData}" />
-                                    <Button DockPanel.Dock="Left" Content="{DynamicResource BtnCompareRecipes}"
-                                            Style="{StaticResource HeaderPillButton}"
-                                            Height="24" Padding="10,0" Margin="8,0,0,0"
-                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                            Visibility="{Binding CanCompareRecipes, Converter={StaticResource BoolToVisibilityConverter}}"
-                                            Click="OnCompareRecipesClick"
-                                            controls:ToolTipAssistant.Title="{DynamicResource BtnCompareRecipes}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipCompareRecipes}" />
-                                    <TextBlock Text="{Binding PlanSummaryText}" Margin="10,0,0,0"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}"
-                                               VerticalAlignment="Center" />
-                                </DockPanel>
-
-                                <Border Visibility="{Binding ShowPlanPreview, Converter={StaticResource BoolToVisibilityConverter}}"
-                                        Background="{DynamicResource Brush.Surface}"
-                                        BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                                        CornerRadius="{StaticResource Radius.Sm}" Padding="10,8" Margin="0,0,0,10">
-                                    <StackPanel>
-                                        <Grid Height="22">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="30" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="140" />
-                                                <ColumnDefinition Width="64" />
-                                                <ColumnDefinition Width="64" />
-                                                <ColumnDefinition Width="96" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="#" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
-                                            <TextBlock Grid.Column="1" Text="{DynamicResource ColTestItem}" Style="{StaticResource StepHeader}" />
-                                            <TextBlock Grid.Column="2" Text="{DynamicResource PlanColChannels}" Style="{StaticResource StepHeader}" />
-                                            <TextBlock Grid.Column="3" Text="{DynamicResource ColTestDuration}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
-                                            <TextBlock Grid.Column="4" Text="{DynamicResource ColHoleSize}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
-                                            <TextBlock Grid.Column="5" Text="{DynamicResource ColJudgeCount}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
-                                        </Grid>
-
-                                        <ItemsControl ItemsSource="{Binding PlanSteps}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Grid Height="24">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="30" />
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="140" />
-                                                            <ColumnDefinition Width="64" />
-                                                            <ColumnDefinition Width="64" />
-                                                            <ColumnDefinition Width="96" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <Border Width="16" Height="16" CornerRadius="8"
-                                                                Background="{DynamicResource Brush.AccentDeep}"
-                                                                HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Order}" FontSize="9" FontWeight="Bold"
-                                                                       Foreground="{DynamicResource Brush.Surface}"
-                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                        </Border>
-                                                        <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
-                                                                   FontSize="{DynamicResource FontSize.Caption}"
-                                                                   Foreground="{DynamicResource Brush.TextPrimary}" />
-                                                        <TextBlock Grid.Column="2" Text="{Binding Channels}" VerticalAlignment="Center"
-                                                                   FontSize="{DynamicResource FontSize.Caption}"
-                                                                   FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                                   Foreground="{DynamicResource Brush.TextSecondary}" />
-                                                        <TextBlock Grid.Column="3" Text="{Binding Duration}" VerticalAlignment="Center"
-                                                                   FontSize="{DynamicResource FontSize.Caption}"
-                                                                   FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                                   Foreground="{DynamicResource Brush.TextPrimary}"
-                                                                   HorizontalAlignment="Center" />
-                                                        <TextBlock Grid.Column="4" Text="{Binding Hole}" VerticalAlignment="Center"
-                                                                   FontSize="{DynamicResource FontSize.Caption}"
-                                                                   FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                                   Foreground="{DynamicResource Brush.TextPrimary}"
-                                                                   HorizontalAlignment="Center" />
-                                                        <TextBlock Grid.Column="5" Text="{Binding Judges}" VerticalAlignment="Center"
-                                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                                   Foreground="{DynamicResource Brush.TextMuted}"
-                                                                   HorizontalAlignment="Center" />
-                                                    </Grid>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-
-                                        <TextBlock Text="{Binding PlanSkippedText}" Margin="0,6,0,0"
-                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                   Foreground="{DynamicResource Brush.TextDisabled}"
-                                                   Visibility="{Binding HasSkippedSteps, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                        <TextBlock Text="{DynamicResource PlanDryRunHint}" Margin="0,4,0,0"
-                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}" />
-                                    </StackPanel>
-                                </Border>
-
+                                <Button Content="✕" Width="24" Height="24" Padding="0" Margin="0,0,0,6"
+                                        Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                        Command="{Binding ToggleStepToolsCommand}"
+                                        HorizontalAlignment="Right"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnHideStepTools}" />
                                 <!-- 限值复制：效率 1/2/3 往往只有孔径不同、六组限值是同一套，
                                      逐格重填要 18 个数字。启用/时长/孔径不会被带走。 -->
                                 <DockPanel Margin="0,0,0,6"
@@ -1297,7 +1344,10 @@
                                               FontSize="{DynamicResource FontSize.Caption}" />
                                 </DockPanel>
                             </StackPanel>
+                                </ScrollViewer>
+                            </Border>
 
+                            <StackPanel>
                             <!-- 单元格内已经有 L/H 前缀，这里只做一次图例说明，
                                  不再让六列各背一行"下限/上限"，避免表头被撑高。 -->
                             <DockPanel Margin="0,0,0,4">
@@ -1346,14 +1396,26 @@
                                         <TranslateTransform x:Name="StepFrozenHeaderTransform" />
                                     </Border.RenderTransform>
                                     <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="18" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="40" />
                                             <ColumnDefinition Width="156" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{DynamicResource ColEnabled}"
+                                        <Border Grid.Row="0" Grid.ColumnSpan="2"
+                                                Background="{DynamicResource Brush.InfoSurface}"
+                                                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1">
+                                            <TextBlock Text="{DynamicResource StepGroupSteps}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.InfoDeep}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource ColEnabled}"
                                                    Style="{StaticResource StepHeader}" HorizontalAlignment="Center"
                                                    VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{DynamicResource ColTestItem}"
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource ColTestItem}"
                                                    Style="{StaticResource StepHeader}" HorizontalAlignment="Left"
                                                    VerticalAlignment="Center" Margin="26,0,0,0" />
                                     </Grid>
@@ -1372,6 +1434,10 @@
                                         <Grid.RenderTransform>
                                             <TranslateTransform x:Name="StepScrollHeaderContentTransform" />
                                         </Grid.RenderTransform>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="18" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="58" />
                                             <ColumnDefinition Width="58" />
@@ -1382,42 +1448,75 @@
                                             <ColumnDefinition Width="76" />
                                             <ColumnDefinition Width="76" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" Margin="2,0">
+                                        <!-- 分组色带：8 列按业务含义归成 4 组，横滚时随列一起平移 -->
+                                        <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
+                                                Background="{DynamicResource Brush.InfoSurface}"
+                                                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1">
+                                            <TextBlock Text="{DynamicResource StepGroupTiming}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.InfoDeep}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <Border Grid.Row="0" Grid.Column="2" Grid.ColumnSpan="2"
+                                                Background="{DynamicResource Brush.InfoSurface}"
+                                                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1,0,0,1">
+                                            <TextBlock Text="{DynamicResource StepGroupInput}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.InfoDeep}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <Border Grid.Row="0" Grid.Column="4" Grid.ColumnSpan="2"
+                                                Background="{DynamicResource Brush.InfoSurface}"
+                                                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1,0,0,1">
+                                            <TextBlock Text="{DynamicResource StepGroupFlowVac}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.InfoDeep}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <Border Grid.Row="0" Grid.Column="6" Grid.ColumnSpan="2"
+                                                Background="{DynamicResource Brush.InfoSurface}"
+                                                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1,0,0,1">
+                                            <TextBlock Text="{DynamicResource StepGroupInlet}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.InfoDeep}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColTimeHeader}" Style="{StaticResource StepHeader}"
                                                        TextAlignment="Center" />
                                             <TextBlock Text="s" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Margin="2,0">
+                                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColHoleHeader}" Style="{StaticResource StepHeader}"
                                                        TextAlignment="Center" />
                                             <TextBlock Text="mm" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="2" Margin="2,0">
+                                        <StackPanel Grid.Row="1" Grid.Column="2" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColPowerHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="W" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="3" Margin="2,0">
+                                        <StackPanel Grid.Row="1" Grid.Column="3" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColCurrentHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="A" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="4" Margin="2,0">
+                                        <StackPanel Grid.Row="1" Grid.Column="4" Margin="2,0">
                                             <TextBlock Text="{DynamicResource LblFlowCol}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="{Binding FlowUnitLabel}" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="5" Margin="2,0">
+                                        <StackPanel Grid.Row="1" Grid.Column="5" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColVacuumHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="{Binding VacuumUnitLabel}" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="6" Margin="2,0">
+                                        <StackPanel Grid.Row="1" Grid.Column="6" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColInletPowerHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="W" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="7" Margin="2,0">
+                                        <StackPanel Grid.Row="1" Grid.Column="7" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColInletEfficiencyHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="%" Style="{StaticResource StepSubHeader}" />
@@ -1446,6 +1545,10 @@
                                                             </DataTrigger>
                                                             <Trigger Property="IsMouseOver" Value="True">
                                                                 <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
+                                                            </Trigger>
+                                                            <!-- 键盘正在该行录入：整行（含冻结列）同时高亮，防串行 -->
+                                                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.InfoSurfaceAlt}" />
                                                             </Trigger>
                                                             <DataTrigger Binding="{Binding IsRowEditable}" Value="False">
                                                                 <Setter Property="Opacity" Value="0.55" />
@@ -1592,6 +1695,9 @@
                                                                 <Trigger Property="IsMouseOver" Value="True">
                                                                     <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
                                                                 </Trigger>
+                                                                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                                                    <Setter Property="Background" Value="{DynamicResource Brush.InfoSurfaceAlt}" />
+                                                                </Trigger>
                                                                 <DataTrigger Binding="{Binding IsRowEditable}" Value="False">
                                                                     <Setter Property="Opacity" Value="0.55" />
                                                                 </DataTrigger>
@@ -1610,7 +1716,7 @@
                                                             <ColumnDefinition Width="76" />
                                                         </Grid.ColumnDefinitions>
 
-                                                        <TextBox Grid.Column="0" Width="50"
+                                                        <TextBox Grid.Column="0" Width="50" Style="{StaticResource StepCellTextBox}"
                                                                  Height="{Binding DataContext.TableInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                  VerticalAlignment="Center" HorizontalAlignment="Center"
                                                                  VerticalContentAlignment="Center" TextAlignment="Center"
@@ -1628,7 +1734,7 @@
                                                         </TextBox>
 
                                                         <Grid Grid.Column="1">
-                                                            <TextBox Width="50"
+                                                            <TextBox Width="50" Style="{StaticResource StepCellTextBox}"
                                                                      Height="{Binding DataContext.TableInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                      VerticalAlignment="Center"
                                                                      HorizontalAlignment="Center" VerticalContentAlignment="Center"
@@ -1959,6 +2065,8 @@
                                     </ItemsControl>
                                 </StackPanel>
                             </ScrollViewer>
+                            </StackPanel>
+                            </Grid>
                         </StackPanel>
                     </Border>
 

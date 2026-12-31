@@ -2377,6 +2377,33 @@ public class ModelSettingsPageTests : IDisposable
         return false;
     }
 
+    /// <summary>步骤卡：分段视图切换、表头分组色带、规模徽标随启用步数刷新。</summary>
+    [Fact]
+    public Task StepCard_SegmentedView_GroupHeaders_AndScaleBadge()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+            vm.IsMatrixView = false;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var toggles = VisualDescendants(page).OfType<RadioButton>()
+                .Where(r => r.GroupName == "StepViewMode").ToList();
+            Assert.Equal(2, toggles.Count);
+            Assert.Contains(VisualDescendants(page).OfType<TextBlock>(),
+                t => t.Text == (string)Application.Current.FindResource("StepGroupTiming"));
+
+            string before = vm.StepScaleText;
+            var firstEnabled = vm.StepRows.First(r => r.IsEnabled);
+            firstEnabled.IsEnabled = false;
+            Assert.NotEqual(before, vm.StepScaleText);
+        });
+
     /// <summary>逻辑树递归：DataTemplate 里的控件也在其中，够用来断言控件已实例化。</summary>
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

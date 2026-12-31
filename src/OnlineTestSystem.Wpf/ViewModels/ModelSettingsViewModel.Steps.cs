@@ -62,6 +62,7 @@ public partial class ModelSettingsViewModel
         SetDirty(true);
         OnPropertyChanged(nameof(EstimatedTestDurationSeconds));
         OnPropertyChanged(nameof(EstimatedTestDurationText));
+        OnPropertyChanged(nameof(StepScaleText));
         if (e.PropertyName is nameof(ModelStepRow.Hole)
             || (e.PropertyName?.StartsWith("Judges", StringComparison.Ordinal) ?? false))
         {
