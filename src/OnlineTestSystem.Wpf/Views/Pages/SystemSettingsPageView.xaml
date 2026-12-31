@@ -589,6 +589,22 @@
                                                Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,3,0,8" />
                                     <UniformGrid Columns="2">
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <TextBlock Text="{DynamicResource IoFuncDcSupply}" Width="86" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncDcSupply}" />
+                                            <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoDcSupplyChannel}"
+                                                      ItemStringFormat="Y{0}" Height="30" Width="78" VerticalContentAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
+                                            <TextBlock Text="{DynamicResource IoFuncAcSupply}" Width="86" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncAcSupply}" />
+                                            <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoAcSupplyChannel}"
+                                                      ItemStringFormat="Y{0}" Height="30" Width="78" VerticalContentAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncOpenCylinder}" Width="86" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"

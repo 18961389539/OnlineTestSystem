@@ -4,7 +4,8 @@ namespace OnlineTestSystem.Core.Models;
 
 /// <summary>
 /// IO 卡通道映射：功能 → 通道号（输出 1..16、输入 1..8）。默认按四缸堵孔机接线：
-/// 输出 Y3 全开气缸、Y4 效率1气缸、Y9 效率2气缸、Y10 效率3气缸、Y5 黄灯、Y6 绿灯、Y7 红灯、Y8 蜂鸣器；
+/// 输出 Y1 直流供电、Y2 交流供电（二者互锁，不可同时 ON）、Y3 全开气缸、Y4 效率1气缸、
+/// Y9 效率2气缸、Y10 效率3气缸、Y5 黄灯、Y6 绿灯、Y7 红灯、Y8 蜂鸣器；
 /// 输入 X1 急停、X2 左手启动、X3 右手启动。
 /// 四只气缸均为堵孔缸：伸出（true）= 堵住对应孔位，缩回（false）= 该孔通气；
 /// 两孔位机型只用 Y3/Y4 两只缸，Y9/Y10 空闲。
@@ -16,6 +17,8 @@ public sealed class IoChannelMapping
     public const int InputChannelCount = 8;
 
     // 输出功能 → 通道号（1..16，对应 Y1..Y16）
+    public int DcSupply { get; set; } = 1;
+    public int AcSupply { get; set; } = 2;
     public int OpenCylinder { get; set; } = 3;
     public int EtaCylinder { get; set; } = 4;
     public int EtaCylinder2 { get; set; } = 9;
@@ -72,9 +75,22 @@ public sealed class IoChannelMapping
 
     private int[] OutputChannels() => new[]
     {
+        DcSupply, AcSupply,
         OpenCylinder, EtaCylinder, EtaCylinder2, EtaCylinder3,
         YellowLight, GreenLight, RedLight, Buzzer
     };
+
+    /// <summary>
+    /// 直流/交流供电选择输出互锁：打开其中一路前必须先关闭另一路。
+    /// 返回与给定通道互斥的对端通道；非互锁通道返回 null。
+    /// </summary>
+    public int? GetInterlockedChannel(int channel)
+    {
+        if (DcSupply == AcSupply) return null;
+        if (channel == DcSupply) return AcSupply;
+        if (channel == AcSupply) return DcSupply;
+        return null;
+    }
 
     private int[] InputChannels() => new[] { EmergencyStop, LeftStart, RightStart };
 

@@ -24,22 +24,6 @@ public partial class CalibrationDebugPageView : UserControl
     {
         CalibrationCard.DataContext = calibVm;
         DebugHost.DataContext = debugVm;
-
-        debugVm.ConfirmChannelChangeHandler = (channel, on) =>
-            Dispatcher.InvokeAsync(() =>
-            {
-                string label = debugVm.GetChannelLabel(channel);
-                string action = Application.Current?.TryFindResource(on ? "BtnOpen" : "BtnClose") as string ?? (on ? "ON" : "OFF");
-                string body = Loc.T("MsgDebugChannelBody", "Confirm: {0} (channel {1}) - {2}? This will drive the output physically.");
-                string title = Loc.T("MsgDebugChannelTitle", "Confirm channel action");
-                return UiNotifier.ShowDialog(
-                    Window.GetWindow(this),
-                    string.Format(body, label, channel, action),
-                    title,
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning,
-                    MessageBoxResult.No) == MessageBoxResult.Yes;
-            }).Task;
     }
 
     private void OnSaveCalibrationClick(object sender, RoutedEventArgs e)

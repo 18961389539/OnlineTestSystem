@@ -154,7 +154,7 @@ public partial class DeviceDebugViewModel : ObservableObject
 
     private IoChannelMapping _ioMap = IoChannelMapping.Default;
 
-    // ── 程控电源调试（v3.5）：设定值 + 单台切换输出 + 读数，带二次确认与互锁 ──
+    // ── 程控电源调试（v3.5）：设定值 + 单台切换输出 + 读数，带互锁 ──
     [ObservableProperty] private bool _isPowerSupplyConnected;
     [ObservableProperty] private bool _isAcPowerSourceConnected;
     [ObservableProperty] private string _powerSupplyConnectionText = string.Empty;
@@ -182,9 +182,6 @@ public partial class DeviceDebugViewModel : ObservableObject
     /// <summary>任一台程控电源输出处于开启状态（离开调试页/切主题前需要拦截确认）。</summary>
     public bool IsSupplyOutputOn => PowerSupplyOutputOn || AcPowerSourceOutputOn;
 
-    /// <summary>开启程控电源输出前的确认钩子；由视图层弹确认框，未注入时不阻断。</summary>
-    public Func<bool, Task<bool>>? ConfirmSupplyOutputHandler { get; set; }
-
     public bool IsChannel1On => Channel1State == DebugChannelState.On;
     public bool IsChannel2On => Channel2State == DebugChannelState.On;
     public bool IsChannel3On => Channel3State == DebugChannelState.On;
@@ -201,9 +198,6 @@ public partial class DeviceDebugViewModel : ObservableObject
     public bool IsChannel14On => Channel14State == DebugChannelState.On;
     public bool IsChannel15On => Channel15State == DebugChannelState.On;
     public bool IsChannel16On => Channel16State == DebugChannelState.On;
-
-    /// <summary>执行通道动作前的确认钩子；由视图层弹出确认框。未注入时不阻断。</summary>
-    public Func<int, bool, Task<bool>>? ConfirmChannelChangeHandler { get; set; }
 
     public DeviceDebugViewModel(HardwareManager hw, OnlineTestRepository repo)
     {
@@ -430,8 +424,6 @@ public partial class DeviceDebugViewModel : ObservableObject
             return;
         }
 
-        if (ConfirmSupplyOutputHandler != null && !await ConfirmSupplyOutputHandler(true)) return;
-
         try
         {
             // 互锁：先关闭另一台电源输出，再设定并开启目标输出
@@ -617,6 +609,8 @@ public partial class DeviceDebugViewModel : ObservableObject
                 inLabels[channel - 1] = $"X{channel} {Loc.T(key, fallback)}";
         }
 
+        SetOut(map.DcSupply, "IoFuncDcSupply", "DC");
+        SetOut(map.AcSupply, "IoFuncAcSupply", "AC");
         SetOut(map.OpenCylinder, "IoFuncOpenCylinder", "Open cylinder");
         SetOut(map.EtaCylinder, "IoFuncEtaCylinder", "Efficiency cylinder");
         SetOut(map.EtaCylinder2, "IoFuncEtaCylinder2", "Efficiency cylinder 2");
@@ -690,9 +684,6 @@ public partial class DeviceDebugViewModel : ObservableObject
         bool On(int channel) => channel >= 1 && channel <= states.Length && states[channel - 1] == DebugChannelState.On;
         return On(_ioMap.OpenCylinder) || On(_ioMap.EtaCylinder) || On(_ioMap.EtaCylinder2) || On(_ioMap.EtaCylinder3);
     }
-
-    private async Task<bool> ConfirmChannelChangeAsync(int channel, bool on)
-        => ConfirmChannelChangeHandler == null || await ConfirmChannelChangeHandler(channel, on);
 
     [RelayCommand]
     private async Task LinkCardAsync()
@@ -888,7 +879,19 @@ public partial class DeviceDebugViewModel : ObservableObject
             return;
         }
 
-        if (!await ConfirmChannelChangeAsync(ch, on)) return;
+        // 直流/交流供电输出互锁：打开任一路前先关闭另一路；对方关不掉就不打开目标通道。
+        if (on && _ioMap.GetInterlockedChannel(ch) is int other)
+        {
+            bool otherOff = await _hw.IO.SetChannelAsync(other, false);
+            if (!otherOff)
+            {
+                ResetChannelStates();
+                DebugNotice = Loc.F("MsgChannelInterlockOffFail",
+                    "Interlock: channel {0} failed to turn OFF; channel {1} was not turned ON.", other, ch);
+                return;
+            }
+            SetChannelState(other, false);
+        }
 
         bool ok = await _hw.IO.SetChannelAsync(ch, on);
         RefreshStatus();

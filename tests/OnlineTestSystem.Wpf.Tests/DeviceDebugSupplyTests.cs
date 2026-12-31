@@ -51,7 +51,6 @@ public class DeviceDebugSupplyTests : IDisposable
 
             await using var hw = new HardwareManager();
             var vm = new DeviceDebugViewModel(hw, repo);
-            vm.ConfirmSupplyOutputHandler = _ => Task.FromResult(true);
             await vm.InitializeAsync();
 
             Assert.True(vm.IsPowerSupplyConnected);

@@ -47,6 +47,8 @@ public partial class SystemSettingsViewModel : ObservableObject
     public IReadOnlyList<int> IoOutputChannelNumbers { get; } = Enumerable.Range(1, IoChannelMapping.OutputChannelCount).ToArray();
     public IReadOnlyList<int> IoInputChannelNumbers { get; } = Enumerable.Range(1, IoChannelMapping.InputChannelCount).ToArray();
 
+    [ObservableProperty] private int _ioDcSupplyChannel = 1;
+    [ObservableProperty] private int _ioAcSupplyChannel = 2;
     [ObservableProperty] private int _ioOpenCylinderChannel = 3;
     [ObservableProperty] private int _ioEtaCylinderChannel = 4;
     [ObservableProperty] private int _ioEtaCylinder2Channel = 9;
@@ -197,6 +199,8 @@ public partial class SystemSettingsViewModel : ObservableObject
             PowerSupplyProtocolIndex = runtime.PowerSupplyProtocol == PowerSupplyProtocol.Scpi ? 1 : 0;
 
             var ioMap = IoChannelMapping.FromJson(runtime.IoChannelMapJson);
+            IoDcSupplyChannel = ioMap.DcSupply;
+            IoAcSupplyChannel = ioMap.AcSupply;
             IoOpenCylinderChannel = ioMap.OpenCylinder;
             IoEtaCylinderChannel = ioMap.EtaCylinder;
             IoEtaCylinder2Channel = ioMap.EtaCylinder2;
@@ -349,6 +353,8 @@ public partial class SystemSettingsViewModel : ObservableObject
 
     private IoChannelMapping BuildIoChannelMapping() => new()
     {
+        DcSupply = IoDcSupplyChannel,
+        AcSupply = IoAcSupplyChannel,
         OpenCylinder = IoOpenCylinderChannel,
         EtaCylinder = IoEtaCylinderChannel,
         EtaCylinder2 = IoEtaCylinder2Channel,

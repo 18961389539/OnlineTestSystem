@@ -56,21 +56,21 @@ public class TestPlanTests
     {
         var map = new IoChannelMapping
         {
-            OpenCylinder = 1,
-            EtaCylinder = 2,
-            GreenLight = 3,
-            RedLight = 4
+            OpenCylinder = 11,
+            EtaCylinder = 12,
+            GreenLight = 13,
+            RedLight = 14
         };
 
         // 效率2/3 沿用默认 Y9/Y10
-        Assert.Equal([(1, false), (2, true), (9, true), (10, true)], TestSteps.Channels(TestSteps.Open, map));
-        Assert.Equal([(1, true), (2, false), (9, true), (10, true)], TestSteps.Channels(TestSteps.Eta1, map));
-        Assert.Equal([(1, true), (2, true), (9, false), (10, true)], TestSteps.Channels(TestSteps.Eta2, map));
-        Assert.Equal([(1, true), (2, true), (9, true), (10, false)], TestSteps.Channels(TestSteps.Eta3, map));
-        Assert.Equal([(1, true), (2, true), (9, true), (10, true)], TestSteps.Channels(TestSteps.Vac, map));
+        Assert.Equal([(11, false), (12, true), (9, true), (10, true)], TestSteps.Channels(TestSteps.Open, map));
+        Assert.Equal([(11, true), (12, false), (9, true), (10, true)], TestSteps.Channels(TestSteps.Eta1, map));
+        Assert.Equal([(11, true), (12, true), (9, false), (10, true)], TestSteps.Channels(TestSteps.Eta2, map));
+        Assert.Equal([(11, true), (12, true), (9, true), (10, false)], TestSteps.Channels(TestSteps.Eta3, map));
+        Assert.Equal([(11, true), (12, true), (9, true), (10, true)], TestSteps.Channels(TestSteps.Vac, map));
 
         foreach (string step in TestSteps.All)
-            Assert.DoesNotContain(TestSteps.Channels(step, map), c => c.Channel is 3 or 4 or 5);
+            Assert.DoesNotContain(TestSteps.Channels(step, map), c => c.Channel is 13 or 14 or 5);
     }
 
     [Fact]
