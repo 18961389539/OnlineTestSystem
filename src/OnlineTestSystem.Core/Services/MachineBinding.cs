@@ -177,7 +177,18 @@ public static class MachineCodeProvider
         {
             if (char.IsLetterOrDigit(c)) sb.Append(char.ToUpperInvariant(c));
         }
-        return sb.ToString();
+        if (sb.Length == 0) return string.Empty;
+
+        // 全 0 / 全 F 是未写入 UUID 的主板/虚拟机占位值，不能当作有效因子。
+        string normalized = sb.ToString();
+        bool allZero = true;
+        bool allOnes = true;
+        foreach (char c in normalized)
+        {
+            if (c != '0') allZero = false;
+            if (c != 'F') allOnes = false;
+        }
+        return allZero || allOnes ? string.Empty : normalized;
     }
 
     private static bool IsUsableUuid(byte[] uuid)
