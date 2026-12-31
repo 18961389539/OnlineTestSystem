@@ -602,9 +602,10 @@
                             </DockPanel>
                             <Grid IsEnabled="{Binding CanEditModels}">
                                 <Grid.Resources>
-                                    <!-- 非法输入：红框 + 行内错误小字，与顶部校验清单联动 -->
+                                    <!-- 非法输入才显红：常态与全局输入框一致用普通描边，红框/错误小字只由 Validation.HasError 触发，
+                                         与顶部校验清单联动。曾把 Danger 写进默认 setter，导致所有合法输入框整张表单常亮红框。 -->
                                     <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
                                         <Setter Property="Validation.ErrorTemplate">
                                             <Setter.Value>
                                                 <ControlTemplate>

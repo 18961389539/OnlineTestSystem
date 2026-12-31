@@ -489,6 +489,49 @@ public class ModelSettingsPageTests : IDisposable
         });
 
     /// <summary>
+    /// 合法输入框的常态描边必须是普通 Outline，不能是错误红；只有 Validation.HasError 时才转红。
+    /// 回归背景：基础信息区曾把所有 TextBox 的默认 BorderBrush 无条件设为 Danger，
+    /// 7 个合法字段整张表单常亮红框，真正的校验错误反而失去警示意义。
+    /// </summary>
+    [Fact]
+    public Task Page_ValidInputsUseNormalOutline_OnlyInvalidInputTurnsDanger()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+            vm.CanEditModels = true;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var outline = (Brush)Application.Current.FindResource("Brush.Outline");
+            var danger = (Brush)Application.Current.FindResource("Brush.Danger");
+
+            var modelNameBox = VisualDescendants(page).OfType<TextBox>()
+                .Single(box => box.Name == "ModelNameBox");
+            Assert.False(Validation.GetHasError(modelNameBox));
+            Assert.Equal(outline, modelNameBox.BorderBrush);
+
+            var rotateBox = Descendants(page).OfType<TextBox>().Single(box =>
+                BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == "RotateVol");
+            Assert.False(Validation.GetHasError(rotateBox));
+            Assert.Equal(outline, rotateBox.BorderBrush);
+
+            rotateBox.Text = "not-a-number";
+            page.UpdateLayout();
+            Assert.True(Validation.GetHasError(rotateBox));
+            Assert.Equal(danger, rotateBox.BorderBrush);
+
+            rotateBox.Text = 225.5.ToString(CultureInfo.InvariantCulture);
+            page.UpdateLayout();
+            Assert.False(Validation.GetHasError(rotateBox));
+            Assert.Equal(outline, rotateBox.BorderBrush);
+        });
+
+    /// <summary>
     /// 判定项开关：取消勾选后必须写进配方的 JudgedItems，并且能原样读回；
     /// 默认值（与步骤能力一致）存空串，避免升级后所有配方都被写上一串冗余配置。
     /// </summary>
