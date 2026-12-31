@@ -53,6 +53,17 @@ public sealed class HardwareManager : IAsyncDisposable
 
     public IIOController IO { get; }
     public IPressureMeter Pressure { get; }
+    /// <summary>
+    /// 真实 CONST218A 的完整 SCPI 通信接口（压力/系统/数据管理全指令）；模拟模式下为 null，
+    /// 因为 <see cref="MockPressureMeter"/> 只实现引擎所需的 <see cref="IPressureMeter"/>。
+    /// </summary>
+    public IConst218ACommunicator? Const218ACommunicator => ActivePressure as IConst218ACommunicator;
+    /// <summary>真实 ZWD415 电参数仪的完整 Modbus 寄存器接口；模拟模式下为 null。</summary>
+    public IZwd415Communicator? Zwd415Communicator => ActiveElectric as IZwd415Communicator;
+    /// <summary>真实 DX6200 直流电源的完整通信接口；模拟模式下为 null。</summary>
+    public IDcPowerSupplyCommunicator? DcPowerSupplyCommunicator => ActivePowerSupply as IDcPowerSupplyCommunicator;
+    /// <summary>真实 PA63000 变频电源的完整通信接口；模拟模式下为 null。</summary>
+    public IPa63000Communicator? Pa63000Communicator => ActiveAcPowerSource as IPa63000Communicator;
     public IElectricMeter Electric { get; }
     public ITempHumiSensor TempHumi { get; }
     public IPowerSupply PowerSupply { get; }
@@ -127,12 +138,25 @@ public sealed class HardwareManager : IAsyncDisposable
         // （如模块实际在 COM2@38400，而配置仍是 COM1@9600）。全部命中时只走快路径。
         if (!UseMock)
         {
+            // 自动纠偏必须有时间上限：某台已启用设备离线或不应答时，
+            // 全量兜底扫描（端口×波特率×从站）可能拖住启动几十秒。4 秒后停止兜底扫描，
+            // 未命中的设备继续按已配置端口连接（连接失败会给出明确离线原因）。
+            int expectedDetections = 3
+                                     + (includeTempHumi ? 1 : 0)
+                                     + (includePowerSupply ? 1 : 0)
+                                     + (includeAcPowerSource ? 1 : 0);
             var hits = await Detector.DetectAllAsync(
                 BuildPreferredParams(includeTempHumi, includePowerSupply, includeAcPowerSource),
                 includeTempHumi,
                 includePowerSupply,
                 includeAcPowerSource,
-                ct);
+                ct,
+                scanBudget: TimeSpan.FromSeconds(4));
+            if (hits.Count < expectedDetections)
+            {
+                FrameLogged?.Invoke(
+                    $"AUTO_DETECT: {hits.Count}/{expectedDetections} device(s) matched within the 4 s scan budget; continuing with configured ports");
+            }
             ApplyProbeResults(hits, settings, errors);
             SyncDriverParams();
         }
@@ -660,6 +684,8 @@ public sealed class HardwareManager : IAsyncDisposable
         public Task DisconnectAsync() => owner.ActivePressure.DisconnectAsync();
         public Task<double?> ReadPressureAsync(CancellationToken ct = default) => owner.ActivePressure.ReadPressureAsync(ct);
         public Task<bool> SwitchUnitAsync(PressureUnit unit, CancellationToken ct = default) => owner.ActivePressure.SwitchUnitAsync(unit, ct);
+        public Task<PressureZeroResult> ZeroModuleAsync(CancellationToken ct = default) => owner.ActivePressure.ZeroModuleAsync(ct);
+        public Task<string?> ReadFirmwareVersionAsync(CancellationToken ct = default) => owner.ActivePressure.ReadFirmwareVersionAsync(ct);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 

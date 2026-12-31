@@ -607,7 +607,7 @@ public partial class HistoryDetailViewModel : ObservableObject
         QualityStatisticsKeys.ItemCurrent => Loc.T("QaItemCurrent", "Open current"),
         QualityStatisticsKeys.ItemP2 => Loc.T("QaItemP2", "Suction power"),
         QualityStatisticsKeys.ItemEfficiency => Loc.T("QaItemEfficiency", "Efficiency"),
-        QualityStatisticsKeys.ItemVacuum => Loc.T("QaItemVacuum", "Max vacuum"),
+        QualityStatisticsKeys.ItemVacuum => Loc.T("QaItemVacuum", "Full Closed Vacuum"),
         _ => key
     };
 }

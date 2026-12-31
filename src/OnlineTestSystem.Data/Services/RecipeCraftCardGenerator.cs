@@ -31,7 +31,6 @@ public sealed record RecipeCraftCardTexts(
     string Frequency = "Frequency",
     string Supply = "Supply",
     string VoltageTolerance = "Voltage tolerance",
-    string FrequencyTolerance = "Frequency tolerance",
     string Declared = "Declared values",
     string DeclaredInputPower = "Declared input power",
     string DeclaredSuctionPower = "Declared suction power",
@@ -249,7 +248,7 @@ public sealed class RecipeCraftCardGenerator
         => $"{texts.Standard}: {TestStandardCatalog.Get(model.Standard).MethodName}    " +
            $"{texts.FlowUnit}: {FlowUnitConverter.Label(model.FlowUnit)}";
 
-    /// <summary>供电设备与电压/频率容差。</summary>
+    /// <summary>供电设备与电压容差。</summary>
     private static string SupplyLine(VacuumModelSetting model, RecipeCraftCardTexts texts, SupplyMode benchMode)
     {
         // 与主界面、引擎、报告共用同一个解析服务：电池产品即使原始字段写着交流，
@@ -259,8 +258,7 @@ public sealed class RecipeCraftCardGenerator
             HardwareAvailability.RecipeOnly with { Mode = benchMode });
 
         return $"{texts.Supply}: {plan.DeviceName}    " +
-               $"{texts.VoltageTolerance}: ±{model.VoltageTolerancePct:0.##}%    " +
-               $"{texts.FrequencyTolerance}: ±{model.FrequencyTolerancePct:0.##}%";
+               $"{texts.VoltageTolerance}: ±{model.VoltageTolerancePct:0.##}%";
     }
 
     /// <summary>欧标生态设计申报值；未配置任何申报值时返回 null（工艺卡不出该行）。</summary>

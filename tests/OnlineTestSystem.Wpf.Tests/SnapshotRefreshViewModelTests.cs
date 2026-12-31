@@ -6,6 +6,7 @@ using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
+using OnlineTestSystem.Wpf;
 using OnlineTestSystem.Wpf.ViewModels;
 
 namespace OnlineTestSystem.Wpf.Tests;
@@ -158,6 +159,80 @@ public class SnapshotRefreshViewModelTests(WpfDispatcherFixture ui)
             });
             await FlushUiAsync();
             Assert.Equal(1, counts.GetValueOrDefault(nameof(vm.NgReasonText)));
+        });
+
+    /// <summary>
+    /// 判定项 NG 停机：界面锁定并给出两个确认动作，结束判 NG 后未执行的步骤不能显示成 Done。
+    /// </summary>
+    [Fact]
+    public Task NgHoldSnapshot_LocksBenchAndExposesBothConfirmActions()
+        => ui.RunAsync(async () =>
+        {
+            var (vm, _, _) = await CreateViewModelAsync();
+            vm.ActiveModel.EnableOpenTest = true;
+            vm.ActiveModel.EnableEta1Test = false;
+            vm.ActiveModel.EnableEta2Test = false;
+            vm.ActiveModel.EnableEta3Test = false;
+            vm.ActiveModel.EnableVacTest = true;
+
+            var judgements = new List<StepJudgement>
+            {
+                new(TestSteps.Open, JudgeItemKeys.Flow, 1, 10, 20, JudgementStatus.Ng)
+            };
+            vm.OnSnapshotUpdated(new TestSnapshot
+            {
+                Phase = TestPhase.WaitingNgConfirm,
+                OverallStatus = JudgementStatus.Ng,
+                StepIndex = 1,
+                TotalSteps = 2,
+                StepProgress = 1,
+                CanContinueAfterNgHold = true,
+                StepJudgements = judgements,
+                StepMessage = Loc.T("StepNgHold", "NG detected - test stopped, waiting for manual confirmation"),
+                LiveRevision = 1
+            });
+            await FlushUiAsync();
+
+            Assert.True(vm.IsNgHoldPending);
+            Assert.True(vm.CanContinueAfterNgHold);
+            Assert.True(vm.IsTesting);
+            Assert.False(vm.CanSwitchPage);
+            Assert.Equal("Danger", vm.OperatorActionTone);
+            Assert.Equal(
+                Loc.T("ActionTitleNgHold", "NG detected - stopped for confirmation"),
+                vm.OperatorActionTitle);
+            Assert.Equal(
+                Loc.T("ActionDetailNgHold",
+                    "Power was cut and outputs were reset. Inspect the product, then choose Continue remaining steps or End as NG."),
+                vm.OperatorActionDetail);
+            Assert.Equal("NG", vm.OverallVerdictText);
+            Assert.NotEmpty(vm.NgReasonText);
+            Assert.Equal("Failed", vm.WorkflowSteps[0].State);
+            Assert.Equal("Pending", vm.WorkflowSteps[1].State);
+
+            // 没有引擎等待门闩时点击命令只是安全返回，不会抛异常。
+            vm.ContinueAfterNgHoldCommand.Execute(null);
+            vm.EndTestAsNgAfterHoldCommand.Execute(null);
+
+            // 「结束判 NG」后的完成态：确认按钮收回、测试台解锁，未执行的步骤保持 Pending。
+            vm.OnSnapshotUpdated(new TestSnapshot
+            {
+                Phase = TestPhase.Completed,
+                OverallStatus = JudgementStatus.Ng,
+                StepIndex = 1,
+                TotalSteps = 2,
+                StepJudgements = judgements,
+                StepMessage = "Test NG,Please Retest",
+                ReleaseDecision = ReleaseDecision.Forbidden,
+                LiveRevision = 2
+            });
+            await FlushUiAsync();
+
+            Assert.False(vm.IsNgHoldPending);
+            Assert.False(vm.CanContinueAfterNgHold);
+            Assert.False(vm.IsTesting);
+            Assert.Equal("Failed", vm.WorkflowSteps[0].State);
+            Assert.Equal("Pending", vm.WorkflowSteps[1].State);
         });
 
     /// <summary>

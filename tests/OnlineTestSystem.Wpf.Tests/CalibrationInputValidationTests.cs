@@ -100,7 +100,7 @@ public class CalibrationInputValidationTests(WpfDispatcherFixture ui) : IDisposa
         Assert.False(page.EnsureInputsValid(out _));
     });
 
-    private (CalibrationDebugPageView Page, CalibrationViewModel Vm) BuildPage()
+    private (CalibrationPageView Page, CalibrationViewModel Vm) BuildPage()
     {
         Directory.CreateDirectory(_tempDir);
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -113,7 +113,7 @@ public class CalibrationInputValidationTests(WpfDispatcherFixture ui) : IDisposa
         var repo = new OnlineTestRepository(factory);
         var vm = new CalibrationViewModel(repo);
 
-        var page = new CalibrationDebugPageView();
+        var page = new CalibrationPageView();
         page.BindCalibrationForTests(vm);
         page.Measure(new Size(1200, 900));
         page.Arrange(new Rect(0, 0, 1200, 900));

@@ -311,10 +311,20 @@ public class TestEngineReleaseIntegrationTests
         await using var rig = await ReleaseRig.CreateAsync();
         rig.Model.GetStepLimit(TestSteps.Vac).VacHi = 0.01; // Mock 全闭真空约 5.6 -> 必 NG
         rig.Engine.TestCompletedAsync += _ => Task.CompletedTask;
+        // 判定项 NG 会停机等待人工确认；本用例验证最终 NG 的放行收口，收到停机即按「结束判 NG」确认。
+        bool sawNgHold = false;
+        rig.Engine.SnapshotUpdated += s =>
+        {
+            if (s.Phase != TestPhase.WaitingNgConfirm) return;
+            sawNgHold = true;
+            Assert.False(s.CanContinueAfterNgHold); // 唯一步骤已 NG，无剩余步骤可继续
+            rig.Engine.EndTestAsNgAfterHold();
+        };
 
         var record = await rig.RunAsync();
 
         Assert.NotNull(record);
+        Assert.True(sawNgHold, "NG must stop and wait for manual confirmation before finalizing");
         Assert.Equal("NG", record.TestValue);
         Assert.Equal(ReleaseDecision.Forbidden, rig.Engine.CurrentSnapshot.ReleaseDecision);
         Assert.Equal(TestValidity.Valid, rig.Engine.CurrentSnapshot.TestValidity); // NG 的测试本身仍有效

@@ -33,7 +33,7 @@ public static class ReportTextsProvider
         ItemCurrent: Loc.T("LblOpenCurrent", "Open current"),
         ItemP2: Loc.T("LblInletPower", "Suction power"),
         ItemEfficiency: Loc.T("LblInletEfficiency", "Efficiency"),
-        ItemVacuum: Loc.T("LblMaxVacuum", "Max vacuum"),
+        ItemVacuum: Loc.T("LblMaxVacuum", "Full Closed Vacuum"),
         Value: Loc.T("RptValue", "Value"),
         Unit: Loc.T("RptUnit", "Unit"),
         Limits: Loc.T("RptLimits", "Limits"),

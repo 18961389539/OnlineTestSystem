@@ -1,0 +1,275 @@
+<UserControl x:Class="OnlineTestSystem.Wpf.Views.Pages.CalibrationPageView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls"
+             xmlns:services="clr-namespace:OnlineTestSystem.Wpf.Services">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 标题栏卡片：页面级保存固定在右上角，与其他页面一致 -->
+        <controls:PageHeaderView Grid.Row="0" Margin="0,0,0,10"
+                                 Icon="{DynamicResource Icon.Calibration}"
+                                 Title="{DynamicResource NavCalibration}"
+                                 Subtitle="{DynamicResource CalSubtitle}"
+                                 GuideBody="{DynamicResource GuideCalibrationBody}"
+                                 GuidePageIndex="3">
+            <controls:PageHeaderView.Actions>
+                <Button Content="{DynamicResource BtnConfirm}" Width="140" Height="34"
+                        Style="{StaticResource DialogPrimaryButton}"
+                        controls:ToolTipAssistant.Title="{DynamicResource BtnConfirm}"
+                        controls:ToolTipAssistant.Detail="{DynamicResource TipCalSaveDetail}"
+                        VerticalAlignment="Center" Click="OnSaveCalibrationClick" />
+            </controls:PageHeaderView.Actions>
+        </controls:PageHeaderView>
+
+        <!-- 标定系数 -->
+        <Border x:Name="CalibrationCard" Grid.Row="1" Style="{StaticResource Card}" Padding="18,14">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          controls:SectionHighlighter.Key="{x:Static services:SectionKeys.CalibrationProfile}">
+                <StackPanel>
+                    <Border Background="{DynamicResource Brush.InfoSurface}"
+                            BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                            CornerRadius="{StaticResource Radius.Sm}" Padding="10,8" Margin="0,0,0,12">
+                        <TextBlock Text="{DynamicResource CalStepsBanner}" TextWrapping="Wrap"
+                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                   Foreground="{DynamicResource Brush.InfoDeep}" />
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                        <RadioButton Content="{DynamicResource ChkAmend3a}" IsChecked="{Binding IsAmend3a}"
+                                     controls:ToolTipAssistant.Title="{DynamicResource ChkAmend3a}"
+                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalModeDetail}"
+                                     FontWeight="SemiBold" Margin="0,0,24,0" />
+                        <RadioButton Content="{DynamicResource ChkAmend3b}" IsChecked="{Binding IsAmend3b}"
+                                     controls:ToolTipAssistant.Title="{DynamicResource ChkAmend3b}"
+                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalModeDetail}"
+                                     FontWeight="SemiBold" />
+                    </StackPanel>
+
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="170" />
+                            <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{DynamicResource LblStandardVoltage}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Column="1" Height="32"
+                                 controls:ToolTipAssistant.Title="{DynamicResource LblStandardVoltage}"
+                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCalStandardVoltageDetail}"
+                                 VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}">
+                            <TextBox.Text>
+                                <Binding Path="StandardVoltage" UpdateSourceTrigger="LostFocus">
+                                    <Binding.ValidationRules>
+                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                            ValidationStep="RawProposedValue" />
+                                    </Binding.ValidationRules>
+                                </Binding>
+                            </TextBox.Text>
+                        </TextBox>
+                        <TextBlock Grid.Column="2" Text="V" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" />
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,0,0,14" />
+                    <TextBlock Text="{DynamicResource GrpCoeffSetting}" Style="{StaticResource CardTitle}" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="170" />
+                            <ColumnDefinition Width="120" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblVacuum}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="0" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                 controls:ToolTipAssistant.Title="{DynamicResource LblVacuum}"
+                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                            <TextBox.Text>
+                                <Binding Path="KShutH" UpdateSourceTrigger="LostFocus">
+                                    <Binding.ValidationRules>
+                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                            ValidationStep="RawProposedValue" />
+                                    </Binding.ValidationRules>
+                                </Binding>
+                            </TextBox.Text>
+                        </TextBox>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenFlow}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                 controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenFlow}"
+                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                            <TextBox.Text>
+                                <Binding Path="KOpenQ" UpdateSourceTrigger="LostFocus">
+                                    <Binding.ValidationRules>
+                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                            ValidationStep="RawProposedValue" />
+                                    </Binding.ValidationRules>
+                                </Binding>
+                            </TextBox.Text>
+                        </TextBox>
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenPower}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                 controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenPower}"
+                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                            <TextBox.Text>
+                                <Binding Path="KOpenPow" UpdateSourceTrigger="LostFocus">
+                                    <Binding.ValidationRules>
+                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                            ValidationStep="RawProposedValue" />
+                                    </Binding.ValidationRules>
+                                </Binding>
+                            </TextBox.Text>
+                        </TextBox>
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenCurrent}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="3" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                 controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenCurrent}"
+                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                            <TextBox.Text>
+                                <Binding Path="KOpenCur" UpdateSourceTrigger="LostFocus">
+                                    <Binding.ValidationRules>
+                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                            ValidationStep="RawProposedValue" />
+                                    </Binding.ValidationRules>
+                                </Binding>
+                            </TextBox.Text>
+                        </TextBox>
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource LblInletPower}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="4" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                 controls:ToolTipAssistant.Title="{DynamicResource LblInletPower}"
+                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                            <TextBox.Text>
+                                <Binding Path="KP2" UpdateSourceTrigger="LostFocus">
+                                    <Binding.ValidationRules>
+                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                            ValidationStep="RawProposedValue" />
+                                    </Binding.ValidationRules>
+                                </Binding>
+                            </TextBox.Text>
+                        </TextBox>
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource LblCoeffEfficiency}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="5" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                 controls:ToolTipAssistant.Title="{DynamicResource LblCoeffEfficiency}"
+                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                            <TextBox.Text>
+                                <Binding Path="KEta" UpdateSourceTrigger="LostFocus">
+                                    <Binding.ValidationRules>
+                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                            ValidationStep="RawProposedValue" />
+                                    </Binding.ValidationRules>
+                                </Binding>
+                            </TextBox.Text>
+                        </TextBox>
+
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource LblCoeffRpm}" Style="{StaticResource FieldLabel}" />
+                        <TextBox Grid.Row="6" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                 controls:ToolTipAssistant.Title="{DynamicResource LblCoeffRpm}"
+                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                            <TextBox.Text>
+                                <Binding Path="KRpm" UpdateSourceTrigger="LostFocus">
+                                    <Binding.ValidationRules>
+                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                            ValidationStep="RawProposedValue" />
+                                    </Binding.ValidationRules>
+                                </Binding>
+                            </TextBox.Text>
+                        </TextBox>
+                    </Grid>
+
+                    <TextBlock Text="{DynamicResource LblCoeffHint}" TextWrapping="Wrap"
+                               FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"
+                               Margin="0,12,0,0" />
+                    <!-- 试算预览：保存前先看到"同一组读数会被改成什么"。
+                         填反或差一个数量级是改系数最常见的两种错，预览把它变成看得见的数。 -->
+                    <Border Margin="0,12,0,0" Padding="12,10" BorderThickness="1"
+                            CornerRadius="{StaticResource Radius.Sm}"
+                            Background="{DynamicResource Brush.SurfaceMuted}"
+                            BorderBrush="{DynamicResource Brush.Divider}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <Button DockPanel.Dock="Right" Height="26" Padding="10,0"
+                                        Style="{StaticResource DialogButton}"
+                                        Content="{DynamicResource BtnRestoreLastCalibration}"
+                                        Command="{Binding RestoreLastCalibrationCommand}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnRestoreLastCalibration}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCalRestoreLastDetail}" />
+                                <TextBlock Text="{DynamicResource CalPreviewTitle}"
+                                           FontWeight="SemiBold" VerticalAlignment="Center"
+                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           Foreground="{DynamicResource Brush.TextPrimary}" />
+                            </DockPanel>
+
+                            <TextBlock Text="{DynamicResource CalPreviewNoSample}" TextWrapping="Wrap"
+                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                       Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+
+                            <ItemsControl ItemsSource="{Binding PreviewLines}"
+                                          Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="88" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding Label}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextPrimary}"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding BeforeText}" />
+                                                <Run Text=" → " Foreground="{DynamicResource Brush.TextMuted}" />
+                                                <Run Text="{Binding AfterText}" FontWeight="SemiBold" />
+                                            </TextBlock>
+                                            <TextBlock Grid.Column="2" Text="{Binding DeltaText}" Margin="8,0,0,0"
+                                                       FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsLargeChange}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="{Binding PreviewNote}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource Brush.Success}"
+                               FontSize="{DynamicResource FontSize.Caption}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>

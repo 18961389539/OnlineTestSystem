@@ -531,7 +531,15 @@ public static class DatabaseInitializer
         // 电参数仪端口列改名：新列存在且旧列已移除
         ("RenamePowerMeterPortColumn", async (conn, ct) =>
             await ColumnExistsAsync(conn, "runtime_settings", "ComZWD415", ct)
-            && !await ColumnExistsAsync(conn, "runtime_settings", "Com871XC", ct))
+            && !await ColumnExistsAsync(conn, "runtime_settings", "Com871XC", ct)),
+        // 移除配方频率容差与限流：两列都不再存在
+        ("RemoveRecipeFrequencyToleranceAndCurrentLimit", async (conn, ct) =>
+            !await ColumnExistsAsync(conn, "vacuumset", "FrequencyTolerancePct", ct)
+            && !await ColumnExistsAsync(conn, "vacuumset", "CurrentLimitA", ct)),
+        // SN 子串比对：开关与判定字符串两列一起加，探测开关列即可
+        ("AddBarcodeMatchRule", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "vacuumset", "BarcodeMatchEnabled", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "BarcodeMatchText", ct))
     };
 
     private static async Task<bool> IndexExistsAsync(

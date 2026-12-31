@@ -46,6 +46,19 @@ public interface IPressureMeter : IAsyncDisposable
     Task DisconnectAsync();
     Task<double?> ReadPressureAsync(CancellationToken ct = default);
     Task<bool> SwitchUnitAsync(PressureUnit unit, CancellationToken ct = default);
+
+    /// <summary>
+    /// 执行仪表内压力模块零点清零（CONST218A SCPI：<c>PRESsure:ZERO</c>）。
+    /// 调用方必须保证压力表已处于大气基准（腔体通大气、无真空源）。
+    /// 默认实现返回 <see cref="PressureZeroOutcome.Unsupported"/>，测试桩无需逐个实现。
+    /// </summary>
+    Task<PressureZeroResult> ZeroModuleAsync(CancellationToken ct = default)
+        => Task.FromResult(new PressureZeroResult(
+            PressureZeroOutcome.Unsupported, "Pressure meter does not support zero calibration."));
+
+    /// <summary>读取仪表主程序/固件版本字符串（用于日志与清零指令兼容性判断）；未知返回 null。</summary>
+    Task<string?> ReadFirmwareVersionAsync(CancellationToken ct = default)
+        => Task.FromResult<string?>(null);
 }
 
 public interface IElectricMeter : IAsyncDisposable

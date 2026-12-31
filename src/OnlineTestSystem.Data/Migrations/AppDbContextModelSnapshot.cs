@@ -1460,6 +1460,13 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<bool>("AutoPrintLabel")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("BarcodeMatchEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("BarcodeMatchText")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("BarcodePattern")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1468,9 +1475,6 @@ namespace OnlineTestSystem.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
-
-                    b.Property<double>("CurrentLimitA")
-                        .HasColumnType("REAL");
 
                     b.Property<double>("DeclaredEfficiencyPct")
                         .HasColumnType("REAL");
@@ -1540,9 +1544,6 @@ namespace OnlineTestSystem.Data.Migrations
 
                     b.Property<int>("FlowUnit")
                         .HasColumnType("INTEGER");
-
-                    b.Property<double>("FrequencyTolerancePct")
-                        .HasColumnType("REAL");
 
                     b.Property<bool>("IsBatteryProduct")
                         .HasColumnType("INTEGER");

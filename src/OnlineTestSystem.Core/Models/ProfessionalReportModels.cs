@@ -184,7 +184,6 @@ public sealed record ReportSupplyInfo(
     string Device,
     double SetVoltageV,
     double SetFrequencyHz,
-    double SetCurrentLimitA,
     double? MeasuredVoltageV,
     double? MeasuredFrequencyHz,
     double? MaxVoltageDeviationPct,

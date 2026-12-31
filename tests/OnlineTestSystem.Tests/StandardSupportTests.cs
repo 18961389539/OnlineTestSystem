@@ -85,9 +85,7 @@ public class StandardSupportTests
             Standard = TestStandard.US,
             FlowUnit = FlowUnit.Cfm,
             RatedFrequencyHz = 60,
-            VoltageTolerancePct = 1.5,
-            FrequencyTolerancePct = 0.5,
-            CurrentLimitA = 12
+            VoltageTolerancePct = 1.5
         };
         var target = new VacuumModelSetting();
 
@@ -97,8 +95,6 @@ public class StandardSupportTests
         Assert.Equal(FlowUnit.Cfm, target.FlowUnit);
         Assert.Equal(60, target.RatedFrequencyHz);
         Assert.Equal(1.5, target.VoltageTolerancePct);
-        Assert.Equal(0.5, target.FrequencyTolerancePct);
-        Assert.Equal(12, target.CurrentLimitA);
     }
 
     [Fact]
@@ -567,7 +563,6 @@ public class StandardSupportTests
                 Device = "PA63000",
                 SetVoltage = 230,
                 SetFrequencyHz = 50,
-                SetCurrentLimitA = 10,
                 MaxVoltageDeviationPct = 0.4,
                 MaxFrequencyDeviationPct = 0.1,
                 WithinTolerance = true,
@@ -612,7 +607,6 @@ public class StandardSupportTests
             Device = "PSU",
             SetVoltage = 24,
             SetFrequencyHz = 0,
-            SetCurrentLimitA = 5,
             WithinTolerance = false
         };
         record.SpecSnapshotJson = snap.ToJson();
@@ -674,7 +668,6 @@ public class StandardSupportTests
                     RotateVol = 120,
                     RatedFrequencyHz = 60,
                     VoltageTolerancePct = 1,
-                    FrequencyTolerancePct = 1,
                     DeclaredInputPowerW = 650,
                     DeclaredVerificationTolerancePct = 8,
                     IsBatteryProduct = true,
@@ -693,7 +686,6 @@ public class StandardSupportTests
                 Assert.Equal(FlowUnit.Cfm, loaded.FlowUnit);
                 Assert.Equal(60, loaded.RatedFrequencyHz);
                 Assert.Equal(1, loaded.VoltageTolerancePct);
-                Assert.Equal(1, loaded.FrequencyTolerancePct);
                 Assert.Equal(650, loaded.DeclaredInputPowerW);
                 Assert.Equal(8, loaded.DeclaredVerificationTolerancePct);
                 Assert.True(loaded.IsBatteryProduct);
@@ -865,7 +857,6 @@ public class StandardSupportTests
             FlowUnit = flowUnit,
             PowerSupplyType = supplyType,
             VoltageTolerancePct = 1.0,
-            FrequencyTolerancePct = 1.0,
             LegacyDivideMaxHBy3 = true,
             EnableOpenTest = true,
             EnableEta1Test = enableEta1,

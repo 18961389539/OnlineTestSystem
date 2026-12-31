@@ -104,7 +104,7 @@ public class ConfigErrorTargetTests
         var target = ConfigErrorTarget.Resolve(new TestConfigurationException(code, "probe", "Amend3a", "KP2"));
 
         Assert.NotNull(target);
-        Assert.Equal(WorkbenchPage.CalibrationDebug, target!.Page);
+        Assert.Equal(WorkbenchPage.Calibration, target!.Page);
         Assert.Equal(SectionKeys.CalibrationProfile, target.SectionKey);
     }
 

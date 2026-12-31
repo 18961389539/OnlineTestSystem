@@ -77,7 +77,8 @@ public sealed class SerialDeviceDetector
         bool includeTempHumi = true,
         bool includePowerSupply = false,
         bool includeAcPowerSource = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        TimeSpan? scanBudget = null)
     {
         var devices = new[]
         {
@@ -119,18 +120,25 @@ public sealed class SerialDeviceDetector
             ? preferred.Values.First().SlaveAddress
             : null;
 
-        // 同一端口允许挂多个兼容的 Modbus 从站：按从站轮次反复扫描，
+        // 同一条端口允许挂多个兼容的 Modbus 从站：按从站轮次反复扫描，
         // 直到一整轮都没有新命中（通常两轮内完成：1 号从站轮 + 其余从站轮）。
+        // 全量扫描是兜底路径：某个设备离线或探测失败时可能扫遍所有端口×波特率×从站，
+        // 慢且会拖住启动/调用方；scanBudget 到点即停止并返回已命中的设备（配置端口仍会照常连接）。
+        long deadline = scanBudget.HasValue && scanBudget.Value > TimeSpan.Zero
+            ? Environment.TickCount64 + (long)scanBudget.Value.TotalMilliseconds
+            : long.MaxValue;
+        bool OutOfTime() => Environment.TickCount64 >= deadline;
+
         var slavePasses = SlavePasses(preferredSlave).ToList();
         bool progress = true;
-        while (progress && found.Count < devices.Length)
+        while (progress && found.Count < devices.Length && !OutOfTime())
         {
             progress = false;
             foreach (var slaves in slavePasses)
             {
                 foreach (var port in OrderedPorts(hints))
                 {
-                    if (found.Count == devices.Length) break;
+                    if (found.Count == devices.Length || OutOfTime()) break;
 
                     var remaining = devices.Where(d => !found.Contains(d)).ToArray();
                     // 全量扫描时多台设备共用一次串口打开，只有剩单台时才套用它的首选参数排序。
@@ -142,14 +150,14 @@ public sealed class SerialDeviceDetector
                     var existingOnPort = results
                         .Where(r => string.Equals(r.Parameters.PortName, port, StringComparison.OrdinalIgnoreCase))
                         .ToList();
-                    var hit = await ScanPortAsync(port, remaining, preferredForScan, slaves, existingOnPort, ct);
+                    var hit = await ScanPortAsync(port, remaining, preferredForScan, slaves, existingOnPort, ct, OutOfTime);
                     if (hit == null) continue;
 
                     results.Add(hit);
                     found.Add(hit.Device);
                     progress = true;
                 }
-                if (found.Count == devices.Length) break;
+                if (found.Count == devices.Length || OutOfTime()) break;
             }
         }
 
@@ -187,7 +195,8 @@ public sealed class SerialDeviceDetector
         SerialConnectionParams? preferred,
         IReadOnlyList<byte> slavePasses,
         IReadOnlyList<SerialProbeResult>? existingOnPort,
-        CancellationToken ct)
+        CancellationToken ct,
+        Func<bool>? outOfTime = null)
     {
         await using var channel = _channelFactory();
 
@@ -196,6 +205,7 @@ public sealed class SerialDeviceDetector
             foreach (var (stopBits, targets) in StopBitGroups(devices, preferred?.StopBits))
             {
                 ct.ThrowIfCancellationRequested();
+                if (outOfTime?.Invoke() == true) return null;
                 try
                 {
                     await channel.OpenAsync(port, baud, Parity.None, 8, stopBits, ct);
@@ -212,6 +222,7 @@ public sealed class SerialDeviceDetector
                     {
                         foreach (var device in targets)
                         {
+                            if (outOfTime?.Invoke() == true) return null;
                             var candidate = new SerialConnectionParams(
                                 port, baud, StopBits: stopBits, SlaveAddress: slave);
                             var hit = await ProbeOnceAsync(channel, device, candidate, ct);
@@ -367,7 +378,9 @@ public sealed class SerialDeviceDetector
         if (!raw.Contains("KPA", StringComparison.OrdinalIgnoreCase)) return null;
 
         double? pressure = Const218APressureMeter.ParsePressureResponse(raw);
-        if (pressure is not (> 0 and < 200)) return null;
+        // 允许 0.000 kPa：仪表清零后通大气的稳定读数就是 0（甚至微小负漂移，解析时取绝对值）。
+        // 之前写成 > 0，导致零点校准过的压力表每次启动都探测失败并掉进全量扫描，启动被拖慢几十秒。
+        if (pressure is not (>= 0 and < 200)) return null;
 
         return new SerialProbeResult(
             DeviceKind.Pressure,

@@ -19,7 +19,8 @@ public enum WorkbenchPage
     TestBench,
     History,
     ModelSettings,
-    CalibrationDebug,
+    Calibration,
+    DeviceDebug,
     SystemSettings,
     DeviceOps,
     DatabaseMaintenance,
@@ -130,6 +131,13 @@ public partial class MainViewModel : ObservableObject
     partial void OnStartupRecoveryWarningChanged(string value)
         => OnPropertyChanged(nameof(HasStartupRecoveryWarning));
 
+    // ── 启动零点校准提示（启动时气缸缩回+压力表清零失败才显示；成功/跳过保持为空）──
+    [ObservableProperty] private string _startupZeroCalibrationWarning = string.Empty;
+    public bool HasStartupZeroCalibrationWarning => !string.IsNullOrWhiteSpace(StartupZeroCalibrationWarning);
+
+    partial void OnStartupZeroCalibrationWarningChanged(string value)
+        => OnPropertyChanged(nameof(HasStartupZeroCalibrationWarning));
+
     /// <summary>配方被校验拒绝 → 生产暂停中。为 true 时顶部告警条由配置错误占用。</summary>
     private bool _configurationBlocked;
     private TestConfigurationException? _configurationError;
@@ -226,7 +234,8 @@ public partial class MainViewModel : ObservableObject
     {
         get
         {
-            if (_configurationBlocked || _isUnsafeState || HasHardwareWarning || CurrentPhase == TestPhase.Failed)
+            if (_configurationBlocked || _isUnsafeState || HasHardwareWarning
+                || CurrentPhase is TestPhase.Failed or TestPhase.WaitingNgConfirm)
                 return "Danger";
             if (IsTesting)
                 return "Active";
@@ -275,6 +284,8 @@ public partial class MainViewModel : ObservableObject
                 return Loc.T("ActionStateNotReady", "Not ready");
             if (_isUnsafeState || CurrentPhase == TestPhase.Failed)
                 return Loc.T("ActionStateStopped", "Stopped");
+            if (CurrentPhase == TestPhase.WaitingNgConfirm)
+                return Loc.T("ActionStateNgHold", "Waiting for confirmation");
             if (IsTesting)
                 return Loc.T("ActionStateTesting", "Testing");
             if (CurrentPhase == TestPhase.Completed)
@@ -297,6 +308,8 @@ public partial class MainViewModel : ObservableObject
                 return Loc.T("ActionTitleUnsafe", "Keep the test bench powered off");
             if (HasHardwareWarning)
                 return Loc.T("ActionTitleHardware", "Check the connected equipment");
+            if (CurrentPhase == TestPhase.WaitingNgConfirm)
+                return Loc.T("ActionTitleNgHold", "NG detected - stopped for confirmation");
             if (IsTesting || CurrentPhase == TestPhase.Failed)
                 return StepMessage;
             if (CurrentPhase == TestPhase.Completed)
@@ -318,6 +331,9 @@ public partial class MainViewModel : ObservableObject
     {
         get
         {
+            if (CurrentPhase == TestPhase.WaitingNgConfirm)
+                return Loc.T("ActionDetailNgHold",
+                    "Power was cut and outputs were reset. Inspect the product, then choose Continue remaining steps or End as NG.");
             if (!string.IsNullOrWhiteSpace(StartBlockReason))
                 return StartBlockReason;
             if (_configurationBlocked || _isUnsafeState || HasHardwareWarning)
@@ -373,6 +389,8 @@ public partial class MainViewModel : ObservableObject
     {
         get
         {
+            if (CurrentPhase == TestPhase.WaitingNgConfirm)
+                return Loc.T("ActionMetricNgHold", "Stopped · waiting for confirmation");
             if (IsTesting)
                 return string.IsNullOrWhiteSpace(ProgressText)
                     ? ProgressPercentText
@@ -397,6 +415,8 @@ public partial class MainViewModel : ObservableObject
         {
             if (IsTesting)
                 return Loc.T("TxtBarcodeLocked", "Locked for this test");
+            if (UseBarcode && HasBarcode && !BarcodeMatchRule.IsSatisfied(ActiveModel, BarcodeInput))
+                return Loc.T("TxtBarcodeMatchFailed", "SN does not contain required text");
             if (IsBarcodeConfirmed && HasBarcode)
                 return Loc.T("TxtBarcodeConfirmed", "Confirmed · power on");
             if (HasBarcode)
@@ -453,7 +473,8 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsTestBenchPage))]
     [NotifyPropertyChangedFor(nameof(IsHistoryPage))]
     [NotifyPropertyChangedFor(nameof(IsModelSettingsPage))]
-    [NotifyPropertyChangedFor(nameof(IsCalibrationDebugPage))]
+    [NotifyPropertyChangedFor(nameof(IsCalibrationPage))]
+    [NotifyPropertyChangedFor(nameof(IsDeviceDebugPage))]
     [NotifyPropertyChangedFor(nameof(IsSystemSettingsPage))]
     [NotifyPropertyChangedFor(nameof(IsDeviceOpsPage))]
     [NotifyPropertyChangedFor(nameof(IsDatabaseMaintenancePage))]
@@ -463,7 +484,8 @@ public partial class MainViewModel : ObservableObject
     public bool IsTestBenchPage => CurrentPage == WorkbenchPage.TestBench;
     public bool IsHistoryPage => CurrentPage == WorkbenchPage.History;
     public bool IsModelSettingsPage => CurrentPage == WorkbenchPage.ModelSettings;
-    public bool IsCalibrationDebugPage => CurrentPage == WorkbenchPage.CalibrationDebug;
+    public bool IsCalibrationPage => CurrentPage == WorkbenchPage.Calibration;
+    public bool IsDeviceDebugPage => CurrentPage == WorkbenchPage.DeviceDebug;
     public bool IsSystemSettingsPage => CurrentPage == WorkbenchPage.SystemSettings;
     public bool IsDeviceOpsPage => CurrentPage == WorkbenchPage.DeviceOps;
     public bool IsDatabaseMaintenancePage => CurrentPage == WorkbenchPage.DatabaseMaintenance;
@@ -581,15 +603,23 @@ public partial class MainViewModel : ObservableObject
         if (configured)
         {
             report?.Invoke(Loc.T("SplashConnectHardware", "Connecting hardware..."), 0.65);
+            // 启动专属：硬件连上后先缩回四路堵孔气缸通大气，再执行压力表仪表内零点校准（失败不阻断启动）。
             var errors = await _runtime.StartAsync(
-                new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _amend3a, _amend3b));
+                new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _amend3a, _amend3b),
+                runStartupZeroCalibration: true,
+                report: message => report?.Invoke(message, 0.78));
             UpdateHardwareWarning(errors);
+            ApplyStartupZeroCalibration(_runtime.LastStartupZeroCalibration);
         }
 
         IsLiveElectricAvailable = null;
         LastMeterUpdateText = Loc.T("TxtMeterWaiting", "Waiting for meter data");
         report?.Invoke(Loc.T("SplashReady", "Ready"), 1.0);
     }
+
+    /// <summary>把启动零点校准结果翻译成界面提示；跳过（设备离线）不在此重复报警。</summary>
+    private void ApplyStartupZeroCalibration(StartupZeroCalibrationResult? result)
+        => StartupZeroCalibrationWarning = StartupZeroCalibrationPresenter.ToWarning(result);
 
     /// <summary>把启动恢复结果翻译成界面提示；不触发任何设备动作。</summary>
     private void ApplyStartupRecovery(StartupRecoveryReport report)
@@ -825,7 +855,7 @@ public partial class MainViewModel : ObservableObject
             : $" / {plan.RatedFrequencyHz:0.##} Hz";
 
         string setpoints = plan.RequiresProgrammableDevice
-            ? $"{plan.TestVoltage:0.##} V{frequency} / {plan.CurrentLimitA:0.##} A"
+            ? $"{plan.TestVoltage:0.##} V{frequency}"
             : Loc.T("SupplyPlanExternalVoltage", "Voltage supplied externally");
 
         string status = plan.IsAvailable

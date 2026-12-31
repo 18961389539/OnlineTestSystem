@@ -10,7 +10,7 @@ namespace OnlineTestSystem.Hardware.Drivers;
 /// 自定义 8 字节帧：设备号(1) + 命令码(1) + 操作码(1) + 数据(4, 低字节在前) + 校验码(1, 前 7 字节累加和)。
 /// 命令码：'R'(0x52) 读、'W'(0x57) 写（写响应原样回显）、'X'(0x58) 软件复位（无响应）。
 /// </summary>
-public sealed class Pa63000AcPowerSource : IAcPowerSource
+public sealed partial class Pa63000AcPowerSource : IAcPowerSource, IPa63000Communicator
 {
     public const byte CommandRead = 0x52;   // 'R'
     public const byte CommandWrite = 0x57;  // 'W'

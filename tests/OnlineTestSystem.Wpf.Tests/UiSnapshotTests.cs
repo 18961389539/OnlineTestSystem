@@ -3,6 +3,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OnlineTestSystem.Core.Models;
@@ -85,6 +86,27 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             if (window.FindName("BenchHeader") is FrameworkElement header)
                 RenderZoom(header, Path.Combine(outDir, "09-bench-header-zoom.png"), scale: 2.4);
 
+            // NG 停机待确认：动作卡两个按钮 + 判定条 + 六项测量的首屏排版
+            mainVm.Readiness.IsExpanded = false;
+            mainVm.OnSnapshotUpdated(new TestSnapshot
+            {
+                Phase = TestPhase.WaitingNgConfirm,
+                OverallStatus = JudgementStatus.Ng,
+                StepIndex = 1,
+                TotalSteps = 2,
+                StepProgress = 1,
+                CanContinueAfterNgHold = true,
+                StepJudgements =
+                [
+                    new(TestSteps.Open, JudgeItemKeys.Flow, 1, 10, 20, JudgementStatus.Ng)
+                ],
+                StepMessage = Loc.T("StepNgHold", "NG detected - test stopped, waiting for manual confirmation"),
+                LiveRevision = 1
+            });
+            await Application.Current!.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            content.UpdateLayout();
+            Render(content, Path.Combine(outDir, "10-testbench-ng-hold.png"));
+
             // 换型按钮与页面说明按钮：小尺寸按钮最容易出现"文案被裁成空框"
             window.Close();
         }
@@ -127,7 +149,7 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
                 Flow_Ls: 12.345, Flow_M3Min: 0.7407, Power: 456.7891, Current: 2.3456,
                 RawP2: 98.7654, RawEta: 21.6042, CorrectH: 12.3456, FlowUnit: FlowUnit.LiterPerSecond));
 
-            var page = new CalibrationDebugPageView();
+            var page = new CalibrationPageView();
             page.BindCalibrationForTests(vm);
             Render(page, Path.Combine(outDir, "06-calibration-preview-before.png"), measureHeight: 1200);
 
@@ -135,6 +157,24 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             vm.KOpenPow = 0.94;
             page.UpdateLayout();
             Render(page, Path.Combine(outDir, "07-calibration-preview-changed.png"), measureHeight: 1200);
+        }
+
+        // ── 4b. 设备调试页：开关量 + 仪表 + 可编程电源面板 ───────────
+        {
+            var repo = new OnlineTestRepository(factory);
+            var settings = await repo.GetRuntimeSettingsAsync();
+            settings.UseMockHardware = true;
+            settings.EnablePowerSupply = true;
+            settings.EnableAcPowerSource = true;
+            await repo.SaveRuntimeSettingsAsync(settings);
+
+            await using var hw = new HardwareManager();
+            var vm = new DeviceDebugViewModel(hw, repo);
+            await vm.InitializeAsync();
+            var page = new DeviceDebugPageView();
+            page.BindViewModel(vm);
+            Render(page, Path.Combine(outDir, "14-device-debug.png"), measureHeight: 2300);
+            await vm.CleanupAsync();
         }
 
         // ── 5. 历史记录页（演示数据已在库） ─────────────────────────

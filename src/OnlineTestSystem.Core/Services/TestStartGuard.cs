@@ -3,6 +3,25 @@ using OnlineTestSystem.Core.Models;
 
 namespace OnlineTestSystem.Core.Services;
 
+/// <summary>
+/// SN 连续子串比对的唯一判定口径：启动守卫与主界面扫码状态共用，避免两处规则漂移。
+/// 判定串必须出现在 SN 中（不区分大小写）；启用却未配置判定串视为不合法，拒绝放行。
+/// </summary>
+public static class BarcodeMatchRule
+{
+    public static bool IsSatisfied(VacuumModelSetting model, string? barcode)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (!model.BarcodeMatchEnabled) return true;
+
+        string value = barcode?.Trim() ?? string.Empty;
+        string expected = model.BarcodeMatchText?.Trim() ?? string.Empty;
+        return expected.Length > 0
+            && value.Length > 0 && value.Length <= 64 && !value.Any(char.IsControl)
+            && value.Contains(expected, StringComparison.OrdinalIgnoreCase);
+    }
+}
+
 /// <summary>禁止启动原因码；与界面资源键一一对应，便于日志与本地化。</summary>
 public static class StartBlockCodes
 {
@@ -19,6 +38,7 @@ public static class StartBlockCodes
     public const string SaveFailurePending = "StartBlockedSaveFailurePending";
     public const string PreviousUnitNotCleared = "StartBlockedPreviousUnitNotCleared";
     public const string BarcodeInvalid = "StartBlockedBarcodeInvalid";
+    public const string BarcodeMatchInvalid = "StartBlockedBarcodeMatchInvalid";
 }
 
 public sealed record StartCheckResult(bool Allowed, string ReasonCode = StartBlockCodes.None, string Message = "")
@@ -128,9 +148,15 @@ public sealed class TestStartGuard : ITestStartGuard
             return Deny(StartBlockCodes.SaveFailurePending,
                 "One or more test results have not been saved. Retry saving before starting the next test.");
 
-        if (context.BarcodeRequired && !IsBarcodeValid(context.Barcode, model.BarcodePattern))
-            return Deny(StartBlockCodes.BarcodeInvalid,
-                "Scan a valid barcode before starting the test.");
+        if (context.BarcodeRequired)
+        {
+            if (!BarcodeMatchRule.IsSatisfied(model, context.Barcode))
+                return Deny(StartBlockCodes.BarcodeMatchInvalid,
+                    "The scanned SN does not contain the required text configured in the recipe.");
+            if (!IsBarcodeValid(context.Barcode, model.BarcodePattern))
+                return Deny(StartBlockCodes.BarcodeInvalid,
+                    "Scan a valid barcode before starting the test.");
+        }
 
         return StartCheckResult.Pass;
     }

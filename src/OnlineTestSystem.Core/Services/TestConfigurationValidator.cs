@@ -39,17 +39,11 @@ public static class TestConfigurationValidator
                 ConfigErrorCodes.InvalidField,
                 $"Model '{model.ModelName}' has an invalid rated voltage range.",
                 model.ModelName, nameof(model.RatedVoltageMin));
-        if (!double.IsFinite(model.VoltageTolerancePct) || model.VoltageTolerancePct < 0
-            || !double.IsFinite(model.FrequencyTolerancePct) || model.FrequencyTolerancePct < 0)
+        if (!double.IsFinite(model.VoltageTolerancePct) || model.VoltageTolerancePct < 0)
             throw new TestConfigurationException(
                 ConfigErrorCodes.InvalidField,
                 $"Model '{model.ModelName}' has an invalid supply tolerance.",
                 model.ModelName, nameof(model.VoltageTolerancePct));
-        if (!double.IsFinite(model.CurrentLimitA) || model.CurrentLimitA < 0)
-            throw new TestConfigurationException(
-                ConfigErrorCodes.InvalidField,
-                $"Model '{model.ModelName}' has an invalid current limit.",
-                model.ModelName, nameof(model.CurrentLimitA));
 
         ValidateStartGuardParameters(model);
         ValidateAdaptiveStability(model);

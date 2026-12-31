@@ -430,14 +430,13 @@ public sealed class ProfessionalReportService
         if (supply == null)
         {
             return new ReportSupplyInfo(
-                string.Empty, 0, 0, 0, null, null, null, null, null, string.Empty, false);
+                string.Empty, 0, 0, null, null, null, null, null, string.Empty, false);
         }
 
         return new ReportSupplyInfo(
             supply.Device,
             supply.SetVoltage,
             supply.SetFrequencyHz,
-            supply.SetCurrentLimitA,
             supply.MeasuredVoltage,
             supply.MeasuredFrequencyHz,
             supply.MaxVoltageDeviationPct,

@@ -22,6 +22,7 @@ Data/
 # 构建中间产物
 bin_guard/
 *_wpftmp.csproj
+TestResults/
 
 # 机器绑定授权按设备签发，由部署时放到目标机，不进仓库也不随发布包分发
 license.json

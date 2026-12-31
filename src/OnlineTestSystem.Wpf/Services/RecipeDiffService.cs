@@ -57,12 +57,6 @@ public static class RecipeDiffService
         AddIfChanged(changes, basic,
             Loc.T("LblVoltageTolerance", "Voltage tolerance"),
             $"{N(before.VoltageTolerancePct)} %", $"{N(after.VoltageTolerancePct)} %");
-        AddIfChanged(changes, basic,
-            Loc.T("LblFrequencyTolerance", "Frequency tolerance"),
-            $"{N(before.FrequencyTolerancePct)} %", $"{N(after.FrequencyTolerancePct)} %");
-        AddIfChanged(changes, basic,
-            Loc.T("LblCurrentLimit", "Current limit"),
-            $"{N(before.CurrentLimitA)} A", $"{N(after.CurrentLimitA)} A");
         AddIfChanged(changes, basic, Loc.T("LblDeclaredInputPower", "Declared input power"),
             N(before.DeclaredInputPowerW), N(after.DeclaredInputPowerW));
         AddIfChanged(changes, basic, Loc.T("LblDeclaredSuctionPower", "Declared suction power"),
@@ -130,6 +124,10 @@ public static class RecipeDiffService
             after.NgTime.ToString(CultureInfo.CurrentCulture));
         AddIfChanged(changes, output, Loc.T("ChkUseBarcode", "Use barcode"),
             B(before.UseBarcode), B(after.UseBarcode));
+        AddIfChanged(changes, output, Loc.T("ChkBarcodeMatchEnabled", "Enable SN match"),
+            B(before.BarcodeMatchEnabled), B(after.BarcodeMatchEnabled));
+        AddIfChanged(changes, output, Loc.T("LblBarcodeMatchText", "Required SN text"),
+            before.BarcodeMatchText, after.BarcodeMatchText);
 
         string beforeLabel = $"{N(before.LabelWidthMm)}×{N(before.LabelHeightMm)} mm";
         string afterLabel = $"{N(after.LabelWidthMm)}×{N(after.LabelHeightMm)} mm";

@@ -108,9 +108,6 @@ public sealed record SupplyPlan
     /// <summary>额定频率（Hz）；直流供电不设频率，取 0。</summary>
     public double RatedFrequencyHz { get; init; }
 
-    /// <summary>限流（A）。</summary>
-    public double CurrentLimitA { get; init; }
-
     /// <summary>是否需要程控电源（继电器直供为 false）。</summary>
     public bool RequiresProgrammableDevice => Device.HasValue;
 
@@ -146,7 +143,7 @@ public static class SupplyPlanReasonCodes
     public const string RelayDirectSupply = "RelayDirectSupply";
     /// <summary>配方供电类型与电池产品标记冲突。</summary>
     public const string BatteryProductTypeConflict = "BatteryProductTypeConflict";
-    /// <summary>配方里的试验电压/频率/限流非法。</summary>
+    /// <summary>配方里的试验电压/频率非法。</summary>
     public const string InvalidConfiguration = "InvalidConfiguration";
 }
 
@@ -184,7 +181,6 @@ public sealed class SupplyPlanResolver : ISupplyPlanResolver
 
         double voltage = model.EffectiveTestVoltage;
         double frequency = effective == PowerSupplyType.Dc ? 0 : model.RatedFrequencyHz;
-        double currentLimit = model.EffectiveCurrentLimitA;
 
         bool conflict = battery && configured == PowerSupplyType.Ac;
 
@@ -204,8 +200,7 @@ public sealed class SupplyPlanResolver : ISupplyPlanResolver
                 HasConfigurationConflict = conflict,
                 ReasonCode = SupplyPlanReasonCodes.RelayDirectSupply,
                 TestVoltage = voltage,
-                RatedFrequencyHz = frequency,
-                CurrentLimitA = currentLimit
+                RatedFrequencyHz = frequency
             };
         }
 
@@ -217,7 +212,6 @@ public sealed class SupplyPlanResolver : ISupplyPlanResolver
         bool connected = effective == PowerSupplyType.Dc ? hardware.DcConnected : hardware.AcConnected;
 
         bool invalid = !double.IsFinite(voltage) || voltage <= 0
-            || !double.IsFinite(currentLimit) || currentLimit <= 0
             || (effective == PowerSupplyType.Ac && (!double.IsFinite(frequency) || frequency <= 0));
 
         string reason;
@@ -255,8 +249,7 @@ public sealed class SupplyPlanResolver : ISupplyPlanResolver
             HasConfigurationConflict = conflict,
             ReasonCode = reason,
             TestVoltage = voltage,
-            RatedFrequencyHz = frequency,
-            CurrentLimitA = currentLimit
+            RatedFrequencyHz = frequency
         };
     }
 

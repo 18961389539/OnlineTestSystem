@@ -208,6 +208,8 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private double _powerOffResetCurrentA = 0.05;
     [ObservableProperty] private int _startCurrentHoldMs = 250;
     [ObservableProperty] private string _barcodePattern = string.Empty;
+    [ObservableProperty] private bool _barcodeMatchEnabled;
+    [ObservableProperty] private string _barcodeMatchText = string.Empty;
     [ObservableProperty] private bool _enableOpenTest;
     [ObservableProperty] private bool _enableEta1Test;
     [ObservableProperty] private bool _enableEta2Test;
@@ -311,10 +313,20 @@ public partial class ModelSettingsViewModel : ObservableObject
         BuildStepMatrix();
     }
 
+    /// <summary>交流试验频率只允许 50 Hz / 60 Hz 二选一。</summary>
+    public static double[] FrequencyOptions { get; } = [50, 60];
+
+    /// <summary>把历史配方里可能出现的任意频率收敛到 50/60，否则下拉会显示空白并可能把空值写回配方。</summary>
+    private static double NormalizeFrequency(double hz)
+        => double.IsFinite(hz) && hz >= 55 ? 60 : 50;
+
     [ObservableProperty] private double _ratedFrequencyHz = 50;
     [ObservableProperty] private double _voltageTolerancePct = 1.0;
-    [ObservableProperty] private double _frequencyTolerancePct = 1.0;
-    [ObservableProperty] private double _currentLimitA;
+
+    /// <summary>生效供电类型是否为交流（电池产品恒为直流）：决定频率字段是否显示。</summary>
+    public bool IsAcSupply => SupplyTypeRules.EffectiveSupplyType(
+        IsBatteryProduct,
+        PowerSupplyTypeIndex == 1 ? PowerSupplyType.Dc : PowerSupplyType.Ac) == PowerSupplyType.Ac;
 
     // ── 环境数据要求（v3.7）────────────────────────────────────────────
     /// <summary>环境要求下拉索引：0 = 允许默认值，1 = 必须实测，2 = 必须实测且在范围内。</summary>
@@ -339,7 +351,9 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private double _declaredVerificationTolerancePct = 10.0;
 
     // ── 电池产品 / 额定电压范围 / 申报值判定（v3.6）────────────────────
-    [ObservableProperty] private bool _isBatteryProduct;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAcSupply))]
+    private bool _isBatteryProduct;
     [ObservableProperty] private double _ratedVoltageMin;
     [ObservableProperty] private double _ratedVoltageMax;
     [ObservableProperty] private bool _declaredValuesParticipateInJudgement;
@@ -435,7 +449,9 @@ public partial class ModelSettingsViewModel : ObservableObject
     /// 产品供电类型下拉索引：0 = 交流供电，1 = 直流供电。
     /// 测试时按此启动对应的程控电源（交流 PA63000 / 直流 PSU）。
     /// </summary>
-    [ObservableProperty] private int _powerSupplyTypeIndex;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAcSupply))]
+    private int _powerSupplyTypeIndex;
 
     /// <summary>
     /// 标定档绑定的界面值。"Auto" = 按实测电压自动选档（&gt;150V → Amend3a，≤150V → Amend3b），
@@ -714,10 +730,9 @@ public partial class ModelSettingsViewModel : ObservableObject
 
         // 适用标准与试验电源参数（v3.5）
         StandardIndex = (int)m.Standard;
-        RatedFrequencyHz = m.RatedFrequencyHz > 0 ? m.RatedFrequencyHz : TestStandardCatalog.Get(m.Standard).DefaultFrequencyHz;
+        RatedFrequencyHz = NormalizeFrequency(
+            m.RatedFrequencyHz > 0 ? m.RatedFrequencyHz : TestStandardCatalog.Get(m.Standard).DefaultFrequencyHz);
         VoltageTolerancePct = m.VoltageTolerancePct >= 0 ? m.VoltageTolerancePct : 1.0;
-        FrequencyTolerancePct = m.FrequencyTolerancePct >= 0 ? m.FrequencyTolerancePct : 1.0;
-        CurrentLimitA = m.CurrentLimitA;
         DeclaredInputPowerW = m.DeclaredInputPowerW;
         DeclaredSuctionPowerW = m.DeclaredSuctionPowerW;
         DeclaredEfficiencyPct = m.DeclaredEfficiencyPct;
@@ -757,6 +772,8 @@ public partial class ModelSettingsViewModel : ObservableObject
             ? m.PowerOffResetCurrentA : 0.05;
         StartCurrentHoldMs = m.StartCurrentHoldMs > 0 ? m.StartCurrentHoldMs : 250;
         BarcodePattern = m.BarcodePattern?.Trim() ?? string.Empty;
+        BarcodeMatchEnabled = m.BarcodeMatchEnabled;
+        BarcodeMatchText = m.BarcodeMatchText?.Trim() ?? string.Empty;
         LabelWidthMm = m.LabelWidthMm > 0 ? m.LabelWidthMm : 60;
         LabelHeightMm = m.LabelHeightMm > 0 ? m.LabelHeightMm : 40;
         AutoPrintLabel = m.AutoPrintLabel;
@@ -818,8 +835,6 @@ public partial class ModelSettingsViewModel : ObservableObject
         Standard = Standard,
         RatedFrequencyHz = RatedFrequencyHz,
         VoltageTolerancePct = VoltageTolerancePct,
-        FrequencyTolerancePct = FrequencyTolerancePct,
-        CurrentLimitA = CurrentLimitA,
         DeclaredInputPowerW = DeclaredInputPowerW,
         DeclaredSuctionPowerW = DeclaredSuctionPowerW,
         DeclaredEfficiencyPct = DeclaredEfficiencyPct,
@@ -847,6 +862,8 @@ public partial class ModelSettingsViewModel : ObservableObject
         PowerOffResetCurrentA = PowerOffResetCurrentA,
         StartCurrentHoldMs = StartCurrentHoldMs,
         BarcodePattern = BarcodePattern?.Trim() ?? string.Empty,
+        BarcodeMatchEnabled = UseBarcode && BarcodeMatchEnabled,
+        BarcodeMatchText = BarcodeMatchText?.Trim() ?? string.Empty,
         LabelWidthMm = LabelWidthMm,
         LabelHeightMm = LabelHeightMm,
         AutoPrintLabel = AutoPrintLabel,

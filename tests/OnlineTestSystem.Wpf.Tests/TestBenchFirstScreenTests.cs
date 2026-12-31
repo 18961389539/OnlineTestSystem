@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
@@ -106,6 +107,66 @@ public class TestBenchFirstScreenTests(WpfDispatcherFixture ui)
                     var pageScroll = (ScrollViewer)window.FindName("MainContentScrollViewer");
                     Assert.True(pageScroll.ScrollableHeight <= 0.5,
                         $"page must not scroll with banner, scrollable={pageScroll.ScrollableHeight:0.0}");
+                }
+            }
+            finally
+            {
+                App.ApplyUiScale(originalScale, persist: false);
+            }
+        });
+
+    /// <summary>
+    /// 判定项 NG 停机待确认：动作卡多出「继续剩余步骤 / 结束判 NG」两个按钮后，
+    /// 在目标工作区 1536×824 @110% 下仍必须与总判定条一起完整留在首屏内，不能把步骤轨或按钮裁掉。
+    /// </summary>
+    [Fact]
+    public Task NgHold_ShowsBothConfirmActions_OnFirstScreen_AtTargetWorkArea()
+        => ui.RunAsync(async () =>
+        {
+            double originalScale = App.UiScale;
+            try
+            {
+                App.ApplyUiScale(1.1, persist: false);
+                var (window, vm, services) = CreateWindow();
+                using (services)
+                {
+                    vm.OnSnapshotUpdated(new TestSnapshot
+                    {
+                        Phase = TestPhase.WaitingNgConfirm,
+                        OverallStatus = JudgementStatus.Ng,
+                        StepIndex = 1,
+                        TotalSteps = 2,
+                        StepProgress = 1,
+                        CanContinueAfterNgHold = true,
+                        StepJudgements =
+                        [
+                            new(TestSteps.Open, JudgeItemKeys.Flow, 1, 10, 20, JudgementStatus.Ng)
+                        ],
+                        StepMessage = Loc.T("StepNgHold", "NG detected - test stopped, waiting for manual confirmation"),
+                        LiveRevision = 1
+                    });
+
+                    var content = (FrameworkElement)window.Content;
+                    await LayoutAsync(content, WorkAreaWidth - MaxWindowChromeMargin * 2,
+                        WorkAreaHeight - MaxWindowChromeMargin * 2);
+                    await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+
+                    Assert.True(vm.IsNgHoldPending);
+                    Assert.True(vm.CanContinueAfterNgHold);
+                    AssertFullyVisible(content, Require<FrameworkElement>(window, "VerdictBar"), "VerdictBar");
+                    AssertFullyVisible(content, Require<FrameworkElement>(window, "OperatorActionCard"), "OperatorActionCard");
+
+                    var btnContinue = Require<Button>(window, "BtnNgContinue");
+                    var btnEnd = Require<Button>(window, "BtnNgEndAsNg");
+                    Assert.Equal(Visibility.Visible, btnContinue.Visibility);
+                    Assert.Equal(Visibility.Visible, btnEnd.Visibility);
+                    Assert.True(btnContinue.IsEnabled);
+                    AssertFullyVisible(content, btnContinue, "BtnNgContinue");
+                    AssertFullyVisible(content, btnEnd, "BtnNgEndAsNg");
+
+                    var pageScroll = (ScrollViewer)window.FindName("MainContentScrollViewer");
+                    Assert.True(pageScroll.ScrollableHeight <= 0.5,
+                        $"page must not scroll in NG hold, scrollable={pageScroll.ScrollableHeight:0.0}");
                 }
             }
             finally

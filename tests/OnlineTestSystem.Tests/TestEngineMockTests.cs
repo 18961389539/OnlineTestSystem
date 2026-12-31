@@ -317,7 +317,13 @@ public class TestEngineMockTests
             await hw.ApplySettingsAsync(settings, model.RotateVol);
             hw.MockState.CleanerPoweredOn = true;
 
-            var record = await BuildEngine(hw, model, settings).RunSingleTestSequenceAsync(
+            var ngEngine = BuildEngine(hw, model, settings);
+            // 判定项 NG 会先停机等待人工确认；本用例只验证判定口径，收到停机即按「结束判 NG」确认。
+            ngEngine.SnapshotUpdated += s =>
+            {
+                if (s.Phase == TestPhase.WaitingNgConfirm) ngEngine.EndTestAsNgAfterHold();
+            };
+            var record = await ngEngine.RunSingleTestSequenceAsync(
                 new ElectricReading(220, 3.45, 690, 50),
                 new EnvironmentReading(20, 60, 101.3),
                 CancellationToken.None);

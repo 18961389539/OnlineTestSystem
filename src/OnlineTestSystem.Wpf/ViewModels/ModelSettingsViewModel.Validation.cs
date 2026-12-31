@@ -73,26 +73,15 @@ public partial class ModelSettingsViewModel
             Add(issues, Loc.T("ValRatedFrequency", "Rated frequency must be greater than 0 Hz."),
                 SectionKeys.ModelBasic, field: nameof(RatedFrequencyHz));
         }
-        else if (isAcSupply && (RatedFrequencyHz < 45 || RatedFrequencyHz > 120))
+        else if (isAcSupply && RatedFrequencyHz != 50 && RatedFrequencyHz != 60)
         {
-            Add(issues, Loc.T("ValRatedFrequencyRange", "AC power source supports 45-120 Hz."),
+            Add(issues, Loc.T("ValRatedFrequencyRange", "AC frequency must be 50 Hz or 60 Hz."),
                 SectionKeys.ModelBasic, field: nameof(RatedFrequencyHz));
         }
 
         if (!double.IsFinite(VoltageTolerancePct) || VoltageTolerancePct < 0 || VoltageTolerancePct > 20)
             Add(issues, Loc.T("ValVoltageTolerance", "Voltage tolerance must be between 0 and 20 %."),
                 SectionKeys.ModelBasic, field: nameof(VoltageTolerancePct));
-
-        if (!double.IsFinite(FrequencyTolerancePct) || FrequencyTolerancePct < 0 || FrequencyTolerancePct > 20)
-            Add(issues, Loc.T("ValFrequencyTolerance", "Frequency tolerance must be between 0 and 20 %."),
-                SectionKeys.ModelBasic, field: nameof(FrequencyTolerancePct));
-
-        if (!double.IsFinite(CurrentLimitA) || CurrentLimitA < 0
-            || (isAcSupply && CurrentLimitA > 30))
-        {
-            Add(issues, Loc.T("ValCurrentLimit", "Current limit must be between 0 and 30 A."),
-                SectionKeys.ModelBasic, field: nameof(CurrentLimitA));
-        }
 
         if (isAcSupply && !supplyPlan.IsBatteryProduct && RotateVol > 300)
             Add(issues, Loc.T("ValAcVoltageRange", "AC power source voltage must not exceed 300 V."),
@@ -169,6 +158,18 @@ public partial class ModelSettingsViewModel
             {
                 Add(issues, Loc.T("ValBarcodePattern", "Barcode regex is invalid."), SectionKeys.ModelBasic,
                     field: nameof(BarcodePattern));
+            }
+        }
+
+        // 启用 SN 比对却没填判定串会让所有扫码直接通过，属于静默放行，必须拦住保存。
+        if (UseBarcode && BarcodeMatchEnabled)
+        {
+            string match = BarcodeMatchText?.Trim() ?? string.Empty;
+            if (match.Length == 0 || match.Length > 64 || match.Any(char.IsControl))
+            {
+                Add(issues, Loc.T("ValBarcodeMatchText",
+                        "Enter a required SN text of 1-64 printable characters."),
+                    SectionKeys.ModelBasic, field: nameof(BarcodeMatchText));
             }
         }
 

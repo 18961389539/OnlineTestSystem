@@ -93,7 +93,7 @@ public sealed record ConfigErrorTarget(WorkbenchPage Page, string SectionKey, st
         => new(WorkbenchPage.ModelSettings, section, field);
 
     private static ConfigErrorTarget Calibration(string? field)
-        => new(WorkbenchPage.CalibrationDebug, SectionKeys.CalibrationProfile, field);
+        => new(WorkbenchPage.Calibration, SectionKeys.CalibrationProfile, field);
 
     private static ConfigErrorTarget Package()
         => new(WorkbenchPage.SystemSettings, SectionKeys.SystemPackage);

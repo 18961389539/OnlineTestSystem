@@ -563,8 +563,10 @@ public partial class ModelSettingsPageView : UserControl
 
         var dialog = new SaveFileDialog
         {
-            Filter = "Recipe (*.json)|*.json",
-            FileName = $"{SafeFileName(vm.EditingModelName)}.recipe.json",
+            // 文件名不带扩展名：AddExtension 会按用户选中的筛选器补 .xlsx 或 .json，
+            // 避免切到 JSON 后仍沿用 .xlsx 后缀导致内容/扩展名不一致。
+            Filter = "Excel (*.xlsx)|*.xlsx|Recipe (*.json)|*.json",
+            FileName = $"{SafeFileName(vm.EditingModelName)}.recipe",
             AddExtension = true
         };
         if (dialog.ShowDialog() != true) return;
@@ -595,7 +597,10 @@ public partial class ModelSettingsPageView : UserControl
         var service = GetService<RecipeFileService>();
         if (service == null) return;
 
-        var dialog = new OpenFileDialog { Filter = "Recipe (*.json)|*.json" };
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Recipe (*.xlsx;*.json)|*.xlsx;*.json|Excel (*.xlsx)|*.xlsx|JSON (*.json)|*.json"
+        };
         if (dialog.ShowDialog() != true) return;
 
         VacuumModelSetting recipe;
@@ -747,7 +752,6 @@ public partial class ModelSettingsPageView : UserControl
             Frequency: Loc.T("LblRatedFrequency", "Rated frequency"),
             Supply: Loc.T("LblPowerSupplyType", "Power supply type"),
             VoltageTolerance: Loc.T("LblVoltageTolerance", "Voltage tolerance"),
-            FrequencyTolerance: Loc.T("LblFrequencyTolerance", "Frequency tolerance"),
             Declared: Loc.T("CraftCardDeclared", "Declared values"),
             DeclaredInputPower: Loc.T("LblDeclaredInputPower", "Declared input power"),
             DeclaredSuctionPower: Loc.T("LblDeclaredSuctionPower", "Declared suction power"),

@@ -264,8 +264,8 @@ public sealed class TestReportDataBuilder
         };
 
         string text = string.IsNullOrWhiteSpace(type)
-            ? $"{supply.Device} {Num(supply.SetVoltage)} V / {Num(supply.SetFrequencyHz)} Hz / {Num(supply.SetCurrentLimitA)} A"
-            : $"{supply.Device} ({type}) {Num(supply.SetVoltage)} V / {Num(supply.SetFrequencyHz)} Hz / {Num(supply.SetCurrentLimitA)} A";
+            ? $"{supply.Device} {Num(supply.SetVoltage)} V / {Num(supply.SetFrequencyHz)} Hz"
+            : $"{supply.Device} ({type}) {Num(supply.SetVoltage)} V / {Num(supply.SetFrequencyHz)} Hz";
         if (supply.MaxVoltageDeviationPct.HasValue)
             text += $", {texts.SupplyMaxVoltageDeviation} {Num(supply.MaxVoltageDeviationPct.Value)}%";
         if (supply.MaxFrequencyDeviationPct.HasValue)

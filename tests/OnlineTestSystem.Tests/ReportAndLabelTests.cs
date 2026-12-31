@@ -191,7 +191,7 @@ public class ReportAndLabelTests
         ItemCurrent: "开电流",
         ItemP2: "吸入功率",
         ItemEfficiency: "效率",
-        ItemVacuum: "最大真空度",
+        ItemVacuum: "全闭真空度",
         Value: "实测值",
         Unit: "单位",
         Limits: "上下限",

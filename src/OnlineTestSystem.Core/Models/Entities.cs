@@ -95,12 +95,6 @@ public class VacuumModelSetting
     /// <summary>试验电压容差百分比（默认 ±1%）；程控电源闭环监控与判定使用。</summary>
     public double VoltageTolerancePct { get; set; } = 1.0;
 
-    /// <summary>试验频率容差百分比（默认 ±1%）。</summary>
-    public double FrequencyTolerancePct { get; set; } = 1.0;
-
-    /// <summary>程控电源限流（A）；0 = 自动按供电类型取默认上限。</summary>
-    public double CurrentLimitA { get; set; }
-
     // ── 欧标生态设计申报值核查（0 = 未配置）────────────────────────────
     /// <summary>申报输入功率（W）；&gt;0 时按核查容差比对全开输入功率。</summary>
     public double DeclaredInputPowerW { get; set; }
@@ -197,21 +191,6 @@ public class VacuumModelSetting
 
     public string VacuumUnitLabel => TestStandardCatalog.VacuumUnitLabel(Standard);
 
-    /// <summary>生效的限流值：配方未填时按生效供电类型取设备安全上限。</summary>
-    /// <remarks>
-    /// 必须按「生效」供电类型取：电池产品的原始供电类型仍可能是交流，
-    /// 按原始字段取会把限流放到 30 A，而实际走的是 20 A 的直流电源。
-    /// </remarks>
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    public double EffectiveCurrentLimitA
-    {
-        get
-        {
-            if (double.IsFinite(CurrentLimitA) && CurrentLimitA > 0) return CurrentLimitA;
-            return SupplyTypeRules.DefaultCurrentLimitA(EffectivePowerSupplyType);
-        }
-    }
-
     // ── 随配方保存的流程/测量语义 ────────────────────────────────────────
     // 这些参数原先存在 AppRuntimeSettings，整站共用；不同产品换型时必须一起切换，
     // 否则会出现漏测、真空口径差 3 倍、低压产品功率差一倍等静默错数据。
@@ -242,6 +221,15 @@ public class VacuumModelSetting
 
     /// <summary>条码校验正则表达式；空串表示仅要求非空。</summary>
     public string BarcodePattern { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 启用 SN 子串比对：扫码得到的 SN 必须包含 <see cref="BarcodeMatchText"/> 才允许启动测试。
+    /// 仅在 <see cref="UseBarcode"/> 启用时生效，与 <see cref="BarcodePattern"/> 同时满足。
+    /// </summary>
+    public bool BarcodeMatchEnabled { get; set; }
+
+    /// <summary>SN 必须包含的连续字符串（不区分大小写）；空串表示未配置。</summary>
+    public string BarcodeMatchText { get; set; } = string.Empty;
 
     // ── 随配方保存的标签设置 ─────────────────────────────────────────────
     // 打印机队列仍属于工位级配置，只有标签尺寸/自动打印跟产品走。
@@ -388,8 +376,6 @@ public class VacuumModelSetting
         Standard = source.Standard;
         RatedFrequencyHz = source.RatedFrequencyHz;
         VoltageTolerancePct = source.VoltageTolerancePct;
-        FrequencyTolerancePct = source.FrequencyTolerancePct;
-        CurrentLimitA = source.CurrentLimitA;
         DeclaredInputPowerW = source.DeclaredInputPowerW;
         DeclaredSuctionPowerW = source.DeclaredSuctionPowerW;
         DeclaredEfficiencyPct = source.DeclaredEfficiencyPct;
@@ -425,6 +411,8 @@ public class VacuumModelSetting
         PowerOffResetCurrentA = source.PowerOffResetCurrentA;
         StartCurrentHoldMs = source.StartCurrentHoldMs;
         BarcodePattern = source.BarcodePattern?.Trim() ?? string.Empty;
+        BarcodeMatchEnabled = source.BarcodeMatchEnabled;
+        BarcodeMatchText = source.BarcodeMatchText?.Trim() ?? string.Empty;
         LabelWidthMm = source.LabelWidthMm;
         LabelHeightMm = source.LabelHeightMm;
         AutoPrintLabel = source.AutoPrintLabel;

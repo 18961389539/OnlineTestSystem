@@ -208,7 +208,6 @@ public class SupplyPlanConsistencyTests : IDisposable
             Assert.Equal(expected.HasConfigurationConflict, fromRecipe.HasConfigurationConflict);
             Assert.Equal(expected.ReasonCode, fromRecipe.ReasonCode);
             Assert.Equal(expected.TestVoltage, fromRecipe.TestVoltage);
-            Assert.Equal(expected.CurrentLimitA, fromRecipe.CurrentLimitA);
             Assert.Equal(expected.RatedFrequencyHz, fromRecipe.RatedFrequencyHz);
         });
 

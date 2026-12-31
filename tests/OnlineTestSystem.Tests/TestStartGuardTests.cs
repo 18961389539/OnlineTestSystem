@@ -95,6 +95,83 @@ public class TestStartGuardTests
         Assert.Equal(StartBlockCodes.BarcodeInvalid, guard.Evaluate(ctx with { Barcode = "XY999" }).ReasonCode);
     }
 
+    [Theory]
+    [InlineData("iloveyou2026", "love", true)]
+    [InlineData("ILOVEYOU2026", "love", true)]
+    [InlineData("iloveyou2026", "LOVE", true)]
+    [InlineData("asdasdhlh", "love", false)]
+    [InlineData("", "love", false)]
+    [InlineData("iloveyou2026", "", false)]
+    public void Evaluate_BarcodeMatchRule_EnforcesContiguousSnippet(
+        string barcode, string expectedText, bool allowed)
+    {
+        var guard = new TestStartGuard();
+        var ctx = ValidContext() with
+        {
+            BarcodeRequired = true,
+            Barcode = barcode,
+            Model = new VacuumModelSetting
+            {
+                ModelName = "GUARD-TEST",
+                UseBarcode = true,
+                BarcodeMatchEnabled = true,
+                BarcodeMatchText = expectedText
+            }
+        };
+
+        var result = guard.Evaluate(ctx);
+        Assert.Equal(allowed, result.Allowed);
+        if (!allowed) Assert.Equal(StartBlockCodes.BarcodeMatchInvalid, result.ReasonCode);
+    }
+
+    [Fact]
+    public void Evaluate_BarcodeMatchRule_Disabled_DoesNotRestrictSn()
+    {
+        var ctx = ValidContext() with
+        {
+            BarcodeRequired = true,
+            Barcode = "asdasdhlh",
+            Model = new VacuumModelSetting
+            {
+                ModelName = "GUARD-TEST",
+                UseBarcode = true,
+                BarcodeMatchEnabled = false,
+                BarcodeMatchText = "love"
+            }
+        };
+
+        Assert.True(new TestStartGuard().Evaluate(ctx).Allowed);
+    }
+
+    [Fact]
+    public void Evaluate_BarcodeMatchRule_AndRegex_BothMustPass()
+    {
+        var guard = new TestStartGuard();
+        var ctx = ValidContext() with
+        {
+            BarcodeRequired = true,
+            Model = new VacuumModelSetting
+            {
+                ModelName = "GUARD-TEST",
+                UseBarcode = true,
+                BarcodeMatchEnabled = true,
+                BarcodeMatchText = "love",
+                BarcodePattern = "^SN[0-9a-z]+$"
+            }
+        };
+
+        // 子串通过但正则不通过
+        Assert.Equal(StartBlockCodes.BarcodeInvalid,
+            guard.Evaluate(ctx with { Barcode = "XXiloveyou2026" }).ReasonCode);
+
+        // 正则通过但子串不通过
+        Assert.Equal(StartBlockCodes.BarcodeMatchInvalid,
+            guard.Evaluate(ctx with { Barcode = "SN20260001" }).ReasonCode);
+
+        // 两者都通过
+        Assert.True(guard.Evaluate(ctx with { Barcode = "SN2026love01" }).Allowed);
+    }
+
     [Fact]
     public void Validator_RejectsInvalidResetThresholds()
     {

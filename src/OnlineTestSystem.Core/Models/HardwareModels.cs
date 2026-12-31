@@ -28,15 +28,6 @@ public static class SupplyTypeRules
     /// <summary>生效供电类型：电池产品强制直流。</summary>
     public static PowerSupplyType EffectiveSupplyType(bool isBatteryProduct, PowerSupplyType configured)
         => isBatteryProduct ? PowerSupplyType.Dc : configured;
-
-    /// <summary>未显式配置限流时按供电类型取的设备安全上限（A）。</summary>
-    public const double DcCurrentLimitA = 20;
-    /// <summary>未显式配置限流时按供电类型取的设备安全上限（A）。</summary>
-    public const double AcCurrentLimitA = 30;
-
-    /// <summary>按生效供电类型取默认限流（A）。</summary>
-    public static double DefaultCurrentLimitA(PowerSupplyType effectiveType)
-        => effectiveType == PowerSupplyType.Dc ? DcCurrentLimitA : AcCurrentLimitA;
 }
 
 /// <summary>
@@ -204,7 +195,9 @@ public enum PressureUnit
     KgfCm2 = 1145,
     InH2O = 1147,
     MmH2O = 1150,
-    InHg = 1156
+    InHg = 1156,
+    /// <summary>mmHg@0°C（CONST218A SCPI 单位 id 1158）。</summary>
+    MmHg = 1158
 }
 
 public enum TestStepItem
@@ -224,6 +217,8 @@ public enum TestPhase
     WaitingStabilize,
     Sampling,
     SwitchingStep,
+    /// <summary>步骤判定项 NG 后已停机，等待操作员确认继续剩余步骤或结束判 NG。</summary>
+    WaitingNgConfirm,
     Finalizing,
     Completed,
     Failed,
@@ -312,6 +307,8 @@ public sealed record TestSnapshot
     /// <summary>当前步骤稳定等待的剩余秒数。</summary>
     public int StepRemainingSeconds { get; init; }
     public bool IsWaitingPowerOff { get; init; }
+    /// <summary>NG 停机等待人工确认时：是否还有未执行的步骤可继续（供界面决定「继续剩余步骤」是否可用）。</summary>
+    public bool CanContinueAfterNgHold { get; init; }
     /// <summary>最近一步稳定判断模式：FixedWait / AdaptiveStable / AdaptiveTimeoutUnstable。</summary>
     public string StabilityStatus { get; init; } = string.Empty;
     /// <summary>最近一步自适应稳定判断是否超时未稳定。</summary>
@@ -389,3 +386,26 @@ public readonly record struct LiveSnapshot(
     int ElapsedSeconds,
     bool? IsAvailable,
     long Revision);
+
+/// <summary>仪表内压力模块清零（CONST218A: <c>PRESsure:ZERO</c>）的结果分类。</summary>
+public enum PressureZeroOutcome
+{
+    /// <summary>清零指令已执行，且仪表错误队列确认为无错误。</summary>
+    Success,
+    NotConnected,
+    /// <summary>仪表不支持（固件过旧）或表压类型不是表压（如绝压表在大气下清零无意义）。</summary>
+    Unsupported,
+    /// <summary>仪表报错（错误队列非 0）。</summary>
+    DeviceError,
+    /// <summary>串口无应答。</summary>
+    CommunicationError
+}
+
+/// <summary>压力表零点清零结果（见 <see cref="Interfaces.IPressureMeter.ZeroModuleAsync"/>）。</summary>
+public sealed record PressureZeroResult(PressureZeroOutcome Outcome, string Message = "")
+{
+    public bool Succeeded => Outcome == PressureZeroOutcome.Success;
+
+    public static PressureZeroResult Success(string message = "")
+        => new(PressureZeroOutcome.Success, message);
+}

@@ -545,7 +545,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_vm.CurrentPage == WorkbenchPage.CalibrationDebug
+        if (_vm.CurrentPage == WorkbenchPage.DeviceDebug
             && TryGetDebugOutputWarning(out _, out var debugWarningBody))
         {
             UiNotifier.ShowDialog(
@@ -654,7 +654,7 @@ public partial class MainWindow : Window
     private ISectionFocusHost? CurrentSectionHost() => _vm.CurrentPage switch
     {
         WorkbenchPage.ModelSettings => ModelSettingsPage as ISectionFocusHost,
-        WorkbenchPage.CalibrationDebug => CalibrationDebugPage as ISectionFocusHost,
+        WorkbenchPage.Calibration => CalibrationPage as ISectionFocusHost,
         WorkbenchPage.SystemSettings => SystemSettingsPage as ISectionFocusHost,
         WorkbenchPage.TestBench => null,
         _ => null
@@ -665,7 +665,7 @@ public partial class MainWindow : Window
         if (_vm.CurrentPage == WorkbenchPage.DeviceOps)
             _opsVm?.PausePolling();
 
-        if (_vm.CurrentPage == WorkbenchPage.CalibrationDebug && _debugVm != null)
+        if (_vm.CurrentPage == WorkbenchPage.DeviceDebug && _debugVm != null)
         {
             if (TryGetDebugOutputWarning(out var debugTitle, out var debugBody))
             {
@@ -688,8 +688,9 @@ public partial class MainWindow : Window
         }
 
         // 配方页只改数据库，不碰串口/IO，不需要为了切机种而停机；
-        // 只有会接管硬件的标定调试页和系统设置页才要求独占停机。
-        bool targetNeedsHardwareExclusive = target is WorkbenchPage.CalibrationDebug or WorkbenchPage.SystemSettings;
+        // 只有会接管硬件的校准页、设备调试页和系统设置页才要求独占停机。
+        bool targetNeedsHardwareExclusive =
+            target is WorkbenchPage.Calibration or WorkbenchPage.DeviceDebug or WorkbenchPage.SystemSettings;
         if (targetNeedsHardwareExclusive && !_monitoringPausedByNav)
         {
             try
@@ -737,14 +738,18 @@ public partial class MainWindow : Window
                 };
                 break;
 
-            case WorkbenchPage.CalibrationDebug:
+            case WorkbenchPage.Calibration:
                 _calibVm ??= _views.Calibration;
-                _debugVm ??= _views.DeviceDebug;
-                CalibrationDebugPage.BindViewModels(_calibVm, _debugVm);
+                CalibrationPage.BindViewModel(_calibVm);
                 double.TryParse(_vm.RtVoltage, out double liveV);
                 await _calibVm.LoadAsync(liveV, _vm.ActiveModel.RotateVol);
                 // 试算预览用"最近一次全开步骤的原始读数"；没测过就传 null，界面会说明原因
                 _calibVm.SetRawSample(_vm.LastRawSample);
+                break;
+
+            case WorkbenchPage.DeviceDebug:
+                _debugVm ??= _views.DeviceDebug;
+                DeviceDebugPage.BindViewModel(_debugVm);
                 await _debugVm.InitializeAsync();
                 break;
 
@@ -832,7 +837,8 @@ public partial class MainWindow : Window
             WorkbenchPage.TestBench => TestBenchHost,
             WorkbenchPage.History => HistoryHost,
             WorkbenchPage.ModelSettings => ModelSettingsHost,
-            WorkbenchPage.CalibrationDebug => CalibrationDebugHost,
+            WorkbenchPage.Calibration => CalibrationHost,
+            WorkbenchPage.DeviceDebug => DeviceDebugHost,
             WorkbenchPage.SystemSettings => SystemSettingsHost,
             WorkbenchPage.DeviceOps => DeviceOpsHost,
             WorkbenchPage.DatabaseMaintenance => DatabaseMaintenanceHost,
@@ -1017,7 +1023,8 @@ public partial class MainWindow : Window
     private void OnNavTestBenchClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.TestBench);
     private void OnNavHistoryClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.History);
     private void OnNavModelSettingsClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.ModelSettings);
-    private void OnNavCalibrationDebugClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.CalibrationDebug);
+    private void OnNavCalibrationClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.Calibration);
+    private void OnNavDeviceDebugClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.DeviceDebug);
     private void OnNavSystemSettingsClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.SystemSettings);
     private void OnNavDeviceOpsClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.DeviceOps);
     private void OnNavDatabaseMaintenanceClick(object sender, RoutedEventArgs e) => Navigate(WorkbenchPage.DatabaseMaintenance);
@@ -1188,7 +1195,7 @@ public partial class MainWindow : Window
             if (confirm != MessageBoxResult.Yes) return;
         }
 
-        if (_vm.CurrentPage == WorkbenchPage.CalibrationDebug && _debugVm != null)
+        if (_vm.CurrentPage == WorkbenchPage.DeviceDebug && _debugVm != null)
         {
             if (TryGetDebugOutputWarning(out var debugTitle, out var debugBody))
             {

@@ -309,6 +309,66 @@ public class SerialAutoDetectorTests
                                    && h.Parameters.SlaveAddress == 2);
     }
 
+    [Fact]
+    public async Task DetectPressure_ZeroKpaAfterCalibration_MatchesOnFastPath()
+    {
+        // 零点校准后仪表通大气的稳定读数就是 0.000 kPa：必须被快路径直接认出，
+        // 否则每次启动都会探测失败并掉进全量扫描（实测拖慢启动 25~60 秒）。
+        var fake = new FakeProbeChannel(
+            (_, _, _, _) => null,
+            (port, baud, stopBits, command) =>
+                port == "COM6" && baud == 9600 && stopBits == StopBits.Two && command == "PRESsure? 1"
+                    ? "0.000,kPa\r\n"
+                    : null);
+        var detector = new SerialDeviceDetector(() => new[] { "COM1", "COM6" }, () => fake);
+
+        var hit = await detector.DetectAsync(
+            DeviceKind.Pressure,
+            SerialConnectionParams.FromSettings(DeviceKind.Pressure, "COM6"));
+
+        Assert.NotNull(hit);
+        Assert.Equal("COM6", hit!.Parameters.PortName);
+        Assert.Contains("0.000", hit.Summary);
+        Assert.Single(fake.OpenCalls); // 快路径一次命中，没有进入全量扫描
+    }
+
+    [Fact]
+    public async Task DetectAll_StopsFallbackScanWhenBudgetExceeded()
+    {
+        // 某设备离线/不应答时，全量兜底扫描必须有上限：否则端口×波特率×从站的超时会拖住启动。
+        // 不限时的全量扫描至少要打开端口 5(快路径)+8端口×6波特率×≥1=53 次；
+        // 这里只看“预算到点后没有继续把端口/波特率扫完”，不卡死墙钟上限，避免满载下误报。
+        var fake = new FakeProbeChannel(probeDelayMs: 5);
+        var ports = new[] { "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8" };
+        var detector = new SerialDeviceDetector(() => ports, () => fake);
+        var preferred = new Dictionary<DeviceKind, SerialConnectionParams>
+        {
+            [DeviceKind.Io] = new("COM1", 9600),
+            [DeviceKind.Electric] = new("COM2", 9600),
+            [DeviceKind.Pressure] = new("COM3", 9600, StopBits: StopBits.Two),
+            [DeviceKind.PowerSupply] = new("COM4", 9600),
+            [DeviceKind.AcPowerSource] = new("COM5", 9600)
+        };
+
+        // 用“端口打开次数”作判据而不是墙钟：并行全量测试把线程池压满时，
+        // 墙钟断言会抖动；不限时全量扫描至少要开 5(快路径)+8端口×6波特率×≥1=53 次端口，
+        // 到点停止时只会停在远小于这个数的地方。
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var hits = await detector.DetectAllAsync(
+            preferred,
+            includeTempHumi: false,
+            includePowerSupply: true,
+            includeAcPowerSource: true,
+            ct: default,
+            scanBudget: TimeSpan.FromMilliseconds(60));
+        watch.Stop();
+
+        Assert.Empty(hits);
+        Assert.True(fake.OpenCalls.Count < 25,
+            $"fallback scan opened ports {fake.OpenCalls.Count} times (elapsed {watch.Elapsed.TotalMilliseconds:F0} ms); it did not stop at the scan budget");
+        Assert.NotEmpty(fake.OpenCalls);
+    }
+
     private static byte[] BuildIoResponse(byte slave, byte coils, byte[]? badCrc = null)
     {
         var frame = Crc16Helper.AppendModbusCrc(new[] { slave, (byte)0x01, (byte)0x01, coils });
@@ -351,7 +411,8 @@ public class SerialAutoDetectorTests
 
     private sealed class FakeProbeChannel(
         Func<string, int, StopBits, byte[], byte[]?>? bytesHandler = null,
-        Func<string, int, StopBits, string, string?>? lineHandler = null) : ISerialProbeChannel
+        Func<string, int, StopBits, string, string?>? lineHandler = null,
+        int probeDelayMs = 0) : ISerialProbeChannel
     {
         private string _port = string.Empty;
         private int _baud;
@@ -377,14 +438,18 @@ public class SerialAutoDetectorTests
             return Task.CompletedTask;
         }
 
-        public Task<byte[]?> ProbeBytesAsync(byte[] request, int minBytes, int timeoutMs, CancellationToken ct = default)
+        public async Task<byte[]?> ProbeBytesAsync(byte[] request, int minBytes, int timeoutMs, CancellationToken ct = default)
         {
+            if (probeDelayMs > 0) await Task.Delay(probeDelayMs, ct);
             Requests.Add(request);
-            return Task.FromResult(bytesHandler?.Invoke(_port, _baud, _stopBits, request));
+            return bytesHandler?.Invoke(_port, _baud, _stopBits, request);
         }
 
-        public Task<string?> ProbeLineAsync(string command, int timeoutMs, CancellationToken ct = default)
-            => Task.FromResult(lineHandler?.Invoke(_port, _baud, _stopBits, command));
+        public async Task<string?> ProbeLineAsync(string command, int timeoutMs, CancellationToken ct = default)
+        {
+            if (probeDelayMs > 0) await Task.Delay(probeDelayMs, ct);
+            return lineHandler?.Invoke(_port, _baud, _stopBits, command);
+        }
 
         public ValueTask DisposeAsync()
         {

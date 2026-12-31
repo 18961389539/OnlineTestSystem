@@ -20,8 +20,7 @@ public class SupplyPlanResolverTests
         PowerSupplyType type,
         bool battery,
         double voltage = 220,
-        double frequency = 50,
-        double currentLimit = 0)
+        double frequency = 50)
         => new()
         {
             ModelName = "C3003-B3",
@@ -29,7 +28,6 @@ public class SupplyPlanResolverTests
             IsBatteryProduct = battery,
             RotateVol = voltage,
             RatedFrequencyHz = frequency,
-            CurrentLimitA = currentLimit,
             OpenHosize = 50
         };
 
@@ -123,10 +121,9 @@ public class SupplyPlanResolverTests
     }
 
     [Fact]
-    public void BatteryProduct_WithAcRecipe_UsesDcPlanAndDcCurrentLimit()
+    public void BatteryProduct_WithAcRecipe_UsesDcPlan()
     {
-        // 原始字段仍是交流，但生效口径必须是直流；限流也必须按直流取 20 A，
-        // 否则会用 30 A 的交流限流去驱动 20 A 的直流电源。
+        // 原始字段仍是交流，但生效口径必须是直流；冲突与替代电池标记必须如实上报。
         var model = Model(PowerSupplyType.Ac, battery: true);
         var hardware = new HardwareAvailability(SupplyMode.Programmable, true, true, true, true);
 
@@ -134,14 +131,12 @@ public class SupplyPlanResolverTests
 
         Assert.Equal(PowerSupplyType.Dc, plan.SupplyType);
         Assert.Equal(SupplyDeviceKind.DcPowerSupply, plan.Device);
-        Assert.Equal(20, plan.CurrentLimitA);
-        Assert.Equal(20, model.EffectiveCurrentLimitA);
         Assert.True(plan.HasConfigurationConflict);
         Assert.True(plan.IsBatterySubstitute);
     }
 
     [Fact]
-    public void NonBattery_AcRecipe_UsesAcPlanAndAcCurrentLimit()
+    public void NonBattery_AcRecipe_UsesAcPlan()
     {
         var model = Model(PowerSupplyType.Ac, battery: false);
         var hardware = new HardwareAvailability(SupplyMode.Programmable, true, true, true, true);
@@ -150,18 +145,7 @@ public class SupplyPlanResolverTests
 
         Assert.Equal(PowerSupplyType.Ac, plan.SupplyType);
         Assert.Equal(SupplyDeviceKind.AcPowerSource, plan.Device);
-        Assert.Equal(30, plan.CurrentLimitA);
-        Assert.Equal(30, model.EffectiveCurrentLimitA);
         Assert.False(plan.HasConfigurationConflict);
-    }
-
-    [Fact]
-    public void ExplicitCurrentLimit_Wins_OverTypeDefault()
-    {
-        var model = Model(PowerSupplyType.Dc, battery: false, currentLimit: 12);
-        var plan = Resolver.ResolveSupplyPlan(model, HardwareAvailability.RecipeOnly);
-
-        Assert.Equal(12, plan.CurrentLimitA);
     }
 
     [Theory]

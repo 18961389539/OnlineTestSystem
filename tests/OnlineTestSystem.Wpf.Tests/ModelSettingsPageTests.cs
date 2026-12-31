@@ -9,6 +9,7 @@ using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Converters;
@@ -1658,8 +1659,6 @@ public class ModelSettingsPageTests : IDisposable
 
             vm.StandardIndex = 2;
             vm.VoltageTolerancePct = 0.5;
-            vm.FrequencyTolerancePct = 0.5;
-            vm.CurrentLimitA = 15;
             vm.DeclaredInputPowerW = 650;
             vm.DeclaredSuctionPowerW = 400;
             vm.DeclaredEfficiencyPct = 30;
@@ -1669,8 +1668,6 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Equal(FlowUnit.Cfm, built.FlowUnit);
             Assert.Equal(60, built.RatedFrequencyHz);
             Assert.Equal(0.5, built.VoltageTolerancePct);
-            Assert.Equal(0.5, built.FrequencyTolerancePct);
-            Assert.Equal(15, built.CurrentLimitA);
             Assert.Equal(650, built.DeclaredInputPowerW);
             Assert.Equal(400, built.DeclaredSuctionPowerW);
             Assert.Equal(30, built.DeclaredEfficiencyPct);
@@ -1681,9 +1678,45 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Equal(2, vm2.StandardIndex);
             Assert.Equal(FlowUnit.Cfm, vm2.FlowUnit);
             Assert.Equal(60, vm2.RatedFrequencyHz);
-            Assert.Equal(15, vm2.CurrentLimitA);
             Assert.Equal(650, vm2.DeclaredInputPowerW);
             Assert.Equal(8, vm2.DeclaredVerificationTolerancePct);
+        });
+
+    /// <summary>配方供电参数：交流 50/60 二选一且限流固定交流最大值；直流隐藏频率且限流固定直流最大值。</summary>
+    [Fact]
+    public Task SupplyFields_AcFrequencyOptionsAndDcHidesFrequency()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            Assert.Equal([50d, 60d], ModelSettingsViewModel.FrequencyOptions);
+            Assert.Equal(30, SupplyController.AcSafeCurrentLimitA);
+            Assert.Equal(20, SupplyController.DcSafeCurrentLimitA);
+
+            vm.PowerSupplyTypeIndex = 0;
+            Assert.True(vm.IsAcSupply);
+            vm.RatedFrequencyHz = 60;
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.RatedFrequencyHz));
+            vm.RatedFrequencyHz = 55;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.RatedFrequencyHz));
+            vm.RatedFrequencyHz = 50;
+
+            vm.PowerSupplyTypeIndex = 1;
+            Assert.False(vm.IsAcSupply);
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.RatedFrequencyHz));
+
+            // 电池产品强制直流：即使下拉写着交流，频率也必须隐藏
+            vm.PowerSupplyTypeIndex = 0;
+            vm.IsBatteryProduct = true;
+            Assert.False(vm.IsAcSupply);
+
+            // 历史配方中的非 50/60 频率在载入时收敛到下拉可选项
+            var legacy = vm.BuildModelFromFields();
+            legacy.RatedFrequencyHz = 400;
+            vm.ApplyModelToFields(legacy);
+            Assert.Equal(60, vm.RatedFrequencyHz);
         });
 
     /// <summary>L/s → CFM 切换必须提示并可按标准换算系数 2.11888 换算限值。</summary>
@@ -1824,6 +1857,81 @@ public class ModelSettingsPageTests : IDisposable
             Assert.False(string.IsNullOrWhiteSpace(vm.StatusNotice));
         });
 
+    /// <summary>SN 子串比对：启用扫码后才可配置，判定串为空必须拦住保存。</summary>
+    [Fact]
+    public Task ModelSettings_BarcodeMatch_ValidationAndBuild()
+        => _ui.RunAsync(async () =>
+        {
+            var vm = new ModelSettingsViewModel(new OnlineTestRepository(_factory));
+            await vm.LoadAsync();
+            vm.UseBarcode = true;
+            vm.BarcodeMatchEnabled = true;
+            vm.BarcodeMatchText = "love";
+
+            Assert.DoesNotContain(vm.CollectValidationIssues(),
+                i => i.IsBlocking && i.Field == nameof(ModelSettingsViewModel.BarcodeMatchText));
+            var built = vm.BuildModelFromFields();
+            Assert.True(built.UseBarcode);
+            Assert.True(built.BarcodeMatchEnabled);
+            Assert.Equal("love", built.BarcodeMatchText);
+
+            vm.BarcodeMatchText = "  ";
+            Assert.Contains(vm.CollectValidationIssues(),
+                i => i.IsBlocking && i.Field == nameof(ModelSettingsViewModel.BarcodeMatchText));
+
+            // 关闭扫码后比对开关不得落盘，避免隐藏配置仍生效
+            vm.BarcodeMatchText = "love";
+            vm.UseBarcode = false;
+            Assert.DoesNotContain(vm.CollectValidationIssues(),
+                i => i.IsBlocking && i.Field == nameof(ModelSettingsViewModel.BarcodeMatchText));
+            Assert.False(vm.BuildModelFromFields().BarcodeMatchEnabled);
+        });
+
+    /// <summary>配方页 SN 比对控件按「启用条码 → 启用比对」两级显隐。</summary>
+    [Fact]
+    public Task Page_BarcodeMatchControls_FollowUseBarcodeAndMatchEnabled()
+        => _ui.RunAsync(async () =>
+        {
+            var vm = new ModelSettingsViewModel(new OnlineTestRepository(_factory));
+            await vm.LoadAsync();
+            vm.CanEditModels = true;
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var toggle = Assert.Single(VisualDescendants(page)
+                .OfType<System.Windows.Controls.Primitives.ToggleButton>().Where(b =>
+                    BindingOperations.GetBinding(b, System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty)
+                        ?.Path.Path == "BarcodeMatchEnabled"));
+            var box = Assert.Single(Descendants(page).OfType<TextBox>().Where(b =>
+                BindingOperations.GetBinding(b, TextBox.TextProperty)?.Path.Path == "BarcodeMatchText"));
+
+            static FrameworkElement AncestorWithVisibilityBinding(DependencyObject node, string path)
+            {
+                for (DependencyObject? cur = node; cur != null; cur = VisualTreeHelper.GetParent(cur))
+                    if (cur is FrameworkElement fe
+                        && BindingOperations.GetBinding(fe, UIElement.VisibilityProperty)?.Path.Path == path)
+                        return fe;
+                throw new Xunit.Sdk.XunitException($"No ancestor with visibility binding '{path}'.");
+            }
+
+            var useBarcodePanel = AncestorWithVisibilityBinding(toggle,
+                nameof(ModelSettingsViewModel.UseBarcode));
+            var matchEnabledPanel = AncestorWithVisibilityBinding(box,
+                nameof(ModelSettingsViewModel.BarcodeMatchEnabled));
+
+            Assert.Equal(Visibility.Collapsed, useBarcodePanel.Visibility);
+            Assert.Equal(Visibility.Collapsed, matchEnabledPanel.Visibility);
+            vm.UseBarcode = true;
+            page.UpdateLayout();
+            Assert.Equal(Visibility.Visible, useBarcodePanel.Visibility);
+            Assert.Equal(Visibility.Collapsed, matchEnabledPanel.Visibility);
+            vm.BarcodeMatchEnabled = true;
+            page.UpdateLayout();
+            Assert.Equal(Visibility.Visible, matchEnabledPanel.Visibility);
+        });
+
     /// <summary>单配方文件：导出后可原样读回，主键/外键必须清零，避免跨工位撞主键。</summary>
     [Fact]
     public Task RecipeFile_RoundTripsAndResetsIdentifiers()
@@ -1846,6 +1954,182 @@ public class ModelSettingsPageTests : IDisposable
                 model.GetStepLimit(TestSteps.Open).PowerHi,
                 imported.GetStepLimit(TestSteps.Open).PowerHi);
         });
+
+    /// <summary>Excel 配方必须完整往返全部标量字段与分步限值：任何新增字段漏进/漏出都视为回归。</summary>
+    [Fact]
+    public Task RecipeFile_ExcelRoundTripsEveryFieldAndStepLimit()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var model = await repo.GetActiveModelAsync();
+            model.Standard = TestStandard.US;
+            model.RatedFrequencyHz = 60;
+            model.VoltageTolerancePct = 1.25;
+            model.FlowUnit = FlowUnit.Cfm;
+            model.RatedVoltageMin = 220;
+            model.RatedVoltageMax = 240;
+            model.RotateVol = 230;
+            model.AdaptiveStabilityEnabled = true;
+            model.AdaptiveStabilitySteps = "Open,Eta1";
+            model.AdaptivePowerFluctuationPct = 1.75;
+            model.BarcodePattern = "^SN\\d{6}$";
+            model.UseBarcode = true;
+            model.DeclaredInputPowerW = 650;
+            model.DeclaredEfficiencyPct = 31.5;
+            model.LegacyDivideMaxHBy3 = false;
+            model.StepOrder = "Eta2,Open,Eta1,Eta3,Vac";
+            model.GetStepLimit(TestSteps.Eta2).EfficHi = 42.75;
+            model.GetStepLimit(TestSteps.Eta2).JudgedItems = "Power,Q";
+            await repo.SaveOrUpdateModelAsync(model);
+
+            var expected = await repo.GetModelByNameAsync(model.ModelName);
+            Assert.NotNull(expected);
+            expected.EnsureStepLimits();
+
+            string path = Path.Combine(_tempDir, "roundtrip.recipe.xlsx");
+            var service = new RecipeFileService(_factory);
+            await service.ExportAsync(expected.ModelName, path);
+
+            using (var wb = new XLWorkbook(path))
+            {
+                Assert.Equal("Parameter", wb.Worksheet("Recipe").Cell(1, 1).GetString());
+                Assert.Equal("Value", wb.Worksheet("Recipe").Cell(1, 2).GetString());
+                Assert.Equal("Step", wb.Worksheet("StepLimits").Cell(1, 1).GetString());
+                Assert.Equal("OnlineTestSystem.Recipe", wb.Worksheet("Meta").Cell(1, 2).GetString());
+            }
+
+            var imported = await service.ReadAsync(path);
+            Assert.Equal(0, imported.Id);
+            Assert.All(imported.StepLimits, l => Assert.Equal(0, l.Id));
+
+            foreach (var prop in RecipeScalarProperties())
+                Assert.Equal(prop.GetValue(expected), prop.GetValue(imported));
+
+            Assert.Equal(expected.StepLimits.Count, imported.StepLimits.Count);
+            foreach (var expectedLimit in expected.StepLimits)
+            {
+                var actual = imported.GetStepLimit(expectedLimit.Step);
+                foreach (var prop in StepLimitScalarProperties())
+                    Assert.Equal(prop.GetValue(expectedLimit), prop.GetValue(actual));
+            }
+        });
+
+    /// <summary>误选报表 Excel、篡改字段名或非法数值时必须拒绝，不允许静默丢参数或灌入默认值。</summary>
+    [Fact]
+    public Task RecipeFile_ExcelRejectsForeignOrCorruptedRecipeFiles()
+        => _ui.RunAsync(async () =>
+        {
+            var service = new RecipeFileService(_factory);
+            var model = await new OnlineTestRepository(_factory).GetActiveModelAsync();
+            string good = Path.Combine(_tempDir, "good.recipe.xlsx");
+            await service.ExportAsync(model.ModelName, good);
+
+            string foreign = Path.Combine(_tempDir, "report.xlsx");
+            using (var wb = new XLWorkbook())
+            {
+                wb.AddWorksheet("Report").Cell(1, 1).Value = "SN";
+                wb.SaveAs(foreign);
+            }
+            await Assert.ThrowsAsync<InvalidDataException>(() => service.ReadAsync(foreign));
+
+            string badFormat = Path.Combine(_tempDir, "badformat.recipe.xlsx");
+            using (var wb = new XLWorkbook(good))
+            {
+                wb.Worksheet("Meta").Cell(1, 2).Value = "SomethingElse";
+                wb.SaveAs(badFormat);
+            }
+            await Assert.ThrowsAsync<InvalidDataException>(() => service.ReadAsync(badFormat));
+
+            string unknownField = Path.Combine(_tempDir, "unknown.recipe.xlsx");
+            using (var wb = new XLWorkbook(good))
+            {
+                var sheet = wb.Worksheet("Recipe");
+                var row = sheet.RowsUsed().First(r => r.Cell(1).GetString() == nameof(VacuumModelSetting.RotateVol));
+                row.Cell(1).Value = "BrandNewParameter";
+                wb.SaveAs(unknownField);
+            }
+            var ex = await Assert.ThrowsAsync<InvalidDataException>(() => service.ReadAsync(unknownField));
+            Assert.Contains("BrandNewParameter", ex.Message);
+
+            string badNumber = Path.Combine(_tempDir, "badnumber.recipe.xlsx");
+            using (var wb = new XLWorkbook(good))
+            {
+                var sheet = wb.Worksheet("Recipe");
+                var row = sheet.RowsUsed().First(r => r.Cell(1).GetString() == nameof(VacuumModelSetting.RotateVol));
+                row.Cell(2).Value = "not-a-number";
+                wb.SaveAs(badNumber);
+            }
+            var numEx = await Assert.ThrowsAsync<InvalidDataException>(() => service.ReadAsync(badNumber));
+            Assert.Contains(nameof(VacuumModelSetting.RotateVol), numEx.Message);
+        });
+
+    /// <summary>现场手工编辑的最小 Excel（仅 Recipe 表，无 Meta/StepLimits）也应可读，限值按全局值补齐。</summary>
+    [Fact]
+    public Task RecipeFile_ReadsMinimalHandEditedExcelAndFillsStepLimits()
+        => _ui.RunAsync(async () =>
+        {
+            string path = Path.Combine(_tempDir, "manual.xlsx");
+            using (var wb = new XLWorkbook())
+            {
+                var sheet = wb.AddWorksheet("Recipe");
+                sheet.Cell(1, 1).Value = "Parameter";
+                sheet.Cell(1, 2).Value = "Value";
+                sheet.Cell(2, 1).Value = nameof(VacuumModelSetting.ModelName);
+                sheet.Cell(2, 2).Value = "MANUAL-X";
+                sheet.Cell(3, 1).Value = nameof(VacuumModelSetting.RotateVol);
+                sheet.Cell(3, 2).Value = 225.5;
+                sheet.Cell(4, 1).Value = nameof(VacuumModelSetting.Standard);
+                sheet.Cell(4, 2).Value = "US";
+                wb.SaveAs(path);
+            }
+
+            var imported = await new RecipeFileService(_factory).ReadAsync(path);
+            Assert.Equal("MANUAL-X", imported.ModelName);
+            Assert.Equal(225.5, imported.RotateVol);
+            Assert.Equal(TestStandard.US, imported.Standard);
+            Assert.Equal(TestSteps.All.Length, imported.StepLimits.Count);
+            Assert.Equal(0, imported.Id);
+            Assert.All(imported.StepLimits, l => Assert.Equal(0, l.Id));
+        });
+
+    /// <summary>JSON 与 Excel 按扩展名分派，两种格式仍可共存互读。</summary>
+    [Fact]
+    public Task RecipeFile_SelectsFormatByExtension()
+        => _ui.RunAsync(async () =>
+        {
+            var service = new RecipeFileService(_factory);
+            var model = await new OnlineTestRepository(_factory).GetActiveModelAsync();
+            string json = Path.Combine(_tempDir, "dual.recipe.json");
+            string excel = Path.Combine(_tempDir, "dual.recipe.xlsx");
+
+            await service.ExportAsync(model.ModelName, json);
+            await service.ExportAsync(model.ModelName, excel);
+
+            var fromJson = await service.ReadAsync(json);
+            var fromExcel = await service.ReadAsync(excel);
+            Assert.Equal(fromJson.ModelName, fromExcel.ModelName);
+            Assert.Equal(fromJson.RotateVol, fromExcel.RotateVol);
+            Assert.Equal(fromJson.StepLimits.Count, fromExcel.StepLimits.Count);
+        });
+
+    private static IEnumerable<System.Reflection.PropertyInfo> RecipeScalarProperties()
+        => ScalarProperties<VacuumModelSetting>(
+            nameof(VacuumModelSetting.Id), nameof(VacuumModelSetting.AddTime),
+            nameof(VacuumModelSetting.StepLimits));
+
+    private static IEnumerable<System.Reflection.PropertyInfo> StepLimitScalarProperties()
+        => ScalarProperties<ModelStepLimit>(
+            nameof(ModelStepLimit.Id), nameof(ModelStepLimit.ModelId), nameof(ModelStepLimit.Model));
+
+    private static IEnumerable<System.Reflection.PropertyInfo> ScalarProperties<T>(params string[] exclude)
+        => typeof(T).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Where(p => p.CanRead && p.CanWrite
+                        && (p.PropertyType == typeof(string) || p.PropertyType == typeof(double)
+                            || p.PropertyType == typeof(int) || p.PropertyType == typeof(bool)
+                            || p.PropertyType.IsEnum)
+                        && !p.IsDefined(typeof(System.Text.Json.Serialization.JsonIgnoreAttribute), true)
+                        && !p.IsDefined(typeof(System.ComponentModel.DataAnnotations.Schema.NotMappedAttribute), true)
+                        && !exclude.Contains(p.Name));
 
     /// <summary>工艺卡 PDF/Excel 生成是纯数据层动作，至少保证能产出非空文件。</summary>
     [Fact]

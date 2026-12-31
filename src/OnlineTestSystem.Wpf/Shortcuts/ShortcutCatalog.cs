@@ -17,7 +17,7 @@ public static class ShortcutCatalog
     private static readonly Key[] DigitKeys =
     [
         Key.D1, Key.D2, Key.D3, Key.D4, Key.D5,
-        Key.D6, Key.D7, Key.D8
+        Key.D6, Key.D7, Key.D8, Key.D9
     ];
 
     /// <summary>全部快捷键，顺序即速查弹窗的展示顺序（全局 → 主测试台 → 配方 → 历史 → 质量 → 用户 → 手册）。</summary>
@@ -77,7 +77,7 @@ public static class ShortcutCatalog
             new(ShortcutIds.CheatSheet, ShortcutScope.Global, ModifierKeys.Control, [Key.OemQuestion],
                 "Ctrl + /", "ShortcutCheatSheet"),
             new(ShortcutIds.SwitchPage, ShortcutScope.Global, ModifierKeys.Alt, DigitKeys,
-                "Alt + 1~8", "ShortcutSwitchPage"),
+                "Alt + 1~9", "ShortcutSwitchPage"),
 
             new(ShortcutIds.BarcodeConfirm, ShortcutScope.TestBench, ModifierKeys.None, [Key.Enter],
                 "Enter", "ShortcutBarcodeConfirm"),

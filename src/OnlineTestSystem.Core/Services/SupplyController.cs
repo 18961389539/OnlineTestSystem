@@ -14,14 +14,19 @@ public sealed record SupplyCheckResult(bool Ok, string? ErrorKey = null);
 
 /// <summary>
 /// 测试供电控制：按配方的供电类型（交流/直流）选择 PA63000 变频电源或数控直流电源，
-/// 负责互锁、设定值下发、输出开关、闭环回读与容差监控。
+/// 负责互锁、设定值下发、输出开关、闭环回读与电压容差监控。
 /// <para>
-/// 国标 / 欧标 / 美标对试验电源的要求一致：额定电压、额定频率、全程保持窄容差。
-/// 因此设定值与容差全部来自配方，而不是写死在控制器里。
+/// 国标 / 欧标 / 美标对试验电源的要求一致：额定电压、额定频率全程保持窄容差。
+/// 电压设定与电压容差来自配方；限流按设备类型取固定的硬件安全上限，不随配方配置。
 /// </para>
 /// </summary>
 public sealed class SupplyController
 {
+    /// <summary>交流变频电源的安全限流上限（A）。</summary>
+    public const double AcSafeCurrentLimitA = 30.0;
+    /// <summary>数控直流电源的安全限流上限（A）。</summary>
+    public const double DcSafeCurrentLimitA = 20.0;
+
     private readonly IPowerSupply? _psu;
     private readonly IAcPowerSource? _acSource;
     private readonly AppRuntimeSettings _settings;
@@ -29,7 +34,6 @@ public sealed class SupplyController
 
     private SupplyPlan _plan = new();
     private double _voltageTolerancePct = 1.0;
-    private double _frequencyTolerancePct = 1.0;
 
     public SupplyController(
         IPowerSupply? psu,
@@ -50,7 +54,6 @@ public sealed class SupplyController
     public PowerSupplyType ActiveType { get; private set; } = PowerSupplyType.Ac;
     public double SetVoltage { get; private set; }
     public double SetFrequencyHz { get; private set; }
-    public double SetCurrentLimitA { get; private set; }
     public double? MeasuredVoltage { get; private set; }
     public double? MeasuredFrequencyHz { get; private set; }
     public double? MaxVoltageDeviationPct { get; private set; }
@@ -137,12 +140,10 @@ public sealed class SupplyController
 
         _plan = plan;
         _voltageTolerancePct = NormalizeTolerance(model.VoltageTolerancePct);
-        _frequencyTolerancePct = NormalizeTolerance(model.FrequencyTolerancePct);
 
         ActiveType = plan.SupplyType;
         SetVoltage = plan.TestVoltage;
         SetFrequencyHz = plan.RatedFrequencyHz;
-        SetCurrentLimitA = plan.CurrentLimitA;
         MeasuredVoltage = null;
         MeasuredFrequencyHz = null;
         MaxVoltageDeviationPct = null;
@@ -158,6 +159,7 @@ public sealed class SupplyController
 
         var device = plan.Device!.Value;
         ActiveDevice = device;
+        double safeCurrentLimit = SafeCurrentLimitA(plan.SupplyType);
 
         // 先确保两台电源输出全部断开（先断后合），再设定并上电
         if (!await EnsureAllOffAsync(ct))
@@ -165,7 +167,7 @@ public sealed class SupplyController
 
         if (device == SupplyDeviceKind.AcPowerSource)
         {
-            if (!await ApplyAcSetpointsAsync(SetVoltage, plan.RatedFrequencyHz, plan.CurrentLimitA, ct))
+            if (!await ApplyAcSetpointsAsync(SetVoltage, plan.RatedFrequencyHz, safeCurrentLimit, ct))
                 return new SupplyCheckResult(false, "ErrSupplySetpoint");
             SerialNumber = await TryReadSerialNumberAsync(ct);
             if (!await _acSource!.SetOutputAsync(true, ct))
@@ -173,7 +175,7 @@ public sealed class SupplyController
         }
         else
         {
-            if (!await ApplyDcSetpointsAsync(SetVoltage, plan.CurrentLimitA, ct))
+            if (!await ApplyDcSetpointsAsync(SetVoltage, safeCurrentLimit, ct))
                 return new SupplyCheckResult(false, "ErrSupplySetpoint");
             if (!await _psu!.SetOutputAsync(true, ct))
                 return new SupplyCheckResult(false, "ErrSupplyOutputOn");
@@ -186,6 +188,10 @@ public sealed class SupplyController
         if (!check.Ok) return check;
         return new SupplyCheckResult(true);
     }
+
+    /// <summary>按生效供电类型取固定的硬件安全限流（A），不随配方配置。</summary>
+    private static double SafeCurrentLimitA(PowerSupplyType type)
+        => type == PowerSupplyType.Dc ? DcSafeCurrentLimitA : AcSafeCurrentLimitA;
 
     private async Task<bool> ApplyAcSetpointsAsync(double voltage, double frequency, double currentLimit, CancellationToken ct)
     {
@@ -256,7 +262,6 @@ public sealed class SupplyController
             UpdateTelemetry(r.VoltageRms, r.Frequency, vDev, fDev);
 
             if (vDev > _voltageTolerancePct) return Fail("ErrSupplyVoltageTolerance");
-            if (fDev > _frequencyTolerancePct) return Fail("ErrSupplyFrequencyTolerance");
             return new SupplyCheckResult(true);
         }
 
@@ -380,7 +385,6 @@ public sealed class SupplyController
             Device = DeviceName,
             SetVoltage = SetVoltage,
             SetFrequencyHz = SetFrequencyHz,
-            SetCurrentLimitA = SetCurrentLimitA,
             MeasuredVoltage = MeasuredVoltage,
             MeasuredFrequencyHz = MeasuredFrequencyHz,
             MaxVoltageDeviationPct = MaxVoltageDeviationPct,

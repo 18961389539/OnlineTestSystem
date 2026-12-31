@@ -403,17 +403,32 @@
                         </StackPanel>
                     </Button>
 
-                    <Button x:Name="NavCalibrationDebugButton" Style="{StaticResource NavRailButtonStyle}"
-                            Tag="{Binding IsCalibrationDebugPage}"
+                    <Button x:Name="NavCalibrationButton" Style="{StaticResource NavRailButtonStyle}"
+                            Tag="{Binding IsCalibrationPage}"
                             IsEnabled="{Binding CanSwitchPage}"
-                            Click="OnNavCalibrationDebugClick"
-                            controls:ToolTipAssistant.Title="{DynamicResource NavDebugShort}"
+                            Click="OnNavCalibrationClick"
+                            controls:ToolTipAssistant.Title="{DynamicResource NavCalibration}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipNavCalibrationDetail}">
+                        <StackPanel>
+                            <Path Data="{DynamicResource Icon.Calibration}" Width="20" Height="20" Stretch="Uniform"
+                                  HorizontalAlignment="Center"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                            <TextBlock Text="{DynamicResource NavCalibration}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="NavDeviceDebugButton" Style="{StaticResource NavRailButtonStyle}"
+                            Tag="{Binding IsDeviceDebugPage}"
+                            IsEnabled="{Binding CanSwitchPage}"
+                            Click="OnNavDeviceDebugClick"
+                            controls:ToolTipAssistant.Title="{DynamicResource NavDeviceDebug}"
+                            controls:ToolTipAssistant.Detail="{DynamicResource TipNavDeviceDebugDetail}">
                         <StackPanel>
                             <Path Data="{DynamicResource Icon.Debug}" Width="20" Height="20" Stretch="Uniform"
                                   HorizontalAlignment="Center"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-                            <TextBlock Text="{DynamicResource NavDebugShort}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                            <TextBlock Text="{DynamicResource NavDeviceDebug}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                        Margin="0,5,0,0" HorizontalAlignment="Center" />
                         </StackPanel>
                     </Button>
@@ -548,7 +563,7 @@
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnGoDebug}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipNavCalibrationDetail}"
                                             IsEnabled="{Binding CanSwitchPage}"
-                                            Click="OnNavCalibrationDebugClick" />
+                                            Click="OnNavDeviceDebugClick" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Path Data="{DynamicResource Icon.Warning}" Width="16" Height="16" Stretch="Uniform"
@@ -600,6 +615,20 @@
                                                Foreground="{DynamicResource Brush.WarningText}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </DockPanel>
+                        </Border>
+
+                        <!-- 启动零点校准失败：气缸缩回/压力表仪表内清零未完成（不阻断生产，但测量基准可能带偏） -->
+                        <Border Margin="0,8,0,0" Padding="10,7" CornerRadius="{StaticResource Radius.Sm}"
+                                Background="{DynamicResource Brush.WarningSurface}"
+                                BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
+                                Visibility="{Binding HasStartupZeroCalibrationWarning, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="{DynamicResource Icon.Warning}" Width="16" Height="16" Stretch="Uniform"
+                                      Fill="{DynamicResource Brush.WarningText}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding StartupZeroCalibrationWarning}" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.WarningText}" VerticalAlignment="Center" />
+                            </StackPanel>
                         </Border>
 
                         <!-- 磁盘空间不足：禁止开测的明确报警 -->
@@ -964,6 +993,29 @@
                                                    FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
                                                    Foreground="{DynamicResource Brush.InfoDeep}"
                                                    TextWrapping="Wrap" Margin="0,6,0,0" />
+                                        <!-- 判定项 NG 停机：必须人工确认后才继续；按钮直接驱动引擎的等待门闩 -->
+                                        <StackPanel Margin="0,8,0,0"
+                                                    Visibility="{Binding IsNgHoldPending, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <Button x:Name="BtnNgContinue"
+                                                    Content="{DynamicResource BtnNgContinue}"
+                                                    Command="{Binding ContinueAfterNgHoldCommand}"
+                                                    IsEnabled="{Binding CanContinueAfterNgHold}"
+                                                    Style="{StaticResource DialogPrimaryButton}"
+                                                    Height="30" MinWidth="0" Padding="8,0" Margin="0,0,0,6"
+                                                    HorizontalAlignment="Stretch"
+                                                    FontSize="{DynamicResource FontSize.Caption}"
+                                                    AutomationProperties.Name="{DynamicResource BtnNgContinue}"
+                                                    controls:ToolTipAssistant.Title="{DynamicResource BtnNgContinue}"
+                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipNgContinueDisabled}" />
+                                            <Button x:Name="BtnNgEndAsNg"
+                                                    Content="{DynamicResource BtnNgEndAsNg}"
+                                                    Command="{Binding EndTestAsNgAfterHoldCommand}"
+                                                    Style="{StaticResource DialogDangerButton}"
+                                                    Height="30" MinWidth="0" Padding="8,0"
+                                                    HorizontalAlignment="Stretch"
+                                                    FontSize="{DynamicResource FontSize.Caption}"
+                                                    AutomationProperties.Name="{DynamicResource BtnNgEndAsNg}" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
 
@@ -1744,19 +1796,25 @@
                     <pages:ModelSettingsPageView x:Name="ModelSettingsPage" />
                 </Grid>
 
-                <!-- 4. 校准与设备调试页 -->
-                <Grid x:Name="CalibrationDebugHost" Margin="14,10"
-                      Visibility="{Binding IsCalibrationDebugPage, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <pages:CalibrationDebugPageView x:Name="CalibrationDebugPage" />
+                <!-- 4. 校准页 -->
+                <Grid x:Name="CalibrationHost" Margin="14,10"
+                      Visibility="{Binding IsCalibrationPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <pages:CalibrationPageView x:Name="CalibrationPage" />
                 </Grid>
 
-                <!-- 5. 系统设置页 -->
+                <!-- 5. 设备调试页 -->
+                <Grid x:Name="DeviceDebugHost" Margin="14,10"
+                      Visibility="{Binding IsDeviceDebugPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <pages:DeviceDebugPageView x:Name="DeviceDebugPage" />
+                </Grid>
+
+                <!-- 6. 系统设置页 -->
                 <Grid x:Name="SystemSettingsHost" Margin="14,10"
                       Visibility="{Binding IsSystemSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}">
                     <pages:SystemSettingsPageView x:Name="SystemSettingsPage" />
                 </Grid>
 
-                <!-- 6. 设备运维页 -->
+                <!-- 7. 设备运维页 -->
                 <Grid x:Name="DeviceOpsHost" Margin="14,10"
                       Visibility="{Binding IsDeviceOpsPage, Converter={StaticResource BoolToVisibilityConverter}}">
                     <pages:DeviceOpsPageView x:Name="DeviceOpsPage" />
@@ -1768,7 +1826,7 @@
                     <pages:DatabaseMaintenancePageView x:Name="DatabaseMaintenancePage" />
                 </Grid>
 
-                <!-- 7. 质量统计页 -->
+                <!-- 8. 质量统计页 -->
                 <Grid x:Name="QualityHost" Margin="14,10"
                       Visibility="{Binding IsQualityPage, Converter={StaticResource BoolToVisibilityConverter}}">
                     <pages:QualityStatsPageView x:Name="QualityPage" />

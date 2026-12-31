@@ -322,7 +322,7 @@ public sealed partial class TestEngine
         int waitSec = Math.Max(1, targetSeconds - 1);
         for (int i = 0; i < waitSec; i++)
         {
-            // 程控供电模式：稳压阶段全程监控电压/频率容差与电源故障位，超差立即中止。
+            // 程控供电模式：稳压阶段全程监控电压容差与电源故障位，超差立即中止。
             // 电源与电表各占独立串口，同一拍内并发读，失败判定顺序保持 电源 → 电表 → 断电。
             var batch = await ReadSampleBatchAsync(readPressure: false, ct);
             if (batch.SupplyError != null) RethrowPreservingStack(batch.SupplyError);

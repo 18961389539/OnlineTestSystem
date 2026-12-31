@@ -1,0 +1,612 @@
+<UserControl x:Class="OnlineTestSystem.Wpf.Views.Pages.DeviceDebugPageView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls">
+    <UserControl.Resources>
+        <Style x:Key="DeviceConnectionBadge" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.DangerOutline}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.DangerText}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.SuccessSurface}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.SuccessOutline}" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Success}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- 输出通道状态：用带底色的徽标显示“开/关/未知”，提高低对比度环境下的可读性 -->
+        <Style x:Key="ChannelStateBadge" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource Radius.Sm}" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="On">
+                    <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.DangerOutline}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Off">
+                    <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.PassOutline}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ReadOnlyNumericField" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Numeric}" />
+            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PageHeaderView Grid.Row="0" Margin="0,0,0,10"
+                                 Icon="{DynamicResource Icon.Debug}"
+                                 Title="{DynamicResource NavDeviceDebug}"
+                                 Subtitle="{DynamicResource DebugSubtitle}"
+                                 GuideBody="{DynamicResource GuideCalibrationBody}"
+                                 GuidePageIndex="3" />
+
+        <!-- 设备与开关量调试 -->
+        <ScrollViewer x:Name="DebugHost" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <!-- 开关量控制 -->
+                <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource GrpDigitalIo}" Style="{StaticResource CardTitle}" />
+
+                        <Border Background="{DynamicResource Brush.DangerSurface}" BorderBrush="{DynamicResource Brush.DangerOutline}"
+                                BorderThickness="1" CornerRadius="{DynamicResource Radius.Sm}" Padding="10,8" Margin="0,0,0,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Path Data="{DynamicResource Icon.Warning}" Width="16" Height="16" Stretch="Uniform"
+                                      Fill="{DynamicResource Brush.Danger}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{DynamicResource MsgDebugWarning}" Foreground="{DynamicResource Brush.DangerText}"
+                                           FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            </Grid>
+                        </Border>
+
+                        <DockPanel Margin="0,0,0,12">
+                            <Button Content="{DynamicResource BtnLinkCard}" Width="115" Height="34" DockPanel.Dock="Right"
+                                    Style="{StaticResource DialogButton}"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnLinkCard}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipCalLinkCardDetail}"
+                                    Command="{Binding LinkCardCommand}" />
+                            <!-- 连接状态用徽标表达，不用输入框（输入框外观会让人以为可以手动编辑） -->
+                            <Border Style="{StaticResource DeviceConnectionBadge}" Tag="{Binding IsIoConnected}"
+                                    CornerRadius="{StaticResource Radius.Sm}" Padding="10,5" Margin="0,0,12,0"
+                                    HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding IoStatus}" FontSize="{DynamicResource FontSize.Caption}"
+                                           FontWeight="SemiBold" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+                            </Border>
+                        </DockPanel>
+
+                        <TextBlock Text="{DynamicResource GrpOutputNode}" Style="{StaticResource CardTitle}" />
+                        <!-- 8 路输出分两列（各 4 行）：全宽卡片里让开关紧邻标签，缩短扫描路径并节省 4 行高度 -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="24" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Grid Grid.Column="0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="68" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Channel1Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel1Label}" />
+                                <ToggleButton Grid.Row="0" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel1Label}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
+                                              IsChecked="{Binding IsChannel1On, Mode=OneWay}"
+                                              IsEnabled="{Binding IsIoConnected}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="1" />
+                                <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource ChannelStateBadge}"
+                                        Tag="{Binding Channel1State}">
+                                    <TextBlock Text="{Binding Channel1State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Channel1State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="Bold" TextAlignment="Center" />
+                                </Border>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Channel2Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel2Label}" />
+                                <ToggleButton Grid.Row="1" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel2Label}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
+                                              IsChecked="{Binding IsChannel2On, Mode=OneWay}"
+                                              IsEnabled="{Binding IsIoConnected}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="2" />
+                                <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource ChannelStateBadge}"
+                                        Tag="{Binding Channel2State}">
+                                    <TextBlock Text="{Binding Channel2State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Channel2State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="Bold" TextAlignment="Center" />
+                                </Border>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Channel3Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel3Label}" />
+                                <ToggleButton Grid.Row="2" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel3Label}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
+                                              IsChecked="{Binding IsChannel3On, Mode=OneWay}"
+                                              IsEnabled="{Binding IsIoConnected}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="3" />
+                                <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource ChannelStateBadge}"
+                                        Tag="{Binding Channel3State}">
+                                    <TextBlock Text="{Binding Channel3State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Channel3State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="Bold" TextAlignment="Center" />
+                                </Border>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Channel4Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel4Label}" />
+                                <ToggleButton Grid.Row="3" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel4Label}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
+                                              IsChecked="{Binding IsChannel4On, Mode=OneWay}"
+                                              IsEnabled="{Binding IsIoConnected}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="4" />
+                                <Border Grid.Row="3" Grid.Column="2" Style="{StaticResource ChannelStateBadge}"
+                                        Tag="{Binding Channel4State}">
+                                    <TextBlock Text="{Binding Channel4State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Channel4State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="Bold" TextAlignment="Center" />
+                                </Border>
+                            </Grid>
+
+                            <Grid Grid.Column="2">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="68" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Channel5Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel5Label}" />
+                                <ToggleButton Grid.Row="0" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel5Label}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
+                                              IsChecked="{Binding IsChannel5On, Mode=OneWay}"
+                                              IsEnabled="{Binding IsIoConnected}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="5" />
+                                <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource ChannelStateBadge}"
+                                        Tag="{Binding Channel5State}">
+                                    <TextBlock Text="{Binding Channel5State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Channel5State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="Bold" TextAlignment="Center" />
+                                </Border>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Channel6Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel6Label}" />
+                                <ToggleButton Grid.Row="1" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel6Label}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
+                                              IsChecked="{Binding IsChannel6On, Mode=OneWay}"
+                                              IsEnabled="{Binding IsIoConnected}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="6" />
+                                <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource ChannelStateBadge}"
+                                        Tag="{Binding Channel6State}">
+                                    <TextBlock Text="{Binding Channel6State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Channel6State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="Bold" TextAlignment="Center" />
+                                </Border>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Channel7Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel7Label}" />
+                                <ToggleButton Grid.Row="2" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel7Label}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
+                                              IsChecked="{Binding IsChannel7On, Mode=OneWay}"
+                                              IsEnabled="{Binding IsIoConnected}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="7" />
+                                <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource ChannelStateBadge}"
+                                        Tag="{Binding Channel7State}">
+                                    <TextBlock Text="{Binding Channel7State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Channel7State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="Bold" TextAlignment="Center" />
+                                </Border>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Channel8Label}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Channel8Label}" />
+                                <ToggleButton Grid.Row="3" Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
+                                              controls:ToolTipAssistant.Title="{Binding Channel8Label}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalChannelDetail}"
+                                              IsChecked="{Binding IsChannel8On, Mode=OneWay}"
+                                              IsEnabled="{Binding IsIoConnected}"
+                                              Command="{Binding ToggleChannelCommand}" CommandParameter="8" />
+                                <Border Grid.Row="3" Grid.Column="2" Style="{StaticResource ChannelStateBadge}"
+                                        Tag="{Binding Channel8State}">
+                                    <TextBlock Text="{Binding Channel8State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Channel8State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               FontWeight="Bold" TextAlignment="Center" />
+                                </Border>
+                            </Grid>
+                        </Grid>
+
+                        <!-- 输入通道状态（FC02）与输出回读（FC01） -->
+                        <Grid Margin="0,10,0,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="{DynamicResource GrpInputNode}" FontWeight="SemiBold"
+                                       FontSize="{DynamicResource FontSize.Caption}"
+                                       Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,6" />
+                            <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,2">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,8,3">
+                                    <TextBlock Text="{Binding Input1Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Input1State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Input1State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,8,3">
+                                    <TextBlock Text="{Binding Input2Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Input2State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Input2State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,8,3">
+                                    <TextBlock Text="{Binding Input3Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Input3State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Input3State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,8,3">
+                                    <TextBlock Text="{Binding Input4Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Input4State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Input4State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                    <TextBlock Text="{Binding Input5Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Input5State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Input5State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                    <TextBlock Text="{Binding Input6Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Input6State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Input6State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                    <TextBlock Text="{Binding Input7Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Input7State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Input7State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                    <TextBlock Text="{Binding Input8Label}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               VerticalAlignment="Center" Margin="0,0,4,0" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Input8State, Converter={StaticResource ChannelStateTextConverter}}"
+                                               Foreground="{Binding Input8State, Converter={StaticResource ChannelStateBrushConverter}}"
+                                               FontWeight="Bold" FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </UniformGrid>
+                            <Button Grid.Row="2" HorizontalAlignment="Right" Margin="0,6,0,0"
+                                    Content="{DynamicResource BtnReadIoState}" Height="30" Padding="10,0"
+                                    Style="{StaticResource DialogButton}"
+                                    Command="{Binding ReadIoStateCommand}" />
+                        </Grid>
+
+                        <TextBlock Text="{DynamicResource TipCalChannelDisabledHint}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                   Visibility="{Binding IsIoConnected, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 仪表读取：负压 + 温湿度 + 电参数 -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource GrpVacuumGauge}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                            <Border Style="{StaticResource DeviceConnectionBadge}" Tag="{Binding IsPressureConnected}"
+                                    CornerRadius="{StaticResource Radius.Sm}" Padding="8,4" Margin="0,0,0,8" MinWidth="240"
+                                    HorizontalAlignment="Left">
+                                <DockPanel>
+                                    <TextBlock Text="{Binding PressureConnectionText}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding PressureLastReadText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </Border>
+                            <WrapPanel Margin="0,0,0,8">
+                                <RadioButton Content="kPa" IsChecked="{Binding IsKpaUnit}" Margin="0,0,14,0"
+                                             controls:ToolTipAssistant.Title="{DynamicResource GrpVacuumGauge}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalUnitKpaDetail}" />
+                                <RadioButton Content="In.H2O" IsChecked="{Binding IsInH2OUnit}"
+                                             controls:ToolTipAssistant.Title="{DynamicResource GrpVacuumGauge}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalUnitInH2ODetail}" />
+                            </WrapPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBox Text="{Binding PressureValue}" Style="{StaticResource ReadOnlyNumericField}" Width="130"
+                                         controls:ToolTipAssistant.Title="{DynamicResource GrpVacuumGauge}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadOnlyDetail}" />
+                                <TextBlock Text="{Binding PressureUnitLabel}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <WrapPanel>
+                                <Button Content="{DynamicResource BtnSwitchVacuumUnit}" Height="32" MinWidth="150" Padding="10,0" Margin="0,0,8,0"
+                                        Style="{StaticResource DialogButton}" Command="{Binding SwitchUnitCommand}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnSwitchVacuumUnit}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCalSwitchUnitDetail}" />
+                                <Button Content="{DynamicResource BtnReadVacuum}" Height="32" MinWidth="150" Padding="10,0"
+                                        Style="{StaticResource DialogButton}" Command="{Binding ReadPressureCommand}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnReadVacuum}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadPressureDetail}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource GrpThermohygrometer}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                            <Border Style="{StaticResource DeviceConnectionBadge}" Tag="{Binding IsEnvironmentConnected}"
+                                    CornerRadius="{StaticResource Radius.Sm}" Padding="8,4" Margin="0,0,0,8" MinWidth="240"
+                                    HorizontalAlignment="Left">
+                                <DockPanel>
+                                    <TextBlock Text="{Binding EnvironmentConnectionText}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding EnvironmentLastReadText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="{DynamicResource LblTemperature}" Style="{StaticResource FieldLabel}" Width="88" />
+                                <TextBox Text="{Binding Temperature}" Style="{StaticResource ReadOnlyNumericField}" Width="110"
+                                         controls:ToolTipAssistant.Title="{DynamicResource LblTemperature}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadOnlyDetail}" />
+                                <TextBlock Text="°C" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="{DynamicResource LblHumidity}" Style="{StaticResource FieldLabel}" Width="88" />
+                                <TextBox Text="{Binding Humidity}" Style="{StaticResource ReadOnlyNumericField}" Width="110"
+                                         controls:ToolTipAssistant.Title="{DynamicResource LblHumidity}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadOnlyDetail}" />
+                                <TextBlock Text="%RH" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBlock Text="{DynamicResource LblBaroPressure}" Style="{StaticResource FieldLabel}" Width="88" />
+                                <TextBox Text="{Binding AtmosphericPressure}" Style="{StaticResource ReadOnlyNumericField}" Width="110"
+                                         controls:ToolTipAssistant.Title="{DynamicResource LblBaroPressure}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadOnlyDetail}" />
+                                <TextBlock Text="kPa" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Button Content="{DynamicResource BtnReadTempHumi}" Height="30" Padding="12,0" HorizontalAlignment="Left"
+                                    Style="{StaticResource DialogButton}" Command="{Binding ReadTempHumiCommand}"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnReadTempHumi}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadTempHumiDetail}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 电参表 -->
+                <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource GrpElectricMeter}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Border Style="{StaticResource DeviceConnectionBadge}" Tag="{Binding IsElectricConnected}"
+                                CornerRadius="{StaticResource Radius.Sm}" Padding="8,4" Margin="0,0,0,10" MinWidth="240"
+                                HorizontalAlignment="Left">
+                            <DockPanel>
+                                <TextBlock Text="{Binding ElectricConnectionText}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding ElectricLastReadText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Right" />
+                            </DockPanel>
+                        </Border>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                <TextBlock Text="{DynamicResource LblVoltage}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                    <TextBox Text="{Binding Voltage}" Style="{StaticResource ReadOnlyNumericField}" Width="78"
+                                             controls:ToolTipAssistant.Title="{DynamicResource LblVoltage}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadOnlyDetail}" />
+                                    <TextBlock Text="V" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                <TextBlock Text="{DynamicResource LblCurrent}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                    <TextBox Text="{Binding Current}" Style="{StaticResource ReadOnlyNumericField}" Width="78"
+                                             controls:ToolTipAssistant.Title="{DynamicResource LblCurrent}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadOnlyDetail}" />
+                                    <TextBlock Text="A" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Margin="0,0,8,0">
+                                <TextBlock Text="{DynamicResource LblPower}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                    <TextBox Text="{Binding Power}" Style="{StaticResource ReadOnlyNumericField}" Width="78"
+                                             controls:ToolTipAssistant.Title="{DynamicResource LblPower}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadOnlyDetail}" />
+                                    <TextBlock Text="W" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Margin="0,0,8,0">
+                                <TextBlock Text="{DynamicResource LblFrequency}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                    <TextBox Text="{Binding Frequency}" Style="{StaticResource ReadOnlyNumericField}" Width="66"
+                                             controls:ToolTipAssistant.Title="{DynamicResource LblFrequency}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadOnlyDetail}" />
+                                    <TextBlock Text="Hz" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </StackPanel>
+                            <Button Grid.Column="4" Content="{DynamicResource BtnReadElectric}" Height="34" Padding="14,0"
+                                    VerticalAlignment="Bottom" Style="{StaticResource DialogButton}"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnReadElectric}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadElectricDetail}"
+                                    Command="{Binding ReadElectricCommand}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 可编程电源：PSU（直流）/ PA63000（交流）手动设定与输出切换；ON 前自动断开另一台（互锁） -->
+                <Border x:Name="SupplyDebugCard" Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,10">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button x:Name="BtnReadSupply" DockPanel.Dock="Right" Content="{DynamicResource BtnReadSupply}"
+                                    Height="30" MinWidth="96" Padding="12,0" Style="{StaticResource DialogButton}"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnReadSupply}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipDebugReadSupplyDetail}"
+                                    Command="{Binding ReadSupplyCommand}" />
+                            <TextBlock Text="{DynamicResource GrpProgrammableSupply}" Style="{StaticResource CardTitle}"
+                                       VerticalAlignment="Center" />
+                        </DockPanel>
+
+                        <TextBlock x:Name="SupplyPlanText" Text="{Binding SupplyPlanText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                   Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+                        <WrapPanel Margin="0,0,0,10">
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Text="{DynamicResource LblSupplyVoltage}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,3" />
+                                <TextBox x:Name="SupplyVoltageBox" Text="{Binding SupplyVoltageSetpoint, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="86" Height="30" VerticalContentAlignment="Center"
+                                         FontFamily="{DynamicResource FontFamily.Numeric}"
+                                         controls:ToolTipAssistant.Title="{DynamicResource LblSupplyVoltage}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSupplySetpointDetail}" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Text="{DynamicResource LblSupplyFrequency}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,3" />
+                                <TextBox x:Name="SupplyFrequencyBox" Text="{Binding SupplyFrequencySetpoint, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="78" Height="30" VerticalContentAlignment="Center"
+                                         FontFamily="{DynamicResource FontFamily.Numeric}"
+                                         controls:ToolTipAssistant.Title="{DynamicResource LblSupplyFrequency}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSupplySetpointDetail}" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource LblSupplyCurrent}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,3" />
+                                <TextBox x:Name="SupplyCurrentBox" Text="{Binding SupplyCurrentLimit, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="86" Height="30" VerticalContentAlignment="Center"
+                                         FontFamily="{DynamicResource FontFamily.Numeric}"
+                                         controls:ToolTipAssistant.Title="{DynamicResource LblSupplyCurrent}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSupplySetpointDetail}" />
+                            </StackPanel>
+                        </WrapPanel>
+
+                        <Border Style="{StaticResource DeviceConnectionBadge}" Tag="{Binding IsPowerSupplyConnected}"
+                                CornerRadius="{StaticResource Radius.Sm}" Padding="8,4" Margin="0,0,0,6">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="PSU" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding PowerSupplyConnectionText}" Margin="6,0,0,0"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock x:Name="PsuReadoutText" Grid.Column="1" Text="{Binding PowerSupplyReadout}" Margin="10,0,10,0"
+                                           FontFamily="{DynamicResource FontFamily.Numeric}"
+                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding PowerSupplyReadout}" />
+                                <Button x:Name="BtnTogglePsu" Grid.Column="2" Content="{DynamicResource BtnToggleSupply}"
+                                        Height="26" MinWidth="0" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Style="{StaticResource DialogButton}"
+                                        Command="{Binding ToggleSupplyCommand}" CommandParameter="psu"
+                                        IsEnabled="{Binding IsPowerSupplyConnected}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnToggleSupply}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipDebugToggleSupplyDetail}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource DeviceConnectionBadge}" Tag="{Binding IsAcPowerSourceConnected}"
+                                CornerRadius="{StaticResource Radius.Sm}" Padding="8,4">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="PA63000" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding AcPowerSourceConnectionText}" Margin="6,0,0,0"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock x:Name="AcReadoutText" Grid.Column="1" Text="{Binding AcPowerSourceReadout}" Margin="10,0,10,0"
+                                           FontFamily="{DynamicResource FontFamily.Numeric}"
+                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding AcPowerSourceReadout}" />
+                                <Button x:Name="BtnToggleAc" Grid.Column="2" Content="{DynamicResource BtnToggleSupply}"
+                                        Height="26" MinWidth="0" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Style="{StaticResource DialogButton}"
+                                        Command="{Binding ToggleSupplyCommand}" CommandParameter="ac"
+                                        IsEnabled="{Binding IsAcPowerSourceConnected}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnToggleSupply}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipDebugToggleSupplyDetail}" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock x:Name="DebugNoticeText" Text="{Binding DebugNotice}" Foreground="{DynamicResource Brush.Info}"
+                           FontSize="{DynamicResource FontSize.Caption}" Margin="4,8,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

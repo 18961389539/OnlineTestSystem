@@ -176,6 +176,8 @@ public partial class MainViewModel
 
     private void ApplySnapshot(TestSnapshot snap)
     {
+        // 必须早于 CurrentPhase 赋值：其变更通知会重算 CanContinueAfterNgHold。
+        _canContinueAfterNgHold = snap.CanContinueAfterNgHold;
         CurrentPhase = snap.Phase;
         ApplyEnvironment(snap.Environment);
         ApplyInletLimit(snap.InletLimitStep);
@@ -232,6 +234,7 @@ public partial class MainViewModel
             or TestPhase.WaitingStabilize
             or TestPhase.Sampling
             or TestPhase.SwitchingStep
+            or TestPhase.WaitingNgConfirm
             or TestPhase.Finalizing;
         IsWaitingPowerOff = snap.IsWaitingPowerOff;
 
@@ -448,6 +451,8 @@ public partial class MainViewModel
 
     private void NotifyOperatorStateChanged()
     {
+        OnPropertyChanged(nameof(IsNgHoldPending));
+        OnPropertyChanged(nameof(CanContinueAfterNgHold));
         OnPropertyChanged(nameof(HasBarcode));
         OnPropertyChanged(nameof(ShowBarcodeSection));
         OnPropertyChanged(nameof(ShowResultPersistenceStatus));
@@ -488,13 +493,18 @@ public partial class MainViewModel
         {
             int num = i + 1;
             string state;
-            if (phase is TestPhase.Failed or TestPhase.Unsafe)
+            if (phase is TestPhase.Failed or TestPhase.Unsafe or TestPhase.WaitingNgConfirm)
             {
                 state = num < activeStepIndex ? "Done" : num == activeStepIndex ? "Failed" : "Pending";
             }
             else if (phase == TestPhase.Completed || overallStatus != JudgementStatus.NotTested && activeStepIndex >= defs.Count && !IsTesting)
             {
-                state = overallStatus == JudgementStatus.Ng && num == activeStepIndex ? "Failed" : "Done";
+                // 中途「结束判 NG」时后续步骤从未执行，必须保持 Pending，不能误标为 Done。
+                state = overallStatus == JudgementStatus.Ng && num == activeStepIndex
+                    ? "Failed"
+                    : activeStepIndex < defs.Count && num > activeStepIndex
+                        ? "Pending"
+                        : "Done";
             }
             else if (IsTesting && activeStepIndex > 0)
             {
@@ -578,7 +588,7 @@ public partial class MainViewModel
         JudgeItemKeys.Power => Loc.T("LblInputPower", "Input power"),
         JudgeItemKeys.Current => Loc.T("LblOpenCurrent", "Open current"),
         JudgeItemKeys.Flow => Loc.T("LblBlastAirVolume", "Blast air volume"),
-        JudgeItemKeys.Vacuum => Loc.T("LblMaxVacuum", "Max vacuum"),
+        JudgeItemKeys.Vacuum => Loc.T("LblMaxVacuum", "Full Closed Vacuum"),
         JudgeItemKeys.InletPower => Loc.T("LblInletPower", "Inlet power"),
         JudgeItemKeys.InletEfficiency => Loc.T("LblInletEfficiency", "Inlet efficiency"),
         _ => itemKey

@@ -11,7 +11,7 @@ namespace OnlineTestSystem.Hardware.Drivers;
 /// 数控型直流电源驱动（6206/6209/6210/6218/6236/6260/6275/6290/62120/62150 系列），
 /// 串口参数默认 9600, N, 8, 1，支持 Modbus RTU 与 SCPI 两种通讯模式（面板 COMMU 切换）。
 /// </summary>
-public sealed class DcPowerSupply : IPowerSupply
+public sealed partial class DcPowerSupply : IPowerSupply, IDcPowerSupplyCommunicator
 {
     // Modbus 寄存器地址（十进制，见说明书「寄存器地址及功能列表」）
     public const ushort RegOutputVoltage = 1000;
@@ -72,7 +72,7 @@ public sealed class DcPowerSupply : IPowerSupply
 
         if (!TryValueToRaw(voltage, VoltageDecimals, out ushort raw))
             return Task.FromResult(false);
-        return WriteRegistersAsync(RegSetVoltage, ct, raw);
+        return WriteRegisterBlockAsync(RegSetVoltage, ct, raw);
     }
 
     public Task<bool> SetCurrentAsync(double current, CancellationToken ct = default)
@@ -82,7 +82,7 @@ public sealed class DcPowerSupply : IPowerSupply
 
         if (!TryValueToRaw(current, CurrentDecimals, out ushort raw))
             return Task.FromResult(false);
-        return WriteRegistersAsync(RegSetCurrent, ct, raw);
+        return WriteRegisterBlockAsync(RegSetCurrent, ct, raw);
     }
 
     public Task<bool> ApplyAsync(double voltage, double current, CancellationToken ct = default)
@@ -95,7 +95,7 @@ public sealed class DcPowerSupply : IPowerSupply
             return Task.FromResult(false);
 
         // 2001/2002 地址连续，一帧 FC10 写两个寄存器（与手册范例 2 一致）
-        return WriteRegistersAsync(RegSetVoltage, ct, vRaw, cRaw);
+        return WriteRegisterBlockAsync(RegSetVoltage, ct, vRaw, cRaw);
     }
 
     public Task<bool> SetOutputAsync(bool on, CancellationToken ct = default)
@@ -104,7 +104,7 @@ public sealed class DcPowerSupply : IPowerSupply
             return SetScpiOutputAsync(on, ct);
 
         // 2016：0 停止输出，非 0 启动输出；手册启动示例写 0xFFFF
-        return WriteRegistersAsync(RegOutputControl, ct, (ushort)(on ? 0xFFFF : 0x0000));
+        return WriteRegisterBlockAsync(RegOutputControl, ct, (ushort)(on ? 0xFFFF : 0x0000));
     }
 
     public async Task<bool> SetProtectionAsync(double overVoltage, double overCurrent, CancellationToken ct = default)
@@ -121,8 +121,8 @@ public sealed class DcPowerSupply : IPowerSupply
             return false;
 
         // 2003 过压、2005 过流之间隔着保留寄存器 2004，只能分两帧写
-        bool a = await WriteRegistersAsync(RegOverVoltage, ct, ovRaw);
-        bool b = await WriteRegistersAsync(RegOverCurrent, ct, ocRaw);
+        bool a = await WriteRegisterBlockAsync(RegOverVoltage, ct, ovRaw);
+        bool b = await WriteRegisterBlockAsync(RegOverCurrent, ct, ocRaw);
         return a && b;
     }
 
@@ -143,22 +143,15 @@ public sealed class DcPowerSupply : IPowerSupply
         return DecodeRtuStatus(status[0], voltage, current);
     }
 
-    private async Task<ushort[]?> ReadInputRegistersAsync(ushort address, ushort count, CancellationToken ct)
-    {
-        var request = BuildReadRequest(SlaveAddress, address, count);
-        int expectedMin = 3 + count * 2 + 2;
-        var resp = await _channel.SendAndReceiveBytesAsync(
-            request,
-            expectedMin,
-            60,
-            500,
-            ct,
-            (header, length) => PeekReadResponseLength(header, length, SlaveAddress, count));
+    /// <summary>FC04 读输入寄存器（测量值/状态区，如 1000/1001/1007）。</summary>
+    public Task<ushort[]?> ReadInputRegistersAsync(ushort address, ushort count, CancellationToken ct = default)
+        => ReadRegistersByFunctionAsync(0x04, address, count, ct);
 
-        return TryParseReadResponse(resp, SlaveAddress, count, out var registers) ? registers : null;
-    }
+    /// <summary>FC03 读保持寄存器（配置区 2000~2022）。</summary>
+    public Task<ushort[]?> ReadHoldingRegistersAsync(ushort address, ushort count, CancellationToken ct = default)
+        => ReadRegistersByFunctionAsync(0x03, address, count, ct);
 
-    private async Task<bool> WriteRegistersAsync(ushort startAddress, CancellationToken ct, params ushort[] values)
+    private async Task<bool> WriteRegisterBlockAsync(ushort startAddress, CancellationToken ct, params ushort[] values)
     {
         if (!IsConnected) return false;
 
@@ -213,13 +206,14 @@ public sealed class DcPowerSupply : IPowerSupply
         return Crc16Helper.AppendModbusCrc(payload);
     }
 
-    /// <summary>解析 FC04 读输入寄存器响应（手册范例：01 04 04 0e d8 01 00 78 c7）。</summary>
-    public static bool TryParseReadResponse(byte[]? resp, byte slave, int registerCount, out ushort[] registers)
+    /// <summary>解析 FC04/FC03 读寄存器响应（手册范例：01 04 04 0e d8 01 00 78 c7）。</summary>
+    public static bool TryParseReadResponse(
+        byte[]? resp, byte slave, int registerCount, out ushort[] registers, byte functionCode = 0x04)
     {
         registers = Array.Empty<ushort>();
         if (resp == null) return false;
         if (!Crc16Helper.TryGetReadResponseFrameLength(
-                resp, registerCount * 2, out int frameLen, expectedSlaveAddress: slave, functionCode: 0x04))
+                resp, registerCount * 2, out int frameLen, expectedSlaveAddress: slave, functionCode: functionCode))
             return false;
         if (!Crc16Helper.VerifyModbusCrc(resp.AsSpan(0, frameLen))) return false;
 
@@ -234,10 +228,11 @@ public sealed class DcPowerSupply : IPowerSupply
     }
 
     /// <summary>响应头帧长解析：从站/功能码不符返回 0，交由上层判失败。</summary>
-    public static int PeekReadResponseLength(byte[] header, int count, byte slave, int registerCount)
+    public static int PeekReadResponseLength(
+        byte[] header, int count, byte slave, int registerCount, byte functionCode = 0x04)
     {
         if (count < 3) return 0;
-        if (header[0] != slave || header[1] != 0x04) return 0;
+        if (header[0] != slave || header[1] != functionCode) return 0;
         int byteCount = header[2];
         if (byteCount < registerCount * 2) return 0;
         return 3 + byteCount + 2;

@@ -521,7 +521,6 @@ public class AdaptiveStabilityTests
             FlowUnit = FlowUnit.LiterPerSecond,
             PowerSupplyType = PowerSupplyType.Ac,
             VoltageTolerancePct = 1.0,
-            FrequencyTolerancePct = 1.0,
             LegacyDivideMaxHBy3 = true,
             EnableOpenTest = true,
             EnableEta1Test = false,

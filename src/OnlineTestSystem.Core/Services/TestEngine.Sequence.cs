@@ -40,6 +40,8 @@ public sealed partial class TestEngine
             _totalSteps = _model.EffectiveStepOrder.Count(_model.IsStepEnabled);
             int completedSteps = 0;
             var executedSteps = new List<string>(_totalSteps);
+            // 操作员在 NG 停机确认中选择「结束判 NG」：终态按 Failed 收口，而不是因剩余步骤未跑判 Incomplete。
+            bool endedByManualNg = false;
 
             if (_totalSteps == 0)
             {
@@ -213,6 +215,7 @@ public sealed partial class TestEngine
                 _currentStepId = step;
                 _stepQualityMonitor = new DataQualityStreamMonitor(DataQualityOptions, step, "Stability");
 
+                int judgementCountBefore = context.Judgements.Count;
                 var stepStartedUtc = DateTime.UtcNow;
                 StepResult stepResult;
                 try
@@ -242,6 +245,50 @@ public sealed partial class TestEngine
 
                 completedSteps++;
                 executedSteps.Add(step);
+
+                // 判定项 NG 立即停机：本步骤采样与全部判定项照常算完，只要本步任一项 NG 就不再进入下一步。
+                // 切断供电并等待操作员确认「继续剩余步骤」或「结束判 NG」；只看本步新增的判定，
+                // 避免人工确认继续后被上一步遗留的 NG 再次触发停机。
+                bool stepHasNg = false;
+                for (int i = judgementCountBefore; i < context.Judgements.Count; i++)
+                {
+                    if (context.Judgements[i].IsNg)
+                    {
+                        stepHasNg = true;
+                        break;
+                    }
+                }
+
+                if (stepHasNg)
+                {
+                    bool hasRemainingSteps = _stepIndex < _totalSteps;
+                    var hold = await HoldForNgConfirmationAsync(
+                        context, record, calib, useBarcode, hasRemainingSteps, ct).ConfigureAwait(false);
+                    if (hold.Aborted)
+                        return null;
+                    if (hold.Decision == NgHoldDecision.EndTestAsNg)
+                    {
+                        endedByManualNg = true;
+                        break;
+                    }
+
+                    // 继续剩余步骤：先恢复安全停机姿态后按配方重新上电，再接着跑下一步（已测步骤不重跑）。
+                    if (!hasRemainingSteps) break;
+                    Publish(CurrentSnapshot with
+                    {
+                        Phase = TestPhase.SwitchingStep,
+                        OverallStatus = JudgementStatus.NotTested,
+                        StepJudgements = context.Judgements.ToArray(),
+                        StepMessage = L("StepNgResumed", "Manual confirmation received - continuing remaining steps"),
+                        CanContinueAfterNgHold = false
+                    });
+                    if (!await InitCylindersAsync(ct))
+                    {
+                        await AbortTestAsync(
+                            _lastSampleFailure ?? L("ErrCylinderInit", "Cylinder Init Error - Test Fail"), ct);
+                        return null;
+                    }
+                }
             }
 
             var judgements = context.Judgements;
@@ -308,6 +355,14 @@ public sealed partial class TestEngine
                 DeclaredValuesParticipateInJudgement: _model.DeclaredValuesParticipateInJudgement,
                 DeclaredMeasurementStepsExecuted: TestVerdictEvaluator.DeclaredMeasurementStepsExecuted(
                     _model, executedSteps)));
+
+            // 操作员已确认「结束判 NG」：本台存在确定的 NG 判定项，终态必须是 Failed（测量 NG），
+            // 不能因为剩余步骤被主动跳过而降级成 Incomplete（未完成/不可接受）。
+            if (endedByManualNg && judgements.Any(j => j.IsNg))
+            {
+                verdict = new TestVerdictResult(
+                    TestVerdict.Failed, TestVerdictReasonCodes.MeasurementFailed, verdictStatistics);
+            }
 
             bool isNg = verdict.Verdict == TestVerdict.Failed;
             bool isRejected = verdict.Verdict is
@@ -429,6 +484,7 @@ public sealed partial class TestEngine
                 TestVerdict = verdict.Verdict,
                 VerdictReasonCode = verdict.ReasonCode,
                 VerdictStatistics = verdictStatistics,
+                CanContinueAfterNgHold = false,
                 StepMessage = verdict.Verdict == TestVerdict.Passed
                     ? L("StepSavingResult", "Measurement OK, saving result...")
                     : verdictStepMessage
@@ -550,7 +606,10 @@ public sealed partial class TestEngine
                 TestVerdict = verdict.Verdict,
                 VerdictReasonCode = verdict.ReasonCode,
                 VerdictStatistics = verdictStatistics,
-                StepMessage = finalMessage
+                StepMessage = finalMessage,
+                // 收尾后旧的启动拒绝原因已失效，避免完成态仍显示「测试进行中」之类的拒绝提示。
+                StartBlockReason = string.Empty,
+                StartBlockReasonCode = string.Empty
             }, finalApplied.Outcome, finalApplied.Decision, finalApplied.ReasonCode));
             return record;
         }

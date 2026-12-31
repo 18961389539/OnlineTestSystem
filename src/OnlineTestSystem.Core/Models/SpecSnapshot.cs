@@ -153,7 +153,6 @@ public sealed class SpecSnapshot
 
     public double RatedFrequencyHz { get; set; } = 50;
     public double VoltageTolerancePct { get; set; } = 1.0;
-    public double FrequencyTolerancePct { get; set; } = 1.0;
 
     /// <summary>欧标申报值核查参数；null = 未配置。</summary>
     public double? DeclaredInputPowerW { get; set; }
@@ -341,7 +340,6 @@ public sealed class SpecSnapshot
             FlowUnit = model.FlowUnitLabel,
             RatedFrequencyHz = model.RatedFrequencyHz,
             VoltageTolerancePct = model.VoltageTolerancePct,
-            FrequencyTolerancePct = model.FrequencyTolerancePct,
             DeclaredInputPowerW = model.DeclaredInputPowerW > 0 ? model.DeclaredInputPowerW : null,
             DeclaredSuctionPowerW = model.DeclaredSuctionPowerW > 0 ? model.DeclaredSuctionPowerW : null,
             DeclaredEfficiencyPct = model.DeclaredEfficiencyPct > 0 ? model.DeclaredEfficiencyPct : null,
@@ -374,7 +372,6 @@ public sealed class SupplySnapshot
 
     public double SetVoltage { get; set; }
     public double SetFrequencyHz { get; set; }
-    public double SetCurrentLimitA { get; set; }
 
     public double? MeasuredVoltage { get; set; }
     public double? MeasuredFrequencyHz { get; set; }

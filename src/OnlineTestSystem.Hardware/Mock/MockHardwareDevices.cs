@@ -307,6 +307,13 @@ public sealed class MockPressureMeter : IPressureMeter
         return Task.FromResult<double?>(Math.Round(value, 3));
     }
 
+    /// <summary>模拟仪表内清零：恒成功（不改变模拟读数，训练/模拟模式保持原有气量曲线）。</summary>
+    public Task<PressureZeroResult> ZeroModuleAsync(CancellationToken ct = default)
+        => Task.FromResult(PressureZeroResult.Success("Mock pressure module zeroed."));
+
+    public Task<string?> ReadFirmwareVersionAsync(CancellationToken ct = default)
+        => Task.FromResult<string?>("DPG_V4.0.01.03 (MOCK)");
+
     public Task<bool> SwitchUnitAsync(PressureUnit unit, CancellationToken ct = default)
     {
         _state.CurrentUnit = unit;

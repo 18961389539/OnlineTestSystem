@@ -2,6 +2,7 @@ using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
+using Serilog;
 
 namespace OnlineTestSystem.Wpf.Services;
 
@@ -67,7 +68,9 @@ public sealed class TestRuntimeCoordinator : IAsyncDisposable
 
     public async Task<IReadOnlyList<string>> StartAsync(
         TestRuntimeConfiguration configuration,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool runStartupZeroCalibration = false,
+        Action<string>? report = null)
     {
         await _lifecycleGate.WaitAsync(ct);
         try
@@ -76,6 +79,12 @@ public sealed class TestRuntimeCoordinator : IAsyncDisposable
                 configuration.Settings,
                 configuration.Model.RotateVol,
                 ct: ct);
+
+            // 启动零点准备必须在 StartMonitor 之前完成：四路堵孔气缸缩回通大气 → 仪表内清零，
+            // 避免监控循环先跑起来时气缸还停在上一状态。失败不抛异常、不阻断启动。
+            if (runStartupZeroCalibration)
+                LastStartupZeroCalibration = await RunStartupZeroCalibrationAsync(configuration, report, ct);
+
             _engine.StartMonitor();
             _healthMonitor?.Start();
             _paused = false;
@@ -86,6 +95,60 @@ public sealed class TestRuntimeCoordinator : IAsyncDisposable
             _lifecycleGate.Release();
         }
     }
+
+    /// <summary>最近一次启动零点校准的结果；未启用启动校准（恢复监控/配置修复重连）时为 null。</summary>
+    public StartupZeroCalibrationResult? LastStartupZeroCalibration { get; private set; }
+
+    /// <summary>
+    /// 程序启动时的零点准备：四路堵孔气缸全部缩回（所有孔通大气）→ 等读数稳定在大气基准 →
+    /// 下发 CONST218A 仪表内清零（PRESsure:ZERO）→ 回读确认读到 0 附近。
+    /// 不抛异常、不阻断启动：失败只记录日志并返回结果，由调用方在界面提示；
+    /// 设备未连接、读数不稳定、稳定但不在大气、指令报错时都不会下发清零指令。
+    /// </summary>
+    private async Task<StartupZeroCalibrationResult> RunStartupZeroCalibrationAsync(
+        TestRuntimeConfiguration configuration,
+        Action<string>? report,
+        CancellationToken ct)
+    {
+        var io = _hardware.IO;
+        var pressure = _hardware.Pressure;
+        if (!io.IsConnected || !pressure.IsConnected)
+        {
+            // 离线原因已由 ApplySettingsAsync 的 errors 给出，这里只记录跳过，不重复报警。
+            var skippedResult = StartupZeroCalibrationResult.Skipped(
+                $"Startup zero calibration skipped: IO connected={io.IsConnected}, pressure connected={pressure.IsConnected}.");
+            Log.Information("[StartupZero] {Message}", skippedResult.Message);
+            return skippedResult;
+        }
+
+        var service = new StartupZeroCalibrationService();
+        var mapping = IoChannelMapping.FromJson(configuration.Settings.IoChannelMapJson);
+        StartupZeroCalibrationResult result = await service.RunAsync(
+            io,
+            pressure,
+            mapping,
+            phase => report?.Invoke(StartupZeroPhaseText(phase)),
+            message => Log.Information("[StartupZero] {Message}", message),
+            ct);
+
+        if (result.Succeeded)
+            Log.Information("[StartupZero] {Message}", result.Message);
+        else if (result.Outcome == StartupZeroCalibrationOutcome.Failed)
+            Log.Warning("[StartupZero] {Message}", result.Message);
+
+        return result;
+    }
+
+    private static string StartupZeroPhaseText(StartupZeroCalibrationPhase phase) => phase switch
+    {
+        StartupZeroCalibrationPhase.RetractingCylinders =>
+            Loc.T("SplashRetractCylinders", "Retracting hole-blocking cylinders..."),
+        StartupZeroCalibrationPhase.WaitingAtmosphere =>
+            Loc.T("SplashWaitAtmosphere", "Waiting for pressure to settle at atmosphere..."),
+        StartupZeroCalibrationPhase.Zeroing =>
+            Loc.T("SplashZeroCalibration", "Zeroing pressure gauge..."),
+        _ => Loc.T("SplashVerifyZeroCalibration", "Verifying gauge zero...")
+    };
 
     public async Task<TestRuntimeConfiguration> ResumeAsync(CancellationToken ct = default)
     {

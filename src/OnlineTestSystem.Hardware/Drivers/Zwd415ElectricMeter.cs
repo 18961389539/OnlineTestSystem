@@ -9,8 +9,10 @@ namespace OnlineTestSystem.Hardware.Drivers;
 /// <summary>
 /// 青智单相电参数仪 ZWD415 驱动，串口参数 9600, N, 8, 1。
 /// 从站地址可在运行期配置（<see cref="SlaveAddress"/>），默认 2（现场仪表面板地址）。
+/// 完整寄存器通信库见 partial 文件 <c>Zwd415ElectricMeter.Library.cs</c>
+/// （依据《ZWD414B-ZWD415-ZWD416 寄存器地址 V1.03》）。
 /// </summary>
-public sealed class Zwd415ElectricMeter : IElectricMeter
+public sealed partial class Zwd415ElectricMeter : IElectricMeter, IZwd415Communicator
 {
     /// <summary>默认从站地址：现场 ZWD415 为 2（面板可改，自动探测命中后可覆盖）。</summary>
     public const byte DefaultSlaveAddress = 0x02;

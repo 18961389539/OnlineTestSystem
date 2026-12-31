@@ -6,10 +6,9 @@ using OnlineTestSystem.Wpf.ViewModels;
 
 namespace OnlineTestSystem.Wpf.Views.Pages;
 
-public partial class CalibrationDebugPageView : UserControl
+public partial class CalibrationPageView : UserControl
 {
-
-    public CalibrationDebugPageView()
+    public CalibrationPageView()
     {
         InitializeComponent();
     }
@@ -20,11 +19,7 @@ public partial class CalibrationDebugPageView : UserControl
     /// </summary>
     public void BindCalibrationForTests(CalibrationViewModel calibVm) => CalibrationCard.DataContext = calibVm;
 
-    public void BindViewModels(CalibrationViewModel calibVm, DeviceDebugViewModel debugVm)
-    {
-        CalibrationCard.DataContext = calibVm;
-        DebugHost.DataContext = debugVm;
-    }
+    public void BindViewModel(CalibrationViewModel calibVm) => CalibrationCard.DataContext = calibVm;
 
     private void OnSaveCalibrationClick(object sender, RoutedEventArgs e)
         => AsyncHandler.Run(SaveCalibrationAsync, Loc.T("ActSaveCalibration", "Saving calibration"));

@@ -340,7 +340,6 @@ public class DataQualityTests
             FlowUnit = FlowUnit.LiterPerSecond,
             PowerSupplyType = PowerSupplyType.Ac,
             VoltageTolerancePct = 5,
-            FrequencyTolerancePct = 5,
             LegacyDivideMaxHBy3 = true,
             EnableOpenTest = true,
             EnableEta1Test = false,

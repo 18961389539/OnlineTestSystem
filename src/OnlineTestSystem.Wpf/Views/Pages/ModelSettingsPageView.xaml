@@ -752,29 +752,16 @@
                                         <ComboBoxItem Content="{DynamicResource StandardUS}" />
                                     </ComboBox>
                                 </StackPanel>
-                                <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,10,14,0">
+                                <!-- 频率仅交流供电使用：50 Hz / 60 Hz 二选一；直流供电时隐藏 -->
+                                <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,10,14,0"
+                                            Visibility="{Binding IsAcSupply, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblRatedFrequency}" Style="{StaticResource FormRowLabel}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource LblRatedFrequency}"
-                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelRatedFrequencyDetail}">
-                                            <TextBox.Text>
-                                                <Binding Path="RatedFrequencyHz" UpdateSourceTrigger="PropertyChanged">
-                                                    <Binding.ValidationRules>
-                                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
-                                                                                       ValidationStep="RawProposedValue" />
-                                                    </Binding.ValidationRules>
-                                                </Binding>
-                                            </TextBox.Text>
-                                        </TextBox>
-                                        <TextBlock Grid.Column="1" Text="Hz" Style="{StaticResource FieldLabel}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}"
-                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
-                                    </Grid>
+                                    <ComboBox Height="30" VerticalContentAlignment="Center"
+                                              ItemsSource="{Binding FrequencyOptions}"
+                                              SelectedItem="{Binding RatedFrequencyHz, UpdateSourceTrigger=PropertyChanged}"
+                                              ItemStringFormat="{}{0:0} Hz"
+                                              controls:ToolTipAssistant.Title="{DynamicResource LblRatedFrequency}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelRatedFrequencyDetail}" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,10,14,0">
                                     <TextBlock Text="{DynamicResource LblVoltageTolerance}" Style="{StaticResource FormRowLabel}" />
@@ -796,54 +783,6 @@
                                             </TextBox.Text>
                                         </TextBox>
                                         <TextBlock Grid.Column="1" Text="%" Style="{StaticResource FieldLabel}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}"
-                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
-                                    </Grid>
-                                </StackPanel>
-                                <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,10,14,0">
-                                    <TextBlock Text="{DynamicResource LblFrequencyTolerance}" Style="{StaticResource FormRowLabel}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource LblFrequencyTolerance}"
-                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelFrequencyToleranceDetail}">
-                                            <TextBox.Text>
-                                                <Binding Path="FrequencyTolerancePct" UpdateSourceTrigger="PropertyChanged">
-                                                    <Binding.ValidationRules>
-                                                        <controls:NumericValidationRule Minimum="0"
-                                                                                       ValidationStep="RawProposedValue" />
-                                                    </Binding.ValidationRules>
-                                                </Binding>
-                                            </TextBox.Text>
-                                        </TextBox>
-                                        <TextBlock Grid.Column="1" Text="%" Style="{StaticResource FieldLabel}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}"
-                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
-                                    </Grid>
-                                </StackPanel>
-                                <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,10,14,0">
-                                    <TextBlock Text="{DynamicResource LblCurrentLimit}" Style="{StaticResource FormRowLabel}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource LblCurrentLimit}"
-                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelCurrentLimitDetail}">
-                                            <TextBox.Text>
-                                                <Binding Path="CurrentLimitA" UpdateSourceTrigger="PropertyChanged">
-                                                    <Binding.ValidationRules>
-                                                        <controls:NumericValidationRule Minimum="0"
-                                                                                       ValidationStep="RawProposedValue" />
-                                                    </Binding.ValidationRules>
-                                                </Binding>
-                                            </TextBox.Text>
-                                        </TextBox>
-                                        <TextBlock Grid.Column="1" Text="A" Style="{StaticResource FieldLabel}"
                                                    Foreground="{DynamicResource Brush.TextMuted}"
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
@@ -2367,6 +2306,25 @@
                                                     <TextBlock Text="{DynamicResource ChkAutoPrintLabel}" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </WrapPanel>
+                                            <!-- 仅启用条码时显示 SN 比对：判定 SN 必须包含的连续字符串 -->
+                                            <StackPanel Margin="0,0,0,12"
+                                                        Visibility="{Binding UseBarcode, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6"
+                                                            controls:ToolTipAssistant.Title="{DynamicResource ChkBarcodeMatchEnabled}"
+                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipBarcodeMatchEnabled}">
+                                                    <ToggleButton Style="{StaticResource ModernSwitchStyle}"
+                                                                  IsChecked="{Binding BarcodeMatchEnabled}" Margin="0,0,10,0" />
+                                                    <TextBlock Text="{DynamicResource ChkBarcodeMatchEnabled}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <StackPanel Visibility="{Binding BarcodeMatchEnabled, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                            controls:ToolTipAssistant.Title="{DynamicResource LblBarcodeMatchText}"
+                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipBarcodeMatchText}">
+                                                    <TextBlock Text="{DynamicResource LblBarcodeMatchText}"
+                                                               Style="{StaticResource FormRowLabel}" />
+                                                    <TextBox Height="30" VerticalContentAlignment="Center"
+                                                             Text="{Binding BarcodeMatchText, UpdateSourceTrigger=PropertyChanged}" />
+                                                </StackPanel>
+                                            </StackPanel>
                                             <TextBlock Text="{DynamicResource LblLabelSize}" Style="{StaticResource FieldLabel}"
                                                        FontWeight="SemiBold" Margin="0,0,0,6" />
                                             <Grid Margin="0,0,0,6">
