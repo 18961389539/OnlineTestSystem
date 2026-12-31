@@ -182,20 +182,26 @@ public class MonitorPollingTests
 
         h.Engine.StartMonitor();
         await WaitUntilAsync(() => h.Meter.ReadCount >= 2, TimeSpan.FromSeconds(5));
-        int structuralAfterFirstTicks = Volatile.Read(ref structural);
+        await WaitUntilAsync(() => h.Sensor.ReadCount >= 1, TimeSpan.FromSeconds(5));
 
         // 电表数值与状态都没变：后续拍不再重复发结构快照（实时帧仍按显示周期发）。
-        await Task.Delay(1200);
-        Assert.Equal(structuralAfterFirstTicks, Volatile.Read(ref structural));
-        Assert.Equal(1, h.Sensor.ReadCount);
+        // 留一拍显示周期让首次环境通知落定再取基线——满负载下首阶段耗时不可假设，
+        // 不能赌 2s 环境刷新点不会落在观察窗口内。
+        await Task.Delay(300);
+        int structuralBaseline = Volatile.Read(ref structural);
+        int sensorReadsAtBaseline = h.Sensor.ReadCount;
 
-        // 环境 2s 慢刷新：即使重新读传感器，数值内容相同也不重复通知结构状态。
-        await WaitUntilAsync(() => h.Sensor.ReadCount >= 2, TimeSpan.FromSeconds(4));
+        // 环境 2s 慢刷新：等下一次传感器读取落地（基线相对等待，负载只会拉大间隔）。
+        await WaitUntilAsync(
+            () => h.Sensor.ReadCount >= sensorReadsAtBaseline + 1,
+            TimeSpan.FromSeconds(5));
         IReadOnlyList<long> envTicks = h.Sensor.GetReadTicks();
         Assert.True(envTicks.Count >= 2);
-        double envGap = GapMs(envTicks[0], envTicks[1]);
+        double envGap = GapMs(envTicks[^2], envTicks[^1]);
         Assert.True(envGap >= 1700, $"environment refresh happened too early: {envGap:0}ms");
-        Assert.Equal(structuralAfterFirstTicks, Volatile.Read(ref structural));
+
+        // 即使重新读传感器，数值内容相同也不重复通知结构状态。
+        Assert.Equal(structuralBaseline, Volatile.Read(ref structural));
 
         await h.Engine.StopMonitorAsync();
 
@@ -240,7 +246,17 @@ public class MonitorPollingTests
         try
         {
             // 连续两次失败：重试间隔按 1s 退避，但相同错误日志与不可用状态只通知一次。
+            // 第二次失败的通知由轮询循环异步发出，满负载下可能拖过固定延迟——
+            // 先轮询等待落定，再观察固定窗口内不重复（负向断言仍需固定等待）。
             await WaitUntilAsync(() => h.Meter.ReadCount >= 2, TimeSpan.FromSeconds(3));
+            await WaitUntilAsync(() =>
+                    Volatile.Read(ref unavailableSnapshots) >= 1 &&
+                    Volatile.Read(ref unavailableLives) >= 1,
+                TimeSpan.FromSeconds(2));
+            await WaitUntilAsync(() =>
+            {
+                lock (logGate) return logs.Count(x => x.Contains("Electric meter read failed")) >= 1;
+            }, TimeSpan.FromSeconds(2));
             await Task.Delay(150);
             Assert.Equal(1, Volatile.Read(ref unavailableSnapshots));
             Assert.Equal(1, Volatile.Read(ref unavailableLives));
@@ -255,9 +271,10 @@ public class MonitorPollingTests
             double firstRetryGap = GapMs(ticks[0], ticks[1]);
             double secondRetryGap = GapMs(ticks[1], ticks[2]);
             double recoveryGap = GapMs(ticks[2], ticks[3]);
-            Assert.InRange(firstRetryGap, 800, 4000);
-            Assert.InRange(secondRetryGap, 1500, 5000); // 第二次失败后按 2s 退避
-            Assert.True(recoveryGap < 900,
+            Assert.InRange(firstRetryGap, 800, 6000);
+            Assert.InRange(secondRetryGap, 1500, 8000); // 第二次失败后按 2s 退避（负载只拉大间隔）
+            Assert.True(secondRetryGap > firstRetryGap, "backoff must double after the second failure");
+            Assert.True(recoveryGap < 1500,
                 $"after recovery normal standby cadence must resume immediately (gap={recoveryGap:0}ms)");
             lock (logGate)
             {

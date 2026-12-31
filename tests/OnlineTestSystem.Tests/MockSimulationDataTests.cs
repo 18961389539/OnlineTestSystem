@@ -25,18 +25,27 @@ public class MockSimulationDataTests
         Assert.All(firstCycle, value => Assert.InRange(value, 16.3, 17.3));
         Assert.True(firstCycle.Distinct().Count() > 1);
 
-        state.CleanerPoweredOn = false;
-        Assert.Equal(0.0, (await meter.ReadPressureAsync())!.Value);
+        // 跨批次差异取确定性来源：批次偏置 = ((批号×37 % 9)-4)×0.003，遍历 9 个批次
+        // 覆盖 -0.012~+0.012 全幅（0.024），远大于随机游走/噪声对批次均值的影响。
+        // 原先只比较批 1/批 2（确定性差仅 0.003），要靠随机项跨过 0.005 阈值，
+        // 满负载并发时会概率性失败。
+        var cycleAverages = new List<double> { firstCycle.Average() };
+        for (int cycle = 2; cycle <= 9; cycle++)
+        {
+            state.CleanerPoweredOn = false;
+            Assert.Equal(0.0, (await meter.ReadPressureAsync())!.Value);
+            state.CleanerPoweredOn = true;
 
-        state.CleanerPoweredOn = true;
-        var secondCycle = new List<double>();
-        for (int i = 0; i < 30; i++)
-            secondCycle.Add((await meter.ReadPressureAsync())!.Value);
+            var batch = new List<double>();
+            for (int i = 0; i < 10; i++)
+                batch.Add((await meter.ReadPressureAsync())!.Value);
+            Assert.All(batch, value => Assert.InRange(value, 16.3, 17.3));
+            cycleAverages.Add(batch.Average());
+        }
 
-        Assert.All(secondCycle, value => Assert.InRange(value, 16.3, 17.3));
-        Assert.True(
-            Math.Abs(firstCycle.Average() - secondCycle.Average()) > 0.005,
-            $"first={firstCycle.Average():F4}, second={secondCycle.Average():F4}");
+        Assert.True(cycleAverages.Max() - cycleAverages.Min() > 0.010,
+            $"cycle averages must spread with the deterministic batch bias: " +
+            $"[{string.Join(", ", cycleAverages.Select(a => a.ToString("F3")))}]");
     }
 
     [Fact]
