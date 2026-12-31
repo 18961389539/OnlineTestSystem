@@ -5,14 +5,16 @@ using OnlineTestSystem.Wpf.Services;
 namespace OnlineTestSystem.Wpf.ViewModels;
 
 /// <summary>
-/// 一条业务校验问题：文案 + 可定位的分区（可选步骤）。
-/// <see cref="IsBlocking"/> 为 false 时只提示、不阻断保存（例如判定项上下限都是 0）。
+/// 一条业务校验问题：文案 + 可定位的分区（可选步骤与字段名）。
+/// <see cref="IsBlocking"/> 为 false 时只提示、不阻断保存（例如判定项上下限都是 0）；
+/// <see cref="Field"/> 为绑定属性名，供界面点击后直达出错输入框。
 /// </summary>
 public sealed record ValidationIssue(
     string Message,
     string SectionKey,
     string? Step = null,
-    bool IsBlocking = true);
+    bool IsBlocking = true,
+    string? Field = null);
 
 /// <summary>
 /// ModelSettingsViewModel 的实时校验部分（partial 拆分）。
@@ -34,13 +36,15 @@ public partial class ModelSettingsViewModel
         var issues = new List<ValidationIssue>();
 
         if (string.IsNullOrWhiteSpace(ModelName))
-            Add(issues, Loc.T("ValModelNameRequired", "Model Name is required."), SectionKeys.ModelBasic);
+            Add(issues, Loc.T("ValModelNameRequired", "Model Name is required."), SectionKeys.ModelBasic,
+                field: nameof(ModelName));
 
         if (!EnableOpenTest && !EnableEta1Test && !EnableEta2Test && !EnableEta3Test && !EnableVacTest)
             Add(issues, Loc.T("ValNoTestSteps", "Enable at least one test step."), SectionKeys.ModelSteps);
 
         if (!double.IsFinite(RotateVol) || RotateVol <= 0)
-            Add(issues, Loc.T("ValRatedVoltage", "Rated Voltage must be greater than 0."), SectionKeys.ModelBasic);
+            Add(issues, Loc.T("ValRatedVoltage", "Rated Voltage must be greater than 0."), SectionKeys.ModelBasic,
+                field: nameof(RotateVol));
 
         // v3.6 额定电压范围：两项都填 0 表示按单值额定电压；否则必须成对有效且下限不大于上限
         bool hasAnyVoltageRangeBound = RatedVoltageMin != 0 || RatedVoltageMax != 0;
@@ -49,7 +53,7 @@ public partial class ModelSettingsViewModel
             || (hasAnyVoltageRangeBound && !(RatedVoltageMin > 0 && RatedVoltageMax >= RatedVoltageMin)))
         {
             Add(issues, Loc.T("ValVoltageRange", "Rated voltage range requires both bounds > 0 and min <= max."),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: nameof(RatedVoltageMin));
         }
 
         // 供电相关的判定必须按「生效」的供电类型，而不是配方里的原始字段：
@@ -60,53 +64,53 @@ public partial class ModelSettingsViewModel
         if (supplyPlan.HasConfigurationConflict)
         {
             Add(issues, Loc.T("ValBatteryNeedsDc", "Battery products must use the DC power supply type."),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: "PowerSupplyTypeIndex");
         }
 
         // 适用标准与试验电源参数（v3.5）
         if (!double.IsFinite(RatedFrequencyHz) || RatedFrequencyHz <= 0)
         {
             Add(issues, Loc.T("ValRatedFrequency", "Rated frequency must be greater than 0 Hz."),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: nameof(RatedFrequencyHz));
         }
         else if (isAcSupply && (RatedFrequencyHz < 45 || RatedFrequencyHz > 120))
         {
             Add(issues, Loc.T("ValRatedFrequencyRange", "AC power source supports 45-120 Hz."),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: nameof(RatedFrequencyHz));
         }
 
         if (!double.IsFinite(VoltageTolerancePct) || VoltageTolerancePct < 0 || VoltageTolerancePct > 20)
             Add(issues, Loc.T("ValVoltageTolerance", "Voltage tolerance must be between 0 and 20 %."),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: nameof(VoltageTolerancePct));
 
         if (!double.IsFinite(FrequencyTolerancePct) || FrequencyTolerancePct < 0 || FrequencyTolerancePct > 20)
             Add(issues, Loc.T("ValFrequencyTolerance", "Frequency tolerance must be between 0 and 20 %."),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: nameof(FrequencyTolerancePct));
 
         if (!double.IsFinite(CurrentLimitA) || CurrentLimitA < 0
             || (isAcSupply && CurrentLimitA > 30))
         {
             Add(issues, Loc.T("ValCurrentLimit", "Current limit must be between 0 and 30 A."),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: nameof(CurrentLimitA));
         }
 
         if (isAcSupply && !supplyPlan.IsBatteryProduct && RotateVol > 300)
             Add(issues, Loc.T("ValAcVoltageRange", "AC power source voltage must not exceed 300 V."),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: nameof(RotateVol));
 
         if (!double.IsFinite(DeclaredInputPowerW) || DeclaredInputPowerW < 0
             || !double.IsFinite(DeclaredSuctionPowerW) || DeclaredSuctionPowerW < 0
             || !double.IsFinite(DeclaredEfficiencyPct) || DeclaredEfficiencyPct < 0)
         {
             Add(issues, Loc.T("ValDeclaredValues", "Declared values must not be negative."),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: nameof(DeclaredInputPowerW));
         }
 
         if (!double.IsFinite(DeclaredVerificationTolerancePct)
             || DeclaredVerificationTolerancePct < 0 || DeclaredVerificationTolerancePct > 100)
         {
             Add(issues, Loc.T("ValDeclaredTolerance", "Declared verification tolerance must be between 0 and 100 %."),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: nameof(DeclaredVerificationTolerancePct));
         }
 
         // 终态前置条件（v3.8）：仅测量模式不能与申报值判定并存。
@@ -114,19 +118,19 @@ public partial class ModelSettingsViewModel
         {
             Add(issues, Loc.T("ValMeasurementOnlyDeclared",
                     "Measurement-only mode cannot participate in declared-value judgement."),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: nameof(MeasurementOnlyMode));
         }
         if (DeclaredValuesParticipateInJudgement)
         {
             if (DeclaredInputPowerW > 0 && !EnableOpenTest)
                 Add(issues, Loc.T("ValDeclaredNeedsOpen",
                         "Declared input power verification requires the Open step."),
-                    SectionKeys.ModelSteps);
+                    SectionKeys.ModelSteps, TestSteps.Open, field: "IsEnabled");
             if ((DeclaredSuctionPowerW > 0 || DeclaredEfficiencyPct > 0)
                 && !(EnableEta1Test || EnableEta2Test || EnableEta3Test))
                 Add(issues, Loc.T("ValDeclaredNeedsEfficiency",
                         "Declared suction power/efficiency verification requires an efficiency step."),
-                    SectionKeys.ModelSteps);
+                    SectionKeys.ModelSteps, TestSteps.Eta1, field: "IsEnabled");
         }
 
         // 环境允许范围（v3.7）：非法范围会让引擎无法判断「实际超限」还是「传感器故障」。
@@ -139,7 +143,7 @@ public partial class ModelSettingsViewModel
         {
             Add(issues, Loc.T("ValEnvRange",
                     "Environment range is invalid: temperature min < max, humidity 0-100 % with min < max, pressure > 0 with min < max."),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: nameof(EnvTempMinC));
         }
 
         // 复位判据：参数非法会让「上一件未断电」无法被确认。
@@ -149,7 +153,7 @@ public partial class ModelSettingsViewModel
         {
             Add(issues, Loc.T("ValStartGuardParameters",
                     "Reset current must not be negative, and hold time must be between 1 and 60000 ms."),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: nameof(PowerOffResetCurrentA));
         }
 
         if (!string.IsNullOrWhiteSpace(BarcodePattern))
@@ -163,7 +167,8 @@ public partial class ModelSettingsViewModel
             }
             catch (ArgumentException)
             {
-                Add(issues, Loc.T("ValBarcodePattern", "Barcode regex is invalid."), SectionKeys.ModelBasic);
+                Add(issues, Loc.T("ValBarcodePattern", "Barcode regex is invalid."), SectionKeys.ModelBasic,
+                    field: nameof(BarcodePattern));
             }
         }
 
@@ -173,13 +178,13 @@ public partial class ModelSettingsViewModel
             if (row.Time < 1)
             {
                 Add(issues, Loc.F("ValStepTime", "Step '{0}': test time must be at least 1s.", row.Label),
-                    SectionKeys.ModelSteps, row.Step);
+                    SectionKeys.ModelSteps, row.Step, field: nameof(ModelStepRow.Time));
             }
 
             if (row.HasHole && (!double.IsFinite(row.Hole) || row.Hole <= 0))
             {
                 Add(issues, Loc.F("ValStepHole", "Step '{0}': hole diameter must be greater than 0.", row.Label),
-                    SectionKeys.ModelSteps, row.Step);
+                    SectionKeys.ModelSteps, row.Step, field: nameof(ModelStepRow.Hole));
             }
 
             if (row.HasInvalidRange())
@@ -187,7 +192,7 @@ public partial class ModelSettingsViewModel
                 Add(issues, Loc.F("ValStepLimits",
                         "Step '{0}': lower limit cannot exceed upper limit.",
                         row.Label),
-                    SectionKeys.ModelSteps, row.Step);
+                    SectionKeys.ModelSteps, row.Step, field: FirstInvalidRangeField(row));
             }
 
             if (row.JudgeCount == 0 && !MeasurementOnlyMode)
@@ -195,7 +200,7 @@ public partial class ModelSettingsViewModel
                 Add(issues, Loc.F("ValStepNoJudgeItems",
                         "Step '{0}': tick at least one judged item, otherwise the step can never fail.",
                         row.Label),
-                    SectionKeys.ModelSteps, row.Step);
+                    SectionKeys.ModelSteps, row.Step, field: nameof(ModelStepRow.JudgesPower));
             }
 
             // 0/0 很可能是「没填」而不是「真的要求恒为 0」：只提示、不阻断保存。
@@ -206,18 +211,19 @@ public partial class ModelSettingsViewModel
                         "Step '{0}': '{1}' limits are 0/0. Confirm or fill them before production.",
                         row.Label,
                         range.Label),
-                    SectionKeys.ModelSteps, row.Step, isBlocking: false);
+                    SectionKeys.ModelSteps, row.Step, isBlocking: false, field: range.LoField);
             }
         }
 
         if (NgTime < 0)
-            Add(issues, Loc.T("ValAlarmDuration", "Alarm Duration must be >= 0s."), SectionKeys.ModelOutput);
+            Add(issues, Loc.T("ValAlarmDuration", "Alarm Duration must be >= 0s."), SectionKeys.ModelOutput,
+                field: nameof(NgTime));
 
         if (!double.IsFinite(LabelWidthMm) || LabelWidthMm is < 20 or > 150
             || !double.IsFinite(LabelHeightMm) || LabelHeightMm is < 15 or > 150)
         {
             Add(issues, Loc.T("ValLabelSize", "Label size must be 20-150 mm wide and 15-150 mm high."),
-                SectionKeys.ModelOutput);
+                SectionKeys.ModelOutput, field: nameof(LabelWidthMm));
         }
 
         if (!string.IsNullOrWhiteSpace(CalibrationProfileKey)
@@ -228,7 +234,7 @@ public partial class ModelSettingsViewModel
             Add(issues, Loc.F("ValCalibrationKey",
                     "Unknown calibration profile '{0}'. Pick Auto or one of the installed profiles.",
                     CalibrationProfileKey),
-                SectionKeys.ModelBasic);
+                SectionKeys.ModelBasic, field: nameof(CalibrationProfileKey));
         }
 
         return issues;
@@ -246,27 +252,43 @@ public partial class ModelSettingsViewModel
         OnPropertyChanged(nameof(ValidationIssuesSummary));
     }
 
-    private static IEnumerable<(string Label, double Lo, double Hi)> JudgedRanges(ModelStepRow row)
+    private static IEnumerable<(string Label, string LoField, double Lo, double Hi)> JudgedRanges(ModelStepRow row)
     {
         if (row.JudgesPower)
-            yield return (Loc.T("LblPowerCol", "Power"), row.PowerLo, row.PowerHi);
+            yield return (Loc.T("LblPowerCol", "Power"), nameof(ModelStepRow.PowerLo), row.PowerLo, row.PowerHi);
         if (row.JudgesCurrent)
-            yield return (Loc.T("LblCurrentCol", "Current"), row.CurLo, row.CurHi);
+            yield return (Loc.T("LblCurrentCol", "Current"), nameof(ModelStepRow.CurLo), row.CurLo, row.CurHi);
         if (row.JudgesFlow)
-            yield return (Loc.T("LblFlowCol", "Air flow"), row.QLo, row.QHi);
+            yield return (Loc.T("LblFlowCol", "Air flow"), nameof(ModelStepRow.QLo), row.QLo, row.QHi);
         if (row.JudgesVacuum)
-            yield return (Loc.T("LblVacuumCol", "Vacuum"), row.VacLo, row.VacHi);
+            yield return (Loc.T("LblVacuumCol", "Vacuum"), nameof(ModelStepRow.VacLo), row.VacLo, row.VacHi);
         if (row.JudgesInletPower)
-            yield return (Loc.T("LblInletPowerCol", "Inlet power"), row.P2Lo, row.P2Hi);
+            yield return (Loc.T("LblInletPowerCol", "Inlet power"), nameof(ModelStepRow.P2Lo), row.P2Lo, row.P2Hi);
         if (row.JudgesEfficiency)
-            yield return (Loc.T("LblInletEfficiencyCol", "Inlet efficiency"), row.EfficLo, row.EfficHi);
+            yield return (Loc.T("LblInletEfficiencyCol", "Inlet efficiency"), nameof(ModelStepRow.EfficLo), row.EfficLo, row.EfficHi);
     }
+
+    /// <summary>与 ModelStepRow.HasInvalidRange 同序，找到第一组非法上下限的下限字段名。</summary>
+    private static string? FirstInvalidRangeField(ModelStepRow row)
+    {
+        if (row.JudgesPower && !ValidRange(row.PowerLo, row.PowerHi)) return nameof(ModelStepRow.PowerLo);
+        if (row.JudgesCurrent && !ValidRange(row.CurLo, row.CurHi)) return nameof(ModelStepRow.CurLo);
+        if (row.JudgesFlow && !ValidRange(row.QLo, row.QHi)) return nameof(ModelStepRow.QLo);
+        if (row.JudgesVacuum && !ValidRange(row.VacLo, row.VacHi)) return nameof(ModelStepRow.VacLo);
+        if (row.JudgesInletPower && !ValidRange(row.P2Lo, row.P2Hi)) return nameof(ModelStepRow.P2Lo);
+        if (row.JudgesEfficiency && !ValidRange(row.EfficLo, row.EfficHi)) return nameof(ModelStepRow.EfficLo);
+        return null;
+    }
+
+    private static bool ValidRange(double lo, double hi)
+        => double.IsFinite(lo) && double.IsFinite(hi) && lo <= hi;
 
     private static void Add(
         List<ValidationIssue> issues,
         string message,
         string sectionKey,
         string? step = null,
-        bool isBlocking = true)
-        => issues.Add(new ValidationIssue(message, sectionKey, step, isBlocking));
+        bool isBlocking = true,
+        string? field = null)
+        => issues.Add(new ValidationIssue(message, sectionKey, step, isBlocking, field));
 }

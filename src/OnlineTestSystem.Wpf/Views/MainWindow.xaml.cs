@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -38,6 +39,7 @@ public partial class MainWindow : Window
     private readonly bool _authEnabled;
     private readonly DispatcherTimer _idleTimer;
     private bool _hasLoaded;
+    private bool _placementRestored;
     private bool _allowClose;
     private bool _isSavingBeforeClose;
     private bool _monitoringPausedByNav;
@@ -114,6 +116,8 @@ public partial class MainWindow : Window
         Loaded += (_, _) =>
         {
             _hasLoaded = true;
+            // 隐藏的测试窗口（ShowInTaskbar=false / 透明）不参与本机窗口偏好。
+            if (ShowInTaskbar && Opacity > 0.5) RestoreWindowPlacement();
             UpdateMaximizeVisual();
             UpdateDisplayVisibility();
             if (_preferences != null && !_preferences.LoadHasSeenOnboarding())
@@ -177,10 +181,10 @@ public partial class MainWindow : Window
         }
     }
 
-    // ── 最大化时贴合"工作区"而不是整块屏幕 ──────────────────────────────
-    // WindowStyle=None + WindowChrome 下，系统默认把窗口最大化到显示器全尺寸，
-    // 任务栏会盖住页面最底部（实测 1216px vs 工作区 1140px）。用 WM_GETMINMAXINFO
-    // 把最大尺寸/位置钳到 rcWork，底部流程步骤条才不会被任务栏吃掉。
+    // ── 最大化时铺满整块显示器（真全屏，覆盖任务栏）──────────────────────
+    // WindowStyle=None + WindowChrome 下，用 WM_GETMINMAXINFO 把最大尺寸/位置
+    // 钳到 rcMonitor（整屏）而不是 rcWork（工作区），配合最大化时 Topmost=true
+    // 压住任务栏，底部流程步骤条与页面内容铺满全屏。
     private const int WM_GETMINMAXINFO = 0x0024;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
 
@@ -231,15 +235,14 @@ public partial class MainWindow : Window
         var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
         if (GetMonitorInfo(monitor, ref info))
         {
-            var work = info.rcWork;
             var screen = info.rcMonitor;
 
-            // MaxPosition 是相对显示器左上角的偏移量
-            mmi.MaxPosition.X = work.Left - screen.Left;
-            mmi.MaxPosition.Y = work.Top - screen.Top;
+            // MaxPosition 是相对显示器左上角的偏移量；全屏从显示器 (0,0) 开始
+            mmi.MaxPosition.X = 0;
+            mmi.MaxPosition.Y = 0;
 
-            int width = Math.Max(320, work.Right - work.Left);
-            int height = Math.Max(240, work.Bottom - work.Top);
+            int width = Math.Max(320, screen.Right - screen.Left);
+            int height = Math.Max(240, screen.Bottom - screen.Top);
             mmi.MaxSize.X = width;
             mmi.MaxSize.Y = height;
             mmi.MaxTrackSize.X = width;
@@ -1141,11 +1144,17 @@ public partial class MainWindow : Window
 
     private void UpdateMaximizeVisual()
     {
-        RootContainer.Margin = WindowState == WindowState.Maximized
+        bool isFullScreen = WindowState == WindowState.Maximized;
+
+        // 最大化铺满 rcMonitor 时压在任务栏之上；还原/最小化时恢复普通层级
+        if (Topmost != isFullScreen)
+            Topmost = isFullScreen;
+
+        RootContainer.Margin = isFullScreen
             ? new Thickness(7)
             : new Thickness(0);
 
-        if (TryFindResource(WindowState == WindowState.Maximized ? "Icon.Restore" : "Icon.Maximize") is Geometry geo)
+        if (TryFindResource(isFullScreen ? "Icon.Restore" : "Icon.Maximize") is Geometry geo)
             MaxRestoreIcon.Data = geo;
     }
 
@@ -1158,6 +1167,7 @@ public partial class MainWindow : Window
 
     private void OnWindowClosing(object? sender, CancelEventArgs e)
     {
+        SaveWindowPlacement();
         if (!_hasLoaded || _allowClose) return;
 
         // 关闭链路里有 await（未保存确认、停硬件、保存流水号）。async void 处理器一旦 yield，
@@ -1169,6 +1179,63 @@ public partial class MainWindow : Window
         _isSavingBeforeClose = true;
         AsyncHandler.Run(ConfirmAndCloseAsync, Loc.T("ActCloseApp", "Exiting application"));
     }
+
+    /// <summary>本机固定工位：首次最大化启动，之后记住窗口状态与上次尺寸位置。</summary>
+    private void RestoreWindowPlacement()
+    {
+        if (_placementRestored) return;
+        _placementRestored = true;
+
+        try
+        {
+            string? json = App.LoadUiPreference("window.placement");
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                WindowState = WindowState.Maximized;
+                return;
+            }
+
+            var saved = JsonSerializer.Deserialize<WindowPlacement>(json);
+            if (saved == null) return;
+            if (saved.State == WindowState.Maximized)
+            {
+                WindowState = WindowState.Maximized;
+                return;
+            }
+
+            var work = SystemParameters.WorkArea;
+            double width = Math.Clamp(saved.Width, MinWidth, Math.Max(MinWidth, work.Width));
+            double height = Math.Clamp(saved.Height, MinHeight, Math.Max(MinHeight, work.Height));
+            Left = Math.Clamp(saved.Left, work.Left, Math.Max(work.Left, work.Right - width));
+            Top = Math.Clamp(saved.Top, work.Top, Math.Max(work.Top, work.Bottom - height));
+            Width = width;
+            Height = height;
+            WindowState = WindowState.Normal;
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Restore window placement failed");
+        }
+    }
+
+    private void SaveWindowPlacement()
+    {
+        if (!_placementRestored) return;
+
+        try
+        {
+            var bounds = WindowState == WindowState.Maximized ? RestoreBounds : new Rect(Left, Top, Width, Height);
+            if (bounds.Width <= 0 || bounds.Height <= 0) return;
+            var placement = new WindowPlacement(WindowState, bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+            App.SaveUiPreference("window.placement", JsonSerializer.Serialize(placement));
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Save window placement failed");
+        }
+    }
+
+    private sealed record WindowPlacement(WindowState State, double Left, double Top, double Width, double Height);
 
     private async Task ConfirmAndCloseAsync()
     {

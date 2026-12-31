@@ -51,14 +51,23 @@ public static class SectionHighlighter
     /// </summary>
     public static bool Focus(string? sectionKey)
     {
-        if (string.IsNullOrWhiteSpace(sectionKey)) return false;
-        if (!Registry.TryGetValue(sectionKey, out var weak) || !weak.TryGetTarget(out var element)) return false;
+        if (!TryGetSection(sectionKey, out var element) || element == null) return false;
 
         // 分区被折叠 / 页面还没显示时不要高亮：闪一个用户看不见的框比不闪更让人困惑。
         if (!element.IsVisible) return false;
 
         element.BringIntoView();
         Flash(element);
+        return true;
+    }
+
+    /// <summary>取得已注册的分区容器，供调用方在分区内部进一步定位具体字段。</summary>
+    public static bool TryGetSection(string? sectionKey, out FrameworkElement? element)
+    {
+        element = null;
+        if (string.IsNullOrWhiteSpace(sectionKey)) return false;
+        if (!Registry.TryGetValue(sectionKey, out var weak) || !weak.TryGetTarget(out var found)) return false;
+        element = found;
         return true;
     }
 
@@ -101,7 +110,8 @@ public static class SectionHighlighter
         }
     }
 
-    private static void Flash(FrameworkElement element)
+    /// <summary>对任意元素（分区或具体字段控件）闪两下描边并淡出。</summary>
+    public static void Flash(FrameworkElement element)
     {
         var layer = AdornerLayer.GetAdornerLayer(element);
         if (layer is null) return;

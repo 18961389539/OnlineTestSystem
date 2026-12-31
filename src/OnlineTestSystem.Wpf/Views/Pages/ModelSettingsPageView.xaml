@@ -454,14 +454,17 @@
                 </Grid>
             </Border>
 
-            <!-- 右：卡片式编辑区 -->
-            <ScrollViewer x:Name="EditorScroll" Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <!-- 只读模式不再整块禁用编辑区：预演计划、高级口径折叠、滚动条都是纯查看交互，
-                     必须保持可用。可编辑控件在各自容器上绑 CanEditModels。 -->
-                <StackPanel Margin="0,0,4,4">
+            <!-- 右：吸顶警告/校验摘要 + 卡片式编辑滚动区 -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
+                <!-- 固定提示条：随编辑区滚动始终可见，且不遮挡卡片内容；无提示时自动收起 -->
+                <StackPanel Grid.Row="0" Margin="0,0,4,0">
                     <!-- 编辑的就是生产中机种：保存会立刻改变主测试台判定，必须先说清楚再说别的 -->
-                    <Border Padding="12,9" Margin="0,0,0,10"
+                    <Border Padding="12,9" Margin="0,0,0,8"
                             Background="{DynamicResource Brush.WarningSurface}"
                             BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
                             CornerRadius="{StaticResource Radius.Md}"
@@ -475,9 +478,9 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- 实时业务校验摘要：一次列出全部待修正项，点击定位到对应卡片。
+                    <!-- 实时业务校验摘要：一次列出全部待修正项，点击定位到出错控件。
                          保存时仍会逐条拦（ValidateModelFields），这里只是把反馈提前。 -->
-                    <Border Padding="12,9" Margin="0,0,0,10"
+                    <Border Padding="12,9" Margin="0,0,0,8"
                             Background="{DynamicResource Brush.DangerSurface}"
                             BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
                             CornerRadius="{StaticResource Radius.Md}"
@@ -486,34 +489,43 @@
                             <TextBlock Text="{Binding ValidationIssuesSummary}" FontWeight="SemiBold"
                                        FontSize="{DynamicResource FontSize.Caption}"
                                        Foreground="{DynamicResource Brush.Danger}" />
-                            <ItemsControl ItemsSource="{Binding ValidationIssues}" Margin="0,4,0,0">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Tag="{Binding SectionKey}" Click="OnValidationIssueClick"
-                                                Background="Transparent" BorderThickness="0" Padding="0"
-                                                Margin="0,2,0,0" Cursor="Hand"
-                                                HorizontalContentAlignment="Left"
-                                                ToolTip="{DynamicResource TipValidationIssue}">
-                                            <TextBlock Text="{Binding Message}" TextWrapping="Wrap"
-                                                       FontSize="{DynamicResource FontSize.CaptionSmall}">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
-                                                        <Style.Triggers>
-                                                            <!-- 0/0 等“待确认”项只提示，不阻断保存，用琥珀色区分。 -->
-                                                            <DataTrigger Binding="{Binding IsBlocking}" Value="False">
-                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="110" Margin="0,4,0,0">
+                                <ItemsControl ItemsSource="{Binding ValidationIssues}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Tag="{Binding}" Click="OnValidationIssueClick"
+                                                    Background="Transparent" BorderThickness="0" Padding="0"
+                                                    Margin="0,2,0,0" Cursor="Hand"
+                                                    HorizontalContentAlignment="Left"
+                                                    ToolTip="{DynamicResource TipValidationIssue}">
+                                                <TextBlock Text="{Binding Message}" TextWrapping="Wrap"
+                                                           FontSize="{DynamicResource FontSize.CaptionSmall}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                            <Style.Triggers>
+                                                                <!-- 0/0 等“待确认”项只提示，不阻断保存，用琥珀色区分。 -->
+                                                                <DataTrigger Binding="{Binding IsBlocking}" Value="False">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
                         </StackPanel>
                     </Border>
+                </StackPanel>
+
+                <ScrollViewer x:Name="EditorScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              ScrollChanged="OnEditorScrollChanged">
+                <!-- 只读模式不再整块禁用编辑区：预演计划、高级口径折叠、滚动条都是纯查看交互，
+                     必须保持可用。可编辑控件在各自容器上绑 CanEditModels。 -->
+                <StackPanel Margin="0,0,4,4">
 
                     <!-- 卡片 1 · 基本信息 -->
                     <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,10"
@@ -1310,22 +1322,57 @@
                                            Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" />
                             </DockPanel>
 
+                            <!-- 表格分两层：左 2 列（启用 + 测试项）冻结，右侧 8 列横向滚动；
+                                 表头在外层滚动时吸顶，并随横向偏移同步平移。 -->
                             <Grid x:Name="StepTableView"
-                                  Visibility="{Binding IsTableView, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <ScrollViewer x:Name="StepTableScroll"
-                                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
-                                          ScrollChanged="OnStepTableScrollChanged">
-                                <!-- 只读时禁用表格内容，但 ScrollViewer 本身保持可用：
-                                     滚动条属于查看交互，不能被 CanEditModels 一起关掉。 -->
-                                <StackPanel MinWidth="768" IsEnabled="{Binding CanEditModels}">
-                                    <!-- 表头加 2px 底边，和数据区拉开层级，横向滚动时更容易定位列。 -->
-                                    <Border Background="{DynamicResource Brush.SurfaceMuted}"
-                                            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,2"
-                                            Margin="0,0,0,2">
+                                  Visibility="{Binding IsTableView, Converter={StaticResource BoolToVisibilityConverter}}"
+                                  SizeChanged="OnStepTableViewSizeChanged">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="196" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- 冻结列表头：2px 底边 + 右侧分隔线，吸顶时盖在数据行上方 -->
+                                <Border x:Name="StepFrozenHeader" Grid.Column="0" Grid.Row="0"
+                                        Panel.ZIndex="3" ClipToBounds="True"
+                                        Background="{DynamicResource Brush.SurfaceMuted}"
+                                        BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,1,2"
+                                        Margin="0,0,0,2">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="StepFrozenHeaderTransform" />
+                                    </Border.RenderTransform>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="40" />
                                             <ColumnDefinition Width="156" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource ColEnabled}"
+                                                   Style="{StaticResource StepHeader}" HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource ColTestItem}"
+                                                   Style="{StaticResource StepHeader}" HorizontalAlignment="Left"
+                                                   VerticalAlignment="Center" Margin="26,0,0,0" />
+                                    </Grid>
+                                </Border>
+
+                                <!-- 可横滚列表头：背景固定铺满，内容按横向偏移平移 -->
+                                <Border x:Name="StepScrollHeader" Grid.Column="1" Grid.Row="0"
+                                        Panel.ZIndex="2" ClipToBounds="True"
+                                        Background="{DynamicResource Brush.SurfaceMuted}"
+                                        BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,2"
+                                        Margin="0,0,0,2">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="StepScrollHeaderTransform" />
+                                    </Border.RenderTransform>
+                                    <Grid Width="572">
+                                        <Grid.RenderTransform>
+                                            <TranslateTransform x:Name="StepScrollHeaderContentTransform" />
+                                        </Grid.RenderTransform>
+                                        <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="58" />
                                             <ColumnDefinition Width="58" />
                                             <ColumnDefinition Width="76" />
@@ -1335,55 +1382,192 @@
                                             <ColumnDefinition Width="76" />
                                             <ColumnDefinition Width="76" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{DynamicResource ColEnabled}"
-                                                   Style="{StaticResource StepHeader}" HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{DynamicResource ColTestItem}"
-                                                   Style="{StaticResource StepHeader}" HorizontalAlignment="Left"
-                                                   VerticalAlignment="Center" Margin="26,0,0,0" />
-                                        <StackPanel Grid.Column="2" Margin="2,0">
+                                        <StackPanel Grid.Column="0" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColTimeHeader}" Style="{StaticResource StepHeader}"
                                                        TextAlignment="Center" />
                                             <TextBlock Text="s" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="3" Margin="2,0">
+                                        <StackPanel Grid.Column="1" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColHoleHeader}" Style="{StaticResource StepHeader}"
                                                        TextAlignment="Center" />
                                             <TextBlock Text="mm" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="4" Margin="2,0">
+                                        <StackPanel Grid.Column="2" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColPowerHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="W" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="5" Margin="2,0">
+                                        <StackPanel Grid.Column="3" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColCurrentHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="A" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="6" Margin="2,0">
+                                        <StackPanel Grid.Column="4" Margin="2,0">
                                             <TextBlock Text="{DynamicResource LblFlowCol}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="{Binding FlowUnitLabel}" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="7" Margin="2,0">
+                                        <StackPanel Grid.Column="5" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColVacuumHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="{Binding VacuumUnitLabel}" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="8" Margin="2,0">
+                                        <StackPanel Grid.Column="6" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColInletPowerHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="W" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="9" Margin="2,0">
+                                        <StackPanel Grid.Column="7" Margin="2,0">
                                             <TextBlock Text="{DynamicResource ColInletEfficiencyHeader}" Style="{StaticResource StepHeader}"
                                                        TextWrapping="Wrap" TextAlignment="Center" />
                                             <TextBlock Text="%" Style="{StaticResource StepSubHeader}" />
                                         </StackPanel>
                                     </Grid>
-                                    </Border>
+                                </Border>
 
+                                <!-- 冻结列数据行：与右侧行共用 StepRows，行高/斑马纹/脏标记保持一致 -->
+                                <ItemsControl x:Name="StepFrozenRows" Grid.Column="0" Grid.Row="1"
+                                              ItemsSource="{Binding StepRows}" AlternationCount="2"
+                                              ClipToBounds="True" Background="Transparent"
+                                              IsEnabled="{Binding DataContext.CanEditModels, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,1,1">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="Transparent" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Value="1">
+                                                                <DataTrigger.Binding>
+                                                                    <Binding Path="(ItemsControl.AlternationIndex)"
+                                                                             RelativeSource="{RelativeSource AncestorType=ContentPresenter}" />
+                                                                </DataTrigger.Binding>
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                                                            </DataTrigger>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
+                                                            </Trigger>
+                                                            <DataTrigger Binding="{Binding IsRowEditable}" Value="False">
+                                                                <Setter Property="Opacity" Value="0.55" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <Grid Height="{Binding DataContext.StepRowHeight, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="40" />
+                                                        <ColumnDefinition Width="156" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="3" HorizontalAlignment="Left" Panel.ZIndex="1"
+                                                            Background="{DynamicResource Brush.Info}"
+                                                            Visibility="{Binding HasChanges, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}"
+                                                              AutomationProperties.Name="{Binding Label}"
+                                                              AutomationProperties.HelpText="{DynamicResource ColEnabled}"
+                                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <Grid Grid.Column="1" Margin="6,0,4,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="20" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="26" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Grid.Column="0" Width="16" Height="16" CornerRadius="8"
+                                                                VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="{DynamicResource Brush.AccentDeep}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsRowEditable}" Value="False">
+                                                                            <Setter Property="Background" Value="{DynamicResource Brush.TextDisabled}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <TextBlock Text="{Binding OrderNo}"
+                                                                       FontSize="9" FontWeight="Bold"
+                                                                       Foreground="{DynamicResource Brush.Surface}"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Text="{Binding Label}"
+                                                                           ToolTip="{Binding Label}"
+                                                                           FontSize="{DynamicResource FontSize.Caption}"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{DynamicResource Brush.TextPrimary}"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <Border Grid.Column="1" Margin="3,0,0,0" Padding="3,0"
+                                                                        VerticalAlignment="Center"
+                                                                        Background="{DynamicResource Brush.SurfaceMuted}"
+                                                                        BorderBrush="{DynamicResource Brush.Divider}"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="{StaticResource Radius.Sm}"
+                                                                        Visibility="{Binding IsRowEditable, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
+                                                                    <TextBlock Text="{DynamicResource LblRowDisabled}"
+                                                                               FontSize="8"
+                                                                               Foreground="{DynamicResource Brush.TextMuted}" />
+                                                                </Border>
+                                                            </Grid>
+                                                            <TextBlock Text="{Binding SubLabel}"
+                                                                       TextTrimming="CharacterEllipsis">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                                        <Style.Triggers>
+                                                                            <MultiDataTrigger>
+                                                                                <MultiDataTrigger.Conditions>
+                                                                                    <Condition Binding="{Binding IsRowEditable}" Value="True" />
+                                                                                    <Condition Binding="{Binding JudgeCount}" Value="0" />
+                                                                                </MultiDataTrigger.Conditions>
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                                            </MultiDataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                            <Button Content="&#x25B2;" FontSize="9" Width="26" Height="22"
+                                                                    Padding="0" Margin="0,0,0,1" Focusable="False"
+                                                                    Background="{DynamicResource Brush.SurfaceMuted}"
+                                                                    BorderBrush="{DynamicResource Brush.Outline}"
+                                                                    BorderThickness="1" Cursor="Hand"
+                                                                    Command="{Binding DataContext.MoveStepUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    IsEnabled="{Binding CanMoveUp}"
+                                                                    controls:ToolTipAssistant.Title="{DynamicResource BtnMoveStepUp}"
+                                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipMoveStep}" />
+                                                            <Button Content="&#x25BC;" FontSize="9" Width="26" Height="22"
+                                                                    Padding="0" Focusable="False"
+                                                                    Background="{DynamicResource Brush.SurfaceMuted}"
+                                                                    BorderBrush="{DynamicResource Brush.Outline}"
+                                                                    BorderThickness="1" Cursor="Hand"
+                                                                    Command="{Binding DataContext.MoveStepDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    IsEnabled="{Binding CanMoveDown}"
+                                                                    controls:ToolTipAssistant.Title="{DynamicResource BtnMoveStepDown}"
+                                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipMoveStep}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <ScrollViewer x:Name="StepTableScroll" Grid.Column="1" Grid.Row="1"
+                                              HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                              ScrollChanged="OnStepTableScrollChanged">
+                                <!-- 只读时禁用表格内容，但 ScrollViewer 本身保持可用：
+                                     滚动条属于查看交互，不能被 CanEditModels 一起关掉。 -->
+                                <StackPanel MinWidth="572" IsEnabled="{Binding CanEditModels}">
                                     <!-- 键盘导航与 Excel 粘贴挂在表格根上：
                                          每行按视觉顺序正好 14 个 TextBox，无需给每个控件打 Tag。 -->
                                     <ItemsControl x:Name="StepTable" ItemsSource="{Binding StepRows}"
@@ -1416,8 +1600,6 @@
                                                     </Border.Style>
                                                     <Grid Height="{Binding DataContext.StepRowHeight, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="40" />
-                                                            <ColumnDefinition Width="156" />
                                                             <ColumnDefinition Width="58" />
                                                             <ColumnDefinition Width="58" />
                                                             <ColumnDefinition Width="76" />
@@ -1428,111 +1610,7 @@
                                                             <ColumnDefinition Width="76" />
                                                         </Grid.ColumnDefinitions>
 
-                                                        <!-- 行级脏标记：与载入基线比较，改过的行左侧亮一条窄边。 -->
-                                                        <Border Width="3" HorizontalAlignment="Left" Panel.ZIndex="1"
-                                                                Background="{DynamicResource Brush.Info}"
-                                                                Visibility="{Binding HasChanges, Converter={StaticResource BoolToVisibilityConverter}}" />
-
-                                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}"
-                                                                  AutomationProperties.Name="{Binding Label}"
-                                                                  AutomationProperties.HelpText="{DynamicResource ColEnabled}"
-                                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
-
-                                                        <Grid Grid.Column="1" Margin="6,0,4,0">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="20" />
-                                                                <ColumnDefinition Width="*" />
-                                                                <ColumnDefinition Width="26" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <Border Grid.Column="0" Width="16" Height="16" CornerRadius="8"
-                                                                    VerticalAlignment="Center" HorizontalAlignment="Left">
-                                                                <Border.Style>
-                                                                    <Style TargetType="Border">
-                                                                        <Setter Property="Background" Value="{DynamicResource Brush.AccentDeep}" />
-                                                                        <Style.Triggers>
-                                                                            <!-- 停用步骤的序号也要一起变灰，否则蓝色徽标仍在"抢视线"。 -->
-                                                                            <DataTrigger Binding="{Binding IsRowEditable}" Value="False">
-                                                                                <Setter Property="Background" Value="{DynamicResource Brush.TextDisabled}" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Border.Style>
-                                                                <TextBlock Text="{Binding OrderNo}"
-                                                                           FontSize="9" FontWeight="Bold"
-                                                                           Foreground="{DynamicResource Brush.Surface}"
-                                                                           HorizontalAlignment="Center"
-                                                                           VerticalAlignment="Center" />
-                                                            </Border>
-                                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                                <Grid>
-                                                                    <Grid.ColumnDefinitions>
-                                                                        <ColumnDefinition Width="*" />
-                                                                        <ColumnDefinition Width="Auto" />
-                                                                    </Grid.ColumnDefinitions>
-                                                                    <TextBlock Text="{Binding Label}"
-                                                                               ToolTip="{Binding Label}"
-                                                                               FontSize="{DynamicResource FontSize.Caption}"
-                                                                               FontWeight="SemiBold"
-                                                                               Foreground="{DynamicResource Brush.TextPrimary}"
-                                                                               TextTrimming="CharacterEllipsis" />
-                                                                    <Border Grid.Column="1" Margin="3,0,0,0" Padding="3,0"
-                                                                            VerticalAlignment="Center"
-                                                                            Background="{DynamicResource Brush.SurfaceMuted}"
-                                                                            BorderBrush="{DynamicResource Brush.Divider}"
-                                                                            BorderThickness="1"
-                                                                            CornerRadius="{StaticResource Radius.Sm}"
-                                                                            Visibility="{Binding IsRowEditable, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
-                                                                        <TextBlock Text="{DynamicResource LblRowDisabled}"
-                                                                                   FontSize="8"
-                                                                                   Foreground="{DynamicResource Brush.TextMuted}" />
-                                                                    </Border>
-                                                                </Grid>
-                                                                <TextBlock Text="{Binding SubLabel}"
-                                                                           TextTrimming="CharacterEllipsis">
-                                                                    <TextBlock.Style>
-                                                                        <Style TargetType="TextBlock">
-                                                                            <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
-                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
-                                                                            <Style.Triggers>
-                                                                                <!-- 启用却一项都不判：判 0 项必须显眼，否则数据永远 OK。 -->
-                                                                                <MultiDataTrigger>
-                                                                                    <MultiDataTrigger.Conditions>
-                                                                                        <Condition Binding="{Binding IsRowEditable}" Value="True" />
-                                                                                        <Condition Binding="{Binding JudgeCount}" Value="0" />
-                                                                                    </MultiDataTrigger.Conditions>
-                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
-                                                                                    <Setter Property="FontWeight" Value="SemiBold" />
-                                                                                </MultiDataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </TextBlock.Style>
-                                                                </TextBlock>
-                                                            </StackPanel>
-                                                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                                                <Button Content="&#x25B2;" FontSize="9" Width="26" Height="22"
-                                                                        Padding="0" Margin="0,0,0,1" Focusable="False"
-                                                                        Background="{DynamicResource Brush.SurfaceMuted}"
-                                                                        BorderBrush="{DynamicResource Brush.Outline}"
-                                                                        BorderThickness="1" Cursor="Hand"
-                                                                        Command="{Binding DataContext.MoveStepUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                        CommandParameter="{Binding}"
-                                                                        IsEnabled="{Binding CanMoveUp}"
-                                                                        controls:ToolTipAssistant.Title="{DynamicResource BtnMoveStepUp}"
-                                                                        controls:ToolTipAssistant.Detail="{DynamicResource TipMoveStep}" />
-                                                                <Button Content="&#x25BC;" FontSize="9" Width="26" Height="22"
-                                                                        Padding="0" Focusable="False"
-                                                                        Background="{DynamicResource Brush.SurfaceMuted}"
-                                                                        BorderBrush="{DynamicResource Brush.Outline}"
-                                                                        BorderThickness="1" Cursor="Hand"
-                                                                        Command="{Binding DataContext.MoveStepDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                        CommandParameter="{Binding}"
-                                                                        IsEnabled="{Binding CanMoveDown}"
-                                                                        controls:ToolTipAssistant.Title="{DynamicResource BtnMoveStepDown}"
-                                                                        controls:ToolTipAssistant.Detail="{DynamicResource TipMoveStep}" />
-                                                            </StackPanel>
-                                                        </Grid>
-
-                                                        <TextBox Grid.Column="2" Width="50"
+                                                        <TextBox Grid.Column="0" Width="50"
                                                                  Height="{Binding DataContext.TableInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                  VerticalAlignment="Center" HorizontalAlignment="Center"
                                                                  VerticalContentAlignment="Center" TextAlignment="Center"
@@ -1549,7 +1627,7 @@
                                                             </TextBox.Text>
                                                         </TextBox>
 
-                                                        <Grid Grid.Column="3">
+                                                        <Grid Grid.Column="1">
                                                             <TextBox Width="50"
                                                                      Height="{Binding DataContext.TableInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                      VerticalAlignment="Center"
@@ -1574,7 +1652,7 @@
                                                         </Grid>
 
                                                         <!-- 判定开关与限值同格：勾选=参与判定并可填限值，取消=只测量不判定 -->
-                                                        <Grid Grid.Column="4">
+                                                        <Grid Grid.Column="2">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="18" />
                                                                 <ColumnDefinition Width="*" />
@@ -1601,7 +1679,7 @@
                                                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
                                                         </Grid>
 
-                                                        <Grid Grid.Column="5">
+                                                        <Grid Grid.Column="3">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="18" />
                                                                 <ColumnDefinition Width="*" />
@@ -1628,7 +1706,7 @@
                                                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
                                                         </Grid>
 
-                                                        <Grid Grid.Column="6">
+                                                        <Grid Grid.Column="4">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="18" />
                                                                 <ColumnDefinition Width="*" />
@@ -1655,7 +1733,7 @@
                                                                                 controls:ToolTipAssistant.Detail="{Binding FlowJudgeTooltip}" />
                                                         </Grid>
 
-                                                        <Grid Grid.Column="7">
+                                                        <Grid Grid.Column="5">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="18" />
                                                                 <ColumnDefinition Width="*" />
@@ -1682,7 +1760,7 @@
                                                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
                                                         </Grid>
 
-                                                        <Grid Grid.Column="8">
+                                                        <Grid Grid.Column="6">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="18" />
                                                                 <ColumnDefinition Width="*" />
@@ -1709,7 +1787,7 @@
                                                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
                                                         </Grid>
 
-                                                        <Grid Grid.Column="9">
+                                                        <Grid Grid.Column="7">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="18" />
                                                                 <ColumnDefinition Width="*" />
@@ -1743,7 +1821,8 @@
                                 </StackPanel>
                             </ScrollViewer>
                             <!-- 右侧滚动阴影：只在确实还有横向内容时出现，提示“右边还有列”。 -->
-                            <Border x:Name="StepTableScrollShadow" Width="16" HorizontalAlignment="Right"
+                            <Border x:Name="StepTableScrollShadow" Grid.Column="1" Grid.Row="1"
+                                    Width="16" HorizontalAlignment="Right" VerticalAlignment="Stretch"
                                     IsHitTestVisible="False" Visibility="Collapsed">
                                 <Border.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
@@ -2169,7 +2248,8 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </ScrollViewer>
+                </ScrollViewer>
+            </Grid>
         </Grid>
 
         <!-- 状态栏：保存成功后的快捷启用 + 未保存提示。

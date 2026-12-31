@@ -1,6 +1,8 @@
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -12,6 +14,7 @@ using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.Shortcuts;
 using OnlineTestSystem.Wpf.ViewModels;
+using Serilog;
 
 namespace OnlineTestSystem.Wpf.Views.Pages;
 
@@ -21,10 +24,88 @@ public partial class ModelSettingsPageView : UserControl
     public Func<bool>? EnsureActivationUnlocked { get; set; }
     public Func<Task>? OnModelSettingsCommittedAsync { get; set; }
     private bool _restoringSelection;
+    private bool _viewPreferencesRestored;
 
     public ModelSettingsPageView()
     {
         InitializeComponent();
+        Loaded += (_, _) => RestoreViewPreferences();
+        Unloaded += (_, _) => SaveViewPreferences();
+        IsVisibleChanged += (_, e) =>
+        {
+            if (e.NewValue is false) SaveViewPreferences();
+        };
+    }
+
+    /// <summary>本机固定的配方页查看偏好：记住折叠/密度/视图等，避免每次进页面重新摆布局。</summary>
+    private sealed record RecipeViewPreferences(
+        bool? IsRecipeListCollapsed,
+        bool? ShowStepTools,
+        bool? ShowPlanPreview,
+        bool? IsCaliberExpanded,
+        bool? IsComfortableDensity,
+        bool? IsMatrixView,
+        string? RecipeSortMode,
+        string? RecipeListFilter);
+
+    private void RestoreViewPreferences()
+    {
+        if (_viewPreferencesRestored || DataContext is not ModelSettingsViewModel vm) return;
+        _viewPreferencesRestored = true;
+
+        try
+        {
+            string? json = App.LoadUiPreference("recipe.view");
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                // 这台电脑专用：首次进入把横向空间让给分步限值表，并直接用表格视图。
+                vm.IsRecipeListCollapsed = true;
+                vm.IsMatrixView = false;
+                return;
+            }
+
+            var saved = JsonSerializer.Deserialize<RecipeViewPreferences>(json);
+            if (saved == null) return;
+            if (saved.IsRecipeListCollapsed is bool collapsed) vm.IsRecipeListCollapsed = collapsed;
+            if (saved.ShowStepTools is bool tools) vm.ShowStepTools = tools;
+            if (saved.ShowPlanPreview is bool plan) vm.ShowPlanPreview = plan;
+            if (saved.IsComfortableDensity is bool density) vm.IsComfortableDensity = density;
+            if (saved.IsMatrixView is bool matrix) vm.IsMatrixView = matrix;
+            // 自定义口径配方必须始终展开该分区，不能被上次收起的偏好藏起来。
+            if (saved.IsCaliberExpanded is bool caliber && (caliber || !vm.HasCustomCaliber))
+                vm.IsCaliberExpanded = caliber;
+            if (Enum.TryParse<RecipeSortMode>(saved.RecipeSortMode, out var sort) && Enum.IsDefined(sort))
+                vm.RecipeSortMode = sort;
+            if (Enum.TryParse<RecipeListFilterMode>(saved.RecipeListFilter, out var filter) && Enum.IsDefined(filter))
+                vm.RecipeListFilter = filter;
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Restore recipe view preferences failed");
+        }
+    }
+
+    private void SaveViewPreferences()
+    {
+        if (!_viewPreferencesRestored || DataContext is not ModelSettingsViewModel vm) return;
+
+        try
+        {
+            var prefs = new RecipeViewPreferences(
+                vm.IsRecipeListCollapsed,
+                vm.ShowStepTools,
+                vm.ShowPlanPreview,
+                vm.IsCaliberExpanded,
+                vm.IsComfortableDensity,
+                vm.IsMatrixView,
+                vm.RecipeSortMode.ToString(),
+                vm.RecipeListFilter.ToString());
+            App.SaveUiPreference("recipe.view", JsonSerializer.Serialize(prefs));
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Save recipe view preferences failed");
+        }
     }
 
     private void OnCopyClick(object sender, RoutedEventArgs e)
@@ -36,11 +117,82 @@ public partial class ModelSettingsPageView : UserControl
     private void OnOpenReferenceClick(object sender, RoutedEventArgs e)
         => AsyncHandler.Run(OpenReferenceAsync, Loc.T("ActReferenceData", "Loading measured reference data"));
 
-    /// <summary>点击校验摘要里的条目：滚动到对应卡片并闪两下。</summary>
+    /// <summary>点击校验摘要里的条目：直达出错字段、聚焦并闪两下；无字段落点时退回卡片级定位。</summary>
     private void OnValidationIssueClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: string sectionKey }) return;
-        SectionHighlighter.Focus(sectionKey);
+        if (sender is not FrameworkElement { Tag: ValidationIssue issue }) return;
+        if (TryResolveFieldElement(issue) is not FrameworkElement target)
+        {
+            SectionHighlighter.Focus(issue.SectionKey);
+            return;
+        }
+
+        target.BringIntoView();
+        if (target is TextBox box)
+        {
+            box.Focus();
+            box.SelectAll();
+        }
+        else
+        {
+            target.Focus();
+        }
+        SectionHighlighter.Flash(target);
+    }
+
+    /// <summary>按 ValidationIssue.Field（绑定属性名）在对应卡片或步骤行内找具体控件。</summary>
+    private FrameworkElement? TryResolveFieldElement(ValidationIssue issue)
+    {
+        if (string.IsNullOrEmpty(issue.Field)) return null;
+
+        DependencyObject? scope = null;
+        if (!string.IsNullOrEmpty(issue.Step))
+        {
+            var items = issue.Field == "IsEnabled" ? StepFrozenRows : StepTable;
+            for (int i = 0; i < items.Items.Count; i++)
+            {
+                if (items.Items[i] is ModelStepRow row && row.Step == issue.Step)
+                {
+                    scope = items.ItemContainerGenerator.ContainerFromIndex(i);
+                    break;
+                }
+            }
+        }
+        else if (SectionHighlighter.TryGetSection(issue.SectionKey, out var card))
+        {
+            scope = card;
+        }
+
+        return scope is null ? null : FindBoundElement(scope, issue.Field);
+    }
+
+    private static FrameworkElement? FindBoundElement(DependencyObject root, string path)
+    {
+        foreach (var element in VisualDescendants(root).OfType<FrameworkElement>())
+        {
+            if (element is TextBox text && HasBinding(text, TextBox.TextProperty, path))
+                return text;
+            if (element is ComboBox combo
+                && (HasBinding(combo, Selector.SelectedValueProperty, path)
+                    || HasBinding(combo, Selector.SelectedIndexProperty, path)))
+                return combo;
+            if (element is ToggleButton toggle && HasBinding(toggle, ToggleButton.IsCheckedProperty, path))
+                return toggle;
+            if (element is RangeCell cell)
+            {
+                if (HasBinding(cell, RangeCell.LowerTextProperty, path))
+                    return (FrameworkElement?)VisualDescendants(cell).OfType<TextBox>().FirstOrDefault() ?? cell;
+                if (HasBinding(cell, RangeCell.UpperTextProperty, path))
+                    return (FrameworkElement?)VisualDescendants(cell).OfType<TextBox>().Skip(1).FirstOrDefault() ?? cell;
+            }
+        }
+        return null;
+    }
+
+    private static bool HasBinding(DependencyObject target, DependencyProperty property, string path)
+    {
+        var expression = BindingOperations.GetBindingExpression(target, property);
+        return expression?.ParentBinding.Path?.Path == path;
     }
 
     private void OnCompareRecipesClick(object sender, RoutedEventArgs e)
@@ -202,13 +354,42 @@ public partial class ModelSettingsPageView : UserControl
         return editors.FirstOrDefault(x => x.IsVisible);
     }
 
-    /// <summary>横向还能滚动时显示右侧渐变阴影，提示最右侧还有列。</summary>
+    /// <summary>横向还能滚动时显示右侧渐变阴影，提示最右侧还有列；同时同步表头水平偏移。</summary>
     private void OnStepTableScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (sender is not ScrollViewer scroll) return;
-        StepTableScrollShadow.Visibility = scroll.ScrollableWidth > 1
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        if (sender is ScrollViewer scroll)
+        {
+            StepTableScrollShadow.Visibility = scroll.ScrollableWidth > 1
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+        UpdateStepHeaderPosition();
+    }
+
+    private void OnEditorScrollChanged(object sender, ScrollChangedEventArgs e)
+        => UpdateStepHeaderPosition();
+
+    private void OnStepTableViewSizeChanged(object sender, SizeChangedEventArgs e)
+        => UpdateStepHeaderPosition();
+
+    /// <summary>
+    /// 表头吸顶 + 横向跟随：冻结列与可滚动列的表头共用同一个纵向偏移，
+    /// 可滚动列表头的内容再按 StepTableScroll.HorizontalOffset 平移。
+    /// </summary>
+    private void UpdateStepHeaderPosition()
+    {
+        if (StepTableView.ActualHeight <= 0 || StepFrozenHeader.ActualHeight <= 0) return;
+
+        // TransformToVisual(EditorScroll) 已包含外层 VerticalOffset；
+        // tableTop &lt; 0 表示表头已滚出视口上沿，需要下移贴住视口顶部。
+        double tableTop = StepTableView.TransformToVisual(EditorScroll)
+            .Transform(new Point(0, 0)).Y;
+        double maxPin = Math.Max(0, StepTableView.ActualHeight - StepFrozenHeader.ActualHeight);
+        double pinY = Math.Clamp(-tableTop, 0, maxPin);
+
+        StepFrozenHeaderTransform.Y = pinY;
+        StepScrollHeaderTransform.Y = pinY;
+        StepScrollHeaderContentTransform.X = -StepTableScroll.HorizontalOffset;
     }
 
     private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject root)

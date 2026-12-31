@@ -2325,6 +2325,58 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Equal(TestSteps.Open, vm.StepMatrixRows[0].Cells[1].Row.Step);
         });
 
+    /// <summary>校验项携带字段绑定名，界面点击后可直接定位到出错控件。</summary>
+    [Fact]
+    public Task ValidationIssues_CarryFieldForDirectJump()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            vm.RotateVol = 0;
+            vm.NgTime = -1;
+            var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
+            open.Time = 0;
+
+            var issues = vm.CollectValidationIssues();
+            Assert.Contains(issues, i => i.SectionKey == SectionKeys.ModelBasic && i.Field == nameof(vm.RotateVol));
+            Assert.Contains(issues, i => i.SectionKey == SectionKeys.ModelOutput && i.Field == nameof(vm.NgTime));
+            Assert.Contains(issues, i => i.Step == TestSteps.Open && i.Field == nameof(ModelStepRow.Time));
+        });
+
+    /// <summary>校验摘要钉在编辑滚动区之外，点击后字段仍可按绑定路径定位到。</summary>
+    [Fact]
+    public Task ValidationSummary_SticksOutsideEditorScroll()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+            vm.RotateVol = 0;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var editor = VisualDescendants(page).OfType<ScrollViewer>().Single(s => s.Name == "EditorScroll");
+            var issueButton = VisualDescendants(page).OfType<Button>()
+                .Single(b => b.Tag is ValidationIssue { Field: nameof(vm.RotateVol) });
+            Assert.False(IsDescendantOf(issueButton, editor));
+            Assert.Contains(VisualDescendants(page).OfType<TextBox>(),
+                t => BindingOperations.GetBindingExpression(t, TextBox.TextProperty)?.ParentBinding.Path?.Path == nameof(vm.RotateVol));
+
+            issueButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        });
+
+    private static bool IsDescendantOf(DependencyObject child, DependencyObject ancestor)
+    {
+        for (DependencyObject? current = child; current != null; current = VisualTreeHelper.GetParent(current))
+            if (ReferenceEquals(current, ancestor)) return true;
+        return false;
+    }
+
     /// <summary>逻辑树递归：DataTemplate 里的控件也在其中，够用来断言控件已实例化。</summary>
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
