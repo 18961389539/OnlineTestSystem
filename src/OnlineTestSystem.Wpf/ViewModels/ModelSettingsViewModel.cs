@@ -481,7 +481,19 @@ public partial class ModelSettingsViewModel : ObservableObject
     public ObservableCollection<StepPlanRow> PlanSteps { get; } = new();
 
     [ObservableProperty] private bool _showPlanPreview;
+    [ObservableProperty] private string _activeSectionKey = SectionKeys.ModelBasic;
+    [ObservableProperty] private bool _showScrollToTop;
+    [ObservableProperty] private bool _isBasicAdvancedExpanded;
     [ObservableProperty] private string _planSummaryText = string.Empty;
+
+    [RelayCommand]
+    private void ToggleBasicAdvanced() => IsBasicAdvancedExpanded = !IsBasicAdvancedExpanded;
+
+    public string BasicAdvancedToggleText => IsBasicAdvancedExpanded
+        ? Loc.T("BtnCollapseBasicAdvanced", "Collapse advanced")
+        : Loc.T("BtnExpandBasicAdvanced", "Advanced");
+
+    partial void OnIsBasicAdvancedExpandedChanged(bool value) => OnPropertyChanged(nameof(BasicAdvancedToggleText));
     [ObservableProperty] private string _planSkippedText = string.Empty;
     [ObservableProperty] private bool _hasSkippedSteps;
 
@@ -614,6 +626,8 @@ public partial class ModelSettingsViewModel : ObservableObject
                 nameof(TableInputHeight) or nameof(RangeInputHeight) or
                 nameof(IsMatrixView) or nameof(IsTableView) or nameof(StepGridHintText) or
                 nameof(ShowStepTools) or nameof(StepToolsToggleText) or
+                nameof(ActiveSectionKey) or nameof(ShowScrollToTop) or
+                nameof(IsBasicAdvancedExpanded) or nameof(BasicAdvancedToggleText) or
                 nameof(IsDirty)))
             {
                 SetDirty(true);

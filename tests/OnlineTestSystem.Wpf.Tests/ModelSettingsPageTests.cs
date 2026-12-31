@@ -2404,6 +2404,35 @@ public class ModelSettingsPageTests : IDisposable
             Assert.NotEqual(before, vm.StepScaleText);
         });
 
+    /// <summary>基本信息按分组折叠，分区导航三枚常驻并与当前分区联动。</summary>
+    [Fact]
+    public Task BasicInfo_GroupingAndSectionNav()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+            vm.IsMatrixView = false;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var nav = VisualDescendants(page).OfType<Button>()
+                .Where(b => b.Tag is string s && s.StartsWith("Model.", StringComparison.Ordinal)).ToList();
+            Assert.Equal(3, nav.Count);
+            Assert.Equal(SectionKeys.ModelBasic, vm.ActiveSectionKey);
+            Assert.False(vm.IsBasicAdvancedExpanded);
+            Assert.Contains(VisualDescendants(page).OfType<TextBlock>(),
+                t => t.Text == (string)Application.Current.FindResource("GrpBasicIdentity"));
+
+            vm.ToggleBasicAdvancedCommand.Execute(null);
+            Assert.True(vm.IsBasicAdvancedExpanded);
+            vm.ToggleBasicAdvancedCommand.Execute(null);
+            Assert.False(vm.IsBasicAdvancedExpanded);
+        });
+
     /// <summary>逻辑树递归：DataTemplate 里的控件也在其中，够用来断言控件已实例化。</summary>
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

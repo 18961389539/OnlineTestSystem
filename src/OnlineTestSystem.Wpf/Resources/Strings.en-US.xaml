@@ -2283,6 +2283,16 @@ Open file now?</sys:String>
     <sys:String x:Key="ModelEstimatedDuration">Est. cycle time: {0}s</sys:String>
     <sys:String x:Key="TipModelEstimatedDuration">Total configured duration of enabled test steps (excluding handling time).</sys:String>
     <sys:String x:Key="ModelStepScale">{0} steps · {1} enabled · {2} judged</sys:String>
+    <sys:String x:Key="GrpBasicIdentity">Identity &amp; calibration</sys:String>
+    <sys:String x:Key="GrpPowerSupply">Power supply &amp; source</sys:String>
+    <sys:String x:Key="GrpDeclaredBattery">Declared values &amp; battery</sys:String>
+    <sys:String x:Key="GrpEnvGuard">Environment &amp; start guard</sys:String>
+    <sys:String x:Key="BtnExpandBasicAdvanced">Show advanced</sys:String>
+    <sys:String x:Key="BtnCollapseBasicAdvanced">Hide advanced</sys:String>
+    <sys:String x:Key="LblSaveAsNew">Save as new recipe</sys:String>
+    <sys:String x:Key="LblWillOverwrite">Will overwrite</sys:String>
+    <sys:String x:Key="BtnScrollToTop">Back to top</sys:String>
+    <sys:String x:Key="TipSectionNav">Jump to a settings section</sys:String>
     <sys:String x:Key="StepGroupSteps">Step definition</sys:String>
     <sys:String x:Key="StepGroupTiming">Time / hole</sys:String>
     <sys:String x:Key="StepGroupInput">Input power / current</sys:String>

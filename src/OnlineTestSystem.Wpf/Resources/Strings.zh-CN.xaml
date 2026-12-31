@@ -2283,6 +2283,16 @@
     <sys:String x:Key="ModelEstimatedDuration">预计单台耗时：{0} s</sys:String>
     <sys:String x:Key="TipModelEstimatedDuration">当前已启用测试步骤的理论稳定采样总时长（不含上下料时间）。</sys:String>
     <sys:String x:Key="ModelStepScale">{0} 步 · 启用 {1} · 判定 {2} 项</sys:String>
+    <sys:String x:Key="GrpBasicIdentity">基本标识与标定</sys:String>
+    <sys:String x:Key="GrpPowerSupply">供电与试验电源</sys:String>
+    <sys:String x:Key="GrpDeclaredBattery">申报值与电池产品</sys:String>
+    <sys:String x:Key="GrpEnvGuard">环境与启动判据</sys:String>
+    <sys:String x:Key="BtnExpandBasicAdvanced">展开高级参数</sys:String>
+    <sys:String x:Key="BtnCollapseBasicAdvanced">收起高级参数</sys:String>
+    <sys:String x:Key="LblSaveAsNew">另存为新配方</sys:String>
+    <sys:String x:Key="LblWillOverwrite">将覆盖已有配方</sys:String>
+    <sys:String x:Key="BtnScrollToTop">回到顶部</sys:String>
+    <sys:String x:Key="TipSectionNav">点击跳转到对应设置分区</sys:String>
     <sys:String x:Key="StepGroupSteps">步骤定义</sys:String>
     <sys:String x:Key="StepGroupTiming">时长 / 孔径</sys:String>
     <sys:String x:Key="StepGroupInput">输入功率 / 电流</sys:String>

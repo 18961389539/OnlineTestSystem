@@ -32,10 +32,11 @@ public partial class App : Application
     public static string LogDirectory { get; private set; } = string.Empty;
 
     /// <summary>
-    /// 是否在登录时强制修改默认口令/重置口令。默认 false：
+    /// 是否在登录时强制修改默认口令/重置口令。固定 false：
     /// 生产现场不拦登录，系统设置页仍可主动修改密码。
+    /// 不再提供配置开关（原 appsettings 的 Security 段已移除，避免现场改配置绕过登录或改变口径）。
     /// </summary>
-    public static bool ForcePasswordChangeOnLogin { get; private set; }
+    public const bool ForcePasswordChangeOnLogin = false;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -44,6 +45,17 @@ public partial class App : Application
         // 所有窗口统一按工作区钳制：1366×768 / 150% 缩放下也不会超出屏幕或被裁切。
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
             new RoutedEventHandler(OnAnyWindowLoaded));
+
+        // `--machine-code` 只读取本机机器码用于发证，不碰数据库/硬件，也不占单实例：
+        // 必须在互斥量之前处理，否则程序正在运行时执行该参数只会看到「已在运行」。
+        if (e.Args.Any(a => string.Equals(a, "--machine-code", StringComparison.OrdinalIgnoreCase)))
+        {
+            string? language = LoadLanguagePreference();
+            if (!string.IsNullOrWhiteSpace(language)) ApplyLanguage(language, persist: false);
+            ShowMachineCodeDialog();
+            Shutdown(0);
+            return;
+        }
 
         _instanceMutex = new Mutex(true, @"Local\OnlineTestSystem_Wpf_SingleInstance", out bool createdNew);
         // 主题切换会以"重启"方式生效，旧实例可能还差几百毫秒才退出，这里给它一点时间。
@@ -67,10 +79,6 @@ public partial class App : Application
             .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
             .Build();
 
-        // 缺键、写错、拼错一律按 false 处理：生产现场默认不强制改密。
-        ForcePasswordChangeOnLogin =
-            bool.TryParse(config["Security:ForcePasswordChangeOnLogin"], out bool forceChange) && forceChange;
-
         bool baseWritable = IsDirectoryWritable(AppContext.BaseDirectory);
         string logDir = ResolveWritablePath(config["Logging:LogDirectory"], "Logs", baseWritable);
         Directory.CreateDirectory(logDir);
@@ -80,10 +88,6 @@ public partial class App : Application
             .MinimumLevel.Information()
             .WriteTo.File(Path.Combine(logDir, "app-.log"), rollingInterval: RollingInterval.Day)
             .CreateLogger();
-
-        Log.Information(
-            "Security:ForcePasswordChangeOnLogin={ForcePasswordChange}",
-            ForcePasswordChangeOnLogin);
 
         RegisterGlobalExceptionHandlers();
 
@@ -98,7 +102,7 @@ public partial class App : Application
         IsResultSoundEnabled = LoadResultSoundPreference();
 
         // 机器绑定：在创建数据库/硬件/主界面前完成离线签名授权校验；未授权直接退出。
-        if (!EnforceMachineBinding(config, e.Args)) return;
+        if (!EnforceMachineBinding(config)) return;
 
         string dbPath = ResolveWritablePath(config["Database:SqlitePath"], Path.Combine("Data", "OnlineTest.db"), baseWritable);
         Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
@@ -253,43 +257,22 @@ public partial class App : Application
 
             var accounts = Services.GetRequiredService<UserAccountService>();
 
-            // fail-closed：键缺失、JSON 拼错、值写成 "yes"，一律按 false 处理并强制登录。
-            // 以前是 `!TryParse(...) || configured`，等于「配置读不出来就免登录直进管理员」，
-            // 配置损坏或现场手改出错都会静默丢失权限隔离。
-            bool autoLogin = false;
-            if (bool.TryParse(config["Security:AutoLoginAsAdmin"], out bool configuredAutoLogin))
+            // 启动即要求账号登录：没有登录就没有可追溯的操作者。
+            // 原来的 Security:AutoLoginAsAdmin 免登录开关会让配置错误或现场手改静默绕过整套权限隔离，
+            // 已随 appsettings 的 Security 段一起移除；单机免登录由后续的去账号/去权限改造正式提供。
+            var login = new LoginWindow(
+                accounts,
+                session,
+                enforcePasswordChange: ForcePasswordChangeOnLogin)
             {
-                autoLogin = configuredAutoLogin;
-            }
-            else
-            {
-                Log.Warning("Security:AutoLoginAsAdmin missing or unparsable; account sign-in is enforced");
-            }
+                WindowStartupLocation = WindowStartupLocation.CenterScreen
+            };
 
-            if (autoLogin)
+            if (login.ShowDialog() != true || !login.IsAuthenticated)
             {
-                // 仅本地开发/演示用：以完整权限直接进入。产线配置必须保持 false，
-                // 否则审计记录的操作者归属会统一变成同一个"管理员"。
-                Log.Warning("AutoLoginAsAdmin is enabled: account sign-in is bypassed");
-                await SignInWithFullAccessAsync(accounts, session);
-            }
-            else
-            {
-                // 启动即要求账号登录：没有登录就没有可追溯的操作者
-                var login = new LoginWindow(
-                    accounts,
-                    session,
-                    enforcePasswordChange: ForcePasswordChangeOnLogin)
-                {
-                    WindowStartupLocation = WindowStartupLocation.CenterScreen
-                };
-
-                if (login.ShowDialog() != true || !login.IsAuthenticated)
-                {
-                    Log.Information("Sign-in cancelled, application shuts down");
-                    Shutdown(0);
-                    return;
-                }
+                Log.Information("Sign-in cancelled, application shuts down");
+                Shutdown(0);
+                return;
             }
 
             var mainWindow = new MainWindow(mainVm, new ServiceProviderViewFactory(Services));
@@ -695,26 +678,24 @@ public partial class App : Application
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OnlineTestSystem", target);
     }
 
+    /// <summary>显示本机机器码（`--machine-code` 发证前查询用，在单实例互斥之前调用）。</summary>
+    private static void ShowMachineCodeDialog()
+    {
+        MessageBox.Show(
+            Loc.F("MsgMachineCodeOnly",
+                "Machine code: {0}\n\nSend this code to the administrator to issue license.json.\n(Press Ctrl+C to copy this dialog.)",
+                MachineCodeProvider.GetLocalMachineCode()),
+            Loc.T("TitleMachineBinding", "Machine Binding"),
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+    }
+
     /// <summary>
     /// 离线机器绑定校验：license.json 必须由配套私钥签发、机器码与本机一致且未过期。
-    /// 支持命令行 `--machine-code` 仅显示本机机器码（便于给管理员发证）。
     /// </summary>
-    private bool EnforceMachineBinding(IConfiguration config, string[] args)
+    private bool EnforceMachineBinding(IConfiguration config)
     {
         string machineCode = MachineCodeProvider.GetLocalMachineCode();
-        if (args.Any(a => string.Equals(a, "--machine-code", StringComparison.OrdinalIgnoreCase)))
-        {
-            MessageBox.Show(
-                Loc.F("MsgMachineCodeOnly",
-                    "Machine code: {0}\n\nSend this code to the administrator to issue license.json.\n(Press Ctrl+C to copy this dialog.)",
-                    machineCode),
-                Loc.T("TitleMachineBinding", "Machine Binding"),
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-            Shutdown(0);
-            return false;
-        }
-
         string configured = (config["MachineBinding:LicensePath"] ?? string.Empty).Trim();
         if (configured.Length == 0) configured = MachineBindingVerifier.DefaultLicenseFileName;
         string licensePath = Path.IsPathRooted(configured)

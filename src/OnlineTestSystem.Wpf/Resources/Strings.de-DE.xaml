@@ -2277,6 +2277,16 @@
     <sys:String x:Key="ModelEstimatedDuration">Gesch. Zykluszeit: {0} s</sys:String>
     <sys:String x:Key="TipModelEstimatedDuration">Gesamtdauer der aktivierten Testschritte (ohne Handhabungszeit).</sys:String>
     <sys:String x:Key="ModelStepScale">{0} Schritte · {1} aktiv · {2} bewertet</sys:String>
+    <sys:String x:Key="GrpBasicIdentity">Identität &amp; Kalibrierung</sys:String>
+    <sys:String x:Key="GrpPowerSupply">Stromversorgung &amp; Quelle</sys:String>
+    <sys:String x:Key="GrpDeclaredBattery">Deklarierte Werte &amp; Akku</sys:String>
+    <sys:String x:Key="GrpEnvGuard">Umgebung &amp; Startschutz</sys:String>
+    <sys:String x:Key="BtnExpandBasicAdvanced">Erweitert anzeigen</sys:String>
+    <sys:String x:Key="BtnCollapseBasicAdvanced">Erweitert ausblenden</sys:String>
+    <sys:String x:Key="LblSaveAsNew">Als neues Rezept speichern</sys:String>
+    <sys:String x:Key="LblWillOverwrite">Überschreibt vorhandenes</sys:String>
+    <sys:String x:Key="BtnScrollToTop">Nach oben</sys:String>
+    <sys:String x:Key="TipSectionNav">Zu einem Einstellungsbereich springen</sys:String>
     <sys:String x:Key="StepGroupSteps">Schrittdefinition</sys:String>
     <sys:String x:Key="StepGroupTiming">Zeit / Bohrung</sys:String>
     <sys:String x:Key="StepGroupInput">Eingangsleistung / Strom</sys:String>

@@ -19,6 +19,44 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
+        <!-- 吸顶分区导航：当前所在分区高亮 -->
+        <Style x:Key="SectionNavButton" TargetType="Button" BasedOn="{StaticResource HeaderPillButton}">
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+            <Style.Triggers>
+                <DataTrigger Value="True">
+                    <DataTrigger.Binding>
+                        <MultiBinding Converter="{StaticResource StringEqualsConverter}">
+                            <Binding Path="Tag" RelativeSource="{RelativeSource Self}" />
+                            <Binding Path="DataContext.ActiveSectionKey"
+                                     RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                        </MultiBinding>
+                    </DataTrigger.Binding>
+                    <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Info}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- 三张卡片统一的标题右侧信息徽标 -->
+        <Style x:Key="HeaderBadge" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource Radius.Sm}" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <!-- 基本信息卡内的分组小标题 -->
+        <Style x:Key="BasicGroupHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />
+            <Setter Property="Margin" Value="0,10,0,6" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
         <Style x:Key="StepHeader" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
@@ -443,15 +481,38 @@
                 </Grid>
             </Border>
 
-            <!-- 右：吸顶警告/校验摘要 + 卡片式编辑滚动区 -->
+            <!-- 右：吸顶分区导航 + 警告/校验摘要 + 卡片式编辑滚动区 -->
             <Grid Grid.Column="2">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
+                <!-- 分区导航条：常驻可见，随滚动高亮当前卡片，点击直达 -->
+                <Border Grid.Row="0" Padding="8,4" Margin="0,0,4,8"
+                        Background="{DynamicResource Brush.SurfaceMuted}"
+                        BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                        CornerRadius="{StaticResource Radius.Sm}"
+                        controls:ToolTipAssistant.Title="{DynamicResource TipSectionNav}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Style="{StaticResource SectionNavButton}"
+                                Tag="{x:Static services:SectionKeys.ModelBasic}"
+                                Content="{DynamicResource GrpBasicInfo}"
+                                Click="OnSectionNavClick" Margin="0,0,6,0" />
+                        <Button Style="{StaticResource SectionNavButton}"
+                                Tag="{x:Static services:SectionKeys.ModelSteps}"
+                                Content="{DynamicResource GrpStepLimits}"
+                                Click="OnSectionNavClick" Margin="0,0,6,0" />
+                        <Button Style="{StaticResource SectionNavButton}"
+                                Tag="{x:Static services:SectionKeys.ModelOutput}"
+                                Content="{DynamicResource GrpTestCaliber}"
+                                Click="OnSectionNavClick" />
+                    </StackPanel>
+                </Border>
+
                 <!-- 固定提示条：随编辑区滚动始终可见，且不遮挡卡片内容；无提示时自动收起 -->
-                <StackPanel Grid.Row="0" Margin="0,0,4,0">
+                <StackPanel Grid.Row="1" Margin="0,0,4,0">
                     <!-- 编辑的就是生产中机种：保存会立刻改变主测试台判定，必须先说清楚再说别的 -->
                     <Border Padding="12,9" Margin="0,0,0,8"
                             Background="{DynamicResource Brush.WarningSurface}"
@@ -510,7 +571,7 @@
                     </Border>
                 </StackPanel>
 
-                <ScrollViewer x:Name="EditorScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                <ScrollViewer x:Name="EditorScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                               ScrollChanged="OnEditorScrollChanged">
                 <!-- 只读模式不再整块禁用编辑区：预演计划、高级口径折叠、滚动条都是纯查看交互，
                      必须保持可用。可编辑控件在各自容器上绑 CanEditModels。 -->
@@ -520,10 +581,58 @@
                     <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,10"
                             controls:SectionHighlighter.Key="{x:Static services:SectionKeys.ModelBasic}">
                         <StackPanel>
-                            <TextBlock Text="{DynamicResource GrpBasicInfo}" Style="{StaticResource CardTitle}"
-                                       Margin="0,0,0,10" />
+                            <DockPanel Margin="0,0,0,8">
+                                <Button DockPanel.Dock="Right" Content="{Binding BasicAdvancedToggleText}"
+                                        Style="{StaticResource HeaderPillButton}" Height="26" Padding="10,0"
+                                        Margin="0,0,8,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Command="{Binding ToggleBasicAdvancedCommand}" />
+                                <Border DockPanel.Dock="Right" Style="{StaticResource HeaderBadge}" Margin="0,0,8,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{DynamicResource LblEditingRecipe}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,5,0" />
+                                        <TextBlock Text="{Binding EditingModelName}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.WarningText}" />
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Text="{DynamicResource GrpBasicInfo}" Style="{StaticResource CardTitle}"
+                                           Margin="0" VerticalAlignment="Center" />
+                            </DockPanel>
                             <Grid IsEnabled="{Binding CanEditModels}">
+                                <Grid.Resources>
+                                    <!-- 非法输入：红框 + 行内错误小字，与顶部校验清单联动 -->
+                                    <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                        <Setter Property="Validation.ErrorTemplate">
+                                            <Setter.Value>
+                                                <ControlTemplate>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Bottom"
+                                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                   Foreground="{DynamicResource Brush.Danger}"
+                                                                   Text="{Binding AdornedElement.(Validation.Errors)[0].ErrorContent, ElementName=Adorned}" />
+                                                        <Border BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1.5" CornerRadius="3">
+                                                            <AdornedElementPlaceholder x:Name="Adorned" />
+                                                        </Border>
+                                                    </DockPanel>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                        <Style.Triggers>
+                                            <Trigger Property="Validation.HasError" Value="True">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                <Setter Property="BorderThickness" Value="1.5" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Grid.Resources>
                                 <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
@@ -539,25 +648,34 @@
                                     <ColumnDefinition Width="1*" />
                                     <ColumnDefinition Width="1.2*" />
                                 </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.ColumnSpan="4" Style="{StaticResource BasicGroupHeader}" Text="{DynamicResource GrpBasicIdentity}" />
+                                    <TextBlock Grid.Row="2" Grid.ColumnSpan="4" Style="{StaticResource BasicGroupHeader}" Text="{DynamicResource GrpPowerSupply}" />
+                                    <TextBlock Grid.Row="5" Grid.ColumnSpan="4" Style="{StaticResource BasicGroupHeader}" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}" Text="{DynamicResource GrpDeclaredBattery}" />
+                                    <TextBlock Grid.Row="8" Grid.ColumnSpan="4" Style="{StaticResource BasicGroupHeader}" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}" Text="{DynamicResource GrpEnvGuard}" />
                                 <StackPanel Grid.Column="0" Margin="0,0,14,0">
-                                    <TextBlock Text="{DynamicResource LblModelColon}" Style="{StaticResource FormRowLabel}" />
+                                    <!-- 改名影响做成标签行内的紧凑徽标，完整说明放 ToolTip，不再撑高整行 -->
+                                    <DockPanel Margin="0,0,8,0">
+                                        <Border DockPanel.Dock="Right" Style="{StaticResource HeaderBadge}" Padding="6,1"
+                                                ToolTip="{Binding OverwriteRecipeHintText}"
+                                                Visibility="{Binding ShowOverwriteRecipeHint, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <TextBlock Text="{DynamicResource LblWillOverwrite}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Brush.WarningText}" />
+                                        </Border>
+                                        <Border DockPanel.Dock="Right" Style="{StaticResource HeaderBadge}" Padding="6,1"
+                                                Margin="0,0,4,0" ToolTip="{Binding SaveAsNewRecipeHintText}"
+                                                Visibility="{Binding ShowSaveAsNewRecipeHint, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <TextBlock Text="{DynamicResource LblSaveAsNew}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.InfoDeep}" />
+                                        </Border>
+                                        <TextBlock Text="{DynamicResource LblModelColon}" Style="{StaticResource FormRowLabel}" />
+                                    </DockPanel>
                                     <TextBox x:Name="ModelNameBox" Height="30" VerticalContentAlignment="Center"
                                              Text="{Binding ModelName, UpdateSourceTrigger=PropertyChanged}"
                                              controls:ToolTipAssistant.Title="{DynamicResource LblModelColon}"
                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelNameDetail}" />
-                                    <!-- 改名保存实际是「另存为新配方」：原配方仍在。必须当场说清，
-                                         否则现场会以为在重命名，保存后发现多出一条重复配方。 -->
-                                    <TextBlock Text="{Binding SaveAsNewRecipeHintText}" TextWrapping="Wrap"
-                                               Margin="0,4,0,0"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}"
-                                               Visibility="{Binding ShowSaveAsNewRecipeHint, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                    <TextBlock Text="{Binding OverwriteRecipeHintText}" TextWrapping="Wrap"
-                                               Margin="0,4,0,0"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Brush.WarningText}"
-                                               Visibility="{Binding ShowOverwriteRecipeHint, Converter={StaticResource BoolToVisibilityConverter}}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Margin="0,0,14,0">
                                     <TextBlock Text="{DynamicResource LblLineNumColon}" Style="{StaticResource FormRowLabel}" />
@@ -608,7 +726,7 @@
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipModelCalibrationDetail}" />
                                 </StackPanel>
                                 <!-- 供电类型（随配方）：测试开始时按此选通交流/直流供电输出，两路软件互锁 -->
-                                <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,10,14,0">
+                                <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,10,14,0">
                                     <TextBlock Text="{DynamicResource LblPowerSupplyType}" Style="{StaticResource FormRowLabel}" />
                                     <ComboBox Height="30" VerticalContentAlignment="Center"
                                               SelectedIndex="{Binding PowerSupplyTypeIndex}"
@@ -622,7 +740,7 @@
                                                Margin="0,4,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <!-- 适用标准 / 额定频率 / 供电方式（v3.5 欧标·国标·美标） -->
-                                <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,10,14,0">
+                                <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,10,14,0">
                                     <TextBlock Text="{DynamicResource LblStandard}" Style="{StaticResource FormRowLabel}" />
                                     <ComboBox Height="30" VerticalContentAlignment="Center"
                                               SelectedIndex="{Binding StandardIndex}"
@@ -633,7 +751,7 @@
                                         <ComboBoxItem Content="{DynamicResource StandardUS}" />
                                     </ComboBox>
                                 </StackPanel>
-                                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,10,14,0">
+                                <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,10,14,0">
                                     <TextBlock Text="{DynamicResource LblRatedFrequency}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -657,7 +775,7 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,10,14,0">
+                                <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,10,14,0">
                                     <TextBlock Text="{DynamicResource LblVoltageTolerance}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -681,7 +799,7 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,10,14,0">
+                                <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,10,14,0">
                                     <TextBlock Text="{DynamicResource LblFrequencyTolerance}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -705,7 +823,7 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,10,14,0">
+                                <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,10,14,0">
                                     <TextBlock Text="{DynamicResource LblCurrentLimit}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -729,13 +847,13 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <TextBlock Grid.Row="2" Grid.Column="3" Margin="0,26,0,0"
+                                <TextBlock Grid.Row="4" Grid.Column="3" Margin="0,26,0,0"
                                            Text="{Binding StandardMethodText}" TextWrapping="Wrap"
                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
                                            Foreground="{DynamicResource Brush.TextMuted}"
                                            VerticalAlignment="Center" />
                                 <!-- 欧标生态设计申报值核查（v3.5）：0 表示未配置，报告不出核查节 -->
-                                <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,10,14,0">
+                                <StackPanel Grid.Row="6" Grid.Column="0" Margin="0,10,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblDeclaredInputPower}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -759,7 +877,7 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,10,14,0">
+                                <StackPanel Grid.Row="6" Grid.Column="1" Margin="0,10,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblDeclaredSuctionPower}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -783,7 +901,7 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,10,14,0">
+                                <StackPanel Grid.Row="6" Grid.Column="2" Margin="0,10,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblDeclaredEfficiency}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -807,7 +925,7 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="3" Grid.Column="3" Margin="0,10,0,0">
+                                <StackPanel Grid.Row="6" Grid.Column="3" Margin="0,10,0,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblDeclaredTolerance}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -832,7 +950,8 @@
                                     </Grid>
                                 </StackPanel>
                                 <!-- 电池产品 / 额定电压范围 / 申报值判定（v3.6） -->
-                                <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,12,14,0"
+                                <StackPanel Grid.Row="7" Grid.Column="0" Margin="0,12,14,0"
+                                            Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}"
                                             VerticalAlignment="Center"
                                             controls:ToolTipAssistant.Title="{DynamicResource LblBatteryProduct}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelBatteryProductDetail}">
@@ -843,7 +962,7 @@
                                                    TextWrapping="Wrap" />
                                     </StackPanel>
                                 </StackPanel>
-                                <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,12,14,0">
+                                <StackPanel Grid.Row="7" Grid.Column="1" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblVoltageRangeMin}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -867,7 +986,7 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,12,14,0">
+                                <StackPanel Grid.Row="7" Grid.Column="2" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblVoltageRangeMax}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -891,7 +1010,8 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="4" Grid.Column="3" Margin="0,12,0,0"
+                                <StackPanel Grid.Row="7" Grid.Column="3" Margin="0,12,0,0"
+                                            Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}"
                                             VerticalAlignment="Center"
                                             controls:ToolTipAssistant.Title="{DynamicResource LblDeclaredInJudgement}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelDeclaredInJudgementDetail}">
@@ -903,7 +1023,7 @@
                                     </StackPanel>
                                 </StackPanel>
                                 <!-- 环境数据要求（v3.7）：范围随配方保存，按测试方法/客户标准配置 -->
-                                <StackPanel Grid.Row="5" Grid.Column="0" Margin="0,12,14,0">
+                                <StackPanel Grid.Row="9" Grid.Column="0" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblEnvRequirement}" Style="{StaticResource FormRowLabel}" />
                                     <ComboBox Height="30" VerticalContentAlignment="Center"
                                               SelectedIndex="{Binding EnvironmentRequirementIndex}"
@@ -919,7 +1039,7 @@
                                               controls:ToolTipAssistant.Title="{DynamicResource ChkMeasurementOnly}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipModelMeasurementOnly}" />
                                 </StackPanel>
-                                <StackPanel Grid.Row="5" Grid.Column="1" Margin="0,12,14,0">
+                                <StackPanel Grid.Row="9" Grid.Column="1" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblEnvTempRange}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -938,7 +1058,7 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="5" Grid.Column="2" Margin="0,12,14,0">
+                                <StackPanel Grid.Row="9" Grid.Column="2" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblEnvHumidityRange}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -957,7 +1077,7 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="5" Grid.Column="3" Margin="0,12,0,0">
+                                <StackPanel Grid.Row="9" Grid.Column="3" Margin="0,12,0,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblEnvPressureRange}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -977,7 +1097,7 @@
                                     </Grid>
                                 </StackPanel>
                                 <!-- 启动/复位判据（统一启动守卫）：复位阈值与连续有效时间随产品功率配置 -->
-                                <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,12,14,0">
+                                <StackPanel Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblPowerOffResetCurrentA}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -999,7 +1119,7 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="6" Grid.Column="3" Margin="0,12,0,0">
+                                <StackPanel Grid.Row="10" Grid.Column="3" Margin="0,12,0,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblStartCurrentHoldMs}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -1021,7 +1141,7 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,12,14,0">
+                                <StackPanel Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblBarcodePattern}" Style="{StaticResource FormRowLabel}" />
                                     <TextBox Height="30" VerticalContentAlignment="Center"
                                              Text="{Binding BarcodePattern, UpdateSourceTrigger=PropertyChanged}" />
@@ -1034,7 +1154,7 @@
                     <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,0,10"
                             controls:SectionHighlighter.Key="{x:Static services:SectionKeys.ModelSteps}">
                         <StackPanel>
-                            <DockPanel Margin="0,0,0,6">
+                            <DockPanel Margin="0,0,0,8">
                                 <!-- 分段视图切换：表格适合批量录入，矩阵适合横向对照 -->
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
                                             Margin="0,0,10,0">
@@ -2047,12 +2167,27 @@
                     <Border Style="{StaticResource Card}" Padding="16,14"
                             controls:SectionHighlighter.Key="{x:Static services:SectionKeys.ModelOutput}">
                         <StackPanel>
-                            <TextBlock Text="{DynamicResource GrpTestCaliber}" Style="{StaticResource CardTitle}"
-                                       Margin="0,0,0,3" />
-                            <TextBlock Text="{DynamicResource LblTestCaliberHint}"
-                                       FontSize="{DynamicResource FontSize.Caption}"
-                                       Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap"
-                                       Margin="0,0,0,10" />
+                            <DockPanel Margin="0,0,0,8">
+                                <Border DockPanel.Dock="Right" Style="{StaticResource HeaderBadge}" Margin="0,0,8,0">
+                                    <TextBlock FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.InfoDeep}" FontWeight="SemiBold">
+                                        <TextBlock.Text>
+                                            <MultiBinding StringFormat="{}{0:0.#} × {1:0.#} mm">
+                                                <Binding Path="LabelWidthMm" />
+                                                <Binding Path="LabelHeightMm" />
+                                            </MultiBinding>
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                </Border>
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource GrpTestCaliber}" Style="{StaticResource CardTitle}"
+                                               Margin="0" />
+                                    <TextBlock Text="{DynamicResource LblTestCaliberHint}"
+                                               FontSize="{DynamicResource FontSize.Caption}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap"
+                                               Margin="0,3,0,0" />
+                                </StackPanel>
+                            </DockPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -2353,6 +2488,15 @@
                     </Border>
                 </StackPanel>
                 </ScrollViewer>
+
+                <!-- 滚动较深时才出现的回到顶部按钮 -->
+                <Button Grid.Row="2" Panel.ZIndex="6" Content="↑"
+                        Style="{StaticResource HeaderPillButton}"
+                        Width="34" Height="34" Padding="0" FontSize="16"
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Margin="0,0,22,18" Click="OnScrollToTopClick"
+                        Visibility="{Binding ShowScrollToTop, Converter={StaticResource BoolToVisibilityConverter}}"
+                        controls:ToolTipAssistant.Title="{DynamicResource BtnScrollToTop}" />
             </Grid>
         </Grid>
 

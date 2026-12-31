@@ -41,7 +41,9 @@
     <None Update="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Update="license.json">
+    <!-- license.json 是按机器签发的部署产物，不进仓库；本机开发时若放了 license 才复制到输出目录，
+         洁净检出/发布产物不会携带开发机的授权文件。 -->
+    <None Update="license.json" Condition="Exists('license.json')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

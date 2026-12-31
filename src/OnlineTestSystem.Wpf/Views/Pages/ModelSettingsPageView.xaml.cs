@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -25,16 +26,40 @@ public partial class ModelSettingsPageView : UserControl
     public Func<Task>? OnModelSettingsCommittedAsync { get; set; }
     private bool _restoringSelection;
     private bool _viewPreferencesRestored;
+    private ModelSettingsViewModel? _hookedVm;
 
     public ModelSettingsPageView()
     {
         InitializeComponent();
-        Loaded += (_, _) => RestoreViewPreferences();
+        DataContextChanged += (_, _) => HookViewModel();
+        Loaded += (_, _) =>
+        {
+            RestoreViewPreferences();
+            HookViewModel();
+        };
         Unloaded += (_, _) => SaveViewPreferences();
         IsVisibleChanged += (_, e) =>
         {
             if (e.NewValue is false) SaveViewPreferences();
         };
+    }
+
+    private void HookViewModel()
+    {
+        if (ReferenceEquals(_hookedVm, DataContext)) return;
+        if (_hookedVm != null) _hookedVm.PropertyChanged -= OnVmPropertyChanged;
+        _hookedVm = DataContext as ModelSettingsViewModel;
+        if (_hookedVm != null) _hookedVm.PropertyChanged += OnVmPropertyChanged;
+    }
+
+    private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // 切换配方后回到顶部，避免停在上一个配方的半页看不到警告与机种名。
+        if (e.PropertyName == nameof(ModelSettingsViewModel.SelectedModelRow))
+        {
+            EditorScroll.ScrollToTop();
+            UpdateActiveSectionNav();
+        }
     }
 
     /// <summary>本机固定的配方页查看偏好：记住折叠/密度/视图等，避免每次进页面重新摆布局。</summary>
@@ -45,6 +70,7 @@ public partial class ModelSettingsPageView : UserControl
         bool? IsCaliberExpanded,
         bool? IsComfortableDensity,
         bool? IsMatrixView,
+        bool? IsBasicAdvancedExpanded,
         string? RecipeSortMode,
         string? RecipeListFilter);
 
@@ -71,6 +97,7 @@ public partial class ModelSettingsPageView : UserControl
             if (saved.ShowPlanPreview is bool plan) vm.ShowPlanPreview = plan;
             if (saved.IsComfortableDensity is bool density) vm.IsComfortableDensity = density;
             if (saved.IsMatrixView is bool matrix) vm.IsMatrixView = matrix;
+            if (saved.IsBasicAdvancedExpanded is bool advanced) vm.IsBasicAdvancedExpanded = advanced;
             // 自定义口径配方必须始终展开该分区，不能被上次收起的偏好藏起来。
             if (saved.IsCaliberExpanded is bool caliber && (caliber || !vm.HasCustomCaliber))
                 vm.IsCaliberExpanded = caliber;
@@ -98,6 +125,7 @@ public partial class ModelSettingsPageView : UserControl
                 vm.IsCaliberExpanded,
                 vm.IsComfortableDensity,
                 vm.IsMatrixView,
+                vm.IsBasicAdvancedExpanded,
                 vm.RecipeSortMode.ToString(),
                 vm.RecipeListFilter.ToString());
             App.SaveUiPreference("recipe.view", JsonSerializer.Serialize(prefs));
@@ -367,7 +395,35 @@ public partial class ModelSettingsPageView : UserControl
     }
 
     private void OnEditorScrollChanged(object sender, ScrollChangedEventArgs e)
-        => UpdateStepHeaderPosition();
+    {
+        UpdateStepHeaderPosition();
+        UpdateActiveSectionNav();
+        if (DataContext is ModelSettingsViewModel vm)
+            vm.ShowScrollToTop = EditorScroll.VerticalOffset > 200;
+    }
+
+    private void OnSectionNavClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string sectionKey })
+            SectionHighlighter.Focus(sectionKey);
+    }
+
+    private void OnScrollToTopClick(object sender, RoutedEventArgs e)
+        => EditorScroll.ScrollToTop();
+
+    /// <summary>按三张卡片相对视口的位置高亮分区导航当前项。</summary>
+    private void UpdateActiveSectionNav()
+    {
+        if (DataContext is not ModelSettingsViewModel vm) return;
+        string active = SectionKeys.ModelBasic;
+        foreach (var key in new[] { SectionKeys.ModelBasic, SectionKeys.ModelSteps, SectionKeys.ModelOutput })
+        {
+            if (!SectionHighlighter.TryGetSection(key, out var card) || card == null || !card.IsVisible) continue;
+            if (card.TransformToVisual(EditorScroll).Transform(new Point(0, 0)).Y <= 60)
+                active = key;
+        }
+        vm.ActiveSectionKey = active;
+    }
 
     private void OnStepTableViewSizeChanged(object sender, SizeChangedEventArgs e)
         => UpdateStepHeaderPosition();

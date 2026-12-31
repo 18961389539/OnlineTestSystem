@@ -8,7 +8,7 @@ namespace OnlineTestSystem.LicenseTool;
 /// <summary>
 /// 离线授权发证工具：不随程序分发私钥。
 ///   show                                显示本机机器码并检查当前目录 license.json
-///   keygen &lt;private-key.pem&gt;           生成新的 ECDSA P-256 密钥对（公钥需替换到程序）
+///   keygen &lt;private-key.pem&gt; [--force]  生成新的 ECDSA P-256 密钥对（公钥需替换到程序；已有文件须显式 --force 才覆盖）
 ///   issue &lt;private-key.pem&gt; &lt;机器码&gt;     签发 license.json（可选 --holder/--expires/--out/--id）
 ///   verify &lt;license.json&gt; [--public-key] 用内嵌公钥校验授权文件是否适用于本机
 /// </summary>
@@ -44,7 +44,7 @@ internal static class Program
     {
         Console.WriteLine("OnlineTestSystem 离线授权工具");
         Console.WriteLine("  show [license.json]");
-        Console.WriteLine("  keygen <private-key.pem>");
+        Console.WriteLine("  keygen <private-key.pem> [--force]");
         Console.WriteLine("  issue <private-key.pem> <machine-code> [--holder <name>] [--expires yyyy-MM-dd] [--out <license.json>] [--id <id>]");
         Console.WriteLine("  verify <license.json> [--public-key <public-key.pem>]");
     }
@@ -71,9 +71,31 @@ internal static class Program
 
     private static int Keygen(string[] args)
     {
-        if (args.Length < 1)
-            throw new ArgumentException("keygen 需要私钥输出路径。");
-        string privatePath = Path.GetFullPath(args[0]);
+        string? privatePath = null;
+        bool force = false;
+        foreach (string arg in args)
+        {
+            if (arg == "--force")
+            {
+                force = true;
+                continue;
+            }
+            if (arg.StartsWith("--", StringComparison.Ordinal))
+                throw new ArgumentException($"无法识别的参数: {arg}");
+            if (privatePath != null)
+                throw new ArgumentException("keygen 只接受一个私钥输出路径。");
+            privatePath = Path.GetFullPath(arg);
+        }
+        if (privatePath == null)
+            throw new ArgumentException("keygen 需要私钥输出路径（覆盖已有密钥需显式加 --force）。");
+
+        // 私钥一旦被误覆盖就无法再签发与现有内嵌公钥匹配的授权，因此默认拒绝覆盖已有文件。
+        if (File.Exists(privatePath) && !force)
+            throw new IOException(
+                $"私钥文件已存在，拒绝覆盖: {privatePath}\n" +
+                "如果这是正在使用的发证私钥，直接覆盖会让之前签发的授权与新公钥不匹配；请先备份或换一个路径。\n" +
+                "确认要生成新密钥对时请显式加 --force。");
+
         Directory.CreateDirectory(Path.GetDirectoryName(privatePath)!);
 
         using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
