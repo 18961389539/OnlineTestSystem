@@ -29,6 +29,10 @@
         <Style x:Key="FormRowLabel" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
             <Setter Property="Margin" Value="0,0,8,0" />
         </Style>
+        <Style x:Key="ColumnGroupTitle" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
         <Style x:Key="StepHeader" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
@@ -2087,6 +2091,8 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Margin="0,0,18,0">
+                                    <TextBlock Text="{DynamicResource GrpTestCaliberColumn}"
+                                               Style="{StaticResource ColumnGroupTitle}" />
                                     <!-- 单位标签与单选并排：和下面「报警时长」用同一套行式排布，省掉一整行高度。 -->
                                     <Grid Margin="0,0,0,4">
                                         <Grid.ColumnDefinitions>
@@ -2165,8 +2171,10 @@
                                     </Grid>
                                     <!-- 高级 / 兼容口径：默认折叠，避免新人把低频兼容项当必填。
                                          有非默认值时自动展开并打「已自定义」——折叠着又不提示，等于把改过的换算口径藏起来。 -->
-                                    <Border x:Name="CaliberSection" Margin="0,14,0,0" Padding="0,10,0,0"
-                                            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0">
+                                    <Border x:Name="CaliberSection" Margin="0,14,0,0" Padding="10,8"
+                                            Background="{DynamicResource Brush.SurfaceMuted}"
+                                            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                            CornerRadius="{StaticResource Radius.Sm}">
                                         <StackPanel>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
@@ -2229,6 +2237,8 @@
                                 <Border Grid.Column="1" Background="{DynamicResource Brush.Divider}" Margin="0,2,0,2" />
                                 <StackPanel Grid.Column="2" Margin="18,0,0,0"
                                             IsEnabled="{Binding CanEditModels}">
+                                    <TextBlock Text="{DynamicResource GrpBarcodeLabel}"
+                                               Style="{StaticResource ColumnGroupTitle}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -2303,42 +2313,59 @@
                                                        Foreground="{DynamicResource Brush.TextMuted}" />
                                         </StackPanel>
 
-                                        <!-- 标签尺寸所见即所得：缩成小样张放在右侧，避免把整张卡片撑高。 -->
+                                        <!-- 标签尺寸所见即所得：样张按 1px = 1mm 随宽高变化，附 40mm 等比例刻度；
+                                             点击样张可直接打开完整标签预览。 -->
                                         <Border Grid.Column="1" Padding="7" Margin="12,0,0,0" VerticalAlignment="Top"
                                                 Background="{DynamicResource Brush.SurfaceMuted}"
                                                 BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                                                CornerRadius="{StaticResource Radius.Sm}">
+                                                CornerRadius="{StaticResource Radius.Sm}"
+                                                Cursor="Hand" MouseLeftButtonUp="OnLabelSampleClick"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewLabel}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewLabel}">
                                             <StackPanel>
-                                                <Viewbox Stretch="Uniform" MaxHeight="60" HorizontalAlignment="Left">
-                                                    <Border Width="120" Height="78" Background="White"
-                                                            BorderBrush="#FFCBD5E1" BorderThickness="1" Padding="5">
-                                                        <StackPanel>
+                                                <Viewbox Stretch="Uniform" MaxHeight="72" HorizontalAlignment="Left">
+                                                    <StackPanel>
+                                                        <Border Width="{Binding LabelWidthMm}" Height="{Binding LabelHeightMm}"
+                                                                MinWidth="20" MinHeight="15" Background="White"
+                                                                BorderBrush="#FFCBD5E1" BorderThickness="1" Padding="3"
+                                                                ClipToBounds="True">
                                                             <DockPanel>
-                                                                <TextBlock Text="{Binding ModelName}" FontSize="7"
-                                                                           FontWeight="SemiBold"
-                                                                           TextTrimming="CharacterEllipsis" Width="82" />
-                                                                <TextBlock Text="OK" FontSize="9" FontWeight="Bold"
-                                                                           Foreground="#FF16A34A"
-                                                                           HorizontalAlignment="Right" />
+                                                                <TextBlock DockPanel.Dock="Bottom" FontSize="6" Foreground="#FF64748B">
+                                                                    <TextBlock.Text>
+                                                                        <MultiBinding StringFormat="{}{0:0.#} × {1:0.#} mm">
+                                                                            <Binding Path="LabelWidthMm" />
+                                                                            <Binding Path="LabelHeightMm" />
+                                                                        </MultiBinding>
+                                                                    </TextBlock.Text>
+                                                                </TextBlock>
+                                                                <StackPanel>
+                                                                    <DockPanel>
+                                                                        <TextBlock Text="{Binding ModelName}" FontSize="6"
+                                                                                   FontWeight="SemiBold"
+                                                                                   TextTrimming="CharacterEllipsis" />
+                                                                        <TextBlock Text="OK" FontSize="8" FontWeight="Bold"
+                                                                                   Foreground="#FF16A34A"
+                                                                                   HorizontalAlignment="Right" />
+                                                                    </DockPanel>
+                                                                    <Border Height="14" Margin="0,2,0,0"
+                                                                            BorderBrush="#FF94A3B8" BorderThickness="1"
+                                                                            CornerRadius="1">
+                                                                        <TextBlock Text="||| |||| ||| ||||"
+                                                                                   FontSize="7" FontFamily="Consolas"
+                                                                                   HorizontalAlignment="Center"
+                                                                                   VerticalAlignment="Center" />
+                                                                    </Border>
+                                                                </StackPanel>
                                                             </DockPanel>
-                                                            <Border Height="24" Margin="0,4,0,2"
-                                                                    BorderBrush="#FF94A3B8" BorderThickness="1"
-                                                                    CornerRadius="1">
-                                                                <TextBlock Text="||| |||| ||| ||||"
-                                                                           FontSize="9" FontFamily="Consolas"
-                                                                           HorizontalAlignment="Center"
-                                                                           VerticalAlignment="Center" />
-                                                            </Border>
-                                                            <TextBlock FontSize="6" Foreground="#FF64748B">
-                                                                <TextBlock.Text>
-                                                                    <MultiBinding StringFormat="{}{0:0.#} × {1:0.#} mm">
-                                                                        <Binding Path="LabelWidthMm" />
-                                                                        <Binding Path="LabelHeightMm" />
-                                                                    </MultiBinding>
-                                                                </TextBlock.Text>
-                                                            </TextBlock>
+                                                        </Border>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                                            <Border Width="40" Height="4" BorderBrush="#FF94A3B8"
+                                                                    BorderThickness="0,0,0,1" />
+                                                            <TextBlock Text="{DynamicResource LabelScaleReference}"
+                                                                       FontSize="6" Foreground="#FF64748B"
+                                                                       Margin="4,0,0,0" VerticalAlignment="Center" />
                                                         </StackPanel>
-                                                    </Border>
+                                                    </StackPanel>
                                                 </Viewbox>
                                                 <Button Content="{DynamicResource BtnPreviewLabel}"
                                                         Style="{StaticResource HeaderPillButton}"

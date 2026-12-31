@@ -286,6 +286,9 @@
 
     <!-- Testkaliber und Etikett pro Modell -->
     <sys:String x:Key="GrpTestCaliber">Testkaliber &amp; Etikett</sys:String>
+    <sys:String x:Key="GrpTestCaliberColumn">Testkaliber</sys:String>
+    <sys:String x:Key="GrpBarcodeLabel">Barcode &amp; Etikett</sys:String>
+    <sys:String x:Key="LabelScaleReference">40 mmreferenz</sys:String>
     <sys:String x:Key="LblTestCaliberHint">Diese Werte werden pro Modell gespeichert: Ein Modellwechsel wechselt das Kaliber, ohne andere Modelle zu beeinflussen.</sys:String>
     <sys:String x:Key="TipModelLegacyVacDetail">Kompatibilität mit alter Vakuumeinheit: maximalen Vakuumwert vor der Bewertung durch 3 teilen. Aus = Rohwert verwenden.</sys:String>
     <sys:String x:Key="LblCalibrationProfile">Kalibrierprofil</sys:String>

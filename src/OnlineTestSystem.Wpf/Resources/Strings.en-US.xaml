@@ -286,6 +286,9 @@
 
     <!-- Model-level test caliber and label -->
     <sys:String x:Key="GrpTestCaliber">Test Caliber &amp; Label</sys:String>
+    <sys:String x:Key="GrpTestCaliberColumn">Test caliber</sys:String>
+    <sys:String x:Key="GrpBarcodeLabel">Barcode &amp; label</sys:String>
+    <sys:String x:Key="LabelScaleReference">40 mm scale reference</sys:String>
     <sys:String x:Key="LblTestCaliberHint">These settings are saved per model: switching the model switches the caliber without affecting others.</sys:String>
     <sys:String x:Key="TipModelLegacyVacDetail">Legacy vacuum unit: divide the maximum vacuum value by 3 before judging. Turn off to use the raw maximum.</sys:String>
     <sys:String x:Key="LblCalibrationProfile">Calibration profile</sys:String>

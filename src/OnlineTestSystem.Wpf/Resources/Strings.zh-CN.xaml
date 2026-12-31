@@ -286,6 +286,9 @@
 
     <!-- 配方级测试口径与标签 -->
     <sys:String x:Key="GrpTestCaliber">测试口径与标签</sys:String>
+    <sys:String x:Key="GrpTestCaliberColumn">测试口径</sys:String>
+    <sys:String x:Key="GrpBarcodeLabel">条码与标签</sys:String>
+    <sys:String x:Key="LabelScaleReference">40 mm 参考刻度</sys:String>
     <sys:String x:Key="LblTestCaliberHint">以下参数随当前机型保存：切换机型即切换口径，不影响其他机型。</sys:String>
     <sys:String x:Key="TipModelLegacyVacDetail">兼容旧真空单位：最大真空值除以 3 后再判定；关闭则直接取最大值。</sys:String>
     <sys:String x:Key="LblCalibrationProfile">标定档</sys:String>

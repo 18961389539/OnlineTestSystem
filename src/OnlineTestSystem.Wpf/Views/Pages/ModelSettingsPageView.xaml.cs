@@ -626,6 +626,10 @@ public partial class ModelSettingsPageView : UserControl
         }
     }
 
+    /// <summary>点击标签小样张直接打开完整试打预览。</summary>
+    private void OnLabelSampleClick(object sender, MouseButtonEventArgs e)
+        => OnPreviewLabelClick(sender, e);
+
     /// <summary>标签试打样张：用当前配方的尺寸渲染一张合成记录，不写库。</summary>
     private void OnPreviewLabelClick(object sender, RoutedEventArgs e)
     {
