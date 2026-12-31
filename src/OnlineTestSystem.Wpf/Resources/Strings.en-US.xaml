@@ -648,6 +648,15 @@
     <sys:String x:Key="TitleSaveSettings">Save Settings</sys:String>
     <sys:String x:Key="MsgAlreadyRunning">Online Test System is already running.</sys:String>
     <sys:String x:Key="MsgStartupFailed">Startup failed: {0}</sys:String>
+    <sys:String x:Key="TitleMachineBinding">Machine Binding Failed</sys:String>
+    <sys:String x:Key="MsgMachineCodeOnly">Machine code: {0}&#10;&#10;Send this code to the administrator to issue license.json.&#10;(Press Ctrl+C to copy this dialog.)</sys:String>
+    <sys:String x:Key="MsgMachineBindingInvalid">This program is bound to a specific computer and this computer failed license verification.&#10;&#10;Machine code: {0}&#10;Reason: {1}&#10;License file: {2}&#10;&#10;Send the machine code to the administrator to issue license.json and place it next to the program.</sys:String>
+    <sys:String x:Key="LicReasonMissing">License file license.json was not found</sys:String>
+    <sys:String x:Key="LicReasonMalformed">License file is malformed or unreadable</sys:String>
+    <sys:String x:Key="LicReasonInvalidSignature">License signature is invalid (file was modified or not issued by this program)</sys:String>
+    <sys:String x:Key="LicReasonMachineMismatch">License belongs to another computer</sys:String>
+    <sys:String x:Key="LicReasonExpired">License has expired</sys:String>
+    <sys:String x:Key="LicReasonUnsupportedVersion">License version is not supported</sys:String>
     <sys:String x:Key="MsgUnexpectedError">Unexpected error: {0}</sys:String>
     <sys:String x:Key="MsgBarcodeDiscard">Barcode is required when 'Use Barcode' is enabled.
 Discard saving this test record?</sys:String>

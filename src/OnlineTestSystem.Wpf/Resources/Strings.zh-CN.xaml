@@ -648,6 +648,15 @@
     <sys:String x:Key="TitleSaveSettings">保存设置</sys:String>
     <sys:String x:Key="MsgAlreadyRunning">在线测试系统已在运行。</sys:String>
     <sys:String x:Key="MsgStartupFailed">启动失败：{0}</sys:String>
+    <sys:String x:Key="TitleMachineBinding">授权校验失败</sys:String>
+    <sys:String x:Key="MsgMachineCodeOnly">本机机器码：{0}&#10;&#10;请将机器码提供给管理员签发 license.json。&#10;（按 Ctrl+C 可复制本对话框内容）</sys:String>
+    <sys:String x:Key="MsgMachineBindingInvalid">本程序已绑定指定电脑，当前电脑未通过授权校验。&#10;&#10;本机机器码：{0}&#10;原因：{1}&#10;授权文件：{2}&#10;&#10;请将本机机器码提供给管理员签发 license.json，并放到程序目录。</sys:String>
+    <sys:String x:Key="LicReasonMissing">未找到授权文件 license.json</sys:String>
+    <sys:String x:Key="LicReasonMalformed">授权文件格式错误或无法读取</sys:String>
+    <sys:String x:Key="LicReasonInvalidSignature">授权文件签名无效（文件可能被修改或不是本程序签发）</sys:String>
+    <sys:String x:Key="LicReasonMachineMismatch">授权文件属于其他电脑</sys:String>
+    <sys:String x:Key="LicReasonExpired">授权已过期</sys:String>
+    <sys:String x:Key="LicReasonUnsupportedVersion">授权文件版本不受支持</sys:String>
     <sys:String x:Key="MsgUnexpectedError">未预期的错误：{0}</sys:String>
     <sys:String x:Key="MsgBarcodeDiscard">启用“使用条码”时必须输入条码。
 放弃保存本次测试记录？</sys:String>

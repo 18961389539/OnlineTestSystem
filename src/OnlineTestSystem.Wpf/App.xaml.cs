@@ -97,6 +97,9 @@ public partial class App : Application
             ApplyLanguage(savedLanguage, persist: false);
         IsResultSoundEnabled = LoadResultSoundPreference();
 
+        // 机器绑定：在创建数据库/硬件/主界面前完成离线签名授权校验；未授权直接退出。
+        if (!EnforceMachineBinding(config, e.Args)) return;
+
         string dbPath = ResolveWritablePath(config["Database:SqlitePath"], Path.Combine("Data", "OnlineTest.db"), baseWritable);
         Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
 
@@ -691,6 +694,71 @@ public partial class App : Application
         if (baseWritable) return Path.Combine(AppContext.BaseDirectory, target);
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OnlineTestSystem", target);
     }
+
+    /// <summary>
+    /// 离线机器绑定校验：license.json 必须由配套私钥签发、机器码与本机一致且未过期。
+    /// 支持命令行 `--machine-code` 仅显示本机机器码（便于给管理员发证）。
+    /// </summary>
+    private bool EnforceMachineBinding(IConfiguration config, string[] args)
+    {
+        string machineCode = MachineCodeProvider.GetLocalMachineCode();
+        if (args.Any(a => string.Equals(a, "--machine-code", StringComparison.OrdinalIgnoreCase)))
+        {
+            MessageBox.Show(
+                Loc.F("MsgMachineCodeOnly",
+                    "Machine code: {0}\n\nSend this code to the administrator to issue license.json.\n(Press Ctrl+C to copy this dialog.)",
+                    machineCode),
+                Loc.T("TitleMachineBinding", "Machine Binding"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            Shutdown(0);
+            return false;
+        }
+
+        string configured = (config["MachineBinding:LicensePath"] ?? string.Empty).Trim();
+        if (configured.Length == 0) configured = MachineBindingVerifier.DefaultLicenseFileName;
+        string licensePath = Path.IsPathRooted(configured)
+            ? configured
+            : Path.Combine(AppContext.BaseDirectory, configured);
+
+        MachineLicenseValidationResult result = MachineBindingVerifier.VerifyFile(licensePath, machineCode);
+        if (result.IsValid)
+        {
+            Log.Information(
+                "Machine binding valid: MachineCode={MachineCode} LicenseId={LicenseId} Holder={Holder} Expires={Expires}",
+                machineCode,
+                result.Payload?.LicenseId,
+                result.Payload?.Holder,
+                result.Payload?.ExpiresAt?.ToString("yyyy-MM-dd") ?? "never");
+            return true;
+        }
+
+        Log.Warning(
+            "Machine binding rejected: MachineCode={MachineCode} Reason={Reason} LicensePath={LicensePath} Detail={Detail}",
+            machineCode, result.ReasonCode, licensePath, result.Message);
+        MessageBox.Show(
+            Loc.F("MsgMachineBindingInvalid",
+                "This program is bound to a specific computer and this computer failed license verification.\n\nMachine code: {0}\nReason: {1}\nLicense file: {2}\n\nSend the machine code to the administrator to issue license.json and place it next to the program.",
+                machineCode,
+                LicenseReasonText(result.ReasonCode),
+                licensePath),
+            Loc.T("TitleMachineBinding", "Machine Binding"),
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
+        Shutdown(2);
+        return false;
+    }
+
+    private static string LicenseReasonText(string reasonCode) => reasonCode switch
+    {
+        MachineLicenseValidationResult.Missing => Loc.T("LicReasonMissing", "License file license.json was not found"),
+        MachineLicenseValidationResult.Malformed => Loc.T("LicReasonMalformed", "License file is malformed or unreadable"),
+        MachineLicenseValidationResult.InvalidSignature => Loc.T("LicReasonInvalidSignature", "License signature is invalid"),
+        MachineLicenseValidationResult.MachineMismatch => Loc.T("LicReasonMachineMismatch", "License belongs to another computer"),
+        MachineLicenseValidationResult.Expired => Loc.T("LicReasonExpired", "License has expired"),
+        MachineLicenseValidationResult.UnsupportedVersion => Loc.T("LicReasonUnsupportedVersion", "License version is not supported"),
+        _ => reasonCode
+    };
 
     /// <summary>
     /// 待机监控轮询周期（appsettings.json 的 Monitor 段，均为可选）。

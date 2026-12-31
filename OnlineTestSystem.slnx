@@ -12,5 +12,6 @@
   <Folder Name="/tools/">
     <Project Path="tools/OnlineTestSystem.DataGen/OnlineTestSystem.DataGen.csproj" />
     <Project Path="tools/OnlineTestSystem.Backtest/OnlineTestSystem.Backtest.csproj" />
+    <Project Path="tools/OnlineTestSystem.LicenseTool/OnlineTestSystem.LicenseTool.csproj" />
   </Folder>
 </Solution>

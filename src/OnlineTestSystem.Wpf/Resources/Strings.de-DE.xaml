@@ -647,6 +647,15 @@
     <sys:String x:Key="TitleSaveSettings">Einstellungen speichern</sys:String>
     <sys:String x:Key="MsgAlreadyRunning">Das Online-Prüfsystem läuft bereits.</sys:String>
     <sys:String x:Key="MsgStartupFailed">Start fehlgeschlagen: {0}</sys:String>
+    <sys:String x:Key="TitleMachineBinding">Lizenzprüfung fehlgeschlagen</sys:String>
+    <sys:String x:Key="MsgMachineCodeOnly">Rechnercode: {0}&#10;&#10;Bitte senden Sie diesen Code an den Administrator, um license.json auszustellen.&#10;(Strg+C kopiert diesen Dialog.)</sys:String>
+    <sys:String x:Key="MsgMachineBindingInvalid">Dieses Programm ist an einen bestimmten Computer gebunden; die Lizenzprüfung ist fehlgeschlagen.&#10;&#10;Rechnercode: {0}&#10;Grund: {1}&#10;Lizenzdatei: {2}&#10;&#10;Bitte senden Sie den Rechnercode an den Administrator, um license.json auszustellen, und legen Sie die Datei neben das Programm.</sys:String>
+    <sys:String x:Key="LicReasonMissing">Lizenzdatei license.json wurde nicht gefunden</sys:String>
+    <sys:String x:Key="LicReasonMalformed">Lizenzdatei ist fehlerhaft oder nicht lesbar</sys:String>
+    <sys:String x:Key="LicReasonInvalidSignature">Lizenzsignatur ist ungültig (Datei geändert oder nicht von diesem Programm ausgestellt)</sys:String>
+    <sys:String x:Key="LicReasonMachineMismatch">Lizenz gehört zu einem anderen Computer</sys:String>
+    <sys:String x:Key="LicReasonExpired">Lizenz ist abgelaufen</sys:String>
+    <sys:String x:Key="LicReasonUnsupportedVersion">Lizenzversion wird nicht unterstützt</sys:String>
     <sys:String x:Key="MsgUnexpectedError">Unerwarteter Fehler: {0}</sys:String>
     <sys:String x:Key="MsgBarcodeDiscard">Barcode ist erforderlich, wenn „Barcode verwenden“ aktiv ist.&#10;Diesen Testdatensatz nicht speichern?</sys:String>
     <sys:String x:Key="MsgBarcodeEmpty">Barcode ist leer, bitte eingeben.</sys:String>
