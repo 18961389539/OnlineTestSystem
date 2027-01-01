@@ -1,0 +1,178 @@
+<UserControl x:Class="OnlineTestSystem.Wpf.Views.Controls.QualityCapabilityView"
+             Tag="QaTabPurposeCapability"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:OnlineTestSystem.Wpf"
+             xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OnlineTestSystem.Wpf;component/Resources/QualityStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,12,0,0">
+                        <TextBlock Text="{DynamicResource QaTabPurposeCapability}" Style="{StaticResource QualityTabPurpose}" />
+                            <!-- 过程能力 -->
+                            <Border Style="{StaticResource Card}" Padding="14,12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
+                        <TextBlock Text="{DynamicResource QaGrpCapability}" Style="{StaticResource CardTitle}" Margin="0" />
+                        <Border Background="{DynamicResource Brush.InfoSurface}"
+                                BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                                CornerRadius="{StaticResource Radius.Sm}" Padding="8,2" Margin="10,0,0,0">
+                            <TextBlock Text="{Binding CapabilityCountText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.InfoDeep}" />
+                        </Border>
+                        <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                CornerRadius="{StaticResource Radius.Sm}" Padding="8,2" Margin="8,0,0,0">
+                            <TextBlock Text="{Binding CapabilityLegendText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextSecondary}" />
+                        </Border>
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="1" Text="{DynamicResource QaNoteCapability}" Style="{StaticResource QaKpiSub}"
+                               Margin="0,0,0,8" />
+
+                    <DataGrid Grid.Row="2" ItemsSource="{Binding Capability}" AutoGenerateColumns="False" IsReadOnly="True"
+                              Visibility="{Binding HasCapability, Converter={StaticResource BoolToVisibilityConverter}}"
+                              controls:ToolTipAssistant.Title="{DynamicResource QaGrpCapability}"
+                              controls:ToolTipAssistant.Detail="{DynamicResource TipQaCapabilityGridDetail}"
+                              CanUserAddRows="False" CanUserSortColumns="True" SelectionMode="Single"
+                              HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                              Background="{DynamicResource Brush.Surface}"
+                              RowBackground="{DynamicResource Brush.Surface}"
+                              AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
+                              AlternationCount="2" BorderThickness="0"
+                              HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
+                              ColumnHeaderHeight="38" RowHeight="38" MaxHeight="320">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColModel]}" Width="140"
+                                                Binding="{Binding ModelName}" ElementStyle="{StaticResource QaCell}" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSpec]}" Width="140"
+                                                Binding="{Binding SpecText}" ElementStyle="{StaticResource QaCell}" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColItem]}" Width="140"
+                                                Binding="{Binding ItemLabel}" ElementStyle="{StaticResource QaCell}" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSamples]}" Width="80"
+                                                Binding="{Binding CountText}" ElementStyle="{StaticResource QaCellNum}" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColMean]}" Width="120"
+                                                Binding="{Binding MeanText}" ElementStyle="{StaticResource QaCellNum}" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColLimits]}" Width="170"
+                                                Binding="{Binding LimitsText}" ElementStyle="{StaticResource QaCellNum}" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCp]}" Width="70"
+                                                Binding="{Binding CpText}" ElementStyle="{StaticResource QaCellNum}">
+                                <DataGridTextColumn.HeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                        <Setter Property="ToolTip" Value="{DynamicResource QaTipCp}" />
+                                    </Style>
+                                </DataGridTextColumn.HeaderStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCpk]}" Width="70"
+                                                Binding="{Binding CpkText}" ElementStyle="{StaticResource QaCellNum}">
+                                <DataGridTextColumn.HeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                        <Setter Property="ToolTip" Value="{DynamicResource QaTipCpk}" />
+                                    </Style>
+                                </DataGridTextColumn.HeaderStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColPp]}" Width="70"
+                                                Binding="{Binding PpText}" ElementStyle="{StaticResource QaCellNum}">
+                                <DataGridTextColumn.HeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                        <Setter Property="ToolTip" Value="{DynamicResource QaTipPp}" />
+                                    </Style>
+                                </DataGridTextColumn.HeaderStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColPpk]}" Width="70"
+                                                Binding="{Binding PpkText}" ElementStyle="{StaticResource QaCellNum}">
+                                <DataGridTextColumn.HeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                        <Setter Property="ToolTip" Value="{DynamicResource QaTipPpk}" />
+                                    </Style>
+                                </DataGridTextColumn.HeaderStyle>
+                            </DataGridTextColumn>
+                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColStatus]}" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border CornerRadius="{StaticResource Radius.Sm}" Padding="8,2" Margin="0,0,8,0">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsCapable}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsMarginal}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsInsufficient}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                           FontWeight="SemiBold">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsCapable}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsMarginal}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsInsufficient}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Border>
+                                            <TextBlock Text="{Binding SampleWarningText}" VerticalAlignment="Center"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.WarningText}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaViewRecords]}" Width="96">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Height="40" Padding="10,0"
+                                                HorizontalAlignment="Center"
+                                                Style="{StaticResource DialogButton}"
+                                                Content="{DynamicResource QaViewRecords}"
+                                                Command="{Binding DataContext.DrillDownCapabilityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource QaViewRecords}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipQaDrillCapabilityDetail}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <!-- 无过程能力数据：不显示只有表头的空表格 -->
+                    <controls:EmptyStateView Grid.Row="2" MinHeight="150"
+                                             Icon="{DynamicResource Icon.Quality}"
+                                             Title="{DynamicResource QaCapabilityEmptyTitle}"
+                                             Description="{DynamicResource QaCapabilityEmptyHint}"
+                                             Visibility="{Binding HasCapability, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                            </Grid>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+</UserControl>

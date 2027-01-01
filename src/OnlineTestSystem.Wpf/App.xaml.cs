@@ -203,6 +203,8 @@ public partial class App : Application
         services.AddSingleton<DeviceEventArchiveService>();
         services.AddSingleton<QualityInsightService>();
         services.AddSingleton<QualityAlertService>();
+        services.AddSingleton(_ =>
+            new QualityTargetStore(Path.Combine(storage.StateDirectory, "QualityTargets.json")));
         services.AddSingleton<QualityAdvancedAnalysisService>();
         services.AddSingleton<QualitySpcService>();
         services.AddSingleton(new AuditAnchorStore(storage.AuditAnchorPath));

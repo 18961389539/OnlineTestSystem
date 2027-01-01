@@ -1,62 +1,26 @@
 <UserControl x:Class="OnlineTestSystem.Wpf.Views.Controls.QualityAdvancedView"
+             Tag="QaTabPurposeAdvanced"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:OnlineTestSystem.Wpf"
              xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls">
     <UserControl.Resources>
-        <Style x:Key="QdCell" TargetType="TextBlock">
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-            <Setter Property="Margin" Value="0,0,8,0" />
-        </Style>
-        <Style x:Key="QdCellNum" TargetType="TextBlock" BasedOn="{StaticResource QdCell}">
-            <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Numeric}" />
-            <Setter Property="TextAlignment" Value="Right" />
-        </Style>
-        <Style x:Key="QdCellMuted" TargetType="TextBlock" BasedOn="{StaticResource QdCell}">
-            <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
-            <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Numeric}" />
-            <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
-        </Style>
-        <Style x:Key="QdHint" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
-            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-        <Style x:Key="QdGrid" TargetType="DataGrid">
-            <Setter Property="AutoGenerateColumns" Value="False" />
-            <Setter Property="IsReadOnly" Value="True" />
-            <Setter Property="CanUserAddRows" Value="False" />
-            <Setter Property="CanUserSortColumns" Value="True" />
-            <Setter Property="SelectionMode" Value="Single" />
-            <Setter Property="HeadersVisibility" Value="Column" />
-            <Setter Property="GridLinesVisibility" Value="Horizontal" />
-            <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
-            <Setter Property="RowBackground" Value="{DynamicResource Brush.Surface}" />
-            <Setter Property="AlternatingRowBackground" Value="{DynamicResource Brush.SurfaceMuted}" />
-            <Setter Property="AlternationCount" Value="2" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Brush.Divider}" />
-            <Setter Property="ColumnHeaderHeight" Value="32" />
-            <Setter Property="RowHeight" Value="30" />
-            <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
-            <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
-        </Style>
-        <Style x:Key="QdSectionTitle" TargetType="TextBlock" BasedOn="{StaticResource CardTitle}">
-            <Setter Property="Margin" Value="0" />
-        </Style>
-        <Style x:Key="QdBar" TargetType="Border">
-            <Setter Property="Width" Value="3" />
-            <Setter Property="Height" Value="14" />
-            <Setter Property="CornerRadius" Value="1.5" />
-            <Setter Property="Margin" Value="0,0,8,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OnlineTestSystem.Wpf;component/Resources/QualityStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="QualityCellMuted" TargetType="TextBlock" BasedOn="{StaticResource QualityCell}">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Numeric}" />
+                <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+            </Style>
+        </ResourceDictionary>
     </UserControl.Resources>
+
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="0,12,0,0">
+            <TextBlock Text="{DynamicResource QaTabPurposeAdvanced}" Style="{StaticResource QualityTabPurpose}" />
             <!-- 错误 / 计算中 / 空数据 -->
             <Border Background="{DynamicResource Brush.DangerSurface}"
                     BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
@@ -91,10 +55,10 @@
                 <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
-                            <Border Style="{StaticResource QdBar}" Background="{DynamicResource Brush.Info}" />
-                            <TextBlock Text="{DynamicResource QaAdvTimelineTitle}" Style="{StaticResource QdSectionTitle}" />
+                            <Border Style="{StaticResource QualityBar}" Background="{DynamicResource Brush.Info}" />
+                            <TextBlock Text="{DynamicResource QaAdvTimelineTitle}" Style="{StaticResource QualitySectionTitle}" />
                         </StackPanel>
-                        <TextBlock Text="{Binding TimelineHint}" Style="{StaticResource QdHint}" Margin="0,0,0,8" />
+                        <TextBlock Text="{Binding TimelineHint}" Style="{StaticResource QualityHint}" Margin="0,0,0,8" />
 
                         <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
@@ -209,10 +173,10 @@
                             </ItemsControl>
                         </ScrollViewer>
 
-                        <TextBlock Text="{DynamicResource QaAdvTimelineTruncated}" Style="{StaticResource QdHint}"
+                        <TextBlock Text="{DynamicResource QaAdvTimelineTruncated}" Style="{StaticResource QualityHint}"
                                    Margin="0,8,0,0"
                                    Visibility="{Binding TimelineTruncated, Converter={StaticResource BoolToVisibilityConverter}}" />
-                        <TextBlock Text="{DynamicResource QaAdvTimelineEmpty}" Style="{StaticResource QdHint}"
+                        <TextBlock Text="{DynamicResource QaAdvTimelineEmpty}" Style="{StaticResource QualityHint}"
                                    Margin="0,8,0,0"
                                    Visibility="{Binding HasTimeline, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
                     </StackPanel>
@@ -222,13 +186,12 @@
                 <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
-                            <Border Style="{StaticResource QdBar}" Background="{DynamicResource Brush.Info}" />
-                            <TextBlock Text="{DynamicResource QaAdvChangesTitle}" Style="{StaticResource QdSectionTitle}" />
+                            <Border Style="{StaticResource QualityBar}" Background="{DynamicResource Brush.Info}" />
+                            <TextBlock Text="{DynamicResource QaAdvChangesTitle}" Style="{StaticResource QualitySectionTitle}" />
                         </StackPanel>
-                        <TextBlock Text="{Binding ChangesHint}" Style="{StaticResource QdHint}" Margin="0,0,0,8" />
+                        <TextBlock Text="{Binding ChangesHint}" Style="{StaticResource QualityHint}" Margin="0,0,0,8" />
 
-                        <DataGrid ItemsSource="{Binding ChangeComparisons}" Style="{StaticResource QdGrid}"
-                                  Height="190">
+                        <DataGrid ItemsSource="{Binding ChangeComparisons}" Style="{StaticResource QualityGrid}">
                             <DataGrid.RowStyle>
                                 <Style TargetType="DataGridRow">
                                     <Setter Property="ToolTip" Value="{Binding Tooltip}" />
@@ -236,11 +199,11 @@
                             </DataGrid.RowStyle>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColTime]}" Width="96"
-                                                    Binding="{Binding TimeText}" ElementStyle="{StaticResource QdCellMuted}" />
+                                                    Binding="{Binding TimeText}" ElementStyle="{StaticResource QualityCellMuted}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaModel]}" Width="105"
-                                                    Binding="{Binding ModelName}" ElementStyle="{StaticResource QdCell}" />
+                                                    Binding="{Binding ModelName}" ElementStyle="{StaticResource QualityCell}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColChanged]}" Width="120"
-                                                    Binding="{Binding ChangedText}" ElementStyle="{StaticResource QdCell}" />
+                                                    Binding="{Binding ChangedText}" ElementStyle="{StaticResource QualityCell}" />
                                 <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColBeforeAfter]}" Width="150">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
@@ -281,11 +244,11 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColItemDelta]}" Width="*"
-                                                    MinWidth="220" Binding="{Binding ItemDeltaText}" ElementStyle="{StaticResource QdCell}" />
+                                                    MinWidth="220" Binding="{Binding ItemDeltaText}" ElementStyle="{StaticResource QualityCell}" />
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <TextBlock Text="{DynamicResource QaAdvNoChanges}" Style="{StaticResource QdHint}"
+                        <TextBlock Text="{DynamicResource QaAdvNoChanges}" Style="{StaticResource QualityHint}"
                                    Margin="0,8,0,0"
                                    Visibility="{Binding HasChanges, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
                     </StackPanel>
@@ -295,10 +258,10 @@
                 <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
-                            <Border Style="{StaticResource QdBar}" Background="{DynamicResource Brush.Fail}" />
-                            <TextBlock Text="{DynamicResource QaAdvPatternsTitle}" Style="{StaticResource QdSectionTitle}" />
+                            <Border Style="{StaticResource QualityBar}" Background="{DynamicResource Brush.Fail}" />
+                            <TextBlock Text="{DynamicResource QaAdvPatternsTitle}" Style="{StaticResource QualitySectionTitle}" />
                         </StackPanel>
-                        <TextBlock Text="{Binding PatternsHint}" Style="{StaticResource QdHint}" Margin="0,0,0,8" />
+                        <TextBlock Text="{Binding PatternsHint}" Style="{StaticResource QualityHint}" Margin="0,0,0,8" />
 
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -310,16 +273,16 @@
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="{DynamicResource QaAdvPatternCol}" FontSize="{DynamicResource FontSize.Caption}"
                                            FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,4" />
-                                <DataGrid ItemsSource="{Binding DefectPatterns}" Style="{StaticResource QdGrid}" Height="200">
+                                <DataGrid ItemsSource="{Binding DefectPatterns}" Style="{StaticResource QualityGrid}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvPatternCol]}" Width="*"
-                                                            Binding="{Binding PatternText}" ElementStyle="{StaticResource QdCell}" />
+                                                            Binding="{Binding PatternText}" ElementStyle="{StaticResource QualityCell}" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCount]}" Width="60"
-                                                            Binding="{Binding CountText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                            Binding="{Binding CountText}" ElementStyle="{StaticResource QualityCellNum}" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColShareNg]}" Width="76"
-                                                            Binding="{Binding PercentText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                            Binding="{Binding PercentText}" ElementStyle="{StaticResource QualityCellNum}" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColModels]}" Width="140"
-                                                            Binding="{Binding ModelsText}" ElementStyle="{StaticResource QdCell}" />
+                                                            Binding="{Binding ModelsText}" ElementStyle="{StaticResource QualityCell}" />
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </StackPanel>
@@ -327,20 +290,20 @@
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="{DynamicResource QaAdvPairsTitle}" FontSize="{DynamicResource FontSize.Caption}"
                                            FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,4" />
-                                <DataGrid ItemsSource="{Binding DefectPairs}" Style="{StaticResource QdGrid}" Height="200">
+                                <DataGrid ItemsSource="{Binding DefectPairs}" Style="{StaticResource QualityGrid}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvPairCol]}" Width="*"
-                                                            Binding="{Binding PairText}" ElementStyle="{StaticResource QdCell}" />
+                                                            Binding="{Binding PairText}" ElementStyle="{StaticResource QualityCell}" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCount]}" Width="60"
-                                                            Binding="{Binding CountText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                            Binding="{Binding CountText}" ElementStyle="{StaticResource QualityCellNum}" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColShareNg]}" Width="76"
-                                                            Binding="{Binding PercentText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                            Binding="{Binding PercentText}" ElementStyle="{StaticResource QualityCellNum}" />
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </StackPanel>
                         </Grid>
 
-                        <TextBlock Text="{DynamicResource QaAdvNoPatterns}" Style="{StaticResource QdHint}"
+                        <TextBlock Text="{DynamicResource QaAdvNoPatterns}" Style="{StaticResource QualityHint}"
                                    Margin="0,8,0,0"
                                    Visibility="{Binding HasPatterns, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
                     </StackPanel>
@@ -350,30 +313,30 @@
                 <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
-                            <Border Style="{StaticResource QdBar}" Background="{DynamicResource Brush.Warning}" />
-                            <TextBlock Text="{DynamicResource QaAdvEventsTitle}" Style="{StaticResource QdSectionTitle}" />
+                            <Border Style="{StaticResource QualityBar}" Background="{DynamicResource Brush.Warning}" />
+                            <TextBlock Text="{DynamicResource QaAdvEventsTitle}" Style="{StaticResource QualitySectionTitle}" />
                         </StackPanel>
-                        <TextBlock Text="{Binding EventsHint}" Style="{StaticResource QdHint}" Margin="0,0,0,4" />
+                        <TextBlock Text="{Binding EventsHint}" Style="{StaticResource QualityHint}" Margin="0,0,0,4" />
                         <TextBlock Text="{Binding DowntimeText}" FontSize="{DynamicResource FontSize.Caption}"
                                    FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"
                                    Margin="0,0,0,8" TextWrapping="Wrap" />
 
-                        <DataGrid ItemsSource="{Binding DeviceEventPareto}" Style="{StaticResource QdGrid}" Height="180">
+                        <DataGrid ItemsSource="{Binding DeviceEventPareto}" Style="{StaticResource QualityGrid}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColDevice]}" Width="180"
-                                                    Binding="{Binding DeviceText}" ElementStyle="{StaticResource QdCell}" />
+                                                    Binding="{Binding DeviceText}" ElementStyle="{StaticResource QualityCell}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColKind]}" Width="160"
-                                                    Binding="{Binding KindText}" ElementStyle="{StaticResource QdCell}" />
+                                                    Binding="{Binding KindText}" ElementStyle="{StaticResource QualityCell}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCount]}" Width="80"
-                                                    Binding="{Binding CountText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                    Binding="{Binding CountText}" ElementStyle="{StaticResource QualityCellNum}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColPercent]}" Width="90"
-                                                    Binding="{Binding PercentText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                    Binding="{Binding PercentText}" ElementStyle="{StaticResource QualityCellNum}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCumulative]}" Width="100"
-                                                    Binding="{Binding CumulativeText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                    Binding="{Binding CumulativeText}" ElementStyle="{StaticResource QualityCellNum}" />
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <TextBlock Text="{DynamicResource QaAdvNoEvents}" Style="{StaticResource QdHint}"
+                        <TextBlock Text="{DynamicResource QaAdvNoEvents}" Style="{StaticResource QualityHint}"
                                    Margin="0,8,0,0"
                                    Visibility="{Binding HasEvents, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
                     </StackPanel>
@@ -383,12 +346,12 @@
                 <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
-                            <Border Style="{StaticResource QdBar}" Background="{DynamicResource Brush.Warning}" />
-                            <TextBlock Text="{DynamicResource QaAdvTrendTitle}" Style="{StaticResource QdSectionTitle}" />
+                            <Border Style="{StaticResource QualityBar}" Background="{DynamicResource Brush.Warning}" />
+                            <TextBlock Text="{DynamicResource QaAdvTrendTitle}" Style="{StaticResource QualitySectionTitle}" />
                         </StackPanel>
-                        <TextBlock Text="{Binding TrendHint}" Style="{StaticResource QdHint}" Margin="0,0,0,8" />
+                        <TextBlock Text="{Binding TrendHint}" Style="{StaticResource QualityHint}" Margin="0,0,0,8" />
 
-                        <DataGrid ItemsSource="{Binding TrendForecasts}" Style="{StaticResource QdGrid}" Height="200">
+                        <DataGrid ItemsSource="{Binding TrendForecasts}" Style="{StaticResource QualityGrid}">
                             <DataGrid.RowStyle>
                                 <Style TargetType="DataGridRow">
                                     <Setter Property="ToolTip" Value="{Binding Tooltip}" />
@@ -396,21 +359,21 @@
                             </DataGrid.RowStyle>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaModel]}" Width="100"
-                                                    Binding="{Binding ModelName}" ElementStyle="{StaticResource QdCell}" />
+                                                    Binding="{Binding ModelName}" ElementStyle="{StaticResource QualityCell}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColItem]}" Width="92"
-                                                    Binding="{Binding ItemLabel}" ElementStyle="{StaticResource QdCell}" />
+                                                    Binding="{Binding ItemLabel}" ElementStyle="{StaticResource QualityCell}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColCurrentCpk]}" Width="84"
-                                                    Binding="{Binding CurrentCpkText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                    Binding="{Binding CurrentCpkText}" ElementStyle="{StaticResource QualityCellNum}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColForecastCpk]}" Width="92"
-                                                    Binding="{Binding ForecastCpkText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                    Binding="{Binding ForecastCpkText}" ElementStyle="{StaticResource QualityCellNum}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColCpkSlope]}" Width="74"
-                                                    Binding="{Binding CpkSlopeText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                    Binding="{Binding CpkSlopeText}" ElementStyle="{StaticResource QualityCellNum}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColCurrentMargin]}" Width="100"
-                                                    Binding="{Binding CurrentMarginText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                    Binding="{Binding CurrentMarginText}" ElementStyle="{StaticResource QualityCellNum}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColForecastMargin]}" Width="100"
-                                                    Binding="{Binding ForecastMarginText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                    Binding="{Binding ForecastMarginText}" ElementStyle="{StaticResource QualityCellNum}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColMarginSlope]}" Width="94"
-                                                    Binding="{Binding MarginSlopeText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                    Binding="{Binding MarginSlopeText}" ElementStyle="{StaticResource QualityCellNum}" />
                                 <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColRisk]}" Width="76">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
@@ -451,7 +414,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <TextBlock Text="{DynamicResource QaAdvNoTrends}" Style="{StaticResource QdHint}"
+                        <TextBlock Text="{DynamicResource QaAdvNoTrends}" Style="{StaticResource QualityHint}"
                                    Margin="0,8,0,0"
                                    Visibility="{Binding HasTrends, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
                     </StackPanel>
@@ -461,10 +424,10 @@
                 <Border Style="{StaticResource Card}" Padding="16,12">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
-                            <Border Style="{StaticResource QdBar}" Background="{DynamicResource Brush.Info}" />
-                            <TextBlock Text="{DynamicResource QaAdvDistTitle}" Style="{StaticResource QdSectionTitle}" />
+                            <Border Style="{StaticResource QualityBar}" Background="{DynamicResource Brush.Info}" />
+                            <TextBlock Text="{DynamicResource QaAdvDistTitle}" Style="{StaticResource QualitySectionTitle}" />
                         </StackPanel>
-                        <TextBlock Text="{Binding DistributionHint}" Style="{StaticResource QdHint}" Margin="0,0,0,8" />
+                        <TextBlock Text="{Binding DistributionHint}" Style="{StaticResource QualityHint}" Margin="0,0,0,8" />
 
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -475,18 +438,18 @@
 
                             <DataGrid Grid.Column="0" ItemsSource="{Binding Distributions}"
                                       SelectedItem="{Binding SelectedDistribution}"
-                                      Style="{StaticResource QdGrid}" Height="230">
+                                      Style="{StaticResource QualityGrid}">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaModel]}" Width="80"
-                                                        Binding="{Binding ModelName}" ElementStyle="{StaticResource QdCell}" />
+                                                        Binding="{Binding ModelName}" ElementStyle="{StaticResource QualityCell}" />
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColItem]}" Width="*"
-                                                        MinWidth="108" Binding="{Binding ItemLabel}" ElementStyle="{StaticResource QdCell}" />
+                                                        MinWidth="108" Binding="{Binding ItemLabel}" ElementStyle="{StaticResource QualityCell}" />
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSamples]}" Width="62"
-                                                        Binding="{Binding CountText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                        Binding="{Binding CountText}" ElementStyle="{StaticResource QualityCellNum}" />
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColMean]}" Width="86"
-                                                        Binding="{Binding MeanText}" ElementStyle="{StaticResource QdCellNum}" />
+                                                        Binding="{Binding MeanText}" ElementStyle="{StaticResource QualityCellNum}" />
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColP5P95]}" Width="118"
-                                                        Binding="{Binding P5P95Text}" ElementStyle="{StaticResource QdCellMuted}" />
+                                                        Binding="{Binding P5P95Text}" ElementStyle="{StaticResource QualityCellMuted}" />
                                     <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColNg]}" Width="42">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
@@ -519,7 +482,7 @@
                                     <TextBlock Text="{Binding SelectedDistributionTitle}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.InfoDeep}" FontWeight="SemiBold"
                                                Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding SelectedDistributionSummary}" Style="{StaticResource QdHint}"
+                                    <TextBlock Text="{Binding SelectedDistributionSummary}" Style="{StaticResource QualityHint}"
                                                Margin="0,3,0,8" />
 
                                     <ItemsControl ItemsSource="{Binding DistributionBins}">
@@ -547,14 +510,14 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
 
-                                    <TextBlock Text="{DynamicResource QaAdvHistogramEmpty}" Style="{StaticResource QdHint}"
+                                    <TextBlock Text="{DynamicResource QaAdvHistogramEmpty}" Style="{StaticResource QualityHint}"
                                                Margin="0,8,0,0"
                                                Visibility="{Binding HasBins, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
                                 </StackPanel>
                             </Border>
                         </Grid>
 
-                        <TextBlock Text="{DynamicResource QaAdvNoDist}" Style="{StaticResource QdHint}"
+                        <TextBlock Text="{DynamicResource QaAdvNoDist}" Style="{StaticResource QualityHint}"
                                    Margin="0,8,0,0"
                                    Visibility="{Binding HasDistributions, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
                     </StackPanel>

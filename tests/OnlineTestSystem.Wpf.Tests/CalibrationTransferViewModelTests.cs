@@ -158,6 +158,126 @@ public class CalibrationTransferViewModelTests(WpfDispatcherFixture ui) : IDispo
     });
 
     [Fact]
+    public Task SampleComparison_EditingInputInvalidatesPreviousResult() => _ui.RunAsync(async () =>
+    {
+        var station = CreateStation();
+        var vm = station.CreateVm();
+        await vm.LoadAsync(220, 220);
+        vm.SampleIdText = "GOLD-005";
+        var row = Row(vm, CalibrationVerificationItems.Vacuum);
+        row.ReferenceText = "100";
+        row.MeasuredText = "102";
+        await vm.CompareStandardSampleCommand.ExecuteAsync(null);
+        Assert.True(vm.SampleComparisonPassed);
+        Assert.True(row.Passed);
+        Assert.NotEqual(string.Empty, row.ResultText);
+        Assert.NotEqual(string.Empty, vm.SampleComparisonSummary);
+        Assert.Equal(OperationStatusKind.Success, vm.StatusKind);
+
+        // 改了实测值：旧结论立即作废，不能继续显示“通过”
+        row.MeasuredText = "90";
+        Assert.Null(row.Passed);
+        Assert.Equal(string.Empty, row.ResultText);
+        Assert.Null(vm.SampleComparisonPassed);
+        Assert.Equal(string.Empty, vm.SampleComparisonSummary);
+    });
+
+    [Fact]
+    public Task SampleComparison_UnsavedCalibrationChanges_AreBlocked() => _ui.RunAsync(async () =>
+    {
+        var station = CreateStation();
+        var vm = station.CreateVm();
+        await vm.LoadAsync(220, 220);
+        vm.KOpenPow = 1.05; // 未保存的表单修改
+        vm.SampleIdText = "GOLD-004";
+        Row(vm, CalibrationVerificationItems.Vacuum).ReferenceText = "100";
+        Row(vm, CalibrationVerificationItems.Vacuum).MeasuredText = "101";
+
+        await vm.CompareStandardSampleCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.SampleComparisonPassed);
+        Assert.Equal(OperationStatusKind.Warning, vm.StatusKind);
+        Assert.Empty(await station.AuditService.QueryAsync(
+            new AuditQuery(Action: AuditActions.StandardSampleComparison)));
+    });
+
+    [Fact]
+    public Task SampleComparison_InlineErrors_NameTheRowOrFieldAndClearOnEdit() => _ui.RunAsync(async () =>
+    {
+        var station = CreateStation();
+        var vm = station.CreateVm();
+        await vm.LoadAsync(220, 220);
+
+        // 缺样机编号：顶部字段行内错误
+        Row(vm, CalibrationVerificationItems.Vacuum).ReferenceText = "100";
+        Row(vm, CalibrationVerificationItems.Vacuum).MeasuredText = "102";
+        await vm.CompareStandardSampleCommand.ExecuteAsync(null);
+        Assert.True(vm.HasSampleComparisonInputError);
+        Assert.False(string.IsNullOrWhiteSpace(vm.SampleComparisonInputError));
+        Assert.Null(vm.SampleComparisonPassed);
+
+        // 改了编号后旧错误清除
+        vm.SampleIdText = "GOLD-007";
+        Assert.False(vm.HasSampleComparisonInputError);
+        Assert.Equal(string.Empty, vm.SampleComparisonInputError);
+
+        // 某一行实测值非法：错误落在该行上，其他行不背锅
+        var flow = Row(vm, CalibrationVerificationItems.Flow);
+        flow.ReferenceText = "50";
+        flow.MeasuredText = "-1";
+        await vm.CompareStandardSampleCommand.ExecuteAsync(null);
+        Assert.True(flow.HasError);
+        Assert.False(string.IsNullOrWhiteSpace(flow.ErrorText));
+        Assert.Contains(flow.Label, flow.ErrorText, StringComparison.Ordinal);
+        Assert.False(Row(vm, CalibrationVerificationItems.Vacuum).HasError);
+        Assert.Null(vm.SampleComparisonPassed);
+
+        // 修正后错误清除，正常记录
+        flow.MeasuredText = "49";
+        Assert.False(flow.HasError);
+        Assert.Equal(string.Empty, flow.ErrorText);
+        await vm.CompareStandardSampleCommand.ExecuteAsync(null);
+        Assert.True(vm.SampleComparisonPassed);
+        Assert.False(flow.HasError);
+        Assert.False(vm.HasSampleComparisonInputError);
+    });
+
+    [Fact]
+    public Task SwitchingBox_ClearsUnitBoundVerificationAndComparisonInputs() => _ui.RunAsync(async () =>
+    {
+        var station = CreateStation();
+        var vm = station.CreateVm();
+        await vm.LoadAsync(220, 220, TestBox.B);
+
+        vm.VerifyReferenceText = "100";
+        vm.VerifyMeasuredText = "102";
+        vm.VerifyStandardDeviceText = "STD-1";
+        vm.SampleIdText = "GOLD-006";
+        var vacuum = Row(vm, CalibrationVerificationItems.Vacuum);
+        vacuum.ReferenceText = "100";
+        vacuum.MeasuredText = "102";
+        await vm.CompareStandardSampleCommand.ExecuteAsync(null);
+        Assert.True(vm.SampleComparisonPassed);
+
+        vm.ConfirmHandler = (_, _) => true;
+        vm.IsBoxA = true;
+
+        Assert.True(vm.IsBoxA);
+        // 单位变化（kPa→inH2O、L/s→CFM）：旧输入与旧结果必须清空，样机编号保留
+        Assert.Equal(string.Empty, vm.VerifyReferenceText);
+        Assert.Equal(string.Empty, vm.VerifyMeasuredText);
+        Assert.Equal(string.Empty, vm.VerifyStandardDeviceText);
+        Assert.Equal("inH2O", vacuum.Unit);
+        Assert.Equal(string.Empty, vacuum.ReferenceText);
+        Assert.Equal(string.Empty, vacuum.MeasuredText);
+        Assert.Equal(string.Empty, vacuum.ResultText);
+        Assert.Null(vacuum.Passed);
+        Assert.Null(vm.SampleComparisonPassed);
+        Assert.Equal(string.Empty, vm.SampleComparisonSummary);
+        Assert.Equal("GOLD-006", vm.SampleIdText);
+    });
+
+    [Fact]
     public Task SampleComparison_UnitsFollowBox() => _ui.RunAsync(async () =>
     {
         var station = CreateStation();

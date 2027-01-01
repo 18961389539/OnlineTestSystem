@@ -63,6 +63,9 @@ public class CalibrationVerificationViewModelTests(WpfDispatcherFixture ui) : ID
         Assert.False(vm.LatestVerificationStale);
         Assert.False(string.IsNullOrWhiteSpace(vm.LatestVerificationText));
         Assert.False(string.IsNullOrWhiteSpace(vm.StatusMessage));
+        Assert.Equal(OperationStatusKind.Success, vm.StatusKind);
+        Assert.False(vm.HasVerifyInputError);
+        Assert.Equal(string.Empty, vm.VerifyInputError);
 
         // 核查不修改标定档，也不需要保存标定
         var (afterB, afterA) = await repo.GetCalibrationProfilesAsync();
@@ -103,6 +106,7 @@ public class CalibrationVerificationViewModelTests(WpfDispatcherFixture ui) : ID
         Assert.False(vm.LatestVerificationPassed);
         Assert.False(vm.LatestVerificationStale);
         Assert.False(string.IsNullOrWhiteSpace(vm.StatusMessage));
+        Assert.Equal(OperationStatusKind.Error, vm.StatusKind); // 超差不能再显示成功绿
 
         var entry = Assert.Single(await audit.QueryAsync(new AuditQuery(Action: AuditActions.CalibrationVerification)));
         var record = CalibrationViewModel.TryParseVerificationRecord(entry.AfterJson);
@@ -165,11 +169,20 @@ public class CalibrationVerificationViewModelTests(WpfDispatcherFixture ui) : ID
 
         Assert.Null(vm.LatestVerificationPassed);
         Assert.False(string.IsNullOrWhiteSpace(vm.StatusMessage));
+        // 行内错误：就近显示，不再只靠页面底部状态
+        Assert.True(vm.HasVerifyInputError);
+        Assert.False(string.IsNullOrWhiteSpace(vm.VerifyInputError));
         Assert.Empty(await audit.QueryAsync(new AuditQuery(Action: AuditActions.CalibrationVerification)));
+
+        // 修改输入后旧错误立即清除
+        vm.VerifyReferenceText = "100";
+        Assert.False(vm.HasVerifyInputError);
+        Assert.Equal(string.Empty, vm.VerifyInputError);
 
         FillVerification(vm, CalibrationVerificationItems.Vacuum, "100", "100", "101");
         await vm.RecordVerificationCommand.ExecuteAsync(null);
         Assert.Null(vm.LatestVerificationPassed);
+        Assert.True(vm.HasVerifyInputError);
         Assert.Empty(await audit.QueryAsync(new AuditQuery(Action: AuditActions.CalibrationVerification)));
     });
 
@@ -184,6 +197,96 @@ public class CalibrationVerificationViewModelTests(WpfDispatcherFixture ui) : ID
 
         Assert.Null(vm.LatestVerificationPassed);
         Assert.False(string.IsNullOrWhiteSpace(vm.StatusMessage));
+    });
+
+    [Fact]
+    public Task VerificationStatus_KeepsLatestPerItem_FailureNotOverwrittenByLaterPass() => _ui.RunAsync(async () =>
+    {
+        string dbPath = Path.Combine(_tempDir, $"peritem_{Guid.NewGuid():N}.db");
+        Directory.CreateDirectory(_tempDir);
+        var (vm, _, audit) = BuildViewModel(sharedDbPath: dbPath);
+        await vm.LoadAsync(220, 220);
+
+        FillVerification(vm, CalibrationVerificationItems.Vacuum, "100", "90", "5"); // 超差
+        await vm.RecordVerificationCommand.ExecuteAsync(null);
+        FillVerification(vm, CalibrationVerificationItems.Flow, "100", "101", "5"); // 通过
+        await vm.RecordVerificationCommand.ExecuteAsync(null);
+
+        // 后一次风量通过不能把真空度的失败覆盖掉
+        Assert.False(vm.LatestVerificationPassed);
+        Assert.False(vm.LatestVerificationStale);
+        Assert.True(vm.HasVerificationRecords);
+        Assert.Equal(4, vm.VerificationItemStates.Count);
+        Assert.False(vm.VerificationItemStates.Single(x => x.ItemKey == CalibrationVerificationItems.Vacuum).Passed);
+        Assert.True(vm.VerificationItemStates.Single(x => x.ItemKey == CalibrationVerificationItems.Flow).Passed);
+        var power = vm.VerificationItemStates.Single(x => x.ItemKey == CalibrationVerificationItems.OpenPower);
+        Assert.Null(power.Passed);
+        Assert.Equal(Loc.T("CalVerifyStateNone", "Not verified"), power.StateText);
+        Assert.Equal(2, (await audit.QueryAsync(new AuditQuery(Action: AuditActions.CalibrationVerification))).Count);
+
+        // 重新载入后按项恢复，而不是只剩最后一条
+        var (reloaded, _, _) = BuildViewModel(sharedDbPath: dbPath);
+        await reloaded.LoadAsync(220, 220);
+        Assert.False(reloaded.LatestVerificationPassed);
+        Assert.False(reloaded.VerificationItemStates.Single(x => x.ItemKey == CalibrationVerificationItems.Vacuum).Passed);
+        Assert.True(reloaded.VerificationItemStates.Single(x => x.ItemKey == CalibrationVerificationItems.Flow).Passed);
+        Assert.Null(reloaded.VerificationItemStates.Single(x => x.ItemKey == CalibrationVerificationItems.OpenPower).Passed);
+    });
+
+    [Fact]
+    public Task ReVerifyingOneItem_LeavesOtherItemsStale() => _ui.RunAsync(async () =>
+    {
+        var (vm, _, _) = BuildViewModel();
+        await vm.LoadAsync(220, 220);
+
+        FillVerification(vm, CalibrationVerificationItems.Vacuum, "100", "101", "5");
+        await vm.RecordVerificationCommand.ExecuteAsync(null);
+        FillVerification(vm, CalibrationVerificationItems.Flow, "100", "101", "5");
+        await vm.RecordVerificationCommand.ExecuteAsync(null);
+
+        // 小改动（+5%）一次确认即可保存，两套旧核查都过期
+        vm.KOpenQ = 1.05;
+        await vm.ConfirmCommand.ExecuteAsync(null);
+        Assert.True(vm.LastSaveSucceeded, vm.StatusMessage);
+        Assert.True(vm.LatestVerificationStale);
+
+        // 只重新核查真空度：真空度恢复有效，风量仍为过期
+        FillVerification(vm, CalibrationVerificationItems.Vacuum, "100", "101", "5");
+        await vm.RecordVerificationCommand.ExecuteAsync(null);
+
+        Assert.True(vm.LatestVerificationStale);
+        Assert.False(vm.VerificationItemStates.Single(x => x.ItemKey == CalibrationVerificationItems.Vacuum).Stale);
+        Assert.True(vm.VerificationItemStates.Single(x => x.ItemKey == CalibrationVerificationItems.Flow).Stale);
+    });
+
+    [Fact]
+    public Task UnsavedCalibrationChanges_BlockVerificationAndRecordNothing() => _ui.RunAsync(async () =>
+    {
+        var (vm, _, audit) = BuildViewModel();
+        await vm.LoadAsync(220, 220);
+        Assert.False(vm.HasUnsavedChanges);
+
+        vm.KOpenQ = 1.05; // 未保存的表单修改
+        Assert.True(vm.HasUnsavedChanges);
+
+        FillVerification(vm, CalibrationVerificationItems.Vacuum, "100", "101", "5");
+        await vm.RecordVerificationCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.LatestVerificationPassed);
+        Assert.Equal(OperationStatusKind.Warning, vm.StatusKind);
+        Assert.False(string.IsNullOrWhiteSpace(vm.StatusMessage));
+        Assert.Empty(await audit.QueryAsync(new AuditQuery(Action: AuditActions.CalibrationVerification)));
+
+        // 保存标定后表单干净，核查才允许记录，并挂在新的标定版本上
+        await vm.ConfirmCommand.ExecuteAsync(null);
+        Assert.True(vm.LastSaveSucceeded, vm.StatusMessage);
+        Assert.False(vm.HasUnsavedChanges);
+
+        FillVerification(vm, CalibrationVerificationItems.Vacuum, "100", "101", "5");
+        await vm.RecordVerificationCommand.ExecuteAsync(null);
+        Assert.True(vm.LatestVerificationPassed);
+        Assert.Equal(OperationStatusKind.Success, vm.StatusKind);
+        Assert.Single(await audit.QueryAsync(new AuditQuery(Action: AuditActions.CalibrationVerification)));
     });
 
     [Fact]

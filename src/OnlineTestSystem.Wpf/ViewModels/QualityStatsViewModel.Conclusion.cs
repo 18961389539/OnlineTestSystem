@@ -26,7 +26,7 @@ public sealed partial class QualityStatsViewModel
     /// <summary>结论重算。目标良率变了也要重算——它决定卡片的语义色档。</summary>
     private void RefreshConclusion()
     {
-        _conclusion = QualityConclusionBuilder.Build(_summary, ItemLabel, TargetYield);
+        _conclusion = QualityConclusionBuilder.Build(_summary, ItemLabel, TargetYield, TargetCpk);
         OnPropertyChanged(nameof(Conclusion));
         OnPropertyChanged(nameof(HasConclusion));
         OnPropertyChanged(nameof(HasConclusionDetail));

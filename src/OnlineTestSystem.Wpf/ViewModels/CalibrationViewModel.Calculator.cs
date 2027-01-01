@@ -18,6 +18,9 @@ public sealed partial class CalibrationViewModel
 {
     public const string HoleFactorCalcKey = "HoleFactor";
 
+    /// <summary>反算系数统一保留的小数位：与状态提示的 0.#### 一致，避免表单里出现一长串浮点尾数。</summary>
+    public const int FactorDecimals = 4;
+
     public ObservableCollection<CalibrationCalcTarget> CalcTargets { get; } = new();
 
     [ObservableProperty] private CalibrationCalcTarget? _selectedCalcTarget;
@@ -64,16 +67,16 @@ public sealed partial class CalibrationViewModel
         if (!TryParsePositive(CalcStandardText, out double reference)
             || !TryParsePositive(CalcMeasuredText, out double measured))
         {
-            StatusMessage = Loc.T("CalCalcInvalid",
-                "Standard and measured values must be positive numbers.");
+            SetStatus(OperationStatusKind.Warning, Loc.T("CalCalcInvalid",
+                "Standard and measured values must be positive numbers."));
             return;
         }
 
-        double factor = reference / measured;
+        double factor = Math.Round(reference / measured, FactorDecimals, MidpointRounding.AwayFromZero);
         if (!double.IsFinite(factor) || factor <= 0)
         {
-            StatusMessage = Loc.T("CalCalcInvalid",
-                "Standard and measured values must be positive numbers.");
+            SetStatus(OperationStatusKind.Warning, Loc.T("CalCalcInvalid",
+                "Standard and measured values must be positive numbers."));
             return;
         }
 
@@ -82,8 +85,8 @@ public sealed partial class CalibrationViewModel
         {
             if (!TryParseNonNegative(CalcHoleSizeText, out double holeSize))
             {
-                StatusMessage = Loc.T("CalCalcHoleInvalid",
-                    "Target hole size must be a valid number greater than or equal to 0.");
+                SetStatus(OperationStatusKind.Warning, Loc.T("CalCalcHoleInvalid",
+                    "Target hole size must be a valid number greater than or equal to 0."));
                 return;
             }
             SetHoleFactorFromCalculator(holeSize, factor);
@@ -93,10 +96,9 @@ public sealed partial class CalibrationViewModel
             SetScalarFactorFromCalculator(key, factor);
         }
 
-        _pendingLargeChangeFingerprint = null;
-        StatusMessage = Loc.F("CalCalcApplied",
+        SetStatus(OperationStatusKind.Info, Loc.F("CalCalcApplied",
             "Updated {0} = {1:0.####} (unsaved; click Confirm to apply).",
-            SelectedCalcTarget.Label, factor);
+            SelectedCalcTarget.Label, factor));
     }
 
     private void SetScalarFactorFromCalculator(string key, double factor)
@@ -132,6 +134,7 @@ public sealed partial class CalibrationViewModel
             row.Factor = factor;
         }
         RefreshPreview();
+        RefreshUnsavedChanges();
     }
 
     private static bool TryParsePositive(string? text, out double value)

@@ -1,7 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
-using System.IO;
-using System.Text;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -54,6 +51,7 @@ public sealed class QualityBucketItem
     public string? ModelName { get; set; }
     public string Label { get; set; } = string.Empty;
     public string CountText { get; set; } = string.Empty;
+    public string DeltaText { get; set; } = string.Empty;
     public string YieldText { get; set; } = string.Empty;
     public string NgText { get; set; } = string.Empty;
     public GridLength BarWidth { get; set; } = new(1, GridUnitType.Star);
@@ -113,6 +111,9 @@ public sealed class AlertItemView
     public DateTime WindowEndExclusive { get; set; }
     public string DetailText { get; set; } = string.Empty;
     public string DispositionText { get; set; } = string.Empty;
+    public bool HasDisposition { get; set; }
+    public string HandledText { get; set; } = string.Empty;
+    public bool HasHandledText { get; set; }
     public bool IsCritical { get; set; }
     public bool IsWarning { get; set; }
     public bool IsOpen { get; set; }
@@ -128,14 +129,23 @@ public sealed class AlertItemView
 /// </summary>
 public partial class QualityStatsViewModel : ObservableObject, IDisposable
 {
+    public const double DefaultTargetYield = 95;
+    public const double DefaultTargetCpk = 1.33;
+    public const double MinTargetCpk = 1.0;
+    public const double MaxTargetCpk = 3.0;
+
     private readonly OnlineTestRepository _repo;
     private readonly QualityStatisticsService _service;
     private readonly QualityAlertService? _alertService;
     private readonly AuditLogger? _audit;
+    private readonly QualityTargetStore? _targetStore;
+    private readonly List<string> _modelNames = new();
     private QualitySummary? _summary;
     private IReadOnlyList<QualityAlert> _alerts = Array.Empty<QualityAlert>();
     private QualityAlertSummary _alertSummary = new(0, 0, 0, 0);
     private bool _ready;
+    private bool _suppressAutoRefresh;
+    private bool _restoringTargets;
     private Func<QualityDrilldownRequest, Task>? _drilldownRequested;
 
     /// <summary>由主窗口接入历史页；VM 只负责产出筛选条件，不直接依赖页面。</summary>
@@ -165,8 +175,9 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private QualityOption<QualityGroupBy>? _selectedGroup;
     [ObservableProperty] private QualityOption<string>? _selectedModel;
     [ObservableProperty] private QualityOption<string>? _selectedStandard;
-    [ObservableProperty] private double _targetYield = 95;
-    [ObservableProperty] private double _targetCpk = 1.33;
+    [ObservableProperty] private double _targetYield = DefaultTargetYield;
+    [ObservableProperty] private double _targetCpk = DefaultTargetCpk;
+    [ObservableProperty] private string _capabilityLegendText = string.Empty;
 
     /// <summary>
     /// 页内标签：0 总览 / 1 质量预警 / 2 过程能力 / 3 深入分析 / 4 专项分析。
@@ -177,6 +188,15 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _hasData;
     [ObservableProperty] private string _emptyHint = string.Empty;
+    [ObservableProperty] private string _emptyActionText = string.Empty;
+    [ObservableProperty] private string _bucketScaleHint = string.Empty;
+    [ObservableProperty] private string _comparisonButtonText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLastRefreshed))]
+    private string _lastRefreshedText = string.Empty;
+
+    public bool HasLastRefreshed => !string.IsNullOrEmpty(LastRefreshedText);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
@@ -228,7 +248,13 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _dataHealthWatch;
     [ObservableProperty] private bool _dataHealthCritical;
     [ObservableProperty] private string _comparisonNote = string.Empty;
-    [ObservableProperty] private bool _hasComparisons;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowComparisonPlaceholder))]
+    private bool _hasComparisons;
+
+    /// <summary>对比尚未计算且未在计算中：显示占位说明，避免卡片看起来是空的。</summary>
+    public bool ShowComparisonPlaceholder => !HasComparisons && !IsComparisonLoading;
 
     // ── 主动质量预警 ───────────────────────────────────────────────────────
     [ObservableProperty]
@@ -276,35 +302,83 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         AuditLogger? audit = null,
         QualityInsightService? insightService = null,
         QualityAdvancedAnalysisService? advancedService = null,
-        QualitySpcService? spcService = null)
+        QualitySpcService? spcService = null,
+        QualityTargetStore? targetStore = null)
     {
         _repo = repo;
         _service = service;
         _alertService = alertService;
         _audit = audit;
+        _targetStore = targetStore;
         Insights = insightService != null ? new QualityInsightsViewModel(insightService) : null;
         Advanced = advancedService != null ? new QualityAdvancedViewModel(advancedService) : null;
         Spc = spcService != null ? new QualitySpcViewModel(spcService) : null;
 
+        RestoreTargets();
+        RebuildCapabilityLegend();
         RebuildGroupOptions();
         SelectedGroup = GroupOptions.FirstOrDefault(x => x.Value == QualityGroupBy.Day) ?? GroupOptions.FirstOrDefault();
         RebuildStandardOptions();
+        RebuildAlertStatusOptions();
+        RefreshComparisonButtonText();
+        AlertEmptyHint = Loc.T("QaAlertEmptyHint", "Adjust the date range, or click Scan to run detection again.");
 
         App.LanguageChanged += OnLanguageChanged;
     }
 
-    /// <summary>首次进入页面时调用：载入机型列表并做第一次统计。</summary>
+    private DateTime? _lastRefreshedAt;
+
+    private void RefreshComparisonButtonText()
+        => ComparisonButtonText = IsComparisonLoading
+            ? Loc.T("BtnQueryComparisonBusy", "Calculating...")
+            : Loc.T("BtnQueryComparison", "Query comparison");
+
+    private void RefreshLastRefreshedText()
+        => LastRefreshedText = _lastRefreshedAt is { } at
+            ? Loc.F("QaLastRefreshed", "Updated {0:HH:mm:ss}", at)
+            : string.Empty;
+
+    /// <summary>加载已保存的目标基准；无保存值或读取失败时保持默认值。</summary>
+    private void RestoreTargets()
+    {
+        var saved = _targetStore?.Read();
+        if (saved is null) return;
+        _restoringTargets = true;
+        try
+        {
+            TargetYield = NormalizeTargetYield(saved.TargetYield);
+            TargetCpk = NormalizeTargetCpk(saved.TargetCpk);
+        }
+        finally
+        {
+            _restoringTargets = false;
+        }
+    }
+
+    private static double NormalizeTargetYield(double value)
+        => double.IsFinite(value) ? Math.Clamp(value, 0, 100) : DefaultTargetYield;
+
+    private static double NormalizeTargetCpk(double value)
+        => double.IsFinite(value) ? Math.Clamp(value, MinTargetCpk, MaxTargetCpk) : DefaultTargetCpk;
+
+    private void RebuildCapabilityLegend()
+    {
+        CapabilityLegendText = Loc.F(
+            "QaCapabilityLegend",
+            "Reference: Cpk ≥ {0:0.00} capable · ≥ 1.00 marginal · < 1.00 insufficient",
+            TargetCpk);
+    }
+
+    /// <summary>进入页面时调用：刷新机型列表并统计。重复进入保留当前机型筛选，只查询一次。</summary>
     public async Task ActivateAsync()
     {
+        string currentModel = SelectedModel?.Value ?? string.Empty;
         try
         {
             var models = await _repo.GetAllModelsAsync();
-            ModelOptions.Clear();
-            ModelOptions.Add(new QualityOption<string>(string.Empty, Loc.T("QaAllModels", "All models")));
-            foreach (var model in models.Select(x => x.ModelName).Distinct(StringComparer.OrdinalIgnoreCase))
-                ModelOptions.Add(new QualityOption<string>(model, model));
-
-            SelectedModel = ModelOptions.FirstOrDefault();
+            _modelNames.Clear();
+            _modelNames.AddRange(models.Select(x => x.ModelName).Distinct(StringComparer.OrdinalIgnoreCase));
+            RebuildModelOptions(currentModel);
         }
         catch (Exception ex)
         {
@@ -315,12 +389,43 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         await RefreshAsync();
     }
 
+    /// <summary>
+    /// 重建设备列表时保留用户当前选择的机型；期间抑制自动刷新，
+    /// 由调用方在列表就绪后统一刷新一次，避免改选项与显式刷新叠加成多次查询。
+    /// </summary>
+    private void RebuildModelOptions(string currentModel)
+    {
+        bool previous = _suppressAutoRefresh;
+        _suppressAutoRefresh = true;
+        try
+        {
+            ModelOptions.Clear();
+            ModelOptions.Add(new QualityOption<string>(string.Empty, Loc.T("QaAllModels", "All models")));
+            foreach (var model in _modelNames)
+                ModelOptions.Add(new QualityOption<string>(model, model));
+
+            SelectedModel = ModelOptions.FirstOrDefault(x =>
+                                string.Equals(x.Value, currentModel, StringComparison.OrdinalIgnoreCase))
+                            ?? ModelOptions.FirstOrDefault();
+        }
+        finally
+        {
+            _suppressAutoRefresh = previous;
+        }
+    }
+
     private void OnLanguageChanged(string language)
     {
         RebuildGroupOptions();
         RebuildStandardOptions();
+        if (ModelOptions.Count > 0) RebuildModelOptions(SelectedModel?.Value ?? string.Empty);
+        RebuildAlertStatusOptions();
+        RebuildCapabilityLegend();
+        RefreshComparisonButtonText();
+        RefreshLastRefreshedText();
         if (_summary != null) ApplySummary(_summary);
-        ApplyAlerts(_alerts, _alertSummary);
+        else RefreshEmptyActionText(null);
+        ApplyLocalizedAlerts();
         Insights?.RefreshLocalizedText();
         Advanced?.RefreshLocalizedText();
         Spc?.RefreshLocalizedText();
@@ -360,7 +465,8 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        // 新查询立即取消/作废旧查询：每层结果落地前校验版本，旧查询即使晚返回也不会覆盖新结果。
+        // 新查询立即取消防抖与旧查询：每层结果落地前校验版本，旧查询即使晚返回也不会覆盖新结果。
+        CancelDebounce();
         CancelRefresh();
         int version = ++_refreshVersion;
         var cts = new CancellationTokenSource();
@@ -370,6 +476,11 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         _currentQuery = query;
         _capabilityLoaded = false;
         _comparisonLoaded = false;
+        _capabilityTask = Task.CompletedTask;
+        _capabilityTaskVersion = -1;
+        _comparisonTask = Task.CompletedTask;
+        _comparisonTaskVersion = -1;
+        IsComparisonLoading = false;
         IsBusy = true;
         ErrorText = string.Empty;
 
@@ -381,29 +492,23 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
             ApplyOverview(overview);
             _appliedOverviewVersion = version;
 
-            // 第二层（趋势）、第三层（NG 原因/节拍）与数据健康并行加载，各自完成即刷新界面。
-            var trendTask = _service.GetQualityTrendAsync(query, ct: token);
-            var ngTask = _service.GetNgAnalysisAsync(query, ct: token);
-            var healthTask = _service.GetDataHealthAsync(query, ct: token);
-
-            var trend = await trendTask;
-            if (!IsCurrentRefresh(version)) return;
-            ApplyTrend(trend);
-
-            var ng = await ngTask;
-            if (!IsCurrentRefresh(version)) return;
-            ApplyNgAnalysis(ng);
-
-            var health = await healthTask;
-            if (!IsCurrentRefresh(version)) return;
-            ApplyDataHealthLayer(health);
-
-            // 主动预警：每次刷新顺带扫描当前区间；旧查询结果不得回写新查询界面。
-            await EvaluateAlertsAsync(
-                query, notify: false, ct: token, isCurrent: () => IsCurrentRefresh(version));
+            // 第二层（趋势）、第三层（NG 原因/节拍）与数据健康并行加载，各自完成即套用，
+            // 不再按固定顺序等待前面的层，慢查询不会挡住已完成的卡片。
+            var trendTask = ApplyWhenReadyAsync(_service.GetQualityTrendAsync(query, ct: token), version, ApplyTrend);
+            var ngTask = ApplyWhenReadyAsync(_service.GetNgAnalysisAsync(query, ct: token), version, ApplyNgAnalysis);
+            var healthTask = ApplyWhenReadyAsync(_service.GetDataHealthAsync(query, ct: token), version, ApplyDataHealthLayer);
+            await Task.WhenAll(trendTask, ngTask, healthTask);
             if (!IsCurrentRefresh(version)) return;
 
-            // 深入分析/专项分析/SPC 都是懒加载的：条件变化只标脏，用户停留在对应标签时才重新计算。
+            // 过程能力在基础层落地后后台预取（不与预警扫描互等）：
+            // 结论卡的能力提示与导出内容不再取决于用户是否打开过程能力页签。
+            _ = EnsureCapabilityAsync();
+
+            // 主动预警：每次刷新顺带扫描当前区间，后台执行不占住页面 busy 状态；
+            // 旧查询结果按版本丢弃，不会回写新查询界面。
+            _ = RunAlertScanAsync(version, query, token);
+
+            // 深入分析/专项分析/SPC 都是懒加载的：条件变化只作废并取消旧分析，用户停留在对应标签时才重新计算。
             Insights?.Invalidate(query);
             Advanced?.Invalidate(query);
             Spc?.Invalidate(query);
@@ -425,8 +530,19 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         finally
         {
             if (IsCurrentRefresh(version))
+            {
+                _lastRefreshedAt = DateTime.Now;
+                RefreshLastRefreshedText();
                 IsBusy = false;
+            }
         }
+    }
+
+    /// <summary>并行层完成即套用结果；查询已过期则静默丢弃。</summary>
+    private async Task ApplyWhenReadyAsync<T>(Task<T> task, int version, Action<T> apply)
+    {
+        var result = await task;
+        if (IsCurrentRefresh(version)) apply(result);
     }
 
     private QualityQuery BuildQuery() => new(
@@ -447,8 +563,45 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
             _ => 7
         };
 
-        ToDate = DateTime.Today;
-        FromDate = DateTime.Today.AddDays(-(days - 1));
+        // 预设同时改两个日期：抑制日期联动的防抖刷新，只保留末尾一次显式刷新。
+        bool previous = _suppressAutoRefresh;
+        _suppressAutoRefresh = true;
+        try
+        {
+            ToDate = DateTime.Today;
+            FromDate = DateTime.Today.AddDays(-(days - 1));
+        }
+        finally
+        {
+            _suppressAutoRefresh = previous;
+        }
+
         await RefreshAsync();
+    }
+
+    /// <summary>空态一键动作：有机型筛选时清除机型，否则把区间扩大到近 30 天。</summary>
+    [RelayCommand]
+    private async Task EmptyActionAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(SelectedModel?.Value))
+        {
+            var all = ModelOptions.FirstOrDefault(x => string.IsNullOrEmpty(x.Value));
+            if (all == null) return;
+            bool previous = _suppressAutoRefresh;
+            _suppressAutoRefresh = true;
+            try
+            {
+                SelectedModel = all;
+            }
+            finally
+            {
+                _suppressAutoRefresh = previous;
+            }
+
+            await RefreshAsync();
+            return;
+        }
+
+        await ApplyPresetAsync("30");
     }
 }

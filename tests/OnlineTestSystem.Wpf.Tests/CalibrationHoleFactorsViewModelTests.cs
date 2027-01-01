@@ -169,6 +169,56 @@ public class CalibrationHoleFactorsViewModelTests(WpfDispatcherFixture ui) : IDi
     });
 
     [Fact]
+    public Task Sort_Fill_And_UndoRemove_WorkOnFormWithoutTouchingSavedProfile() => _ui.RunAsync(async () =>
+    {
+        var (vm, repo) = BuildViewModel();
+        await vm.LoadAsync(220, 220);
+        string savedJson = (await repo.GetCalibrationProfileAsync()).HoleFactorsJson;
+
+        // 移除一行 → 可撤销，按原位置原值恢复
+        var row50 = vm.HoleFactors.Single(r => Math.Abs(r.HoleSizeMm - 50) < 1e-6);
+        double factor50 = row50.Factor;
+        int index50 = vm.HoleFactors.IndexOf(row50);
+        Assert.False(vm.CanUndoRemoveHoleFactor);
+        vm.RemoveHoleFactorCommand.Execute(row50);
+        Assert.True(vm.CanUndoRemoveHoleFactor);
+        Assert.DoesNotContain(vm.HoleFactors, r => Math.Abs(r.HoleSizeMm - 50) < 1e-6);
+
+        vm.UndoRemoveHoleFactorCommand.Execute(null);
+        Assert.False(vm.CanUndoRemoveHoleFactor);
+        var restored = vm.HoleFactors.Single(r => Math.Abs(r.HoleSizeMm - 50) < 1e-6);
+        Assert.Equal(factor50, restored.Factor, 6);
+        Assert.Equal(index50, vm.HoleFactors.IndexOf(restored));
+        Assert.Equal(OperationStatusKind.Info, vm.StatusKind);
+
+        // 改乱顺序后按孔径排序 → 升序
+        vm.HoleFactors[0].HoleSizeMm = 99;
+        vm.SortHoleFactorsCommand.Execute(null);
+        var sizes = vm.HoleFactors.Select(r => r.HoleSizeMm).ToList();
+        Assert.Equal(sizes.OrderBy(x => x).ToList(), sizes);
+
+        // 清空后放一个非标准孔径 99，再一键补全标准孔径：标准孔径全部出现（系数 1.0），99 保留
+        while (vm.HoleFactors.Count > 0)
+            vm.RemoveHoleFactorCommand.Execute(vm.HoleFactors[0]);
+        vm.AddHoleFactorCommand.Execute(null);
+        vm.HoleFactors[0].HoleSizeMm = 99;
+        vm.FillStandardHoleFactorsCommand.Execute(null);
+
+        foreach (double size in new[] { 50d, 40, 30, 23, 19, 16, 13, 10, 6.5, 0 })
+            Assert.Contains(vm.HoleFactors, r => Math.Abs(r.HoleSizeMm - size) < 1e-6 && Math.Abs(r.Factor - 1.0) < 1e-6);
+        Assert.Contains(vm.HoleFactors, r => Math.Abs(r.HoleSizeMm - 99) < 1e-6);
+        Assert.Equal(OperationStatusKind.Info, vm.StatusKind);
+
+        // 再次补全：不重复添加
+        int count = vm.HoleFactors.Count;
+        vm.FillStandardHoleFactorsCommand.Execute(null);
+        Assert.Equal(count, vm.HoleFactors.Count);
+
+        // 全程只改表单，不写库
+        Assert.Equal(savedJson, (await repo.GetCalibrationProfileAsync()).HoleFactorsJson);
+    });
+
+    [Fact]
     public Task RuntimeConfiguration_UsesCalibrationOfRecipeSelectedBox() => _ui.RunAsync(async () =>
     {
         Directory.CreateDirectory(_tempDir);

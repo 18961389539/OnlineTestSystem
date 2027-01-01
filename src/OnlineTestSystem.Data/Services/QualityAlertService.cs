@@ -17,7 +17,7 @@ namespace OnlineTestSystem.Data.Services;
 /// · 扫描使用轻量投影与增量窗口状态：正常新增一台只读取该条记录并更新受影响窗口，
 ///   状态失效（跨天/补存/删除归档/乱序/规则或缓存异常）时自动回退到全量重建。
 /// </summary>
-public sealed class QualityAlertService
+public class QualityAlertService
 {
     private readonly IDbContextFactory<AppDbContext> _factory;
     private readonly SpcStateStore? _configuredStateStore;
@@ -122,7 +122,7 @@ public sealed class QualityAlertService
     }
 
     /// <summary>构建某个机型 + 测量项的控制图，取该区间内最新规格版本的那一组记录。</summary>
-    public async Task<SpcChart?> BuildChartAsync(
+    public virtual async Task<SpcChart?> BuildChartAsync(
         string modelName,
         string itemKey,
         DateTime from,
@@ -167,7 +167,18 @@ public sealed class QualityAlertService
         QualityAlertQuery query,
         CancellationToken ct)
     {
-        IQueryable<QualityAlert> q = db.QualityAlerts.AsNoTracking();
+        return await Filter(db.QualityAlerts.AsNoTracking(), query)
+            .OrderBy(x => x.Status)
+            .ThenByDescending(x => x.Severity)
+            .ThenByDescending(x => x.DetectedAt)
+            .ThenByDescending(x => x.Id)
+            .Take(Math.Clamp(query.MaxRows, 1, 2000))
+            .ToListAsync(ct);
+    }
+
+    private static IQueryable<QualityAlert> Filter(IQueryable<QualityAlert> q, QualityAlertQuery? query)
+    {
+        if (query == null) return q;
 
         if (query.From.HasValue) q = q.Where(x => x.WindowEnd >= query.From.Value.Date);
         if (query.To.HasValue)
@@ -178,20 +189,21 @@ public sealed class QualityAlertService
         if (!string.IsNullOrWhiteSpace(query.ModelName)) q = q.Where(x => x.ModelName == query.ModelName);
         if (query.Status.HasValue) q = q.Where(x => x.Status == query.Status.Value);
         if (query.Severity.HasValue) q = q.Where(x => x.Severity == query.Severity.Value);
-
-        return await q
-            .OrderBy(x => x.Status)
-            .ThenByDescending(x => x.Severity)
-            .ThenByDescending(x => x.DetectedAt)
-            .ThenByDescending(x => x.Id)
-            .Take(Math.Clamp(query.MaxRows, 1, 2000))
-            .ToListAsync(ct);
+        return q;
     }
 
-    public async Task<QualityAlertSummary> GetSummaryAsync(CancellationToken ct = default)
+    /// <summary>全库预警概览计数（不限机型与时间段）。</summary>
+    public Task<QualityAlertSummary> GetSummaryAsync(CancellationToken ct = default)
+        => GetSummaryAsync(filter: null, ct);
+
+    /// <summary>
+    /// 按查询条件统计预警概览（与列表同一筛选口径，MaxRows 不参与计数）。
+    /// 质量页角标、页签计数与汇总文案应与当前列表使用同一范围，避免跨范围统计。
+    /// </summary>
+    public async Task<QualityAlertSummary> GetSummaryAsync(QualityAlertQuery? filter, CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        var rows = await db.QualityAlerts.AsNoTracking()
+        var rows = await Filter(db.QualityAlerts.AsNoTracking(), filter)
             .Select(x => new { x.Status, x.Severity })
             .ToListAsync(ct);
 

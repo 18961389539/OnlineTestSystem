@@ -11,6 +11,7 @@ public enum ShortcutScope
     Global,
     TestBench,
     ModelSettings,
+    Calibration,
     ModelStepTable,
     History,
     Quality,
@@ -41,6 +42,7 @@ public static class ShortcutIds
     public const string BarcodeClear = "barcode-clear";
     public const string StartTest = "test-start";
     public const string SaveRecipe = "recipe-save";
+    public const string SaveCalibration = "calibration-save";
     public const string FocusRecipeSearch = "recipe-search";
     public const string ClearRecipeSearch = "recipe-search-clear";
     public const string StepNextRow = "step-next-row";

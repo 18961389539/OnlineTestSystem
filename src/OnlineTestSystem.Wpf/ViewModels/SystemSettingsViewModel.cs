@@ -1,6 +1,9 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using System.IO.Ports;
+using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
@@ -17,8 +20,21 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
 {
     private enum StatusTone { Idle, Ok, Warn, Error }
 
+    /// <summary>一条系统设置校验问题：文案 + 界面落点分区 + 可选绑定属性名（供界面聚焦具体控件）。</summary>
+    public sealed record SystemSettingsValidationIssue(string Message, string SectionKey, string? Field = null);
+
+    private static readonly string[] IoChannelPropertyNames =
+    {
+        nameof(IoDcSupplyChannel), nameof(IoAcSupplyChannel), nameof(IoOpenCylinderChannel),
+        nameof(IoEtaCylinderChannel), nameof(IoEtaCylinder2Channel), nameof(IoEtaCylinder3Channel),
+        nameof(IoYellowLightChannel), nameof(IoGreenLightChannel), nameof(IoRedLightChannel),
+        nameof(IoBuzzerChannel), nameof(IoEmergencyStopChannel), nameof(IoLeftStartChannel),
+        nameof(IoRightStartChannel)
+    };
+
     private StatusTone _statusNoticeTone = StatusTone.Idle;
     private StatusTone _autoDetectTone = StatusTone.Idle;
+    private StatusTone _portTestTone = StatusTone.Idle;
     private readonly OnlineTestRepository _repo;
     private readonly HardwareManager? _hardware;
     private readonly SerialDeviceDetector _detector;
@@ -75,6 +91,76 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     [ObservableProperty] private int _ioEmergencyStopChannel = 1;
     [ObservableProperty] private int _ioLeftStartChannel = 2;
     [ObservableProperty] private int _ioRightStartChannel = 3;
+
+    // ── IO 通道映射的即时冲突提示（不依赖保存时才弹窗）────────────────────
+    [ObservableProperty] private string _ioChannelConflictMessage = string.Empty;
+
+    public bool HasIoChannelConflict => !string.IsNullOrWhiteSpace(IoChannelConflictMessage);
+
+    partial void OnIoChannelConflictMessageChanged(string value) => OnPropertyChanged(nameof(HasIoChannelConflict));
+
+    public bool IsIoDcSupplyConflict => AppearsMoreThanOnce(OutputChannelAssignments(), IoDcSupplyChannel);
+    public bool IsIoAcSupplyConflict => AppearsMoreThanOnce(OutputChannelAssignments(), IoAcSupplyChannel);
+    public bool IsIoOpenCylinderConflict => AppearsMoreThanOnce(OutputChannelAssignments(), IoOpenCylinderChannel);
+    public bool IsIoEtaCylinderConflict => AppearsMoreThanOnce(OutputChannelAssignments(), IoEtaCylinderChannel);
+    public bool IsIoEtaCylinder2Conflict => AppearsMoreThanOnce(OutputChannelAssignments(), IoEtaCylinder2Channel);
+    public bool IsIoEtaCylinder3Conflict => AppearsMoreThanOnce(OutputChannelAssignments(), IoEtaCylinder3Channel);
+    public bool IsIoYellowLightConflict => AppearsMoreThanOnce(OutputChannelAssignments(), IoYellowLightChannel);
+    public bool IsIoGreenLightConflict => AppearsMoreThanOnce(OutputChannelAssignments(), IoGreenLightChannel);
+    public bool IsIoRedLightConflict => AppearsMoreThanOnce(OutputChannelAssignments(), IoRedLightChannel);
+    public bool IsIoBuzzerConflict => AppearsMoreThanOnce(OutputChannelAssignments(), IoBuzzerChannel);
+    public bool IsIoEmergencyStopConflict => AppearsMoreThanOnce(InputChannelAssignments(), IoEmergencyStopChannel);
+    public bool IsIoLeftStartConflict => AppearsMoreThanOnce(InputChannelAssignments(), IoLeftStartChannel);
+    public bool IsIoRightStartConflict => AppearsMoreThanOnce(InputChannelAssignments(), IoRightStartChannel);
+
+    private static readonly string[] IoConflictFlagPropertyNames =
+    {
+        nameof(IsIoDcSupplyConflict), nameof(IsIoAcSupplyConflict), nameof(IsIoOpenCylinderConflict),
+        nameof(IsIoEtaCylinderConflict), nameof(IsIoEtaCylinder2Conflict), nameof(IsIoEtaCylinder3Conflict),
+        nameof(IsIoYellowLightConflict), nameof(IsIoGreenLightConflict), nameof(IsIoRedLightConflict),
+        nameof(IsIoBuzzerConflict), nameof(IsIoEmergencyStopConflict), nameof(IsIoLeftStartConflict),
+        nameof(IsIoRightStartConflict)
+    };
+
+    private static bool AppearsMoreThanOnce((string Field, int Channel)[] assignments, int channel)
+    {
+        bool seen = false;
+        foreach (var (_, value) in assignments)
+        {
+            if (value != channel) continue;
+            if (seen) return true;
+            seen = true;
+        }
+        return false;
+    }
+
+    private void RefreshIoConflictState()
+    {
+        IoChannelConflictMessage = FindIoChannelIssue()?.Message ?? string.Empty;
+        foreach (var name in IoConflictFlagPropertyNames)
+            OnPropertyChanged(name);
+    }
+
+    [RelayCommand]
+    private void ResetIoChannelMapping()
+    {
+        var defaults = IoChannelMapping.Default;
+        IoDcSupplyChannel = defaults.DcSupply;
+        IoAcSupplyChannel = defaults.AcSupply;
+        IoOpenCylinderChannel = defaults.OpenCylinder;
+        IoEtaCylinderChannel = defaults.EtaCylinder;
+        IoEtaCylinder2Channel = defaults.EtaCylinder2;
+        IoEtaCylinder3Channel = defaults.EtaCylinder3;
+        IoYellowLightChannel = defaults.YellowLight;
+        IoGreenLightChannel = defaults.GreenLight;
+        IoRedLightChannel = defaults.RedLight;
+        IoBuzzerChannel = defaults.Buzzer;
+        IoEmergencyStopChannel = defaults.EmergencyStop;
+        IoLeftStartChannel = defaults.LeftStart;
+        IoRightStartChannel = defaults.RightStart;
+        RefreshIoConflictState();
+    }
+
     /// <summary>0 = Modbus RTU，1 = SCPI（对应界面下拉项顺序）。</summary>
     [ObservableProperty] private int _powerSupplyProtocolIndex;
     [ObservableProperty] private string _selectedLanguage = "zh-CN";
@@ -103,6 +189,154 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
 
     partial void OnIsResultSoundEnabledChanged(bool value) => App.SetResultSoundEnabled(value);
 
+    // ── 报告 Logo 预览与校验（路径来自文本框或文件选择框）──────────────────
+    [ObservableProperty] private ImageSource? _reportLogoPreview;
+    [ObservableProperty] private string _reportLogoStatus = string.Empty;
+    [ObservableProperty] private Brush _reportLogoStatusBrush = Brushes.Gray;
+
+    public bool HasReportLogoPreview => ReportLogoPreview != null;
+    public bool HasReportLogoStatus => !string.IsNullOrWhiteSpace(ReportLogoStatus);
+    partial void OnReportLogoPreviewChanged(ImageSource? value) => OnPropertyChanged(nameof(HasReportLogoPreview));
+    partial void OnReportLogoStatusChanged(string value) => OnPropertyChanged(nameof(HasReportLogoStatus));
+    partial void OnReportLogoPathChanged(string value) => RefreshReportLogoPreview();
+
+    [RelayCommand]
+    private void ClearReportLogo() => ReportLogoPath = string.Empty;
+
+    private void RefreshReportLogoPreview()
+    {
+        string path = (ReportLogoPath ?? string.Empty).Trim();
+        ReportLogoPreview = null;
+        if (path.Length == 0)
+        {
+            ReportLogoStatus = string.Empty;
+            return;
+        }
+
+        string extension = Path.GetExtension(path).ToLowerInvariant();
+        if (extension is not (".png" or ".jpg" or ".jpeg" or ".bmp"))
+        {
+            ReportLogoStatus = Loc.T("ValReportLogoFormat", "仅支持 PNG/JPG/BMP 图片。");
+            ReportLogoStatusBrush = ErrorBrush;
+            return;
+        }
+        if (!File.Exists(path))
+        {
+            ReportLogoStatus = Loc.T("ValReportLogoMissing", "报告 Logo 文件不存在。");
+            ReportLogoStatusBrush = ErrorBrush;
+            return;
+        }
+
+        try
+        {
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+            bitmap.DecodePixelWidth = 180;
+            bitmap.UriSource = new Uri(path, UriKind.Absolute);
+            bitmap.EndInit();
+            bitmap.Freeze();
+            ReportLogoPreview = bitmap;
+            ReportLogoStatus = Loc.F("MsgReportLogoOk", "已选择：{0}", Path.GetFileName(path));
+            ReportLogoStatusBrush = OkBrush;
+        }
+        catch
+        {
+            ReportLogoStatus = Loc.T("ValReportLogoUnreadable", "无法读取该图片文件。");
+            ReportLogoStatusBrush = ErrorBrush;
+        }
+    }
+
+    // ── 自动探测回填后的每台设备识别摘要 ──────────────────────────────────
+    [ObservableProperty] private string _ioDetectedInfo = string.Empty;
+    [ObservableProperty] private string _electricDetectedInfo = string.Empty;
+    [ObservableProperty] private string _pressureDetectedInfo = string.Empty;
+    [ObservableProperty] private string _tempHumiDetectedInfo = string.Empty;
+    [ObservableProperty] private string _powerSupplyDetectedInfo = string.Empty;
+    [ObservableProperty] private string _acPowerSourceDetectedInfo = string.Empty;
+
+    public bool HasIoDetectedInfo => !string.IsNullOrWhiteSpace(IoDetectedInfo);
+    public bool HasElectricDetectedInfo => !string.IsNullOrWhiteSpace(ElectricDetectedInfo);
+    public bool HasPressureDetectedInfo => !string.IsNullOrWhiteSpace(PressureDetectedInfo);
+    public bool HasTempHumiDetectedInfo => !string.IsNullOrWhiteSpace(TempHumiDetectedInfo);
+    public bool HasPowerSupplyDetectedInfo => !string.IsNullOrWhiteSpace(PowerSupplyDetectedInfo);
+    public bool HasAcPowerSourceDetectedInfo => !string.IsNullOrWhiteSpace(AcPowerSourceDetectedInfo);
+    partial void OnIoDetectedInfoChanged(string value) => OnPropertyChanged(nameof(HasIoDetectedInfo));
+    partial void OnElectricDetectedInfoChanged(string value) => OnPropertyChanged(nameof(HasElectricDetectedInfo));
+    partial void OnPressureDetectedInfoChanged(string value) => OnPropertyChanged(nameof(HasPressureDetectedInfo));
+    partial void OnTempHumiDetectedInfoChanged(string value) => OnPropertyChanged(nameof(HasTempHumiDetectedInfo));
+    partial void OnPowerSupplyDetectedInfoChanged(string value) => OnPropertyChanged(nameof(HasPowerSupplyDetectedInfo));
+    partial void OnAcPowerSourceDetectedInfoChanged(string value) => OnPropertyChanged(nameof(HasAcPowerSourceDetectedInfo));
+
+    private void ClearDetectedDeviceInfo()
+    {
+        IoDetectedInfo = string.Empty;
+        ElectricDetectedInfo = string.Empty;
+        PressureDetectedInfo = string.Empty;
+        TempHumiDetectedInfo = string.Empty;
+        PowerSupplyDetectedInfo = string.Empty;
+        AcPowerSourceDetectedInfo = string.Empty;
+    }
+
+    // ── 串口连通测试（只读打开后立即关闭，不切换输出/仪表状态）──────────
+    [ObservableProperty] private bool _isTestingPorts;
+    [ObservableProperty] private string _portTestSummary = string.Empty;
+    [ObservableProperty] private Brush _portTestSummaryBrush = Brushes.Gray;
+    [ObservableProperty] private string _lastPortScanText = string.Empty;
+
+    public bool HasPortTestSummary => !string.IsNullOrWhiteSpace(PortTestSummary);
+    partial void OnPortTestSummaryChanged(string value) => OnPropertyChanged(nameof(HasPortTestSummary));
+    partial void OnIsTestingPortsChanged(bool value) => NotifyPortBusyStateChanged();
+    partial void OnIsAutoDetectingChanged(bool value) => NotifyPortBusyStateChanged();
+    partial void OnUseMockHardwareChanged(bool value) => NotifyPortBusyStateChanged();
+    partial void OnEnableTempHumiSensorChanged(bool value) => OnPropertyChanged(nameof(CanEditTempHumiPort));
+    partial void OnEnablePowerSupplyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanEditPowerSupplyPort));
+        OnPropertyChanged(nameof(CanEditPowerSupplyProtocol));
+    }
+    partial void OnEnableAcPowerSourceChanged(bool value) => OnPropertyChanged(nameof(CanEditAcPowerSourcePort));
+
+    public bool IsPortBusy => IsAutoDetecting || IsTestingPorts;
+    public bool CanEditPorts => !IsPortBusy;
+    public bool CanAutoDetectPorts => !UseMockHardware && !IsPortBusy;
+    public bool CanRefreshPorts => !UseMockHardware && !IsPortBusy;
+    public bool CanTestPorts => !UseMockHardware && !IsPortBusy;
+    public bool CanEditTempHumiPort => EnableTempHumiSensor && CanEditPorts;
+    public bool CanEditPowerSupplyPort => EnablePowerSupply && CanEditPorts;
+    public bool CanEditAcPowerSourcePort => EnableAcPowerSource && CanEditPorts;
+    public bool CanEditPowerSupplyProtocol => EnablePowerSupply && CanEditPorts;
+    public bool CanSaveSettings => IsDirty && !IsPortBusy;
+    public bool CanDiscardSettings => IsDirty && !IsPortBusy;
+
+    private void NotifyPortBusyStateChanged()
+    {
+        OnPropertyChanged(nameof(IsPortBusy));
+        OnPropertyChanged(nameof(CanEditPorts));
+        OnPropertyChanged(nameof(CanAutoDetectPorts));
+        OnPropertyChanged(nameof(CanRefreshPorts));
+        OnPropertyChanged(nameof(CanTestPorts));
+        OnPropertyChanged(nameof(CanEditTempHumiPort));
+        OnPropertyChanged(nameof(CanEditPowerSupplyPort));
+        OnPropertyChanged(nameof(CanEditAcPowerSourcePort));
+        OnPropertyChanged(nameof(CanEditPowerSupplyProtocol));
+        OnPropertyChanged(nameof(CanSaveSettings));
+        OnPropertyChanged(nameof(CanDiscardSettings));
+    }
+
+    private void SetPortTestSummary(string text, StatusTone tone)
+    {
+        PortTestSummary = text;
+        _portTestTone = tone;
+        PortTestSummaryBrush = ToneBrush(tone);
+    }
+
+    private void ClearPortTestSummary()
+    {
+        if (PortTestSummary.Length > 0) PortTestSummary = string.Empty;
+    }
+
     [ObservableProperty] private string _statusNotice = string.Empty;
     [ObservableProperty] private Brush _statusNoticeBrush = Brushes.Gray;
     [ObservableProperty] private PortStatus _com4I4DStatus = new(string.Empty, Brushes.Gray);
@@ -113,9 +347,7 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     [ObservableProperty] private PortStatus _comAcPowerSourceStatus = new(string.Empty, Brushes.Gray);
     [ObservableProperty] private string _portValidationMessage = string.Empty;
     [ObservableProperty] private Brush _portValidationBrush = Brushes.Gray;
-    [ObservableProperty] private string _connectionSummary = string.Empty;
     [ObservableProperty] private string _connectionErrorTip = string.Empty;
-    [ObservableProperty] private Brush _connectionSummaryBrush = Brushes.Gray;
     [ObservableProperty] private bool _isAutoDetecting;
     [ObservableProperty] private string _autoDetectSummary = string.Empty;
     [ObservableProperty] private Brush _autoDetectSummaryBrush = Brushes.Gray;
@@ -138,6 +370,110 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
 
     public bool IsDirty { get; private set; }
 
+    /// <summary>配置包导入/导出要求先把当前修改保存或放弃，避免导入后被静默覆盖、导出到旧值。</summary>
+    public bool CanEditConfigPackage => !IsDirty;
+
+    /// <summary>最近一次保存校验失败的问题（含分区与字段），成功后清空。</summary>
+    public SystemSettingsValidationIssue? LastValidationIssue { get; private set; }
+
+    /// <summary>用户可编辑字段的快照：IsDirty 由当前值与已保存快照比较得出，改回原值后自动恢复干净。</summary>
+    private sealed record SettingsSnapshot(
+        bool UseMockHardware,
+        string Com4I4D, string ComZWD415, string Com218A, string ComDwsp, string ComPowerSupply, string ComAcPowerSource,
+        bool EnableTempHumiSensor, bool EnablePowerSupply, bool EnableAcPowerSource,
+        bool EnableStandbyProductDetection, bool EnableRpmSensor, string ComRpm,
+        double TestVoltage, double VoltageDifferenceLimitV, double DcVoltageCompensation, int DcVoltageDecimalPlaces,
+        int EnvironmentPolicyIndex, int PowerSupplyProtocolIndex,
+        int IoDcSupplyChannel, int IoAcSupplyChannel, int IoOpenCylinderChannel, int IoEtaCylinderChannel,
+        int IoEtaCylinder2Channel, int IoEtaCylinder3Channel, int IoYellowLightChannel, int IoGreenLightChannel,
+        int IoRedLightChannel, int IoBuzzerChannel, int IoEmergencyStopChannel, int IoLeftStartChannel, int IoRightStartChannel,
+        string SelectedLanguage, string LabelPrinterName,
+        string ReportCompanyName, string ReportCompanyAddress, string ReportCompanyContact, string ReportLogoPath,
+        string ReportDeviceCode, string ReportStationCode, string ReportLineCode,
+        string ReportIoModel, string ReportIoSerialNumber,
+        string ReportPowerMeterModel, string ReportPowerMeterSerialNumber,
+        string ReportPressureMeterModel, string ReportPressureMeterSerialNumber,
+        string ReportTempHumiModel, string ReportTempHumiSerialNumber,
+        string ReportStandardVersion, string ReportMethodNumber, string ReportNoPrefix);
+
+    private SettingsSnapshot? _savedSnapshot;
+
+    private SettingsSnapshot CaptureSnapshot() => new(
+        UseMockHardware,
+        Com4I4D, ComZWD415, Com218A, ComDwsp, ComPowerSupply, ComAcPowerSource,
+        EnableTempHumiSensor, EnablePowerSupply, EnableAcPowerSource,
+        EnableStandbyProductDetection, EnableRpmSensor, ComRpm,
+        TestVoltage, VoltageDifferenceLimitV, DcVoltageCompensation, DcVoltageDecimalPlaces,
+        EnvironmentPolicyIndex, PowerSupplyProtocolIndex,
+        IoDcSupplyChannel, IoAcSupplyChannel, IoOpenCylinderChannel, IoEtaCylinderChannel,
+        IoEtaCylinder2Channel, IoEtaCylinder3Channel, IoYellowLightChannel, IoGreenLightChannel,
+        IoRedLightChannel, IoBuzzerChannel, IoEmergencyStopChannel, IoLeftStartChannel, IoRightStartChannel,
+        SelectedLanguage, LabelPrinterName,
+        ReportCompanyName, ReportCompanyAddress, ReportCompanyContact, ReportLogoPath,
+        ReportDeviceCode, ReportStationCode, ReportLineCode,
+        ReportIoModel, ReportIoSerialNumber,
+        ReportPowerMeterModel, ReportPowerMeterSerialNumber,
+        ReportPressureMeterModel, ReportPressureMeterSerialNumber,
+        ReportTempHumiModel, ReportTempHumiSerialNumber,
+        ReportStandardVersion, ReportMethodNumber, ReportNoPrefix);
+
+    /// <summary>右栏“待确认的高风险变更”提示：随编辑实时对比已保存快照，无需等点保存才发现。</summary>
+    [ObservableProperty] private string _pendingHighRiskText = string.Empty;
+
+    public bool HasPendingHighRiskChanges => !string.IsNullOrWhiteSpace(PendingHighRiskText);
+    partial void OnPendingHighRiskTextChanged(string value) => OnPropertyChanged(nameof(HasPendingHighRiskChanges));
+
+    private void RefreshPendingHighRiskState()
+    {
+        if (_savedSnapshot == null)
+        {
+            if (PendingHighRiskText.Length > 0) PendingHighRiskText = string.Empty;
+            return;
+        }
+        var changes = DescribeHighRiskChanges(
+            _savedSnapshot.UseMockHardware, _savedSnapshot.TestVoltage, _savedSnapshot.EnableStandbyProductDetection);
+        PendingHighRiskText = string.Join("\n", changes.Select(change => "· " + change));
+    }
+
+    private List<string> DescribeHighRiskChanges(bool savedMock, double savedTestVoltage, bool savedStandby)
+    {
+        var changes = new List<string>();
+        if (savedMock != UseMockHardware)
+        {
+            changes.Add(UseMockHardware
+                ? Loc.T("MsgHighRiskMockOn", "切换到 Mock 模拟运行：不访问物理串口，测试结果不保存。")
+                : Loc.T("MsgHighRiskMockOff", "关闭 Mock 切换到实机运行：返回测试台后按实机重新连接设备。"));
+        }
+        if (Math.Abs(savedTestVoltage - TestVoltage) > 1e-9)
+        {
+            changes.Add(Loc.F("MsgHighRiskTestVoltage", "全局试验电压：{0:0.###} V → {1:0.###} V", savedTestVoltage, TestVoltage));
+        }
+        if (savedStandby != EnableStandbyProductDetection)
+        {
+            changes.Add(EnableStandbyProductDetection
+                ? Loc.T("MsgHighRiskStandbyOn", "开启待机产品接入检测自动开测：待机将闭合供电继电器并保持程控电源输出，检测到产品接入后自动开测。")
+                : Loc.T("MsgHighRiskStandbyOff", "关闭待机产品接入检测自动开测：待机将断开供电继电器输出。"));
+        }
+        return changes;
+    }
+
+    private void RefreshDirtyState()
+    {
+        if (_isLoading || _savedSnapshot == null) return;
+        SetDirty(!CaptureSnapshot().Equals(_savedSnapshot));
+        RefreshPendingHighRiskState();
+    }
+
+    private void SetDirty(bool dirty)
+    {
+        if (IsDirty == dirty) return;
+        IsDirty = dirty;
+        OnPropertyChanged(nameof(IsDirty));
+        OnPropertyChanged(nameof(CanEditConfigPackage));
+        OnPropertyChanged(nameof(CanSaveSettings));
+        OnPropertyChanged(nameof(CanDiscardSettings));
+    }
+
     public SystemSettingsViewModel(
         OnlineTestRepository repo,
         HardwareManager? hardware = null,
@@ -158,8 +494,9 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             if (e.PropertyName is nameof(Com4I4D) or nameof(ComZWD415) or nameof(Com218A)
                 or nameof(ComDwsp) or nameof(ComPowerSupply) or nameof(ComAcPowerSource)
                 or nameof(EnableTempHumiSensor) or nameof(EnablePowerSupply) or nameof(EnableAcPowerSource)
-                or nameof(UseMockHardware))
+                or nameof(UseMockHardware) or nameof(PowerSupplyProtocolIndex))
             {
+                ClearPortTestSummary();
                 RefreshPortDiagnostics();
             }
             else if (e.PropertyName is nameof(SelectedLanguage) or nameof(LabelPrinterName))
@@ -167,25 +504,15 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
                 RefreshOverviewMetadata();
             }
 
-            if (!_isLoading && e.PropertyName is not (
-                nameof(StatusNotice) or nameof(StatusNoticeBrush) or
-                nameof(PortValidationMessage) or nameof(PortValidationBrush) or
-                nameof(ConnectionSummary) or nameof(ConnectionErrorTip) or nameof(ConnectionSummaryBrush) or
-                nameof(Com4I4DStatus) or nameof(ComZWD415Status) or nameof(Com218AStatus) or nameof(ComDwspStatus)
-                or nameof(ComPowerSupplyStatus) or nameof(ComAcPowerSourceStatus) or
-                nameof(SelectedCategoryIndex) or nameof(DetectedPortsSummary) or
-                nameof(PortOverviewState) or nameof(OverviewBadgeText) or
-                nameof(ReadyDevicesFractionText) or nameof(ReadyDevicesRatio) or
-                nameof(HasDevicesIssue) or nameof(HasPortValidationMessage) or
-                nameof(CurrentModeText) or nameof(CurrentLanguageText) or
-                nameof(CurrentThemeText) or nameof(CurrentPrinterText) or
-                nameof(IsAutoDetecting) or nameof(AutoDetectSummary) or nameof(HasAutoDetectSummary)
-                or nameof(AutoDetectSummaryBrush) or
-                nameof(IsResultSoundEnabled) or nameof(IsDirty)))
+            if (e.PropertyName != null && Array.IndexOf(IoChannelPropertyNames, e.PropertyName) >= 0)
             {
-                IsDirty = true;
-                OnPropertyChanged(nameof(IsDirty));
+                RefreshIoConflictState();
             }
+
+            if (e.PropertyName is nameof(EnvironmentPolicyIndex) or nameof(UseMockHardware))
+                OnPropertyChanged(nameof(EnvironmentPolicySummary));
+
+            RefreshDirtyState();
         };
     }
 
@@ -263,13 +590,19 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             RefreshDetectedPorts();
             RefreshPrinters();
             RefreshPortDiagnostics();
+            RefreshIoConflictState();
+            RefreshReportLogoPreview();
+            ClearPortTestSummary();
+            ClearDetectedDeviceInfo();
+            LastValidationIssue = null;
             var detected = _hardware?.LastAutoDetectSummary;
             if (!string.IsNullOrWhiteSpace(detected))
             {
                 SetAutoDetectSummary(Loc.F("MsgRuntimeAutoDetected", "Effective auto-detected parameters: {0}", detected), StatusTone.Ok);
             }
-            IsDirty = false;
-            OnPropertyChanged(nameof(IsDirty));
+            _savedSnapshot = CaptureSnapshot();
+            SetDirty(false);
+            RefreshPendingHighRiskState();
         }
         finally
         {
@@ -277,52 +610,119 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         }
     }
 
+    /// <summary>
+    /// 页面每次进入时调用：没有未保存修改就重新读取数据库（含端口扫描），
+    /// 有未保存修改时保留表单，只静默重扫当前系统串口。
+    /// </summary>
+    public async Task RefreshOnActivatedAsync()
+    {
+        if (IsDirty)
+        {
+            RefreshPortScanSilently();
+            return;
+        }
+        await LoadAsync();
+    }
+
+    /// <summary>不重载设置，只重扫系统串口并刷新诊断；窗口重新激活时调用，不影响未保存修改。</summary>
+    public void RefreshPortScanSilently()
+    {
+        if (IsPortBusy) return;
+        RefreshDetectedPorts();
+        RefreshPortDiagnostics();
+    }
+
     public async Task DiscardChangesAsync() => await LoadAsync();
 
-    public bool ValidatePortSettings(out string error)
+    /// <summary>
+    /// 全量校验：返回第一条阻断保存的问题（含分区与字段），编辑页保存与离开/关闭拦截共用同一入口，
+    /// 保证任何入口失败时都能把用户送回出错设置项。
+    /// </summary>
+    public SystemSettingsValidationIssue? ValidateAll()
+        => FindIoChannelIssue() ?? FindVoltageIssue() ?? FindReportLogoIssue() ?? FindPortIssue();
+
+    private SystemSettingsValidationIssue? FindReportLogoIssue()
     {
-        if (UseMockHardware)
+        string path = (ReportLogoPath ?? string.Empty).Trim();
+        if (path.Length == 0) return null;
+        string extension = Path.GetExtension(path).ToLowerInvariant();
+        if (extension is not (".png" or ".jpg" or ".jpeg" or ".bmp"))
         {
-            error = string.Empty;
-            return true;
+            return new SystemSettingsValidationIssue(
+                Loc.T("ValReportLogoFormat", "仅支持 PNG/JPG/BMP 图片。"),
+                SectionKeys.SystemReport, nameof(ReportLogoPath));
         }
+        if (!File.Exists(path))
+        {
+            return new SystemSettingsValidationIssue(
+                Loc.T("ValReportLogoMissing", "报告 Logo 文件不存在。"),
+                SectionKeys.SystemReport, nameof(ReportLogoPath));
+        }
+        return null;
+    }
+
+    private SystemSettingsValidationIssue? FindPortIssue()
+    {
+        if (UseMockHardware) return null;
 
         var bad = CheckPorts().FirstOrDefault(c => c.State is "Empty" or "Invalid" or "Duplicate");
-        if (bad == null)
-        {
-            error = string.Empty;
-            return true;
-        }
+        if (bad == null) return null;
 
-        error = bad.State switch
+        string message = bad.State switch
         {
             "Empty" => Loc.F("ValPortEmpty", "{0}: serial port is not configured.", bad.Device),
             "Invalid" => Loc.F("ValPortInvalid", "{0}: invalid port name '{1}'.", bad.Device, bad.Port),
             _ => Loc.F("ValPortDuplicate", "{0}: port '{1}' is already used by {2}.", bad.Device, bad.Port, bad.Detail ?? string.Empty)
         };
-        return false;
+        return new SystemSettingsValidationIssue(message, SectionKeys.SystemPorts, PortFieldForDevice(bad.Device));
+    }
+
+    private static string? PortFieldForDevice(string device) => device switch
+    {
+        "4I4D" => nameof(Com4I4D),
+        "ZWD415" => nameof(ComZWD415),
+        "218A" => nameof(Com218A),
+        "BDSWL" => nameof(ComDwsp),
+        "PSU" => nameof(ComPowerSupply),
+        "HEC-1110" => nameof(ComAcPowerSource),
+        _ => null
+    };
+
+    public bool ValidatePortSettings(out string error)
+    {
+        var issue = FindPortIssue();
+        error = issue?.Message ?? string.Empty;
+        return issue == null;
+    }
+
+    /// <summary>
+    /// 保存前的高风险差异摘要（Mock 切换、全局试验电压、待机自动开测）。
+    /// 页面保存与离开/关闭时的保存共用，由界面弹确认框；无差异返回空列表。
+    /// </summary>
+    public async Task<IReadOnlyList<string>> GetHighRiskChangesAsync()
+    {
+        var saved = await _repo.GetRuntimeSettingsAsync();
+        return DescribeHighRiskChanges(saved.UseMockHardware, saved.TestVoltage, saved.EnableStandbyProductDetection);
     }
 
     [RelayCommand]
     public async Task<bool> SaveAsync()
     {
-        if (!ValidateIoChannelMapping(out var ioError))
+        if (_savedSnapshot != null && !IsDirty)
         {
-            ShowValidationNotice(ioError);
-            return false;
+            LastValidationIssue = null;
+            SetStatusNotice(Loc.T("MsgNoSettingsChanges", "没有需要保存的修改。"));
+            return true;
         }
 
-        if (!ValidateVoltageSettings(out var voltageError))
+        var issue = ValidateAll();
+        if (issue != null)
         {
-            ShowValidationNotice(voltageError);
+            LastValidationIssue = issue;
+            ShowValidationNotice(issue.Message);
             return false;
         }
-
-        if (!ValidatePortSettings(out var portError))
-        {
-            ShowValidationNotice(portError);
-            return false;
-        }
+        LastValidationIssue = null;
 
         var before = await _repo.GetRuntimeSettingsAsync();
         var current = await _repo.GetRuntimeSettingsAsync();
@@ -331,8 +731,14 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
 
         try
         {
-            await _repo.SaveRuntimeSettingsWithAuditAsync(current, audit);
-            await SaveReportProfileAsync();
+            // 运行设置与报告站配置同事务提交：任一步失败整体回滚，避免"提示保存失败但一半已写入"。
+            ReportStationProfile? profile = null;
+            if (_reportService != null)
+            {
+                profile = await _reportService.GetStationProfileAsync();
+                ApplyReportFieldsTo(profile);
+            }
+            await _repo.SaveRuntimeSettingsAndStationProfileWithAuditAsync(current, profile, audit);
         }
         catch (Exception ex)
         {
@@ -341,8 +747,9 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             return false;
         }
 
-        IsDirty = false;
-        OnPropertyChanged(nameof(IsDirty));
+        _savedSnapshot = CaptureSnapshot();
+        SetDirty(false);
+        RefreshPendingHighRiskState();
         SetStatusNotice(Loc.T("MsgSystemSettingsSaved", "System settings saved."));
 
         if (_audit != null && audit != null)
@@ -352,11 +759,8 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
 
     public void ShowValidationNotice(string message) => SetStatusNotice(message, isError: true);
 
-    /// <summary>报告抬头是独立表；与运行设置一起保存，避免用户点一次保存只生效一半。</summary>
-    private async Task SaveReportProfileAsync()
+    private void ApplyReportFieldsTo(ReportStationProfile profile)
     {
-        if (_reportService == null) return;
-        var profile = await _reportService.GetStationProfileAsync();
         profile.CompanyName = ReportCompanyName.Trim();
         profile.CompanyAddress = ReportCompanyAddress.Trim();
         profile.CompanyContact = ReportCompanyContact.Trim();
@@ -375,7 +779,6 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         profile.StandardVersion = ReportStandardVersion.Trim();
         profile.MethodNumber = ReportMethodNumber.Trim();
         profile.ReportNoPrefix = ReportNoPrefix.Trim();
-        await _reportService.SaveStationProfileAsync(profile);
     }
 
     private IoChannelMapping BuildIoChannelMapping() => new()
@@ -398,45 +801,97 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     /// <summary>旧版全局电压口径校验：试验电压 > 0、阈值非负、直流补偿有限、小数位 0~6。</summary>
     public bool ValidateVoltageSettings(out string error)
     {
+        var issue = FindVoltageIssue();
+        error = issue?.Message ?? string.Empty;
+        return issue == null;
+    }
+
+    private SystemSettingsValidationIssue? FindVoltageIssue()
+    {
         if (!double.IsFinite(TestVoltage) || TestVoltage <= 0)
         {
-            error = Loc.T("ValTestVoltage", "Test voltage must be greater than 0 V.");
-            return false;
+            return new SystemSettingsValidationIssue(
+                Loc.T("ValTestVoltage", "Test voltage must be greater than 0 V."),
+                SectionKeys.SystemVoltage, nameof(TestVoltage));
         }
         if (!double.IsFinite(VoltageDifferenceLimitV) || VoltageDifferenceLimitV < 0)
         {
-            error = Loc.T("ValVoltageDifferenceLimit", "Voltage difference limit must not be negative.");
-            return false;
+            return new SystemSettingsValidationIssue(
+                Loc.T("ValVoltageDifferenceLimit", "Voltage difference limit must not be negative."),
+                SectionKeys.SystemVoltage, nameof(VoltageDifferenceLimitV));
         }
         if (!double.IsFinite(DcVoltageCompensation))
         {
-            error = Loc.T("ValDcVoltageCompensation", "DC voltage compensation must be a valid number.");
-            return false;
+            return new SystemSettingsValidationIssue(
+                Loc.T("ValDcVoltageCompensation", "DC voltage compensation must be a valid number."),
+                SectionKeys.SystemVoltage, nameof(DcVoltageCompensation));
         }
         if (DcVoltageDecimalPlaces is < 0 or > 6)
         {
-            error = Loc.T("ValDcVoltageDecimalPlaces", "DC decimal places must be between 0 and 6.");
-            return false;
+            return new SystemSettingsValidationIssue(
+                Loc.T("ValDcVoltageDecimalPlaces", "DC decimal places must be between 0 and 6."),
+                SectionKeys.SystemVoltage, nameof(DcVoltageDecimalPlaces));
         }
-        error = string.Empty;
-        return true;
+        return null;
     }
 
-    private bool ValidateIoChannelMapping(out string error)
+    public bool ValidateIoChannelMapping(out string error)
+    {
+        var issue = FindIoChannelIssue();
+        error = issue?.Message ?? string.Empty;
+        return issue == null;
+    }
+
+    private SystemSettingsValidationIssue? FindIoChannelIssue()
     {
         var map = BuildIoChannelMapping();
         if (map.TryFindOutputConflict(out int y))
         {
-            error = Loc.F("ValIoOutputDuplicate", "IO output channel Y{0} is assigned more than once.", y);
-            return false;
+            return new SystemSettingsValidationIssue(
+                Loc.F("ValIoOutputDuplicate", "IO output channel Y{0} is assigned more than once.", y),
+                SectionKeys.SystemIoMap, FindDuplicateField(OutputChannelAssignments(), y));
         }
         if (map.TryFindInputConflict(out int x))
         {
-            error = Loc.F("ValIoInputDuplicate", "IO input channel X{0} is assigned more than once.", x);
-            return false;
+            return new SystemSettingsValidationIssue(
+                Loc.F("ValIoInputDuplicate", "IO input channel X{0} is assigned more than once.", x),
+                SectionKeys.SystemIoMap, FindDuplicateField(InputChannelAssignments(), x));
         }
-        error = string.Empty;
-        return true;
+        return null;
+    }
+
+    private (string Field, int Channel)[] OutputChannelAssignments() => new[]
+    {
+        (nameof(IoDcSupplyChannel), IoDcSupplyChannel),
+        (nameof(IoAcSupplyChannel), IoAcSupplyChannel),
+        (nameof(IoOpenCylinderChannel), IoOpenCylinderChannel),
+        (nameof(IoEtaCylinderChannel), IoEtaCylinderChannel),
+        (nameof(IoEtaCylinder2Channel), IoEtaCylinder2Channel),
+        (nameof(IoEtaCylinder3Channel), IoEtaCylinder3Channel),
+        (nameof(IoYellowLightChannel), IoYellowLightChannel),
+        (nameof(IoGreenLightChannel), IoGreenLightChannel),
+        (nameof(IoRedLightChannel), IoRedLightChannel),
+        (nameof(IoBuzzerChannel), IoBuzzerChannel)
+    };
+
+    private (string Field, int Channel)[] InputChannelAssignments() => new[]
+    {
+        (nameof(IoEmergencyStopChannel), IoEmergencyStopChannel),
+        (nameof(IoLeftStartChannel), IoLeftStartChannel),
+        (nameof(IoRightStartChannel), IoRightStartChannel)
+    };
+
+    /// <summary>重复分配时返回后出现的那个字段，界面聚焦到它即可直接改掉冲突。</summary>
+    private static string? FindDuplicateField((string Field, int Channel)[] assignments, int channel)
+    {
+        bool seen = false;
+        foreach (var (field, value) in assignments)
+        {
+            if (value != channel) continue;
+            if (seen) return field;
+            seen = true;
+        }
+        return null;
     }
 
     private void ApplyFieldsTo(AppRuntimeSettings settings)
@@ -514,6 +969,8 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         RefreshPortDiagnostics();
         StatusNoticeBrush = ToneBrush(_statusNoticeTone);
         AutoDetectSummaryBrush = ToneBrush(_autoDetectTone);
+        PortTestSummaryBrush = ToneBrush(_portTestTone);
+        RefreshReportLogoPreview();
     }
 
     private sealed record PortCheck(string Device, string Port, string State, string? Detail);
@@ -642,12 +1099,14 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         foreach (var fallback in new[] { "COM1", "COM2", "COM3", "COM4", "COM5", "COM6" })
             if (!ContainsPort(AvailablePorts, fallback)) AvailablePorts.Add(fallback);
 
+        LastPortScanText = Loc.F("SysLastPortScan", "最近检测：{0:HH:mm:ss}", DateTime.Now);
         return succeeded;
     }
 
     [RelayCommand]
     public void RefreshPorts()
     {
+        if (IsPortBusy) return;
         if (UseMockHardware)
         {
             RefreshPortDiagnostics();
@@ -674,8 +1133,10 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             return;
         }
 
-        if (IsAutoDetecting) return;
+        if (IsPortBusy) return;
         IsAutoDetecting = true;
+        ClearPortTestSummary();
+        ClearDetectedDeviceInfo();
         SetAutoDetectSummary(Loc.T("MsgAutoDetectRunning", "Probing serial ports (read-only)..."), StatusTone.Idle);
 
         try
@@ -706,15 +1167,31 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             {
                 switch (hit.Device)
                 {
-                    case DeviceKind.Io: Com4I4D = hit.Parameters.PortName; break;
-                    case DeviceKind.Electric: ComZWD415 = hit.Parameters.PortName; break;
-                    case DeviceKind.Pressure: Com218A = hit.Parameters.PortName; break;
-                    case DeviceKind.TempHumi: ComDwsp = hit.Parameters.PortName; break;
+                    case DeviceKind.Io:
+                        Com4I4D = hit.Parameters.PortName;
+                        IoDetectedInfo = hit.Describe();
+                        break;
+                    case DeviceKind.Electric:
+                        ComZWD415 = hit.Parameters.PortName;
+                        ElectricDetectedInfo = hit.Describe();
+                        break;
+                    case DeviceKind.Pressure:
+                        Com218A = hit.Parameters.PortName;
+                        PressureDetectedInfo = hit.Describe();
+                        break;
+                    case DeviceKind.TempHumi:
+                        ComDwsp = hit.Parameters.PortName;
+                        TempHumiDetectedInfo = hit.Describe();
+                        break;
                     case DeviceKind.PowerSupply:
                         ComPowerSupply = hit.Parameters.PortName;
                         PowerSupplyProtocolIndex = hit.Parameters.Protocol == PowerSupplyProtocol.Scpi ? 1 : 0;
+                        PowerSupplyDetectedInfo = hit.Describe();
                         break;
-                    case DeviceKind.AcPowerSource: ComAcPowerSource = hit.Parameters.PortName; break;
+                    case DeviceKind.AcPowerSource:
+                        ComAcPowerSource = hit.Parameters.PortName;
+                        AcPowerSourceDetectedInfo = hit.Describe();
+                        break;
                 }
             }
             RefreshPortDiagnostics();
@@ -741,11 +1218,112 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         }
     }
 
+    /// <summary>
+    /// 只读测试已配置串口的连通性：逐一打开后立即关闭，不发送任何切换输出/单位指令。
+    /// 自动探测负责识别设备身份，这里只回答"串口能否打开、是否被占用"。
+    /// </summary>
+    [RelayCommand]
+    public async Task TestPortsAsync()
+    {
+        if (UseMockHardware)
+        {
+            SetPortTestSummary(Loc.T("MsgAutoDetectMock", "Auto detection is not needed in mock mode."), StatusTone.Idle);
+            return;
+        }
+        if (IsPortBusy) return;
+
+        if (!ValidatePortSettings(out var validationError))
+        {
+            SetPortTestSummary(validationError, StatusTone.Error);
+            SetStatusNotice(validationError, isError: true);
+            return;
+        }
+
+        IsTestingPorts = true;
+        SetPortTestSummary(Loc.T("MsgPortTestRunning", "正在测试串口连通（只读）…"), StatusTone.Idle);
+        try
+        {
+            RefreshDetectedPorts();
+            var defs = new (string Device, DeviceKind Kind, string Port, bool Enabled)[]
+            {
+                ("4I4D", DeviceKind.Io, Com4I4D.Trim(), true),
+                ("ZWD415", DeviceKind.Electric, ComZWD415.Trim(), true),
+                ("218A", DeviceKind.Pressure, Com218A.Trim(), true),
+                ("BDSWL", DeviceKind.TempHumi, ComDwsp.Trim(), EnableTempHumiSensor),
+                ("PSU", DeviceKind.PowerSupply, ComPowerSupply.Trim(), EnablePowerSupply),
+                ("HEC-1110", DeviceKind.AcPowerSource, ComAcPowerSource.Trim(), EnableAcPowerSource)
+            };
+
+            int ok = 0;
+            int total = 0;
+            var parts = new List<string>();
+            foreach (var (device, kind, port, enabled) in defs)
+            {
+                if (!enabled) continue;
+                total++;
+                SerialConnectionParams parameters = _hardware?.ResolveConnectionParams(kind, port, CurrentPowerSupplyProtocol)
+                    ?? SerialConnectionParams.FromSettings(kind, port, CurrentPowerSupplyProtocol);
+                try
+                {
+                    await using var channel = new SerialPortChannel();
+                    await channel.OpenAsync(parameters.PortName, parameters.BaudRate, parameters.Parity,
+                        parameters.DataBits, parameters.StopBits);
+                    await channel.CloseAsync();
+                    ok++;
+                    parts.Add($"{device} {port} ✓");
+                }
+                catch (Exception ex)
+                {
+                    string reason = ex.Message.Length > 80 ? ex.Message[..80] : ex.Message;
+                    parts.Add($"{device} {port} ✗ {reason}");
+                }
+            }
+
+            bool allOk = ok == total;
+            string summary = Loc.F("MsgPortTestDone", "串口连通测试：{0}/{1} 通过 — {2}", ok, total, string.Join("；", parts));
+            SetPortTestSummary(summary, allOk ? StatusTone.Ok : StatusTone.Error);
+            SetStatusNotice(summary, isError: !allOk);
+        }
+        catch (Exception ex)
+        {
+            SetPortTestSummary(Loc.F("MsgPortTestFailed", "串口连通测试失败：{0}", ex.Message), StatusTone.Error);
+            SetStatusNotice(PortTestSummary, isError: true);
+        }
+        finally
+        {
+            IsTestingPorts = false;
+            RefreshPortDiagnostics();
+        }
+    }
+
     public void RefreshLocalizedText()
     {
         RefreshPortDiagnostics();
         RefreshOverviewMetadata();
+        RefreshIoConflictState();
+        RefreshReportLogoPreview();
+        OnPropertyChanged(nameof(EnvironmentPolicySummary));
+        RefreshPendingHighRiskState();
     }
+
+    /// <summary>主题按钮显示的是“切换到哪一边”，配合太阳/月亮图标，避免固定写“切换主题”。</summary>
+    public string ThemeToggleText => App.IsDarkTheme
+        ? Loc.T("BtnSwitchToLight", "切换到浅色")
+        : Loc.T("BtnSwitchToDark", "切换到深色");
+
+    public Geometry? ThemeToggleIcon => (App.IsDarkTheme
+        ? Application.Current?.TryFindResource("Icon.Sun")
+        : Application.Current?.TryFindResource("Icon.Moon")) as Geometry;
+
+    /// <summary>环境处理策略下方按当前选项动态说明后果；Mock 下明确提示按模拟处理。</summary>
+    public string EnvironmentPolicySummary => UseMockHardware
+        ? Loc.T("EnvPolicySummaryMock", "当前为 Mock 仿真：环境数据按模拟处理，不进入正式质量统计。")
+        : EnvironmentPolicyIndex switch
+        {
+            0 => Loc.T("EnvPolicySummaryStrict", "严格模式：环境数据无效时禁止开始正式测试，直到温湿度气压恢复有效。"),
+            2 => Loc.T("EnvPolicySummaryEngineering", "工程模式：环境无效时使用默认值继续，但记录与报告会明确标记。"),
+            _ => Loc.T("EnvPolicySummaryProduction", "生产模式：按当前配方对环境数据的要求决定，配方要求有效环境时无效即禁止测试。")
+        };
 
     private void RefreshOverviewMetadata()
     {
@@ -764,6 +1342,8 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         CurrentPrinterText = string.IsNullOrWhiteSpace(LabelPrinterName)
             ? Loc.T("SysPrinterAsk", "Ask on print")
             : LabelPrinterName.Trim();
+        OnPropertyChanged(nameof(ThemeToggleText));
+        OnPropertyChanged(nameof(ThemeToggleIcon));
     }
 
     private void RefreshPortDiagnostics()
@@ -773,23 +1353,25 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         if (UseMockHardware)
         {
             var mockStatus = new PortStatus(Loc.T("PortStatusMock", "● simulated"), OkBrush);
+            var disabledStatus = new PortStatus(Loc.T("PortStatusDisabled", "— disabled"), IdleBrush);
             Com4I4DStatus = mockStatus;
             ComZWD415Status = mockStatus;
             Com218AStatus = mockStatus;
-            ComDwspStatus = mockStatus;
-            ComPowerSupplyStatus = mockStatus;
-            ComAcPowerSourceStatus = mockStatus;
+            ComDwspStatus = EnableTempHumiSensor ? mockStatus : disabledStatus;
+            ComPowerSupplyStatus = EnablePowerSupply ? mockStatus : disabledStatus;
+            ComAcPowerSourceStatus = EnableAcPowerSource ? mockStatus : disabledStatus;
             PortValidationMessage = Loc.T("MsgMockPortConfig", "Mock hardware is active — all six devices are simulated; no wiring or serial ports are required.");
             PortValidationBrush = OkBrush;
             HasPortValidationMessage = !string.IsNullOrWhiteSpace(PortValidationMessage);
-            DetectedPortsSummary = Loc.T("MockConnectionSummary", "6 simulated devices online");
+
+            // 与实机模式同口径：只统计已启用设备，关闭温湿度/电源后分母同步减少。
+            int enabledCount = 3 + (EnableTempHumiSensor ? 1 : 0) + (EnablePowerSupply ? 1 : 0) + (EnableAcPowerSource ? 1 : 0);
+            DetectedPortsSummary = Loc.F("SysMockEnabledSummary", "{0} simulated device(s) enabled", enabledCount);
             PortOverviewState = "Mock";
             OverviewBadgeText = Loc.T("SysOverviewMockBadge", "Mock mode");
-            ReadyDevicesFractionText = "6 / 6";
+            ReadyDevicesFractionText = $"{enabledCount} / {enabledCount}";
             ReadyDevicesRatio = 100;
             HasDevicesIssue = false;
-            ConnectionSummary = Loc.T("MockConnectionSummary", "6 simulated devices online");
-            ConnectionSummaryBrush = OkBrush;
             ConnectionErrorTip = string.Empty;
             return;
         }
@@ -838,37 +1420,13 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         }
         HasPortValidationMessage = !string.IsNullOrWhiteSpace(PortValidationMessage);
 
-        if (_hardware == null)
-        {
-            ConnectionSummary = string.Empty;
-            ConnectionErrorTip = string.Empty;
-            ConnectionSummaryBrush = IdleBrush;
-            return;
-        }
-
-        string Mark(bool connected, bool enabled = true) => !enabled
-            ? Loc.T("PortDisabledMark", "— disabled")
-            : connected ? Loc.T("PortOnlineMark", "● online") : Loc.T("PortOfflineMark", "○ offline");
-
-        bool allOnline = _hardware.IO.IsConnected && _hardware.Pressure.IsConnected && _hardware.Electric.IsConnected
-                         && (!EnableTempHumiSensor || _hardware.TempHumi.IsConnected)
-                         && (!EnablePowerSupply || _hardware.PowerSupply.IsConnected)
-                         && (!EnableAcPowerSource || _hardware.AcPowerSource.IsConnected);
-        var parts = new[]
-        {
-            $"4I4D {Mark(_hardware.IO.IsConnected)}",
-            $"218A {Mark(_hardware.Pressure.IsConnected)}",
-            $"ZWD415 {Mark(_hardware.Electric.IsConnected)}",
-            $"BDSWL {Mark(_hardware.TempHumi.IsConnected, EnableTempHumiSensor)}",
-            $"PSU {Mark(_hardware.PowerSupply.IsConnected, EnablePowerSupply)}",
-            $"HEC-1110 {Mark(_hardware.AcPowerSource.IsConnected, EnableAcPowerSource)}"
-        };
-        string prefix = _hardware.UseMock ? Loc.T("MockStatusPrefix", "Mock: ") : string.Empty;
-        ConnectionSummary = prefix + string.Join("   ", parts);
-        ConnectionSummaryBrush = allOnline ? OkBrush : ErrorBrush;
-        ConnectionErrorTip = _hardware.LastConnectionErrors.Count == 0
-            ? Loc.T("MsgNoConnectionErrors", "No connection errors at last startup.")
-            : string.Join("\n", _hardware.LastConnectionErrors);
+        // 设置页期间监控已暂停并断开硬件，这里不再展示过期的“在线/离线”摘要；
+        // 真正的连通性由「测试串口连通」按需探测并显示在 PortTestSummary。
+        ConnectionErrorTip = _hardware == null
+            ? string.Empty
+            : _hardware.LastConnectionErrors.Count == 0
+                ? Loc.T("MsgNoConnectionErrors", "No connection errors at last startup.")
+                : string.Join("\n", _hardware.LastConnectionErrors);
     }
 
     private void SetStatusNotice(string message, bool isError = false)

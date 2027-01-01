@@ -39,15 +39,15 @@ public sealed partial class CalibrationViewModel
                     });
             }
 
-            StatusMessage = Loc.F("MsgCalTransferExported",
-                "Calibration transfer package exported: {0}", Path.GetFileName(path));
+            SetStatus(OperationStatusKind.Success, Loc.F("MsgCalTransferExported",
+                "Calibration transfer package exported: {0}", Path.GetFileName(path)));
             return true;
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Exporting calibration transfer package failed");
-            StatusMessage = Loc.F("MsgCalTransferExportFailed",
-                "Exporting the calibration transfer package failed: {0}", ex.Message);
+            SetStatus(OperationStatusKind.Error, Loc.F("MsgCalTransferExportFailed",
+                "Exporting the calibration transfer package failed: {0}", ex.Message));
             return false;
         }
     }
@@ -58,8 +58,8 @@ public sealed partial class CalibrationViewModel
         var issues = CalibrationTransfer.Validate(package);
         if (issues.Count > 0)
         {
-            StatusMessage = Loc.T("MsgCalTransferInvalid", "Calibration transfer package is invalid.")
-                            + " " + string.Join("; ", issues.Select(DescribeTransferIssue));
+            SetStatus(OperationStatusKind.Error, Loc.T("MsgCalTransferInvalid", "Calibration transfer package is invalid.")
+                            + " " + string.Join("; ", issues.Select(DescribeTransferIssue)));
             return false;
         }
 
@@ -93,8 +93,8 @@ public sealed partial class CalibrationViewModel
         catch (Exception ex)
         {
             Log.Error(ex, "Importing calibration transfer package failed");
-            StatusMessage = Loc.F("MsgCalTransferImportFailed",
-                "Importing the calibration transfer package failed: {0}", ex.Message);
+            SetStatus(OperationStatusKind.Error, Loc.F("MsgCalTransferImportFailed",
+                "Importing the calibration transfer package failed: {0}", ex.Message));
             return false;
         }
 
@@ -102,11 +102,16 @@ public sealed partial class CalibrationViewModel
         _profileB = boxB;
         _profileA = boxA;
         ApplyProfile(SelectedBox == TestBox.A ? _profileA : _profileB);
-        _pendingLargeChangeFingerprint = null;
+        // 系数已被整包替换：上一套系数下填写的核查/比对输入与结论不能再沿用。
+        ResetBoxSpecificInputs();
+        _lastSavedAtBoxA = DateTime.Now;
+        _lastSavedAtBoxB = DateTime.Now;
+        UpdateLastSavedAt();
         RefreshPreview();
+        RefreshUnsavedChanges();
         UpdateLatestVerificationDisplay();
-        StatusMessage = Loc.T("MsgCalTransferImported",
-            "Calibration transfer package imported and loaded. Run standard sample comparison or calibration verification before production.");
+        SetStatus(OperationStatusKind.Success, Loc.T("MsgCalTransferImported",
+            "Calibration transfer package imported and loaded. Run standard sample comparison or calibration verification before production."));
         return true;
     }
 

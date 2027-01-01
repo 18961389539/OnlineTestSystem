@@ -94,16 +94,50 @@
             <Setter Property="HorizontalAlignment" Value="Right" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
+
+        <!-- IO 通道映射下拉：冲突时描边标红（各下拉再用 DataTrigger 绑定各自的冲突标志） -->
+        <Style x:Key="IoChannelComboStyle" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Height" Value="44" />
+            <Setter Property="Width" Value="78" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <!-- 生效方式徽标：需保存/即时预览用蓝色，即时生效用绿色 -->
+        <Style x:Key="TimingBadgeBorder" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.InfoOutline}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource Radius.Sm}" />
+            <Setter Property="Padding" Value="7,2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="TimingBadgeText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />
+        </Style>
+        <Style x:Key="InstantBadgeBorder" TargetType="Border" BasedOn="{StaticResource TimingBadgeBorder}">
+            <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.PassOutline}" />
+        </Style>
+        <Style x:Key="InstantBadgeText" TargetType="TextBlock" BasedOn="{StaticResource TimingBadgeText}">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
+        </Style>
+        <!-- 报告表单标签：大字号/窄宽度下允许换行，避免固定 96px 标签列被裁切 -->
+        <Style x:Key="ReportFieldLabel" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
     </UserControl.Resources>
 
-    <!-- 页面身份由主窗口顶栏承担；内容区直接三分栏，保存/放弃固定在右列底部 -->
-    <Grid>
+    <!-- 页面身份由主窗口顶栏承担；内容区直接三分栏，保存/放弃固定在右列底部（窄屏时列宽由代码后置收紧） -->
+    <Grid x:Name="RootLayout">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="216" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="*" MinWidth="380" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="244" />
+                <ColumnDefinition x:Name="NavColumn" Width="216" />
+                <ColumnDefinition x:Name="NavGapColumn" Width="12" />
+                <ColumnDefinition x:Name="CenterColumn" Width="*" MinWidth="320" />
+                <ColumnDefinition x:Name="OverviewGapColumn" Width="12" />
+                <ColumnDefinition x:Name="OverviewColumn" Width="244" />
             </Grid.ColumnDefinitions>
 
             <!-- ===== 左列：设置分类导航 ===== -->
@@ -123,7 +157,25 @@
                              Background="Transparent" BorderThickness="0" Padding="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              ScrollViewer.VerticalScrollBarVisibility="Auto">
-                        <!-- 0: 设备与连接 -->
+                        <!-- 0: 运行模式 -->
+                        <ListBoxItem Style="{StaticResource SysCategoryItem}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource SysCategoryIconHost}">
+                                    <Path Data="{DynamicResource Icon.Power}" Style="{StaticResource SysCategoryIconPath}" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource SysCatModeTitle}" Style="{StaticResource SysCategoryTitleText}" />
+                                    <TextBlock Text="{DynamicResource SysCatModeSub}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Grid>
+                        </ListBoxItem>
+
+                        <!-- 1: 设备与串口 -->
                         <ListBoxItem Style="{StaticResource SysCategoryItem}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -135,8 +187,8 @@
                                     <Path Data="{DynamicResource Icon.Pulse}" Style="{StaticResource SysCategoryIconPath}" />
                                 </Border>
                                 <StackPanel Grid.Column="1" Margin="10,0,4,0" VerticalAlignment="Center">
-                                    <TextBlock Text="{DynamicResource SysCatDevicesTitle}" Style="{StaticResource SysCategoryTitleText}" />
-                                    <TextBlock Text="{DynamicResource SysCatDevicesSub}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                    <TextBlock Text="{DynamicResource SysCatPortsTitle}" Style="{StaticResource SysCategoryTitleText}" />
+                                    <TextBlock Text="{DynamicResource SysCatPortsSub}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                                 </StackPanel>
                                 <Ellipse Grid.Column="2" Width="8" Height="8" VerticalAlignment="Center"
@@ -145,7 +197,25 @@
                             </Grid>
                         </ListBoxItem>
 
-                        <!-- 1: 界面与交互 -->
+                        <!-- 2: 电压与 IO -->
+                        <ListBoxItem Style="{StaticResource SysCategoryItem}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource SysCategoryIconHost}">
+                                    <Path Data="{DynamicResource Icon.Settings}" Style="{StaticResource SysCategoryIconPath}" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource SysCatPowerTitle}" Style="{StaticResource SysCategoryTitleText}" />
+                                    <TextBlock Text="{DynamicResource SysCatPowerSub}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Grid>
+                        </ListBoxItem>
+
+                        <!-- 3: 界面与交互 -->
                         <ListBoxItem Style="{StaticResource SysCategoryItem}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -163,7 +233,7 @@
                             </Grid>
                         </ListBoxItem>
 
-                        <!-- 2: 标签与打印 -->
+                        <!-- 4: 报告与打印 -->
                         <ListBoxItem Style="{StaticResource SysCategoryItem}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -181,7 +251,7 @@
                             </Grid>
                         </ListBoxItem>
 
-                        <!-- 3: 配置维护 -->
+                        <!-- 5: 配置维护 -->
                         <ListBoxItem Style="{StaticResource SysCategoryItem}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -206,8 +276,8 @@
             <Border Grid.Column="2" Style="{StaticResource Card}" Padding="20,16">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <Grid>
-                        <!-- 0. 设备与连接 -->
-                        <StackPanel x:Name="DevicesCategoryPanel">
+                        <!-- 0. 运行模式 -->
+                        <StackPanel x:Name="ModeCategoryPanel">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -219,13 +289,21 @@
                                 </Style>
                             </StackPanel.Style>
 
-                            <TextBlock Text="{DynamicResource SysCatDevicesTitle}" FontSize="{DynamicResource FontSize.Title}"
-                                       FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" />
-                            <TextBlock Text="{DynamicResource SysCatDevicesDesc}" FontSize="{DynamicResource FontSize.Caption}"
-                                       Foreground="{DynamicResource Brush.TextMuted}" Margin="0,4,0,14" TextWrapping="Wrap" />
+                            <Grid Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource SysCatModeTitle}" FontSize="{DynamicResource FontSize.Title}"
+                                               FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" />
+                                    <TextBlock Text="{DynamicResource SysCatModeDesc}" FontSize="{DynamicResource FontSize.Caption}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Border Style="{StaticResource TimingBadgeBorder}" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                    <TextBlock Text="{DynamicResource SysRequiresSaveBadge}" Style="{StaticResource TimingBadgeText}" />
+                                </Border>
+                            </Grid>
 
                             <!-- 运行模式开关条 -->
-                            <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                            <Border controls:SectionHighlighter.Key="{x:Static services:SectionKeys.SystemMode}"
+                                    Background="{DynamicResource Brush.SurfaceMuted}"
                                     BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
                                     CornerRadius="{StaticResource Radius.Md}" Padding="14,12" Margin="0,0,0,16">
                                 <StackPanel>
@@ -234,7 +312,7 @@
                                         <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding UseMockHardware}"
                                                       Margin="0,0,10,0" VerticalAlignment="Center"
                                                       controls:ToolTipAssistant.Title="{DynamicResource ChkUseMock}"
-                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysMockDetail}" />
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysMockDetail}"  AutomationProperties.Name="{DynamicResource ChkUseMock}" />
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="{DynamicResource ChkUseMock}" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource Brush.TextPrimary}" TextWrapping="Wrap" />
@@ -247,7 +325,7 @@
                                         <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding EnableTempHumiSensor}"
                                                       Margin="0,0,10,0" VerticalAlignment="Center"
                                                       controls:ToolTipAssistant.Title="{DynamicResource ChkEnableTempHumi}"
-                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysTempHumiDetail}" />
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysTempHumiDetail}"  AutomationProperties.Name="{DynamicResource ChkEnableTempHumi}" />
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="{DynamicResource ChkEnableTempHumi}" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource Brush.TextPrimary}" TextWrapping="Wrap" />
@@ -260,7 +338,7 @@
                                         <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding EnablePowerSupply}"
                                                       Margin="0,0,10,0" VerticalAlignment="Center"
                                                       controls:ToolTipAssistant.Title="{DynamicResource ChkEnablePowerSupply}"
-                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPowerSupplyDetail}" />
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPowerSupplyDetail}"  AutomationProperties.Name="{DynamicResource ChkEnablePowerSupply}" />
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="{DynamicResource ChkEnablePowerSupply}" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource Brush.TextPrimary}" TextWrapping="Wrap" />
@@ -273,7 +351,7 @@
                                         <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding EnableAcPowerSource}"
                                                       Margin="0,0,10,0" VerticalAlignment="Center"
                                                       controls:ToolTipAssistant.Title="{DynamicResource ChkEnableAcPowerSource}"
-                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysAcPowerSourceDetail}" />
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysAcPowerSourceDetail}"  AutomationProperties.Name="{DynamicResource ChkEnableAcPowerSource}" />
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="{DynamicResource ChkEnableAcPowerSource}" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource Brush.TextPrimary}" TextWrapping="Wrap" />
@@ -288,7 +366,7 @@
                                     <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding EnableStandbyProductDetection}"
                                                   Margin="0,0,10,0" VerticalAlignment="Center"
                                                   controls:ToolTipAssistant.Title="{DynamicResource ChkEnableStandbyProductDetection}"
-                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipSysStandbyProductDetectionDetail}" />
+                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipSysStandbyProductDetectionDetail}"  AutomationProperties.Name="{DynamicResource ChkEnableStandbyProductDetection}" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource ChkEnableStandbyProductDetection}" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource Brush.TextPrimary}" TextWrapping="Wrap" />
@@ -300,16 +378,16 @@
                                 <!-- 环境数据处理策略（v3.7）：严格/生产/工程；Mock 硬件自动按模拟处理 -->
                                 <StackPanel Margin="0,14,0,0">
                                     <TextBlock Text="{DynamicResource LblEnvPolicy}" Style="{StaticResource FormRowLabel}" />
-                                    <ComboBox Width="280" Height="36" HorizontalAlignment="Left"
+                                    <ComboBox Width="280" Height="44" HorizontalAlignment="Left"
                                               VerticalContentAlignment="Center"
                                               SelectedIndex="{Binding EnvironmentPolicyIndex}"
                                               controls:ToolTipAssistant.Title="{DynamicResource LblEnvPolicy}"
-                                              controls:ToolTipAssistant.Detail="{DynamicResource TipEnvPolicyDetail}">
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipEnvPolicyDetail}" AutomationProperties.Name="{DynamicResource LblEnvPolicy}">
                                         <ComboBoxItem Content="{DynamicResource EnvPolicyStrict}" />
                                         <ComboBoxItem Content="{DynamicResource EnvPolicyProduction}" />
                                         <ComboBoxItem Content="{DynamicResource EnvPolicyEngineering}" />
                                     </ComboBox>
-                                    <TextBlock Text="{DynamicResource EnvPolicySimulationHint}"
+                                    <TextBlock Text="{Binding EnvironmentPolicySummary}"
                                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.TextMuted}"
                                                TextWrapping="Wrap" Margin="0,4,0,0" />
@@ -317,157 +395,83 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- 全局电压设置（旧版 AirPerformanceTestSystem 口径：RATEVOLTAGE / VolDiffer / DCVCompensation / DCVDecimalPlaces） -->
-                            <Border Background="{DynamicResource Brush.SurfaceMuted}"
-                                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                                    CornerRadius="{StaticResource Radius.Md}" Padding="14,12" Margin="0,0,0,16">
-                                <StackPanel>
-                                    <TextBlock Text="{DynamicResource SysVoltageSectionTitle}" FontWeight="SemiBold"
-                                               FontSize="{DynamicResource FontSize.Body}"
-                                               Foreground="{DynamicResource Brush.TextPrimary}" />
-                                    <TextBlock Text="{DynamicResource SysVoltageSectionDesc}"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}"
-                                               TextWrapping="Wrap" Margin="0,3,0,10" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="10" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="10" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="10" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <TextBlock Text="{DynamicResource LblGlobalTestVoltage}" Style="{StaticResource FormRowLabel}" />
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                         FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                         controls:ToolTipAssistant.Title="{DynamicResource LblGlobalTestVoltage}"
-                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipGlobalTestVoltageDetail}">
-                                                    <TextBox.Text>
-                                                        <Binding Path="TestVoltage" UpdateSourceTrigger="PropertyChanged">
-                                                            <Binding.ValidationRules>
-                                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
-                                                                                               ValidationStep="RawProposedValue" />
-                                                            </Binding.ValidationRules>
-                                                        </Binding>
-                                                    </TextBox.Text>
-                                                </TextBox>
-                                                <TextBlock Grid.Column="1" Text="V" Style="{StaticResource FieldLabel}"
-                                                           Foreground="{DynamicResource Brush.TextMuted}"
-                                                           Margin="6,0,0,0" VerticalAlignment="Center" />
-                                            </Grid>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2">
-                                            <TextBlock Text="{DynamicResource LblVoltageDifferenceLimit}" Style="{StaticResource FormRowLabel}" />
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                         FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                         controls:ToolTipAssistant.Title="{DynamicResource LblVoltageDifferenceLimit}"
-                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipVoltageDifferenceLimitDetail}">
-                                                    <TextBox.Text>
-                                                        <Binding Path="VoltageDifferenceLimitV" UpdateSourceTrigger="PropertyChanged">
-                                                            <Binding.ValidationRules>
-                                                                <controls:NumericValidationRule Minimum="0"
-                                                                                               ValidationStep="RawProposedValue" />
-                                                            </Binding.ValidationRules>
-                                                        </Binding>
-                                                    </TextBox.Text>
-                                                </TextBox>
-                                                <TextBlock Grid.Column="1" Text="V" Style="{StaticResource FieldLabel}"
-                                                           Foreground="{DynamicResource Brush.TextMuted}"
-                                                           Margin="6,0,0,0" VerticalAlignment="Center" />
-                                            </Grid>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="4">
-                                            <TextBlock Text="{DynamicResource LblDcVoltageCompensation}" Style="{StaticResource FormRowLabel}" />
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                         FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                         controls:ToolTipAssistant.Title="{DynamicResource LblDcVoltageCompensation}"
-                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipDcVoltageCompensationDetail}">
-                                                    <TextBox.Text>
-                                                        <Binding Path="DcVoltageCompensation" UpdateSourceTrigger="PropertyChanged">
-                                                            <Binding.ValidationRules>
-                                                                <controls:NumericValidationRule
-                                                                                               ValidationStep="RawProposedValue" />
-                                                            </Binding.ValidationRules>
-                                                        </Binding>
-                                                    </TextBox.Text>
-                                                </TextBox>
-                                                <TextBlock Grid.Column="1" Text="V" Style="{StaticResource FieldLabel}"
-                                                           Foreground="{DynamicResource Brush.TextMuted}"
-                                                           Margin="6,0,0,0" VerticalAlignment="Center" />
-                                            </Grid>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="6">
-                                            <TextBlock Text="{DynamicResource LblDcVoltageDecimalPlaces}" Style="{StaticResource FormRowLabel}" />
-                                            <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                     FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                     controls:ToolTipAssistant.Title="{DynamicResource LblDcVoltageDecimalPlaces}"
-                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipDcVoltageDecimalPlacesDetail}">
-                                                <TextBox.Text>
-                                                    <Binding Path="DcVoltageDecimalPlaces" UpdateSourceTrigger="PropertyChanged">
-                                                        <Binding.ValidationRules>
-                                                            <controls:NumericValidationRule Integer="True" Minimum="0" Maximum="6"
-                                                                                           ValidationStep="RawProposedValue" />
-                                                        </Binding.ValidationRules>
-                                                    </Binding>
-                                                </TextBox.Text>
-                                            </TextBox>
-                                        </StackPanel>
-                                    </Grid>
-                                    <TextBlock Text="{DynamicResource SysVoltageLegacyHint}"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}"
-                                               TextWrapping="Wrap" Margin="0,8,0,0" />
-                                </StackPanel>
-                            </Border>
+                            </StackPanel>
 
+                            <!-- 1. 设备与串口 -->
+                            <StackPanel x:Name="PortsCategoryPanel">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedCategoryIndex}" Value="1">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+
+                                <Grid Margin="0,0,0,12">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource SysCatPortsTitle}" FontSize="{DynamicResource FontSize.Title}"
+                                                   FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" />
+                                        <TextBlock Text="{DynamicResource SysCatPortsDesc}" FontSize="{DynamicResource FontSize.Caption}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Border Style="{StaticResource TimingBadgeBorder}" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                        <TextBlock Text="{DynamicResource SysRequiresSaveBadge}" Style="{StaticResource TimingBadgeText}" />
+                                    </Border>
+                                </Grid>
                             <!-- 串口配置标题、自动探测与刷新 -->
+                            <StackPanel controls:SectionHighlighter.Key="{x:Static services:SectionKeys.SystemPorts}">
                             <Grid Margin="0,0,0,6">
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{DynamicResource SysPortSectionTitle}" FontSize="{DynamicResource FontSize.Body}"
                                                FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" />
-                                    <TextBlock Text="{Binding DetectedPortsSummary}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,2,0,0" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                    <Button Height="36" Padding="12,0" Margin="0,0,8,0"
-                                            controls:ToolTipAssistant.Title="{DynamicResource BtnAutoDetectPorts}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipSysAutoDetectDetail}"
-                                            Style="{StaticResource DialogButton}" Command="{Binding AutoDetectPortsCommand}"
-                                            IsEnabled="{Binding IsAutoDetecting, Converter={StaticResource InverseBoolConverter}}">
-                                        <TextBlock Text="{DynamicResource BtnAutoDetectPorts}" VerticalAlignment="Center" />
-                                    </Button>
-                                    <Button Height="36" Padding="12,0"
-                                            controls:ToolTipAssistant.Title="{DynamicResource BtnRefreshPorts}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipSysRefreshPortsDetail}"
-                                            Style="{StaticResource DialogButton}" Command="{Binding RefreshPortsCommand}"
-                                            IsEnabled="{Binding UseMockHardware, Converter={StaticResource InverseBoolConverter}}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path Data="{DynamicResource Icon.Refresh}" Width="13" Height="13" Stretch="Uniform"
-                                                  Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource BtnRefreshPorts}" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Button>
+                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                        <TextBlock Text="{Binding DetectedPortsSummary}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                        <TextBlock Text="  ·  " FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextDisabled}" />
+                                        <TextBlock Text="{Binding LastPortScanText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Grid>
+                            <WrapPanel HorizontalAlignment="Right" Margin="0,0,0,8">
+                                <Button Height="44" Padding="12,0" Margin="0,0,8,0"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnTestPorts}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipSysTestPortsDetail}"
+                                        Style="{StaticResource DialogButton}" Command="{Binding TestPortsCommand}"
+                                        IsEnabled="{Binding CanTestPorts}">
+                                    <TextBlock Text="{DynamicResource BtnTestPorts}" VerticalAlignment="Center" />
+                                </Button>
+                                <Button Height="44" Padding="12,0" Margin="0,0,8,0"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnAutoDetectPorts}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipSysAutoDetectDetail}"
+                                        Style="{StaticResource DialogButton}" Command="{Binding AutoDetectPortsCommand}"
+                                        IsEnabled="{Binding CanAutoDetectPorts}">
+                                    <TextBlock Text="{DynamicResource BtnAutoDetectPorts}" VerticalAlignment="Center" />
+                                </Button>
+                                <Button Height="44" Padding="12,0"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnRefreshPorts}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipSysRefreshPortsDetail}"
+                                        Style="{StaticResource DialogButton}" Command="{Binding RefreshPortsCommand}"
+                                        IsEnabled="{Binding CanRefreshPorts}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{DynamicResource Icon.Refresh}" Width="13" Height="13" Stretch="Uniform"
+                                              Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource BtnRefreshPorts}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
                             <TextBlock Text="{Binding AutoDetectSummary}" TextWrapping="Wrap"
                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Foreground="{Binding AutoDetectSummaryBrush}" Margin="0,0,0,10"
-                                       Visibility="{Binding HasAutoDetectSummary, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                       Foreground="{Binding AutoDetectSummaryBrush}" Margin="0,0,0,6"
+                                       Visibility="{Binding HasAutoDetectSummary, Converter={StaticResource BoolToVisibilityConverter}}"  AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock Text="{Binding PortTestSummary}" TextWrapping="Wrap"
+                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{Binding PortTestSummaryBrush}" Margin="0,0,0,10"
+                                       Visibility="{Binding HasPortTestSummary, Converter={StaticResource BoolToVisibilityConverter}}"  AutomationProperties.LiveSetting="Polite" />
 
                             <!-- 实机模式：2x2 串口卡片网格 -->
                             <StackPanel x:Name="RealPortPanel">
@@ -496,9 +500,14 @@
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                             </Grid>
                                             <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com4I4D}"
-                                                      IsEditable="True" Height="38" VerticalContentAlignment="Center"
+                                                      IsEditable="True" Height="44" VerticalContentAlignment="Center"
+                                                      IsEnabled="{Binding CanEditPorts}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource TipSysPort4I4DTitle}"
-                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}"  AutomationProperties.Name="{DynamicResource DevIo}" />
+                                            <TextBlock Text="{Binding IoDetectedInfo}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.PassText}"
+                                                       Visibility="{Binding HasIoDetectedInfo, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         </StackPanel>
                                     </Border>
 
@@ -515,9 +524,14 @@
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                             </Grid>
                                             <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComZWD415}"
-                                                      IsEditable="True" Height="38" VerticalContentAlignment="Center"
+                                                      IsEditable="True" Height="44" VerticalContentAlignment="Center"
+                                                      IsEnabled="{Binding CanEditPorts}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource TipSysPortZWD415Title}"
-                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}"  AutomationProperties.Name="{DynamicResource DevElectric}" />
+                                            <TextBlock Text="{Binding ElectricDetectedInfo}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.PassText}"
+                                                       Visibility="{Binding HasElectricDetectedInfo, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         </StackPanel>
                                     </Border>
 
@@ -534,9 +548,14 @@
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                             </Grid>
                                             <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com218A}"
-                                                      IsEditable="True" Height="38" VerticalContentAlignment="Center"
+                                                      IsEditable="True" Height="44" VerticalContentAlignment="Center"
+                                                      IsEnabled="{Binding CanEditPorts}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource TipSysPort218ATitle}"
-                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}"  AutomationProperties.Name="{DynamicResource DevPressure}" />
+                                            <TextBlock Text="{Binding PressureDetectedInfo}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.PassText}"
+                                                       Visibility="{Binding HasPressureDetectedInfo, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         </StackPanel>
                                     </Border>
 
@@ -553,10 +572,14 @@
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                             </Grid>
                                             <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComDwsp}"
-                                                      IsEditable="True" Height="38" VerticalContentAlignment="Center"
-                                                      IsEnabled="{Binding EnableTempHumiSensor}"
+                                                      IsEditable="True" Height="44" VerticalContentAlignment="Center"
+                                                      IsEnabled="{Binding CanEditTempHumiPort}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource TipSysPortDwspTitle}"
-                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}"  AutomationProperties.Name="{DynamicResource DevTempHumi}" />
+                                            <TextBlock Text="{Binding TempHumiDetectedInfo}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.PassText}"
+                                                       Visibility="{Binding HasTempHumiDetectedInfo, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         </StackPanel>
                                     </Border>
 
@@ -573,17 +596,21 @@
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                             </Grid>
                                             <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComPowerSupply}"
-                                                      IsEditable="True" Height="38" VerticalContentAlignment="Center"
-                                                      IsEnabled="{Binding EnablePowerSupply}"
+                                                      IsEditable="True" Height="44" VerticalContentAlignment="Center"
+                                                      IsEnabled="{Binding CanEditPowerSupplyPort}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource TipSysPortPowerSupplyTitle}"
-                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
-                                            <ComboBox SelectedIndex="{Binding PowerSupplyProtocolIndex}" Height="36" Margin="0,6,0,0"
-                                                      VerticalContentAlignment="Center" IsEnabled="{Binding EnablePowerSupply}"
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}"  AutomationProperties.Name="{DynamicResource DevPowerSupply}" />
+                                            <ComboBox SelectedIndex="{Binding PowerSupplyProtocolIndex}" Height="44" Margin="0,6,0,0"
+                                                      VerticalContentAlignment="Center" IsEnabled="{Binding CanEditPowerSupplyProtocol}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource LblPowerSupplyProtocol}"
-                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPowerSupplyProtocolDetail}">
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPowerSupplyProtocolDetail}" AutomationProperties.Name="{DynamicResource LblPowerSupplyProtocol}">
                                                 <ComboBoxItem Content="{DynamicResource PowerSupplyProtocolRtu}" />
                                                 <ComboBoxItem Content="{DynamicResource PowerSupplyProtocolScpi}" />
                                             </ComboBox>
+                                            <TextBlock Text="{Binding PowerSupplyDetectedInfo}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.PassText}"
+                                                       Visibility="{Binding HasPowerSupplyDetectedInfo, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         </StackPanel>
                                     </Border>
 
@@ -600,10 +627,14 @@
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                             </Grid>
                                             <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComAcPowerSource}"
-                                                      IsEditable="True" Height="38" VerticalContentAlignment="Center"
-                                                      IsEnabled="{Binding EnableAcPowerSource}"
+                                                      IsEditable="True" Height="44" VerticalContentAlignment="Center"
+                                                      IsEnabled="{Binding CanEditAcPowerSourcePort}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource TipSysPortAcPowerSourceTitle}"
-                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}" />
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipSysPortDetail}"  AutomationProperties.Name="{DynamicResource DevAcPowerSource}" />
+                                            <TextBlock Text="{Binding AcPowerSourceDetectedInfo}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.PassText}"
+                                                       Visibility="{Binding HasAcPowerSourceDetectedInfo, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         </StackPanel>
                                     </Border>
                                 </UniformGrid>
@@ -663,16 +694,191 @@
                                                Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,6,0,0" />
                                 </StackPanel>
                             </Border>
+                            </StackPanel>
 
-                            <!-- IO 通道映射（功能 → Y/X 通道号，可配置） -->
-                            <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                            </StackPanel>
+
+                            <!-- 2. 电压与 IO -->
+                            <StackPanel x:Name="PowerCategoryPanel">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedCategoryIndex}" Value="2">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+
+                                <Grid Margin="0,0,0,12">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource SysCatPowerTitle}" FontSize="{DynamicResource FontSize.Title}"
+                                                   FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" />
+                                        <TextBlock Text="{DynamicResource SysCatPowerDesc}" FontSize="{DynamicResource FontSize.Caption}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Border Style="{StaticResource TimingBadgeBorder}" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                        <TextBlock Text="{DynamicResource SysRequiresSaveBadge}" Style="{StaticResource TimingBadgeText}" />
+                                    </Border>
+                                </Grid>
+                            <!-- 全局电压设置（旧版 AirPerformanceTestSystem 口径：RATEVOLTAGE / VolDiffer / DCVCompensation / DCVDecimalPlaces） -->
+                            <Border controls:SectionHighlighter.Key="{x:Static services:SectionKeys.SystemVoltage}"
+                                    Background="{DynamicResource Brush.SurfaceMuted}"
                                     BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                                    CornerRadius="{StaticResource Radius.Md}" Padding="14,12" Margin="0,14,0,0">
+                                    CornerRadius="{StaticResource Radius.Md}" Padding="14,12" Margin="0,0,0,16">
                                 <StackPanel>
-                                    <TextBlock Text="{DynamicResource LblIoChannelMap}" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Brush.TextPrimary}" />
-                                    <TextBlock Text="{DynamicResource TipIoChannelMap}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,3,0,8" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{DynamicResource SysVoltageSectionTitle}" FontWeight="SemiBold"
+                                                   FontSize="{DynamicResource FontSize.Body}"
+                                                   Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
+                                        <Border Style="{StaticResource TimingBadgeBorder}" Margin="8,0,0,0">
+                                            <TextBlock Text="{DynamicResource SysRequiresSaveBadge}" Style="{StaticResource TimingBadgeText}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{DynamicResource SysVoltageSectionDesc}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               TextWrapping="Wrap" Margin="0,3,0,10" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="{DynamicResource LblGlobalTestVoltage}" Style="{StaticResource FormRowLabel}" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Height="44" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                         FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                         controls:ToolTipAssistant.Title="{DynamicResource LblGlobalTestVoltage}"
+                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipGlobalTestVoltageDetail}">
+                                                    <TextBox.Text>
+                                                        <Binding Path="TestVoltage" UpdateSourceTrigger="PropertyChanged">
+                                                            <Binding.ValidationRules>
+                                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                                                               ValidationStep="RawProposedValue" />
+                                                            </Binding.ValidationRules>
+                                                        </Binding>
+                                                    </TextBox.Text>
+                                                </TextBox>
+                                                <TextBlock Grid.Column="1" Text="V" Style="{StaticResource FieldLabel}"
+                                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                                           Margin="6,0,0,0" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="{DynamicResource LblVoltageDifferenceLimit}" Style="{StaticResource FormRowLabel}" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Height="44" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                         FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                         controls:ToolTipAssistant.Title="{DynamicResource LblVoltageDifferenceLimit}"
+                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipVoltageDifferenceLimitDetail}">
+                                                    <TextBox.Text>
+                                                        <Binding Path="VoltageDifferenceLimitV" UpdateSourceTrigger="PropertyChanged">
+                                                            <Binding.ValidationRules>
+                                                                <controls:NumericValidationRule Minimum="0"
+                                                                                               ValidationStep="RawProposedValue" />
+                                                            </Binding.ValidationRules>
+                                                        </Binding>
+                                                    </TextBox.Text>
+                                                </TextBox>
+                                                <TextBlock Grid.Column="1" Text="V" Style="{StaticResource FieldLabel}"
+                                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                                           Margin="6,0,0,0" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4">
+                                            <TextBlock Text="{DynamicResource LblDcVoltageCompensation}" Style="{StaticResource FormRowLabel}" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Height="44" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                         FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                         controls:ToolTipAssistant.Title="{DynamicResource LblDcVoltageCompensation}"
+                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipDcVoltageCompensationDetail}">
+                                                    <TextBox.Text>
+                                                        <Binding Path="DcVoltageCompensation" UpdateSourceTrigger="PropertyChanged">
+                                                            <Binding.ValidationRules>
+                                                                <controls:NumericValidationRule
+                                                                                               ValidationStep="RawProposedValue" />
+                                                            </Binding.ValidationRules>
+                                                        </Binding>
+                                                    </TextBox.Text>
+                                                </TextBox>
+                                                <TextBlock Grid.Column="1" Text="V" Style="{StaticResource FieldLabel}"
+                                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                                           Margin="6,0,0,0" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="6">
+                                            <TextBlock Text="{DynamicResource LblDcVoltageDecimalPlaces}" Style="{StaticResource FormRowLabel}" />
+                                            <TextBox Height="44" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                     FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblDcVoltageDecimalPlaces}"
+                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipDcVoltageDecimalPlacesDetail}">
+                                                <TextBox.Text>
+                                                    <Binding Path="DcVoltageDecimalPlaces" UpdateSourceTrigger="PropertyChanged">
+                                                        <Binding.ValidationRules>
+                                                            <controls:NumericValidationRule Integer="True" Minimum="0" Maximum="6"
+                                                                                           ValidationStep="RawProposedValue" />
+                                                        </Binding.ValidationRules>
+                                                    </Binding>
+                                                </TextBox.Text>
+                                            </TextBox>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="{DynamicResource SysVoltageLegacyHint}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               TextWrapping="Wrap" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- IO 通道映射（功能 → Y/X 通道号，可配置；冲突时即时标红并提示） -->
+                            <Border controls:SectionHighlighter.Key="{x:Static services:SectionKeys.SystemIoMap}"
+                                    Background="{DynamicResource Brush.SurfaceMuted}"
+                                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Md}" Padding="14,12" Margin="0,0,0,0">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{DynamicResource LblIoChannelMap}" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
+                                                <Border Style="{StaticResource TimingBadgeBorder}" Margin="8,0,0,0">
+                                                    <TextBlock Text="{DynamicResource SysRequiresSaveBadge}" Style="{StaticResource TimingBadgeText}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="{DynamicResource TipIoChannelMap}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,3,0,8" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Height="30" Padding="10,0" Margin="8,0,0,0" VerticalAlignment="Top"
+                                                Style="{StaticResource DialogButton}"
+                                                Content="{DynamicResource BtnResetIoChannelMap}"
+                                                Command="{Binding ResetIoChannelMappingCommand}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnResetIoChannelMap}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipResetIoChannelMap}" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding IoChannelConflictMessage}" Foreground="{DynamicResource Brush.DangerText}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
+                                               TextWrapping="Wrap" Margin="0,0,0,8"
+                                               Visibility="{Binding HasIoChannelConflict, Converter={StaticResource BoolToVisibilityConverter}}"  AutomationProperties.LiveSetting="Polite" />
                                     <UniformGrid Columns="2">
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncDcSupply}" Width="86" VerticalAlignment="Center"
@@ -680,7 +886,20 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncDcSupply}" />
                                             <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoDcSupplyChannel}"
-                                                      ItemStringFormat="Y{0}" Height="36" Width="78" VerticalContentAlignment="Center" />
+                                                      AutomationProperties.Name="{DynamicResource IoFuncDcSupply}"
+                                                      ItemStringFormat="Y{0}">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource IoChannelComboStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIoDcSupplyConflict}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                                <Setter Property="ToolTip" Value="{Binding IoChannelConflictMessage}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncAcSupply}" Width="86" VerticalAlignment="Center"
@@ -688,7 +907,20 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncAcSupply}" />
                                             <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoAcSupplyChannel}"
-                                                      ItemStringFormat="Y{0}" Height="36" Width="78" VerticalContentAlignment="Center" />
+                                                      AutomationProperties.Name="{DynamicResource IoFuncAcSupply}"
+                                                      ItemStringFormat="Y{0}">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource IoChannelComboStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIoAcSupplyConflict}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                                <Setter Property="ToolTip" Value="{Binding IoChannelConflictMessage}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncOpenCylinder}" Width="86" VerticalAlignment="Center"
@@ -696,7 +928,20 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncOpenCylinder}" />
                                             <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoOpenCylinderChannel}"
-                                                      ItemStringFormat="Y{0}" Height="36" Width="78" VerticalContentAlignment="Center" />
+                                                      AutomationProperties.Name="{DynamicResource IoFuncOpenCylinder}"
+                                                      ItemStringFormat="Y{0}">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource IoChannelComboStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIoOpenCylinderConflict}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                                <Setter Property="ToolTip" Value="{Binding IoChannelConflictMessage}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncEtaCylinder}" Width="86" VerticalAlignment="Center"
@@ -704,7 +949,20 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncEtaCylinder}" />
                                             <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoEtaCylinderChannel}"
-                                                      ItemStringFormat="Y{0}" Height="36" Width="78" VerticalContentAlignment="Center" />
+                                                      AutomationProperties.Name="{DynamicResource IoFuncEtaCylinder}"
+                                                      ItemStringFormat="Y{0}">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource IoChannelComboStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIoEtaCylinderConflict}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                                <Setter Property="ToolTip" Value="{Binding IoChannelConflictMessage}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncEtaCylinder2}" Width="86" VerticalAlignment="Center"
@@ -712,7 +970,20 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncEtaCylinder2}" />
                                             <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoEtaCylinder2Channel}"
-                                                      ItemStringFormat="Y{0}" Height="36" Width="78" VerticalContentAlignment="Center" />
+                                                      AutomationProperties.Name="{DynamicResource IoFuncEtaCylinder2}"
+                                                      ItemStringFormat="Y{0}">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource IoChannelComboStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIoEtaCylinder2Conflict}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                                <Setter Property="ToolTip" Value="{Binding IoChannelConflictMessage}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncEtaCylinder3}" Width="86" VerticalAlignment="Center"
@@ -720,7 +991,20 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncEtaCylinder3}" />
                                             <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoEtaCylinder3Channel}"
-                                                      ItemStringFormat="Y{0}" Height="36" Width="78" VerticalContentAlignment="Center" />
+                                                      AutomationProperties.Name="{DynamicResource IoFuncEtaCylinder3}"
+                                                      ItemStringFormat="Y{0}">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource IoChannelComboStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIoEtaCylinder3Conflict}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                                <Setter Property="ToolTip" Value="{Binding IoChannelConflictMessage}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncYellowLight}" Width="86" VerticalAlignment="Center"
@@ -728,7 +1012,20 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncYellowLight}" />
                                             <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoYellowLightChannel}"
-                                                      ItemStringFormat="Y{0}" Height="36" Width="78" VerticalContentAlignment="Center" />
+                                                      AutomationProperties.Name="{DynamicResource IoFuncYellowLight}"
+                                                      ItemStringFormat="Y{0}">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource IoChannelComboStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIoYellowLightConflict}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                                <Setter Property="ToolTip" Value="{Binding IoChannelConflictMessage}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncGreenLight}" Width="86" VerticalAlignment="Center"
@@ -736,7 +1033,20 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncGreenLight}" />
                                             <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoGreenLightChannel}"
-                                                      ItemStringFormat="Y{0}" Height="36" Width="78" VerticalContentAlignment="Center" />
+                                                      AutomationProperties.Name="{DynamicResource IoFuncGreenLight}"
+                                                      ItemStringFormat="Y{0}">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource IoChannelComboStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIoGreenLightConflict}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                                <Setter Property="ToolTip" Value="{Binding IoChannelConflictMessage}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncRedLight}" Width="86" VerticalAlignment="Center"
@@ -744,7 +1054,20 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncRedLight}" />
                                             <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoRedLightChannel}"
-                                                      ItemStringFormat="Y{0}" Height="36" Width="78" VerticalContentAlignment="Center" />
+                                                      AutomationProperties.Name="{DynamicResource IoFuncRedLight}"
+                                                      ItemStringFormat="Y{0}">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource IoChannelComboStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIoRedLightConflict}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                                <Setter Property="ToolTip" Value="{Binding IoChannelConflictMessage}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncBuzzer}" Width="86" VerticalAlignment="Center"
@@ -752,7 +1075,20 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncBuzzer}" />
                                             <ComboBox ItemsSource="{Binding IoOutputChannelNumbers}" SelectedItem="{Binding IoBuzzerChannel}"
-                                                      ItemStringFormat="Y{0}" Height="36" Width="78" VerticalContentAlignment="Center" />
+                                                      AutomationProperties.Name="{DynamicResource IoFuncBuzzer}"
+                                                      ItemStringFormat="Y{0}">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource IoChannelComboStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIoBuzzerConflict}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                                <Setter Property="ToolTip" Value="{Binding IoChannelConflictMessage}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncEmergencyStop}" Width="86" VerticalAlignment="Center"
@@ -760,7 +1096,20 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncEmergencyStop}" />
                                             <ComboBox ItemsSource="{Binding IoInputChannelNumbers}" SelectedItem="{Binding IoEmergencyStopChannel}"
-                                                      ItemStringFormat="X{0}" Height="36" Width="78" VerticalContentAlignment="Center" />
+                                                      AutomationProperties.Name="{DynamicResource IoFuncEmergencyStop}"
+                                                      ItemStringFormat="X{0}">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource IoChannelComboStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIoEmergencyStopConflict}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                                <Setter Property="ToolTip" Value="{Binding IoChannelConflictMessage}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncLeftStart}" Width="86" VerticalAlignment="Center"
@@ -768,7 +1117,20 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncLeftStart}" />
                                             <ComboBox ItemsSource="{Binding IoInputChannelNumbers}" SelectedItem="{Binding IoLeftStartChannel}"
-                                                      ItemStringFormat="X{0}" Height="36" Width="78" VerticalContentAlignment="Center" />
+                                                      AutomationProperties.Name="{DynamicResource IoFuncLeftStart}"
+                                                      ItemStringFormat="X{0}">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource IoChannelComboStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIoLeftStartConflict}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                                <Setter Property="ToolTip" Value="{Binding IoChannelConflictMessage}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
                                             <TextBlock Text="{DynamicResource IoFuncRightStart}" Width="86" VerticalAlignment="Center"
@@ -776,20 +1138,34 @@
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncRightStart}" />
                                             <ComboBox ItemsSource="{Binding IoInputChannelNumbers}" SelectedItem="{Binding IoRightStartChannel}"
-                                                      ItemStringFormat="X{0}" Height="36" Width="78" VerticalContentAlignment="Center" />
+                                                      AutomationProperties.Name="{DynamicResource IoFuncRightStart}"
+                                                      ItemStringFormat="X{0}">
+                                                <ComboBox.Style>
+                                                    <Style TargetType="ComboBox" BasedOn="{StaticResource IoChannelComboStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsIoRightStartConflict}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                                <Setter Property="ToolTip" Value="{Binding IoChannelConflictMessage}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.Style>
+                                            </ComboBox>
                                         </StackPanel>
                                     </UniformGrid>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
 
-                        <!-- 1. 界面与交互 -->
-                        <StackPanel x:Name="AppearanceCategoryPanel">
+                        <!-- 3. 界面与交互 -->
+                        <StackPanel x:Name="AppearanceCategoryPanel"
+                                    controls:SectionHighlighter.Key="{x:Static services:SectionKeys.SystemAppearance}">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SelectedCategoryIndex}" Value="1">
+                                        <DataTrigger Binding="{Binding SelectedCategoryIndex}" Value="3">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -806,13 +1182,18 @@
                                     BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
                                     CornerRadius="{StaticResource Radius.Md}" Padding="14,12" Margin="0,0,0,12">
                                 <StackPanel>
-                                    <TextBlock Text="{DynamicResource LblLanguageColon}" Style="{StaticResource FieldLabel}"
-                                               FontWeight="SemiBold" Margin="0,0,0,8" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <TextBlock Text="{DynamicResource LblLanguageColon}" Style="{StaticResource FieldLabel}"
+                                                   FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <Border Style="{StaticResource TimingBadgeBorder}" Margin="8,0,0,0">
+                                            <TextBlock Text="{DynamicResource SysInstantPreviewBadge}" Style="{StaticResource TimingBadgeText}" />
+                                        </Border>
+                                    </StackPanel>
                                     <ComboBox x:Name="LanguageBox" SelectedValuePath="Tag" SelectedValue="{Binding SelectedLanguage}"
                                               controls:ToolTipAssistant.Title="{DynamicResource LblLanguageColon}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipSysLanguageDetail}"
-                                              Height="38" VerticalContentAlignment="Center"
-                                              SelectionChanged="OnLanguageChanged">
+                                              Height="44" VerticalContentAlignment="Center"
+                                              SelectionChanged="OnLanguageChanged" AutomationProperties.Name="{DynamicResource LblLanguageColon}">
                                         <ComboBoxItem Content="{DynamicResource LangEnglish}" Tag="en-US" />
                                         <ComboBoxItem Content="{DynamicResource LangChinese}" Tag="zh-CN" />
                                         <ComboBoxItem Content="{DynamicResource LangGerman}" Tag="de-DE" />
@@ -834,21 +1215,24 @@
                                     <StackPanel Grid.Column="0" Margin="0,0,14,0" VerticalAlignment="Center">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="{DynamicResource SysThemeCurrentPrefix}" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                       Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
                                             <TextBlock Text="{Binding CurrentThemeText}" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource Brush.InfoDeep}" />
+                                                       Foreground="{DynamicResource Brush.InfoDeep}" VerticalAlignment="Center" />
+                                            <Border Style="{StaticResource InstantBadgeBorder}" Margin="8,0,0,0">
+                                                <TextBlock Text="{DynamicResource SysInstantBadge}" Style="{StaticResource InstantBadgeText}" />
+                                            </Border>
                                         </StackPanel>
                                         <TextBlock Text="{DynamicResource SysThemeInstantNote}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                    Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                     </StackPanel>
-                                    <Button Grid.Column="1" Style="{StaticResource DialogButton}" Height="38" Padding="14,0"
-                                            controls:ToolTipAssistant.Title="{DynamicResource BtnToggleTheme}"
+                                    <Button Grid.Column="1" Style="{StaticResource DialogButton}" Height="44" Padding="14,0"
+                                            controls:ToolTipAssistant.Title="{Binding ThemeToggleText}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipSysThemeDetail}"
                                             Click="OnToggleThemeClick">
                                         <StackPanel Orientation="Horizontal">
-                                            <Path Data="{DynamicResource Icon.Moon}" Width="14" Height="14" Stretch="Uniform"
+                                            <Path Data="{Binding ThemeToggleIcon}" Width="14" Height="14" Stretch="Uniform"
                                                   Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource BtnToggleTheme}" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding ThemeToggleText}" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
                                 </Grid>
@@ -864,26 +1248,31 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Margin="0,0,14,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{DynamicResource BtnResultSound}" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{DynamicResource BtnResultSound}" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
+                                            <Border Style="{StaticResource InstantBadgeBorder}" Margin="8,0,0,0">
+                                                <TextBlock Text="{DynamicResource SysInstantBadge}" Style="{StaticResource InstantBadgeText}" />
+                                            </Border>
+                                        </StackPanel>
                                         <TextBlock Text="{DynamicResource TipResultSoundDetail}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                    Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                     </StackPanel>
                                     <ToggleButton Grid.Column="1" Style="{StaticResource ModernSwitchStyle}"
-                                                  IsChecked="{Binding IsResultSoundEnabled}" VerticalAlignment="Center"
+                                                  IsChecked="{Binding IsResultSoundEnabled}" VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource BtnResultSound}"
                                                   controls:ToolTipAssistant.Title="{DynamicResource BtnResultSound}"
                                                   controls:ToolTipAssistant.Detail="{DynamicResource TipResultSoundDetail}" />
                                 </Grid>
                             </Border>
                         </StackPanel>
 
-                        <!-- 2. 标签与打印 -->
+                        <!-- 4. 报告与打印 -->
                         <StackPanel x:Name="PrintingCategoryPanel">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SelectedCategoryIndex}" Value="2">
+                                        <DataTrigger Binding="{Binding SelectedCategoryIndex}" Value="4">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -895,98 +1284,184 @@
                             <TextBlock Text="{DynamicResource SysCatPrintingDesc}" FontSize="{DynamicResource FontSize.Caption}"
                                        Foreground="{DynamicResource Brush.TextMuted}" Margin="0,4,0,16" TextWrapping="Wrap" />
 
-                            <!-- 专业报告抬头与追溯信息 -->
-                            <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                            <!-- 专业报告抬头与追溯信息（分组折叠：高频抬头/编号默认展开，选填追溯信息默认收起） -->
+                            <Border controls:SectionHighlighter.Key="{x:Static services:SectionKeys.SystemReport}"
+                                    Background="{DynamicResource Brush.SurfaceMuted}"
                                     BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
                                     CornerRadius="{StaticResource Radius.Md}" Padding="14,12" Margin="0,0,0,12">
                                 <StackPanel>
-                                    <TextBlock Text="{DynamicResource LblReportProfileTitle}" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,4" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{DynamicResource LblReportProfileTitle}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
+                                        <Border Style="{StaticResource TimingBadgeBorder}" Margin="8,0,0,0">
+                                            <TextBlock Text="{DynamicResource SysRequiresSaveBadge}" Style="{StaticResource TimingBadgeText}" />
+                                        </Border>
+                                    </StackPanel>
                                     <TextBlock Text="{DynamicResource TipReportProfileDetail}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,4,0,10" />
 
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="96" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="24" />
-                                            <ColumnDefinition Width="96" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
+                                    <!-- 组 1：公司抬头 -->
+                                    <Expander IsExpanded="True" Background="Transparent" BorderThickness="0"
+                                              Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,6">
+                                        <Expander.Header>
+                                            <TextBlock Text="{DynamicResource LblReportGroupCompany}" FontWeight="SemiBold" />
+                                        </Expander.Header>
+                                        <StackPanel Margin="0,8,0,0">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="96" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="24" />
+                                                    <ColumnDefinition Width="96" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
 
-                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblReportCompanyName}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding ReportCompanyName, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
-                                        <TextBlock Grid.Row="0" Grid.Column="3" Text="{DynamicResource LblReportCompanyAddress}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="0" Grid.Column="4" Text="{Binding ReportCompanyAddress, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
+                                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblReportCompanyName}" Style="{StaticResource ReportFieldLabel}" />
+                                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding ReportCompanyName, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,8" />
+                                                <TextBlock Grid.Row="0" Grid.Column="3" Text="{DynamicResource LblReportCompanyAddress}" Style="{StaticResource ReportFieldLabel}" />
+                                                <TextBox Grid.Row="0" Grid.Column="4" Text="{Binding ReportCompanyAddress, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,8" />
 
-                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblReportContact}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ReportCompanyContact, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
-                                        <TextBlock Grid.Row="1" Grid.Column="3" Text="{DynamicResource LblReportLogo}" Style="{StaticResource FieldLabel}" />
-                                        <Grid Grid.Row="1" Grid.Column="4" Margin="0,0,0,8">
+                                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblReportContact}" Style="{StaticResource ReportFieldLabel}" />
+                                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ReportCompanyContact, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,8" />
+
+                                                <!-- Logo 行占满整行宽度，窄屏下路径框仍有足够宽度容纳两个按钮 -->
+                                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblReportLogo}" Style="{StaticResource ReportFieldLabel}" />
+                                                <Grid Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="4" Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox Grid.Column="0" Text="{Binding ReportLogoPath, UpdateSourceTrigger=PropertyChanged}" Height="44" />
+                                                    <Button Grid.Column="1" Content="{DynamicResource BtnBrowseLogo}" Height="44" Padding="10,0" Margin="6,0,0,0"
+                                                            Style="{StaticResource DialogButton}" Click="OnBrowseReportLogoClick"
+                                                            AutomationProperties.Name="{DynamicResource BtnBrowseLogo}"
+                                                            controls:ToolTipAssistant.Title="{DynamicResource BtnBrowseLogo}"
+                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipBrowseReportLogo}" />
+                                                    <Button Grid.Column="2" Content="{DynamicResource BtnClearLogo}" Height="44" Padding="10,0" Margin="6,0,0,0"
+                                                            Style="{StaticResource DialogButton}" Command="{Binding ClearReportLogoCommand}"
+                                                            IsEnabled="{Binding HasReportLogoStatus}"
+                                                            AutomationProperties.Name="{DynamicResource BtnClearLogo}"
+                                                            controls:ToolTipAssistant.Title="{DynamicResource BtnClearLogo}"
+                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipClearReportLogo}" />
+                                                </Grid>
+                                            </Grid>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4"
+                                                        Visibility="{Binding HasReportLogoStatus, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                <Border Width="88" Height="44" CornerRadius="{StaticResource Radius.Sm}" Background="{DynamicResource Brush.Surface}"
+                                                        BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1" Margin="0,0,10,0"
+                                                        Visibility="{Binding HasReportLogoPreview, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                    <Image Source="{Binding ReportLogoPreview}" Stretch="Uniform" Margin="3" />
+                                                </Border>
+                                                <TextBlock Text="{Binding ReportLogoStatus}" Foreground="{Binding ReportLogoStatusBrush}"
+                                                           FontSize="{DynamicResource FontSize.CaptionSmall}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Expander>
+
+                                    <!-- 组 2：报告编号与标准 -->
+                                    <Expander IsExpanded="True" Background="Transparent" BorderThickness="0"
+                                              Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,6">
+                                        <Expander.Header>
+                                            <TextBlock Text="{DynamicResource LblReportGroupNumbering}" FontWeight="SemiBold" />
+                                        </Expander.Header>
+                                        <Grid Margin="0,8,0,0">
                                             <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="24" />
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBox Grid.Column="0" Text="{Binding ReportLogoPath, UpdateSourceTrigger=PropertyChanged}" Height="36" />
-                                            <Button Grid.Column="1" Content="..." Width="34" Height="36" Margin="6,0,0,0"
-                                                    Style="{StaticResource DialogButton}" Click="OnBrowseReportLogoClick" />
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+
+                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblReportDeviceCode}" Style="{StaticResource ReportFieldLabel}" />
+                                            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding ReportDeviceCode, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,8" />
+                                            <TextBlock Grid.Row="0" Grid.Column="3" Text="{DynamicResource LblReportStationCode}" Style="{StaticResource ReportFieldLabel}" />
+                                            <TextBox Grid.Row="0" Grid.Column="4" Text="{Binding ReportStationCode, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,8" />
+
+                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblReportLineCode}" Style="{StaticResource ReportFieldLabel}" />
+                                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ReportLineCode, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,8" />
+                                            <TextBlock Grid.Row="1" Grid.Column="3" Text="{DynamicResource LblReportNoPrefix}" Style="{StaticResource ReportFieldLabel}" />
+                                            <TextBox Grid.Row="1" Grid.Column="4" Text="{Binding ReportNoPrefix, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,8" />
+
+                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblReportStandardVersion}" Style="{StaticResource ReportFieldLabel}" />
+                                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ReportStandardVersion, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,4" />
+                                            <TextBlock Grid.Row="2" Grid.Column="3" Text="{DynamicResource LblReportMethodNumber}" Style="{StaticResource ReportFieldLabel}" />
+                                            <TextBox Grid.Row="2" Grid.Column="4" Text="{Binding ReportMethodNumber, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,4" />
                                         </Grid>
+                                    </Expander>
 
-                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblReportDeviceCode}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ReportDeviceCode, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
-                                        <TextBlock Grid.Row="2" Grid.Column="3" Text="{DynamicResource LblReportStationCode}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="2" Grid.Column="4" Text="{Binding ReportStationCode, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
+                                    <!-- 组 3：设备追溯信息（选填，默认收起） -->
+                                    <Expander IsExpanded="False" Background="Transparent" BorderThickness="0"
+                                              Foreground="{DynamicResource Brush.TextPrimary}">
+                                        <Expander.Header>
+                                            <TextBlock Text="{DynamicResource LblReportGroupTraceability}" FontWeight="SemiBold" />
+                                        </Expander.Header>
+                                        <StackPanel Margin="0,8,0,0">
+                                            <TextBlock Text="{DynamicResource TipReportGroupTraceability}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="96" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="24" />
+                                                    <ColumnDefinition Width="96" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
 
-                                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource LblReportLineCode}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding ReportLineCode, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
-                                        <TextBlock Grid.Row="3" Grid.Column="3" Text="{DynamicResource LblReportNoPrefix}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="3" Grid.Column="4" Text="{Binding ReportNoPrefix, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
+                                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblReportIoModel}" Style="{StaticResource ReportFieldLabel}" />
+                                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding ReportIoModel, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,8" />
+                                                <TextBlock Grid.Row="0" Grid.Column="3" Text="{DynamicResource LblReportIoSerial}" Style="{StaticResource ReportFieldLabel}" />
+                                                <TextBox Grid.Row="0" Grid.Column="4" Text="{Binding ReportIoSerialNumber, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,8" />
 
-                                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource LblReportIoModel}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding ReportIoModel, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
-                                        <TextBlock Grid.Row="4" Grid.Column="3" Text="{DynamicResource LblReportIoSerial}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="4" Grid.Column="4" Text="{Binding ReportIoSerialNumber, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
+                                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblReportPowerModel}" Style="{StaticResource ReportFieldLabel}" />
+                                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ReportPowerMeterModel, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,8" />
+                                                <TextBlock Grid.Row="1" Grid.Column="3" Text="{DynamicResource LblReportPowerSerial}" Style="{StaticResource ReportFieldLabel}" />
+                                                <TextBox Grid.Row="1" Grid.Column="4" Text="{Binding ReportPowerMeterSerialNumber, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,8" />
 
-                                        <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource LblReportPowerModel}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding ReportPowerMeterModel, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
-                                        <TextBlock Grid.Row="5" Grid.Column="3" Text="{DynamicResource LblReportPowerSerial}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="5" Grid.Column="4" Text="{Binding ReportPowerMeterSerialNumber, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
+                                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblReportPressureModel}" Style="{StaticResource ReportFieldLabel}" />
+                                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ReportPressureMeterModel, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,8" />
+                                                <TextBlock Grid.Row="2" Grid.Column="3" Text="{DynamicResource LblReportPressureSerial}" Style="{StaticResource ReportFieldLabel}" />
+                                                <TextBox Grid.Row="2" Grid.Column="4" Text="{Binding ReportPressureMeterSerialNumber, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,8" />
 
-                                        <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource LblReportPressureModel}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding ReportPressureMeterModel, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
-                                        <TextBlock Grid.Row="6" Grid.Column="3" Text="{DynamicResource LblReportPressureSerial}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="6" Grid.Column="4" Text="{Binding ReportPressureMeterSerialNumber, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
-
-                                        <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource LblReportTempHumiModel}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding ReportTempHumiModel, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
-                                        <TextBlock Grid.Row="7" Grid.Column="3" Text="{DynamicResource LblReportTempHumiSerial}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="7" Grid.Column="4" Text="{Binding ReportTempHumiSerialNumber, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,8" />
-
-                                        <TextBlock Grid.Row="8" Grid.Column="0" Text="{DynamicResource LblReportStandardVersion}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding ReportStandardVersion, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,4" />
-                                        <TextBlock Grid.Row="8" Grid.Column="3" Text="{DynamicResource LblReportMethodNumber}" Style="{StaticResource FieldLabel}" />
-                                        <TextBox Grid.Row="8" Grid.Column="4" Text="{Binding ReportMethodNumber, UpdateSourceTrigger=PropertyChanged}" Height="36" Margin="0,0,0,4" />
-                                    </Grid>
+                                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource LblReportTempHumiModel}" Style="{StaticResource ReportFieldLabel}" />
+                                                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding ReportTempHumiModel, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,4" />
+                                                <TextBlock Grid.Row="3" Grid.Column="3" Text="{DynamicResource LblReportTempHumiSerial}" Style="{StaticResource ReportFieldLabel}" />
+                                                <TextBox Grid.Row="3" Grid.Column="4" Text="{Binding ReportTempHumiSerialNumber, UpdateSourceTrigger=PropertyChanged}" Height="44" Margin="0,0,0,4" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Expander>
                                 </StackPanel>
                             </Border>
 
-                            <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                            <Border controls:SectionHighlighter.Key="{x:Static services:SectionKeys.SystemPrinter}"
+                                    Background="{DynamicResource Brush.SurfaceMuted}"
                                     BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
                                     CornerRadius="{StaticResource Radius.Md}" Padding="14,12" Margin="0,0,0,12">
                                 <StackPanel>
-                                    <TextBlock Text="{DynamicResource LblLabelPrinter}" Style="{StaticResource FieldLabel}"
-                                               FontWeight="SemiBold" Margin="0,0,0,8" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <TextBlock Text="{DynamicResource LblLabelPrinter}" Style="{StaticResource FieldLabel}"
+                                                   FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <Border Style="{StaticResource TimingBadgeBorder}" Margin="8,0,0,0">
+                                            <TextBlock Text="{DynamicResource SysRequiresSaveBadge}" Style="{StaticResource TimingBadgeText}" />
+                                        </Border>
+                                    </StackPanel>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -994,12 +1469,13 @@
                                         </Grid.ColumnDefinitions>
                                         <ComboBox Grid.Column="0" ItemsSource="{Binding AvailablePrinters}"
                                                   Text="{Binding LabelPrinterName, UpdateSourceTrigger=PropertyChanged}"
-                                                  IsEditable="True" Height="38" VerticalContentAlignment="Center"
+                                                  IsEditable="True" Height="44" VerticalContentAlignment="Center"
                                                   controls:ToolTipAssistant.Title="{DynamicResource LblLabelPrinter}"
-                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipLabelPrinter}" />
-                                        <Button Grid.Column="1" Width="36" Height="38" Margin="8,0,0,0"
+                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipLabelPrinter}"  AutomationProperties.Name="{DynamicResource LblLabelPrinter}" />
+                                        <Button Grid.Column="1" Width="36" Height="44" Margin="8,0,0,0"
                                                 Style="{StaticResource DialogButton}"
-                                                controls:ToolTipAssistant.Title="{DynamicResource BtnRefreshPorts}"
+                                                AutomationProperties.Name="{DynamicResource BtnRefreshPrinters}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnRefreshPrinters}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipSysRefreshPrintersDetail}"
                                                 Command="{Binding RefreshPrintersCommand}">
                                             <Path Data="{DynamicResource Icon.Refresh}" Width="13" Height="13" Stretch="Uniform"
@@ -1008,6 +1484,17 @@
                                     </Grid>
                                     <TextBlock Text="{DynamicResource TipLabelPrinter}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                    <Button Height="44" Padding="12,0" Margin="0,10,0,0" HorizontalAlignment="Left"
+                                            Style="{StaticResource DialogButton}" Click="OnTestPrintLabelClick"
+                                            AutomationProperties.Name="{DynamicResource BtnTestPrintLabel}"
+                                            controls:ToolTipAssistant.Title="{DynamicResource BtnTestPrintLabel}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipSysTestPrintLabel}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{DynamicResource Icon.Print}" Width="13" Height="13" Stretch="Uniform"
+                                                  Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource BtnTestPrintLabel}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                 </StackPanel>
                             </Border>
 
@@ -1024,14 +1511,14 @@
                             </Border>
                         </StackPanel>
 
-                        <!-- 3. 配置维护 -->
+                        <!-- 5. 配置维护 -->
                         <StackPanel x:Name="MaintenanceCategoryPanel"
                                 controls:SectionHighlighter.Key="{x:Static services:SectionKeys.SystemPackage}">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SelectedCategoryIndex}" Value="3">
+                                        <DataTrigger Binding="{Binding SelectedCategoryIndex}" Value="5">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -1042,6 +1529,15 @@
                                        FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" />
                             <TextBlock Text="{DynamicResource SysCatMaintenanceDesc}" FontSize="{DynamicResource FontSize.Caption}"
                                        Foreground="{DynamicResource Brush.TextMuted}" Margin="0,4,0,16" TextWrapping="Wrap" />
+
+                            <Border Background="{DynamicResource Brush.WarningSurface}"
+                                    BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Md}" Padding="12,8" Margin="0,0,0,12"
+                                    Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock Text="{DynamicResource MsgConfigPackageBlockedDirty}" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.WarningText}" />
+                            </Border>
 
                             <Border Background="{DynamicResource Brush.SurfaceMuted}"
                                     BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
@@ -1057,7 +1553,8 @@
                                         <TextBlock Text="{DynamicResource SysExportCardDesc}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                    Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                     </StackPanel>
-                                    <Button Grid.Column="1" Height="38" Padding="14,0" Style="{StaticResource DialogButton}"
+                                    <Button Grid.Column="1" Height="44" Padding="14,0" Style="{StaticResource DialogButton}"
+                                            IsEnabled="{Binding CanEditConfigPackage}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnExportConfig}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipExportConfig}"
                                             Click="OnExportConfigClick">
@@ -1084,7 +1581,8 @@
                                         <TextBlock Text="{DynamicResource SysImportCardDesc}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                    Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                     </StackPanel>
-                                    <Button Grid.Column="1" Height="38" Padding="14,0" Style="{StaticResource DialogButton}"
+                                    <Button Grid.Column="1" Height="44" Padding="14,0" Style="{StaticResource DialogButton}"
+                                            IsEnabled="{Binding CanEditConfigPackage}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnImportConfig}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipImportConfig}"
                                             Click="OnImportConfigClick">
@@ -1101,8 +1599,8 @@
                 </ScrollViewer>
             </Border>
 
-            <!-- ===== 右列：连接概览与统一操作栏 ===== -->
-            <Border Grid.Column="4" Style="{StaticResource Card}" Padding="15">
+            <!-- ===== 右列：就绪度/高风险提示与统一操作栏（设备明细只在分类卡片中展示，避免重复） ===== -->
+            <Border x:Name="OverviewRail" Grid.Column="4" Style="{StaticResource Card}" Padding="15">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -1230,73 +1728,21 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- 设备摘要 -->
-                            <Grid Margin="0,4,0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{DynamicResource DevIo}" Style="{StaticResource OverviewRowLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding Com4I4DStatus.Text}" Foreground="{Binding Com4I4DStatus.Brush}"
-                                           Style="{StaticResource OverviewRowValue}" />
-                            </Grid>
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" />
+                            <!-- 待确认的高风险变更：随编辑实时对比已保存快照 -->
+                            <Border Background="{DynamicResource Brush.WarningSurface}"
+                                    BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Md}" Padding="10,8" Margin="0,0,0,10"
+                                    Visibility="{Binding HasPendingHighRiskChanges, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource LblPendingHighRisk}" FontWeight="SemiBold"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.WarningText}"
+                                               Margin="0,0,0,4" />
+                                    <TextBlock Text="{Binding PendingHighRiskText}" TextWrapping="Wrap"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextSecondary}" />
+                                </StackPanel>
+                            </Border>
 
-                            <Grid Margin="0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{DynamicResource DevElectric}" Style="{StaticResource OverviewRowLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding ComZWD415Status.Text}" Foreground="{Binding ComZWD415Status.Brush}"
-                                           Style="{StaticResource OverviewRowValue}" />
-                            </Grid>
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" />
-
-                            <Grid Margin="0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{DynamicResource DevPressure}" Style="{StaticResource OverviewRowLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding Com218AStatus.Text}" Foreground="{Binding Com218AStatus.Brush}"
-                                           Style="{StaticResource OverviewRowValue}" />
-                            </Grid>
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" />
-
-                            <Grid Margin="0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{DynamicResource DevTempHumi}" Style="{StaticResource OverviewRowLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding ComDwspStatus.Text}" Foreground="{Binding ComDwspStatus.Brush}"
-                                           Style="{StaticResource OverviewRowValue}" />
-                            </Grid>
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" />
-
-                            <Grid Margin="0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{DynamicResource DevPowerSupply}" Style="{StaticResource OverviewRowLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding ComPowerSupplyStatus.Text}" Foreground="{Binding ComPowerSupplyStatus.Brush}"
-                                           Style="{StaticResource OverviewRowValue}" />
-                            </Grid>
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" />
-
-                            <Grid Margin="0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{DynamicResource DevAcPowerSource}" Style="{StaticResource OverviewRowLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding ComAcPowerSourceStatus.Text}" Foreground="{Binding ComAcPowerSourceStatus.Brush}"
-                                           Style="{StaticResource OverviewRowValue}" />
-                            </Grid>
-
-                            <Border Height="1" Background="{DynamicResource Brush.DividerStrong}" Margin="0,8,0,8" />
+                            <Border Height="1" Background="{DynamicResource Brush.DividerStrong}" Margin="0,0,0,8" />
 
                             <!-- 运行参数摘要 -->
                             <Grid Margin="0,0,0,5">
@@ -1348,8 +1794,9 @@
                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                        FontWeight="SemiBold" Foreground="{DynamicResource Brush.WarningText}" />
                         </Border>
-                        <Button Style="{StaticResource DialogPrimaryButton}" Height="40"
+                        <Button Style="{StaticResource DialogPrimaryButton}" Height="44"
                                 HorizontalAlignment="Stretch" Click="OnSaveSystemSettingsClick"
+                                IsEnabled="{Binding CanSaveSettings}"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnSaveSystem}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipSysSaveDetail}">
                             <StackPanel Orientation="Horizontal">
@@ -1358,12 +1805,12 @@
                                 <TextBlock Text="{DynamicResource BtnSaveSystem}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource DialogButton}" Height="38" Margin="0,8,0,0"
+                        <Button Style="{StaticResource DialogButton}" Height="44" Margin="0,8,0,0"
                                 HorizontalAlignment="Stretch"
                                 Content="{DynamicResource SysBtnDiscard}"
                                 controls:ToolTipAssistant.Title="{DynamicResource SysBtnDiscard}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipSysDiscardDetail}"
-                                IsEnabled="{Binding IsDirty}"
+                                IsEnabled="{Binding CanDiscardSettings}"
                                 Click="OnDiscardChangesClick" />
                     </StackPanel>
                 </Grid>

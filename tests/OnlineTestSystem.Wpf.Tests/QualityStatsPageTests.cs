@@ -68,9 +68,9 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
             Assert.Equal(3, viewModel.Comparisons.Count);
             var previous = viewModel.Comparisons[0];
             Assert.Equal("75.0%", previous.YieldText);
-            Assert.Equal("+5.0 pt", previous.YieldDeltaText);
+            Assert.Equal($"+5.0 {Loc.T("QaUnitPoint", "pt")}", previous.YieldDeltaText);
             Assert.True(previous.YieldImproved);
-            Assert.Equal("-4.0 s", previous.TaktDeltaText);
+            Assert.Equal($"-4.0 {Loc.T("QaUnitSecond", "s")}", previous.TaktDeltaText);
             Assert.True(previous.TaktImproved);
 
             var benchmark = viewModel.Comparisons[2];
@@ -83,7 +83,7 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
             viewModel.TargetCpk = 1.5;
             benchmark = viewModel.Comparisons[2];
             Assert.Equal("80.0%", benchmark.YieldText);
-            Assert.Equal("0.0 pt", benchmark.YieldDeltaText);
+            Assert.Equal($"0.0 {Loc.T("QaUnitPoint", "pt")}", benchmark.YieldDeltaText);
             Assert.Equal("1.50", benchmark.CpkText);
             Assert.Equal("0.00", benchmark.CpkDeltaText);
 
@@ -345,7 +345,7 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
     /// </summary>
     [Theory]
     [InlineData(352, "5:52")]
-    [InlineData(45, "45 s")]
+    [InlineData(45, "45 秒")]
     [InlineData(3920, "1:05:20")]
     [InlineData(0, "—")]
     public Task TaktKpi_UsesCompactFormat(double averageSeconds, string expected)

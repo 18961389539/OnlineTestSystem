@@ -1,12 +1,6 @@
-using System.Collections.ObjectModel;
-using System.Globalization;
-using System.IO;
-using System.Text;
 using System.Windows;
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
-using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Services;
 using Serilog;
 
@@ -199,10 +193,25 @@ public sealed partial class QualityStatsViewModel
         await EvaluateAlertsAsync(BuildQuery(), notify: false);
     }
 
-    partial void OnSelectedAlertChanged(AlertItemView? value) => _ = LoadAlertChartAsync(value);
+    private bool _suppressAlertSelectionEffects;
+    private int _alertChartVersion;
+    private string? _alertChartError;
+
+    partial void OnSelectedAlertChanged(AlertItemView? value)
+    {
+        if (_suppressAlertSelectionEffects) return;
+
+        // 处置说明属于单条预警：切换选中项必须清空输入框，
+        // 避免把上一条预警的备注提交到当前这条上。
+        DispositionText = string.Empty;
+        _ = LoadAlertChartAsync(value);
+    }
 
     private async Task LoadAlertChartAsync(AlertItemView? item)
     {
+        int version = ++_alertChartVersion;
+        _alertChartError = null;
+
         if (_alertService == null)
         {
             AlertChart = null;
@@ -212,28 +221,50 @@ public sealed partial class QualityStatsViewModel
         if (item == null || string.IsNullOrEmpty(item.ItemKey))
         {
             AlertChart = null;
-            AlertChartTitle = Loc.T("QaAlertChartTitleEmpty", "SPC control chart (X-MR)");
-            AlertChartEmpty = Loc.T("QaAlertChartNoItem",
-                "This alert is not an SPC deviation on a measurement item, so there is no control chart.");
+            ApplyAlertChartLabels(item, hasChart: false);
             return;
         }
 
         try
         {
             var chart = await _alertService.BuildChartAsync(item.ModelName, item.ItemKey, FromDate.Date, ToDate.Date);
-            AlertChartTitle = Loc.F("QaAlertChartTitle", "{0} · {1} control chart (X-MR)",
-                item.ModelName, ItemLabel(item.ItemKey));
+            // 快速切换预警时旧查询可能晚到：只接受最后一次选中项的图表结果。
+            if (version != _alertChartVersion) return;
             AlertChart = chart;
-            AlertChartEmpty = chart is { HasPoints: true }
-                ? string.Empty
-                : Loc.T("QaAlertChartEmpty", "Not enough data in the selected range to plot a control chart.");
+            ApplyAlertChartLabels(item, chart is { HasPoints: true });
         }
         catch (Exception ex)
         {
+            if (version != _alertChartVersion) return;
             Log.Warning(ex, "Build SPC control chart failed");
             AlertChart = null;
-            AlertChartTitle = Loc.T("QaAlertChartTitleEmpty", "SPC control chart (X-MR)");
-            AlertChartEmpty = Loc.F("QaAlertChartFailed", "Failed to build chart: {0}", ex.Message);
+            _alertChartError = ex.Message;
+            ApplyAlertChartLabels(item, hasChart: false);
         }
+    }
+
+    /// <summary>只按当前语言重算图表标题/空态文案，不重新查库（语言切换用）。</summary>
+    private void RefreshAlertChartLabels()
+        => ApplyAlertChartLabels(SelectedAlert, AlertChart is { HasPoints: true });
+
+    private void ApplyAlertChartLabels(AlertItemView? item, bool hasChart)
+    {
+        if (item == null || string.IsNullOrEmpty(item.ItemKey))
+        {
+            AlertChartTitle = Loc.T("QaAlertChartTitleEmpty", "SPC control chart (X-MR)");
+            AlertChartEmpty = Loc.T("QaAlertChartNoItem",
+                "This alert is not an SPC deviation on a measurement item, so there is no control chart.");
+            return;
+        }
+
+        AlertChartTitle = Loc.F("QaAlertChartTitle", "{0} · {1} control chart (X-MR)",
+            item.ModelName, ItemLabel(item.ItemKey));
+        if (hasChart)
+            AlertChartEmpty = string.Empty;
+        else if (_alertChartError != null)
+            AlertChartEmpty = Loc.F("QaAlertChartFailed", "Failed to build chart: {0}", _alertChartError);
+        else
+            AlertChartEmpty = Loc.T("QaAlertChartEmpty",
+                "Not enough data in the selected range to plot a control chart.");
     }
 }

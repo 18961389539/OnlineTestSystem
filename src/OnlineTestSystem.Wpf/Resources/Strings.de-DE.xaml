@@ -151,8 +151,8 @@
     <sys:String x:Key="StepEfficiencyFinish">Wirkungsgradtest beendet</sys:String>
     <sys:String x:Key="StepEfficiency2Finish">Wirkungsgradtest 2 beendet</sys:String>
     <sys:String x:Key="StepEfficiency3Finish">Wirkungsgradtest 3 beendet</sys:String>
-    <sys:String x:Key="StepVacuum">Vakuumtest</sys:String>
-    <sys:String x:Key="StepVacuumFinish">Vakuumtest beendet</sys:String>
+    <sys:String x:Key="StepVacuum">Voll geschlossener Test</sys:String>
+    <sys:String x:Key="StepVacuumFinish">Voll geschlossener Test beendet</sys:String>
     <sys:String x:Key="StepBarcodeRequired">Barcode erforderlich – nicht gespeichert</sys:String>
     <sys:String x:Key="StepBarcodeCancelled">Barcode abgebrochen – nicht gespeichert</sys:String>
     <sys:String x:Key="StepTestNg">Test NG, bitte erneut prüfen</sys:String>
@@ -339,8 +339,7 @@
     <sys:String x:Key="ValCalibrationFactor">Alle Kalibrierfaktoren und die Standardspannung müssen größer als 0 sein.</sys:String>
     <sys:String x:Key="MsgLabelSettingsMoved">Etikettengröße und automatischer Druck wurden nach „Modellparameter → Testkombination“ verschoben und gelten nun pro Modell.</sys:String>
 
-    <!-- CalibrationWindow -->
-    <sys:String x:Key="WinCalibrationTitle">Kalibrierkoeffizienten anpassen</sys:String>
+    <!-- Calibration page -->
     <sys:String x:Key="LblTestBox">Prüfbox</sys:String>
     <sys:String x:Key="BoxNameB">IEC62885-2 (Box B)</sys:String>
     <sys:String x:Key="BoxNameA">ASTM F558 (Box A)</sys:String>
@@ -398,8 +397,8 @@
     <sys:String x:Key="BtnLoadDefaultCalibration">Box-Standard laden</sys:String>
     <sys:String x:Key="TipCalLoadDefaultDetail">Lädt die Standardwerte der aktuellen Box: 7 Skalarfaktoren auf 1,0 und die Standard-Lochtabelle des Altprogramms (nur Formular; erst Bestätigen speichert).</sys:String>
     <sys:String x:Key="MsgCalibDefaultsLoaded">Standardkalibrierung dieser Box geladen (Skalare 1,0 plus Standard-Lochtabelle). Zum Speichern bestätigen.</sys:String>
+    <sys:String x:Key="MsgCalibDefaultsConfirm">Formular auf die Standardkalibrierung dieser Box zurücksetzen (alle 7 Skalarfaktoren auf 1,0 plus Standard-Lochtabelle)? Ungespeicherte Änderungen werden überschrieben; erst mit „Bestätigen“ wird gespeichert.</sys:String>
     <sys:String x:Key="MsgCalibSwitchBoxUnsaved">Das Formular der aktuellen Box hat ungespeicherte Änderungen; beim Wechseln werden sie verworfen und die gespeicherten Werte der anderen Box geladen. Fortfahren?</sys:String>
-    <sys:String x:Key="MsgCalibLargeChangeConfirm">Große Änderung erkannt: {0}. Zum Speichern erneut auf „Bestätigen“ klicken.</sys:String>
     <sys:String x:Key="CalAnomalyChanged">{0} {1:0.###} → {2:0.###} ({3:+0;-0}%)</sys:String>
     <sys:String x:Key="CalAnomalyRange">{0} = {1:0.###} liegt außerhalb des üblichen Bereichs 0,5–2,0.</sys:String>
     <sys:String x:Key="CalAnomalyHoleRange">Loch {0:0.###} mm Faktor {1:0.###} liegt außerhalb des üblichen Bereichs 0,5–2,0.</sys:String>
@@ -428,9 +427,12 @@
     <sys:String x:Key="CalVerifyStateStale">Nachprüfung erforderlich</sys:String>
     <sys:String x:Key="CalVerifyNone">Für diese Box liegt noch kein Prüfergebnis vor.</sys:String>
     <sys:String x:Key="CalVerifyAuditUnavailable">Audit-Protokoll nicht verfügbar; Prüfhistorie kann nicht angezeigt oder gespeichert werden.</sys:String>
-    <sys:String x:Key="CalVerifyLatestPass">Letzte Prüfung: bestanden · {0:yyyy-MM-dd HH:mm} · {1} Abweichung {2:0.##}% / zulässig {3:0.##}%</sys:String>
-    <sys:String x:Key="CalVerifyLatestFail">Letzte Prüfung: außerhalb der Toleranz · {0:yyyy-MM-dd HH:mm} · {1} Abweichung {2:0.##}% / zulässig {3:0.##}%</sys:String>
     <sys:String x:Key="CalVerifyStaleSuffix"> (Kalibrierung geändert; Nachprüfung erforderlich)</sys:String>
+    <sys:String x:Key="CalVerifyItemPassLine">Bestanden · {0:yyyy-MM-dd HH:mm} · Abweichung {1:0.##}% / zulässig {2:0.##}%</sys:String>
+    <sys:String x:Key="CalVerifyItemFailLine">Außerhalb der Toleranz · {0:yyyy-MM-dd HH:mm} · Abweichung {1:0.##}% / zulässig {2:0.##}%</sys:String>
+    <sys:String x:Key="CalVerifySummary">{0} Punkt(e) geprüft: {1} bestanden, {2} außerhalb der Toleranz{3}.</sys:String>
+    <sys:String x:Key="CalUnsavedFormHint">Das Formular enthält ungespeicherte Kalibrierungsänderungen. Vor Prüfung/Vergleich zuerst oben „Bestätigen“ klicken; Prüfung und Vergleich gelten nur für die gespeicherten, wirksamen Koeffizienten.</sys:String>
+    <sys:String x:Key="MsgCalibVerifyUnsaved">Das Formular enthält ungespeicherte Kalibrierungsänderungen; das Prüfergebnis wurde nicht protokolliert. Zuerst „Bestätigen“ klicken, dann erneut prüfen.</sys:String>
     <sys:String x:Key="MsgCalibVerifyInvalid">Gültige Werte eingeben: Referenz &gt; 0, Messwert ≥ 0, Toleranz zwischen 0 und 100%.</sys:String>
     <sys:String x:Key="MsgCalibVerifyUnavailable">Audit-Protokoll nicht verfügbar; das Prüfergebnis wurde nicht gespeichert.</sys:String>
     <sys:String x:Key="MsgCalibVerifyRecordFailed">Protokollieren des Prüfergebnisses fehlgeschlagen: {0}</sys:String>
@@ -453,6 +455,7 @@
     <sys:String x:Key="SampleCompareRowPass">Abweichung {0:0.##}% · bestanden</sys:String>
     <sys:String x:Key="SampleCompareRowFail">Abweichung {0:0.##}% · außerhalb (zulässig {1:0.##}%)</sys:String>
     <sys:String x:Key="MsgSampleCompareNeedId">Vor dem Vergleich die Standardmuster-Nr. eingeben.</sys:String>
+    <sys:String x:Key="MsgSampleCompareUnsaved">Das Formular enthält ungespeicherte Kalibrierungsänderungen; der Vergleich wurde nicht protokolliert. Zuerst „Bestätigen“ klicken, dann erneut vergleichen.</sys:String>
     <sys:String x:Key="MsgSampleCompareInvalidTolerance">Zulässige Abweichung muss eine gültige Zahl größer 0 und höchstens 100 sein.</sys:String>
     <sys:String x:Key="MsgSampleCompareInvalidRow">Ungültiger Referenz-/Messwert für {0}: Referenz muss &gt; 0 und Messwert ≥ 0 sein.</sys:String>
     <sys:String x:Key="MsgSampleCompareNoRows">Mindestens einen Vergleichspunkt vollständig ausfüllen (Referenz und lokaler Messwert).</sys:String>
@@ -479,6 +482,50 @@
     <sys:String x:Key="CalTransferIssueInvalid">Inhalt des Kalibrierprofils ist ungültig.</sys:String>
     <sys:String x:Key="ActExportCalTransfer">Kalibrierpaket exportieren</sys:String>
     <sys:String x:Key="ActImportCalTransfer">Kalibrierpaket importieren</sys:String>
+    <sys:String x:Key="CalTabCoefficients">Kalibrierkoeffizienten</sys:String>
+    <sys:String x:Key="CalTabVerification">Prüfung &amp; Vergleich</sys:String>
+    <sys:String x:Key="CalTabTransfer">Geräteübergabe</sys:String>
+    <sys:String x:Key="BtnSaveCalibration">Kalibrierung speichern</sys:String>
+    <sys:String x:Key="BtnSaveCalibrationAccess">Kalibrierung speichern (_S)</sys:String>
+    <sys:String x:Key="CalSaveStateUnsaved">Ungespeicherte Änderungen · Zuletzt gespeichert {0:yyyy-MM-dd HH:mm}</sys:String>
+    <sys:String x:Key="CalSaveStateUnsavedNoTime">Ungespeicherte Änderungen</sys:String>
+    <sys:String x:Key="CalSaveStateSaved">Gespeichert · {0:yyyy-MM-dd HH:mm}</sys:String>
+    <sys:String x:Key="CalSaveStateClean">Keine ungespeicherten Änderungen</sys:String>
+    <sys:String x:Key="CalChangeItem">{0}: {1:0.####} → {2:0.####}</sys:String>
+    <sys:String x:Key="CalChangeHoleItem">Loch {0:0.###} mm: {1} → {2:0.####}</sys:String>
+    <sys:String x:Key="CalChangeHoleAdded">nicht gesetzt</sys:String>
+    <sys:String x:Key="CalChangeHoleRemoved">entfernt</sys:String>
+    <sys:String x:Key="CalChangeMore">… und {0} weitere</sys:String>
+    <sys:String x:Key="CalChangeSummary">Vergleich mit gespeichert: {0}</sys:String>
+    <sys:String x:Key="MsgCalibLargeChangeConfirmDialog">Große Änderungen erkannt:&#10;{0}&#10;&#10;Kalibrierung trotzdem speichern?</sys:String>
+    <sys:String x:Key="MsgCalibLargeChangeCancelled">Speichern abgebrochen: Große Änderungen wurden nicht bestätigt.</sys:String>
+    <sys:String x:Key="MsgCalibLeaveUnsaved">Die Kalibrierungsseite hat ungespeicherte Änderungen. Beim Verlassen werden sie verworfen. Fortfahren?</sys:String>
+    <sys:String x:Key="ShortcutSaveCalibration">Kalibrierung speichern (Kalibrierungsseite)</sys:String>
+    <sys:String x:Key="CalVerifyFormulaHint">Abweichung = |Messung − Referenz| ÷ Referenz × 100%; bestanden, wenn der zulässige Wert nicht überschritten wird.</sys:String>
+    <sys:String x:Key="SampleCompareFormulaHint">Abweichung = |lokal gemessen − Referenz| ÷ Referenz × 100%; bestanden, wenn der zulässige Wert nicht überschritten wird.</sys:String>
+    <sys:String x:Key="CalPreviewSamplePrefix">Muster: {0}</sys:String>
+    <sys:String x:Key="CalPreviewSampleFallback">Rohdaten des letzten Vollöffnungsschritts</sys:String>
+    <sys:String x:Key="CalPreviewSampleModel">Modell {0}</sys:String>
+    <sys:String x:Key="CalPreviewSampleSn">SN {0}</sys:String>
+    <sys:String x:Key="CalPreviewSampleHole">Loch {0:0.###} mm</sys:String>
+    <sys:String x:Key="CalPreviewSampleUnit">Durchflusseinheit {0}</sys:String>
+    <sys:String x:Key="CalPreviewBoxMismatch">Dieses Muster wurde nach {0} gemessen, die aktuelle Box ist {1}. Die Vorschau mischt Standards — zur passenden Box wechseln oder neu testen, bevor diese Werte verwendet werden.</sys:String>
+    <sys:String x:Key="CalRangeHint">Außerhalb des üblichen Bereichs: {0}</sys:String>
+    <sys:String x:Key="CalAnomalyVoltageRange">Standardspannung {0:0.#} V liegt außerhalb des üblichen Bereichs 50–300 V.</sys:String>
+    <sys:String x:Key="BtnFillStandardHoleFactors">Standardlöcher ergänzen</sys:String>
+    <sys:String x:Key="TipCalibFillStandardHoleFactorsDetail">Alle noch nicht konfigurierten Standardlochgrößen mit Faktor 1,0 (keine Korrektur) ergänzen; vorhandene Zeilen bleiben unverändert; nur Formular, wirksam nach dem Speichern.</sys:String>
+    <sys:String x:Key="BtnSortHoleFactors">Nach Lochgröße sortieren</sys:String>
+    <sys:String x:Key="TipCalibSortHoleFactorsDetail">Zeilen der Lochfaktortabelle aufsteigend nach Lochgröße sortieren; keine Werte- oder Speicheränderung.</sys:String>
+    <sys:String x:Key="BtnUndoRemoveHoleFactor">Löschen rückgängig</sys:String>
+    <sys:String x:Key="TipCalibUndoRemoveHoleFactorDetail">Zuletzt entfernte Lochzeile wiederherstellen (Position und Faktor); nur Formular, wirksam nach dem Speichern.</sys:String>
+    <sys:String x:Key="MsgCalibHoleFactorRestored">Entfernte Lochfaktorzeile wiederhergestellt (ungespeichert; mit „Kalibrierung speichern“ übernehmen).</sys:String>
+    <sys:String x:Key="MsgCalibHoleFactorUndoConflict">Loch {0:0.###} mm ist bereits konfiguriert; die entfernte Zeile wurde nicht wiederhergestellt.</sys:String>
+    <sys:String x:Key="MsgCalibHoleFactorsFilled">{0} Standardlochgröße(n) mit Faktor 1,0 ergänzt (ungespeichert; mit „Kalibrierung speichern“ übernehmen).</sys:String>
+    <sys:String x:Key="MsgCalibHoleFactorsAllPresent">Alle Standardlochgrößen sind bereits konfiguriert.</sys:String>
+    <sys:String x:Key="UnitVolt">V</sys:String>
+    <sys:String x:Key="UnitWatt">W</sys:String>
+    <sys:String x:Key="UnitAmpere">A</sys:String>
+    <sys:String x:Key="UnitPercent">%</sys:String>
 
     <!-- HistoryQueryWindow -->
     <sys:String x:Key="WinHistoryTitle">Verlauf abfragen &amp; exportieren</sys:String>
@@ -493,6 +540,18 @@
     <sys:String x:Key="BtnViewDetail">Details</sys:String>
     <sys:String x:Key="TipViewDetail">Messwerte, Reserve, Prüfbedingungen und Nachprüfungen gleicher SN für den ausgewählten Datensatz anzeigen</sys:String>
     <sys:String x:Key="BtnQueryComparison">Vergleich abfragen</sys:String>
+    <sys:String x:Key="BtnQueryComparisonBusy">Berechnung...</sys:String>
+    <sys:String x:Key="TipQaCompareBusyDetail">Der Vergleich wird berechnet und ist danach wieder abfragbar; währenddessen ist die Schaltfläche deaktiviert.</sys:String>
+    <sys:String x:Key="QaCompareEmptyHint">Noch nicht berechnet. Auf „Vergleich abfragen“ klicken, um mit Vorzeitraum, Vorjahr und Zielwert zu vergleichen.</sys:String>
+    <sys:String x:Key="QaEmptyActionWiden">Letzte 30 Tage anzeigen</sys:String>
+    <sys:String x:Key="QaEmptyActionClearModel">Modellfilter löschen</sys:String>
+    <sys:String x:Key="QaLastRefreshed">Aktualisiert {0:HH:mm:ss}</sys:String>
+    <sys:String x:Key="QaTrendScaleHint">Balken auf {0:0.#}–100 % gespreizt; Rot = unter Ziel {1:0.0} %</sys:String>
+    <sys:String x:Key="QaBucketDelta">{0} vs. Ziel</sys:String>
+    <sys:String x:Key="QaUnitSecond">s</sys:String>
+    <sys:String x:Key="QaUnitMinute">Min.</sys:String>
+    <sys:String x:Key="QaUnitHour">Std.</sys:String>
+    <sys:String x:Key="QaUnitPoint">Pkt.</sys:String>
     <sys:String x:Key="BtnLoadMore">Mehr laden</sys:String>
     <sys:String x:Key="LblHistoryPageSize">Pro Seite</sys:String>
     <sys:String x:Key="TipHistoryPageSize">Datensätze pro Seite in der Suchliste (100/200/500)</sys:String>
@@ -618,6 +677,7 @@
     <sys:String x:Key="MsgDebugNeverRead">Nicht gelesen</sys:String>
     <sys:String x:Key="MsgDebugLastRead">Letzter erfolgreicher Lesevorgang: {0}</sys:String>
     <sys:String x:Key="GrpVacuumGauge">Vakuummeter</sys:String>
+    <sys:String x:Key="LblPressureUnit">Aktuelle Einheit</sys:String>
     <sys:String x:Key="BtnSwitchVacuumUnit">Vakuumeinheit wechseln</sys:String>
     <sys:String x:Key="BtnReadVacuum">Vakuumwert lesen</sys:String>
     <sys:String x:Key="GrpThermohygrometer">Thermohygrometer</sys:String>
@@ -649,6 +709,8 @@
     <sys:String x:Key="IoFuncSpare">Reserve</sys:String>
     <sys:String x:Key="LblIoChannelMap">IO-Kanalzuordnung</sys:String>
     <sys:String x:Key="TipIoChannelMap">Ordnen Sie jede Funktion gemäß der Feldverdrahtung ihrem Y/X-Kanal zu; nach dem Speichern gelten Testablauf, Planvorschau und Debugseite.</sys:String>
+    <sys:String x:Key="BtnResetIoChannelMap">Standardzuordnung</sys:String>
+    <sys:String x:Key="TipResetIoChannelMap">Alle IO-Kanäle auf die Standardverdrahtung zurücksetzen; wirksam nach dem Speichern.</sys:String>
     <sys:String x:Key="ValIoOutputDuplicate">IO-Ausgangskanal Y{0} ist mehrfach zugeordnet.</sys:String>
     <sys:String x:Key="ValIoInputDuplicate">IO-Eingangskanal X{0} ist mehrfach zugeordnet.</sys:String>
     <sys:String x:Key="BtnOpen">Ein</sys:String>
@@ -711,7 +773,7 @@
     <sys:String x:Key="MsgMockPortsRefreshed">Simulationshardware ist aktiv; kein Portscan erforderlich.</sys:String>
     <sys:String x:Key="SettingsUnsaved">Ungespeichert</sys:String>
     <sys:String x:Key="SettingsMockPortsTitle">Simulierte Ports, keine Verkabelung erforderlich</sys:String>
-    <sys:String x:Key="SettingsMockPortsBody">4I4D, ZWD415, 218A und BDSWL werden von integrierten Simulatoren bereitgestellt. Speichern schaltet die App auf Simulation, ohne physische serielle Ports zu öffnen.</sys:String>
+    <sys:String x:Key="SettingsMockPortsBody">4I4D, ZWD415, 218A, BDSWL, PSU und HEC-1110 werden alle von integrierten Simulatoren bereitgestellt. Speichern schaltet die App auf Simulation, ohne physische serielle Ports zu öffnen.</sys:String>
     <sys:String x:Key="PortOnlineMark">● online</sys:String>
     <sys:String x:Key="PortOfflineMark">○ offline</sys:String>
     <sys:String x:Key="PortDisabledMark">— deaktiviert</sys:String>
@@ -759,7 +821,7 @@
     <sys:String x:Key="MsgDebugMockReady">Simulierte Diagnosegeräte verbunden.</sys:String>
     <sys:String x:Key="MsgDebugAllReady">Alle seriellen Diagnosegeräte verbunden.</sys:String>
     <sys:String x:Key="MsgDebugOffline">Offline: </sys:String>
-    <sys:String x:Key="MsgDebugOfflineSummary">{0} Gerät(e) nicht verbunden. Porteinstellungen unter System &amp; Ports prüfen, dann „Karte verbinden“ / „Lesen“ erneut ausführen.</sys:String>
+    <sys:String x:Key="MsgDebugOfflineSummary">{0} Gerät(e) nicht verbunden. Porteinstellungen unter System prüfen, dann „Alle neu verbinden“ erneut ausführen.</sys:String>
     <sys:String x:Key="IoMockConnected">Simulation verbunden</sys:String>
     <sys:String x:Key="IoConnected">Verbunden</sys:String>
     <sys:String x:Key="IoDisconnected">Getrennt</sys:String>
@@ -772,6 +834,7 @@
     <sys:String x:Key="MsgUnitSwitched">218A-Einheit auf {0} umgeschaltet.</sys:String>
     <sys:String x:Key="MsgUnitSwitchFailed">Umschalten der 218A-Einheit fehlgeschlagen.</sys:String>
     <sys:String x:Key="MsgUnitSwitchError">218A-Einheit Umschaltfehler: {0}</sys:String>
+    <sys:String x:Key="MsgUnitSwitchedReadFailed">218A-Einheit auf {0} umgeschaltet, aber der Lesevorgang ist fehlgeschlagen. Zum Wiederholen „Vakuum lesen“ drücken.</sys:String>
     <sys:String x:Key="Msg218AReadOk">218A-Lesen OK.</sys:String>
     <sys:String x:Key="Msg218AReadFail">218A-Lesen fehlgeschlagen oder Zeitüberschreitung.</sys:String>
     <sys:String x:Key="Msg218AReadError">218A-Lesefehler: {0}</sys:String>
@@ -837,7 +900,7 @@
     <sys:String x:Key="MsgConfirmDeleteModel">Modell „{0}“ löschen? Datensätze und Spezifikations-Schnappschüsse bleiben erhalten. Ist es das aktive Modell, pausiert der Prüfplatz, bis ein anderes Modell aktiviert wird.</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">Mindestens ein Prüfmodell muss konfiguriert bleiben.</sys:String>
     <sys:String x:Key="MsgImportFailed">Import fehlgeschlagen: {0}</sys:String>
-    <sys:String x:Key="MsgSaveSettingsOnClose">Geänderte Einstellungen vor dem Schließen speichern? (Administratoranmeldung erforderlich; „Nein“ verwirft die Änderungen.)</sys:String>
+    <sys:String x:Key="MsgSaveSettingsOnClose">Geänderte Einstellungen vor dem Verlassen oder Schließen speichern? (Ja = speichern, Nein = Änderungen verwerfen, Abbrechen = bleiben.)</sys:String>
 
     <!-- DataGrid columns (English) -->
     <sys:String x:Key="ColModelName">Modell</sys:String>
@@ -852,7 +915,7 @@
     <sys:String x:Key="RecipeStepEta1Short">Eta 1</sys:String>
     <sys:String x:Key="RecipeStepEta2Short">Eta 2</sys:String>
     <sys:String x:Key="RecipeStepEta3Short">Eta 3</sys:String>
-    <sys:String x:Key="RecipeStepVacShort">Vakuum</sys:String>
+    <sys:String x:Key="RecipeStepVacShort">Voll geschlossen</sys:String>
     <sys:String x:Key="RecipeStepsNone">Keine</sys:String>
     <sys:String x:Key="RecipeValueEnabled">Aktiv</sys:String>
     <sys:String x:Key="RecipeValueDisabled">Aus</sys:String>
@@ -1062,12 +1125,56 @@
     <sys:String x:Key="SysCatAppearanceTitle">Darstellung &amp; Ton</sys:String>
     <sys:String x:Key="SysCatAppearanceSub">Sprache · Theme · Ton</sys:String>
     <sys:String x:Key="SysCatAppearanceDesc">Oberflächensprache, helles/dunkles Theme und Signalton konfigurieren.</sys:String>
-    <sys:String x:Key="SysCatPrintingTitle">Etiketten &amp; Druck</sys:String>
-    <sys:String x:Key="SysCatPrintingSub">Drucker · Etikettregeln</sys:String>
-    <sys:String x:Key="SysCatPrintingDesc">Standard-Etikettendrucker wählen und Rezept-Etikettenregeln prüfen.</sys:String>
+    <sys:String x:Key="SysCatPrintingSub">Berichtskopf · Drucker</sys:String>
+    <sys:String x:Key="SysCatPrintingDesc">Berichtskopf und Rückverfolgbarkeitsangaben konfigurieren und Standard-Etikettendrucker wählen.</sys:String>
     <sys:String x:Key="SysCatMaintenanceTitle">Konfigurationspaket</sys:String>
     <sys:String x:Key="SysCatMaintenanceSub">Export · Import Paket</sys:String>
     <sys:String x:Key="SysCatMaintenanceDesc">Stationskonfiguration sichern/klonen oder aus einer .otspkg-Datei importieren.</sys:String>
+    <sys:String x:Key="LblPendingHighRisk">Ausstehende folgenreiche Änderungen</sys:String>
+    <sys:String x:Key="BtnSwitchToDark">Zu Dunkel wechseln</sys:String>
+    <sys:String x:Key="BtnSwitchToLight">Zu Hell wechseln</sys:String>
+    <sys:String x:Key="EnvPolicySummaryStrict">Streng: Formale Prüfungen können nicht starten, solange die Umgebungsdaten ungültig sind, bis Temperatur, Feuchte und Druck wieder gültig sind.</sys:String>
+    <sys:String x:Key="EnvPolicySummaryProduction">Produktion: Es gilt die Umgebungsanforderung des aktiven Rezepts; ist eine gültige Umgebung erforderlich und die Daten ungültig, wird der Test blockiert.</sys:String>
+    <sys:String x:Key="EnvPolicySummaryEngineering">Engineering: Bei ungültiger Umgebung wird mit Standardwerten fortgefahren; Datensätze und Berichte werden ausdrücklich gekennzeichnet.</sys:String>
+    <sys:String x:Key="EnvPolicySummaryMock">Mock-Simulation aktiv: Umgebungsdaten gelten als simuliert und gehen nicht in die formale Qualitätsstatistik ein.</sys:String>
+    <sys:String x:Key="SysCatPrintingTitle">Bericht &amp; Druck</sys:String>
+    <sys:String x:Key="SysSaveHint">Änderungen beeinflussen keinen laufenden Test und gelten nach dem Speichern. Schnittstellen- und Hardwareänderungen verbinden sich beim Zurückkehren zur Prüfstation und Wiederaufnahme der Überwachung neu.</sys:String>
+    <sys:String x:Key="TipSysSaveDetail">Systemeinstellungen speichern; Schnittstellen- und Hardwareänderungen verbinden sich beim Zurückkehren zur Prüfstation und Wiederaufnahme der Überwachung neu.</sys:String>
+    <sys:String x:Key="SysCatModeTitle">Betriebsmodus</sys:String>
+    <sys:String x:Key="SysCatModeSub">Mock · Umgebung</sys:String>
+    <sys:String x:Key="SysCatModeDesc">Echten oder simulierten Betrieb wählen sowie Umgebungs-Strategie und automatischen Standby-Start konfigurieren.</sys:String>
+    <sys:String x:Key="SysCatPortsTitle">Geräte &amp; Schnittstellen</sys:String>
+    <sys:String x:Key="SysCatPortsSub">Auto-Erkennung · 6 Geräte</sys:String>
+    <sys:String x:Key="SysCatPortsDesc">Schnittstellen für 4I4D, ZWD415, 218A, BDSWL, PSU und HEC-1110 automatisch erkennen oder manuell zuweisen und die Verbindung testen.</sys:String>
+    <sys:String x:Key="SysCatPowerTitle">Spannung &amp; IO</sys:String>
+    <sys:String x:Key="SysCatPowerSub">Spannung · IO</sys:String>
+    <sys:String x:Key="SysCatPowerDesc">Die für alle Modelle gemeinsame Prüfspannung und den IO-Ein-/Ausgangskanal je Funktion konfigurieren.</sys:String>
+    <sys:String x:Key="SysLastPortScan">Letzte Prüfung: {0:HH:mm:ss}</sys:String>
+    <sys:String x:Key="SysMockEnabledSummary">{0} simulierte Geräte aktiviert</sys:String>
+    <sys:String x:Key="MsgPortTestRunning">Schnittstellenverbindung wird getestet (nur lesend)…</sys:String>
+    <sys:String x:Key="MsgPortTestDone">Schnittstellentest: {0}/{1} bestanden — {2}</sys:String>
+    <sys:String x:Key="MsgPortTestFailed">Schnittstellentest fehlgeschlagen: {0}</sys:String>
+    <sys:String x:Key="BtnRefreshPrinters">Drucker aktualisieren</sys:String>
+    <sys:String x:Key="BtnBrowseLogo">Bild wählen</sys:String>
+    <sys:String x:Key="TipBrowseReportLogo">Logo-Bild für den Berichtskopf wählen (PNG/JPG/BMP)</sys:String>
+    <sys:String x:Key="BtnClearLogo">Löschen</sys:String>
+    <sys:String x:Key="TipClearReportLogo">Ausgewähltes Berichtslogo entfernen</sys:String>
+    <sys:String x:Key="ValReportLogoFormat">Nur PNG/JPG/BMP-Bilder werden unterstützt.</sys:String>
+    <sys:String x:Key="ValReportLogoMissing">Die Berichtslogo-Datei existiert nicht.</sys:String>
+    <sys:String x:Key="ValReportLogoUnreadable">Die Bilddatei kann nicht gelesen werden.</sys:String>
+    <sys:String x:Key="MsgReportLogoOk">Ausgewählt: {0}</sys:String>
+    <sys:String x:Key="MsgNoSettingsChanges">Keine Änderungen zum Speichern.</sys:String>
+    <sys:String x:Key="TitleConfirmHighRisk">Folgenreiche Änderungen bestätigen</sys:String>
+    <sys:String x:Key="MsgHighRiskSettingsConfirm">Die folgenden Änderungen wirken sich auf den Prüfstand aus. Trotzdem speichern?&#10;&#10;{0}</sys:String>
+    <sys:String x:Key="MsgHighRiskMockOn">Auf Mock-Simulation umschalten: kein Zugriff auf physische Schnittstellen, Testergebnisse werden nicht gespeichert.</sys:String>
+    <sys:String x:Key="MsgHighRiskMockOff">Mock ausschalten und auf echten Prüfstand umschalten: Geräte verbinden sich beim Zurückkehren zur Prüfstation neu.</sys:String>
+    <sys:String x:Key="MsgHighRiskTestVoltage">Globale Prüfspannung: {0:0.###} V → {1:0.###} V</sys:String>
+    <sys:String x:Key="MsgHighRiskStandbyOn">Automatischen Start bei Standby-Produkt aktivieren: Im Standby wird das Versorgungsrelais geschlossen und der programmierbare Netzteilausgang eingeschaltet; bei erkanntem Produkt startet der Test automatisch.</sys:String>
+    <sys:String x:Key="MsgHighRiskStandbyOff">Automatischen Start bei Standby-Produkt deaktivieren: Im Standby wird der Versorgungsrelaisausgang geöffnet.</sys:String>
+    <sys:String x:Key="LblReportGroupCompany">Firmenkopf</sys:String>
+    <sys:String x:Key="LblReportGroupNumbering">Berichtsnummer &amp; Norm</sys:String>
+    <sys:String x:Key="LblReportGroupTraceability">Geräte-Rückverfolgbarkeit (optional)</sys:String>
+    <sys:String x:Key="TipReportGroupTraceability">Optional; erscheint im Rückverfolgbarkeitsbereich des Berichts.</sys:String>
     <sys:String x:Key="SysMockHint">Offline-Simulation ohne Prüfstand</sys:String>
     <sys:String x:Key="SysTempHumiHint">Umgebungsdaten in Tests erfassen</sys:String>
     <sys:String x:Key="SysPowerSupplyHint">Sollwerte ausgeben und U/I zurücklesen</sys:String>
@@ -1091,7 +1198,6 @@
     <sys:String x:Key="SysThemeDark">Dunkel</sys:String>
     <sys:String x:Key="SysOverviewPrinterLabel">Etikettendrucker</sys:String>
     <sys:String x:Key="SysPrinterAsk">Beim Drucken fragen</sys:String>
-    <sys:String x:Key="SysSaveHint">Änderungen unterbrechen laufende Tests nicht und gelten nach dem Speichern.</sys:String>
     <sys:String x:Key="SysBtnDiscard">Änderungen verwerfen</sys:String>
     <sys:String x:Key="MsgSystemSettingsDiscarded">Ungespeicherte Systemeinstellungen verworfen.</sys:String>
     <sys:String x:Key="SysLanguageInstantHint">Die Oberfläche aktualisiert sich sofort als Vorschau; Speichern sichert für Neustarts.</sys:String>
@@ -1099,8 +1205,9 @@
     <sys:String x:Key="SysThemeInstantNote">Der Theme-Wechsel wirkt sofort, ohne Neustart.</sys:String>
     <sys:String x:Key="SysExportCardDesc">Modelle, Kalibrierung, Ports und Etiketten als .otspkg exportieren (ohne Messdaten).</sys:String>
     <sys:String x:Key="SysImportCardDesc">Prüft .otspkg und sichert vor dem Import automatisch nach Exports\ConfigBackup.</sys:String>
+    <sys:String x:Key="MsgConfigPackageBlockedDirty">Es gibt ungespeicherte Änderungen. Bitte zuerst speichern oder verwerfen, bevor ein Konfigurationspaket importiert oder exportiert wird.</sys:String>
     <sys:String x:Key="TipExportConfig">Aktuelle Stationskonfiguration als .otspkg-Datei speichern</sys:String>
-    <sys:String x:Key="TipImportConfig">Konfiguration aus .otspkg importieren (Administrator erforderlich)</sys:String>
+    <sys:String x:Key="TipImportConfig">Konfiguration aus .otspkg importieren (lokaler Vorgang, keine Anmeldung nötig; bei ungespeicherten Änderungen nicht verfügbar)</sys:String>
     <sys:String x:Key="WinConfigImport">Konfigurationspaket importieren</sys:String>
     <sys:String x:Key="CfgSource">Quellstation</sys:String>
     <sys:String x:Key="CfgCreatedAt">Erstellt</sys:String>
@@ -1324,8 +1431,15 @@
     <sys:String x:Key="QaTabCapability">Prozessfähigkeit</sys:String>
     <sys:String x:Key="QaTabInsights">Tiefenanalyse</sys:String>
     <sys:String x:Key="QaTabAdvanced">Spezialanalysen</sys:String>
+    <sys:String x:Key="QaTabPurposeOverview">Diese Registerkarte beantwortet: Wie ist die Gesamtqualität im gewählten Zeitraum und wo liegen die Hauptfehler?</sys:String>
+    <sys:String x:Key="QaTabPurposeAlerts">Diese Registerkarte beantwortet: Welche Anomalien im aktuellen Zeitraum müssen bestätigt oder behoben werden?</sys:String>
+    <sys:String x:Key="QaTabPurposeCapability">Diese Registerkarte beantwortet: Welche Messmerkmale haben unzureichende Prozessfähigkeit und sollten zuerst verbessert werden?</sys:String>
+    <sys:String x:Key="QaTabPurposeInsights">Diese Registerkarte beantwortet: Hängen Fehler mit Wiederholungsprüfungen, Umgebung, Kalibrierprofil oder Leistungsreserve zusammen?</sys:String>
+    <sys:String x:Key="QaTabPurposeAdvanced">Diese Registerkarte beantwortet: Erklären Spezifikationsänderungen, Fehlermuster, Geräteereignisse oder Trendprognosen die Streuung?</sys:String>
     <sys:String x:Key="QaAdvEmptyTitle">Keine Daten für Spezialanalysen</sys:String>
     <sys:String x:Key="QaAdvEmpty">Keine Testdatensätze im ausgewählten Zeitraum.</sys:String>
+    <sys:String x:Key="QaAdvDeviceOther">Sonstiges Gerät</sys:String>
+    <sys:String x:Key="QaAdvEventOther">Sonstiges Ereignis</sys:String>
     <sys:String x:Key="QaAdvBusy">Spezialanalysen werden berechnet…</sys:String>
     <sys:String x:Key="QaAdvError">Spezialanalyse fehlgeschlagen: {0}</sys:String>
     <sys:String x:Key="QaAdvTimelineTitle">Qualitätsereignis-Zeitachse</sys:String>
@@ -1508,7 +1622,7 @@
     <sys:String x:Key="QaConclusionHintKeep">Vorrichtung und Kalibrierung unverändert lassen; die nächste Änderung sollte durch Daten belegt sein.</sys:String>
     <sys:String x:Key="QaConclusionHintNoReason">NG vorhanden, aber keine Grenzwertverletzung auffindbar. Spezifikations-Schnappschuss und Prüfschalter kontrollieren.</sys:String>
     <sys:String x:Key="QaConclusionSuggest">Empfohlen: {0}</sys:String>
-    <sys:String x:Key="QaConclusionCapability">{0} Position(en) haben zusätzlich unzureichende Prozessfähigkeit (Cpk &lt; 1.0).</sys:String>
+    <sys:String x:Key="QaConclusionCapability">{0} Position(en) haben zusätzlich unzureichende Prozessfähigkeit (Cpk &lt; {1:0.00}).</sys:String>
     <sys:String x:Key="QaConclusionDeltaFlat">, nahezu unverändert zum Vorzeitraum</sys:String>
     <sys:String x:Key="QaConclusionDeltaUp">, {0} Punkte über dem Vorzeitraum</sys:String>
     <sys:String x:Key="QaConclusionDeltaDown">, {0} Punkte unter dem Vorzeitraum</sys:String>
@@ -1589,6 +1703,7 @@
     <sys:String x:Key="QaItemEfficiency">Wirkungsgrad</sys:String>
     <sys:String x:Key="QaItemVacuum">Vollgeschlossenes Vakuum</sys:String>
     <sys:String x:Key="QaItemUnknown">Nicht identifiziert</sys:String>
+    <sys:String x:Key="QaItemOther">Sonstige Position</sys:String>
     <sys:String x:Key="QaCapGood">Fähig</sys:String>
     <sys:String x:Key="QaCapMarginal">Grenzwertig</sys:String>
     <sys:String x:Key="QaCapBad">Unzureichend</sys:String>
@@ -1633,6 +1748,9 @@
     <sys:String x:Key="QaAlertCount">{0} Position(en)</sys:String>
     <sys:String x:Key="QaAlertNone">Keine Qualitätsalarme in diesem Zeitraum.</sys:String>
     <sys:String x:Key="QaAlertEmptyHint">Zeitraum anpassen oder auf „Jetzt scannen“ klicken, um erneut zu prüfen.</sys:String>
+    <sys:String x:Key="QaAlertFilterAll">Alle Status</sys:String>
+    <sys:String x:Key="QaAlertNoneForFilter">Keine Alarme für den gewählten Statusfilter.</sys:String>
+    <sys:String x:Key="QaAlertListTruncated">Nur die ersten {0} Alarme werden angezeigt; Zeitraum eingrenzen oder nach Status filtern.</sys:String>
     <sys:String x:Key="QaAlertSummary">{0} offen (kritisch {1} / Warnung {2}) · {3} in Beobachtung · {4} gesamt</sys:String>
     <sys:String x:Key="QaAlertScanDone">Scan abgeschlossen: {0} neu, {1} aktualisiert.</sys:String>
     <sys:String x:Key="QaAlertErrScan">Qualitätsalarm-Scan fehlgeschlagen: {0}</sys:String>
@@ -1662,6 +1780,8 @@
     <sys:String x:Key="QaRuleRunShift">7 oder mehr Punkte auf einer Seite der Mittellinie</sys:String>
     <sys:String x:Key="QaRuleMovingRange">Gleitende Spannweite über ihrer oberen Eingriffsgrenze</sys:String>
     <sys:String x:Key="QaRuleNgRun">Aufeinanderfolgende NG-Stücke</sys:String>
+    <sys:String x:Key="QaKindOther">Sonstige Art</sys:String>
+    <sys:String x:Key="QaRuleOther">Sonstige Regel</sys:String>
     <sys:String x:Key="QaStatusOpen">Offen</sys:String>
     <sys:String x:Key="QaStatusAck">Bestätigt</sys:String>
     <sys:String x:Key="QaStatusResolved">Behoben</sys:String>
@@ -1676,6 +1796,9 @@
     <sys:String x:Key="QaAlertColDetected">Erkannt</sys:String>
     <sys:String x:Key="QaAlertColWindow">Zeitraum</sys:String>
     <sys:String x:Key="QaAlertDisposition">Disposition</sys:String>
+    <sys:String x:Key="QaAlertRecordedDisposition">Erfasste Disposition</sys:String>
+    <sys:String x:Key="QaAlertHandledResolved">Behoben von {0} am {1:MM-dd HH:mm}</sys:String>
+    <sys:String x:Key="QaAlertHandledAcked">Bestätigt von {0} am {1:MM-dd HH:mm}</sys:String>
     <sys:String x:Key="QaAlertJumpTo">Mit diesem Modell fortfahren</sys:String>
     <sys:String x:Key="QaAck">Bestätigen</sys:String>
     <sys:String x:Key="QaResolve">Beheben</sys:String>
@@ -1885,7 +2008,7 @@
 <sys:String x:Key="HelpHistoryBody">【1】Zweck • Testhistorie abfragen, prüfen, exportieren und drucken. Suche nach Datensatznummer, Barcode, Modell und Zeitraum sowie Detail- und Wiederholungsansicht je Gerät. • 【2】Oberfläche und Felder • · Abfragebereich: Feld (Alle/Datensatznummer/Barcode/Modell), Suchbegriff, Testzeitraum, Schnelldaten, Abfragen und Zurücksetzen. • · Ergebnisbereich: Datensatztabelle, Stichwortfilter, nur NG, Spaltengruppen (Hauptmesswerte/Messwerte je Stufe/Zusätzlich). • · Kopfzusammenfassung: sichtbare Anzahl, OK/NG-Anzahl und Ausbeute. • · Detailleiste: Messwerte, Reserven, Testbedingungen, Bewertung, Wiederholungen derselben SN. • · Export/Druck: Bereich, Excel exportieren, Bericht drucken (A4-PDF), Etikett drucken. • 【3】Schritte • 1) Abfragefeld wählen und Suchbegriff eingeben oder Zeitraum setzen; Enter/Abfragen drücken. • 2) In der Tabelle filtern, Spaltengruppen wechseln und bei Bedarf nur NG aktivieren. • 3) Doppelklick auf einen Datensatz für Details; Esc schließt. • 4) Exportbereich wählen und Excel exportieren; ausgewählten Datensatz als Bericht oder Etikett drucken. • 【4】Grenzen und Hinweise • · Die Historie ist schreibgeschützt; Ansehen, Exportieren und Drucken laufen lokal ohne Anmeldung. • · Export ist nur aktiv, wenn sichtbare Datensätze &gt; 0; bleiben nach Tabellenfilter keine Zeilen, Filter löschen oder "Alle Treffer" wählen. • · Drucken wird auditiert; Etikettgröße und Drucker stehen in den Systemeinstellungen. • 【5】Fehlersuche • · Keine Treffer: Feld, Suchbegriff und Zeitraum prüfen; Start- und Endtag sind eingeschlossen. • · Export nicht möglich: sichtbare Datensätze und Änderung des letzten Abfrageergebnisses prüfen. • · Details fehlen: alte Datensätze haben ggf. keinen Spezifikations-Snapshot oder keine Wiederholungen; die Seite erklärt die Einschränkung. • · Drucken fehlschlägt: Etikettendrucker und Papiergröße in den Systemeinstellungen prüfen. • 【6】FAQ • · Export weicht von der Tabelle ab: Der Exportbereich ist unabhängig von Tabellenfiltern; "Alle Treffer" exportiert alle von der Abfrage getroffenen Datensätze. • · Datensatzzeit weicht von der Lokalzeit ab: Zeitzone der Station und Systemzeit prüfen; die Zeit ist der Speicherzeitpunkt. • · Datensätze löschen: Die Seite löscht nicht; die Historie dient der Rückverfolgbarkeit und folgt der Datenrichtlinie.</sys:String>
 <sys:String x:Key="HelpModelsBody">【1】Zweck • Rezepte getrennt von der aktiven Produktion pflegen; der Kopf zeigt aktiv und ungespeichert. • 【2】Tabelle und Editor • Ein Klick lädt nur das Rezept. Die aktive Zeile bleibt markiert und zeigt Schritte, Durchfluss, Barcode und Kalibrierung. Der Teiler passt Editor und Tabelle an. • · Umgebungsanforderung und -bereich: Standardwerte erlauben / Messwerte verlangen / Messwerte im Bereich verlangen sowie Temperatur-, Feuchte- und Druckgrenzen festlegen; der Bereich wird im Prüfdatensatz eingefroren und im Bericht erklärt. • · Nur-Messung: Daten werden nur erfasst und aufgezeichnet, ohne OK/NG-Bewertung; das Ergebnis zeigt „Nur Messung“. • 【3】Kopieren, Verwerfen und Speichern • Kopieren erzeugt einen ungespeicherten eindeutigen Namen; Verwerfen stellt gespeicherte Werte wieder her. Rezept speichern oben speichert alle Felder und bestätigt Überschreiben. Nach dem Speichern eines nicht aktiven Rezepts wird gefragt, ob es aktiviert werden soll. Beim Bearbeiten des aktiven Modells weist ein Hinweis darauf hin, dass Speichern sofort wirkt. Erweitert / Kompatibilität (Vakuum-Altversion, DC-Schwelle und Multiplikator) ist eingeklappt und öffnet sich mit Kennzeichnung Angepasst, sobald ein Wert vom Standard abweicht. • 【4】Aktivieren und Sicherheit • Gespeicherte Rezepte können direkt aktiviert werden; Kopieren, Speichern, Löschen und Import laufen lokal ohne Anmeldung. Bei ungespeicherten oder ungültigen Eingaben ist Aktivieren gesperrt. • 【5】Rückverfolgung • Historische Snapshots bleiben unverändert; Löschen ist unwiderruflich.</sys:String>
 <sys:String x:Key="HelpCalibrationBody">【1】Zweck • Kalibrierkoeffizienten je Prüfbox anpassen und Kalibrierung und Überprüfung trennen: Box B folgt EN 60312-1:2017+A11:2022 / EN IEC 62885-2:2018 (EU), Box A folgt ASTM F558 (US); Kalibrierung ändert und speichert Koeffizienten, Überprüfung bewertet nur die Abweichung und protokolliert sie ohne Koeffizienten zu ändern; die Seite öffnet die Box des aktiven Rezepts. • 【2】Oberfläche und Felder • · Box: zeigt Standard und Einheiten (Box B: L/s, kPa; Box A: CFM, inH2O). Beim Wechsel fragt die Seite zuerst, wenn das Formular ungespeicherte Änderungen hat. • · Standardspannung: Referenzspannung für die Spannungskorrektur. • · Koeffizienten: Hauptbereich für Durchfluss, Leistung und Strom voll geöffnet; „Erweiterte Koeffizienten“ zeigt Vakuum voll geschlossen, Eingangsleistung, Wirkungsgrad und Drehzahl; 1,0 bedeutet keine Korrektur. • · Vakuumfaktoren nach Lochgröße: Faktor je Lochdurchmesser (mm), Loch 0 ist geschlossen; nicht konfigurierte Löcher verwenden 1,0, geschlossen fällt auf den Faktor für Vakuum voll geschlossen zurück. • · Faktorrechner: Ziel wählen, Referenz- und Messwert eingeben, dann Berechnen; Faktor = Referenz ÷ Messung. Für Lochfaktoren Lochgröße angeben (fehlende Zeile wird automatisch angelegt). • · Was-wäre-wenn-Vorschau: vergleicht gespeicherte und Formularwerte an der letzten Offen-Messung; aktualisiert sofort und markiert Änderungen über 5%. • · Standard laden / Letzte Kalibrierung zurückholen: lädt Box-Standardwerte (Skalare 1,0 plus Standard-Lochtabelle) oder die vor der letzten Änderung gespeicherten Werte aus dem Audit-Protokoll; beides ändert nur das Formular bis zum Bestätigen. • · Kalibrierüberprüfung: Prüfpunkt wählen (Vakuum, Durchfluss, Leistung voll geöffnet, Strom voll geöffnet), Referenzwert, Messwert, zulässige Abweichung und Referenz-/Muster-Nr. eingeben, dann Prüfen &amp; protokollieren; die Abweichung wird berechnet und im Audit-Protokoll gespeichert, ohne Kalibrierkoeffizienten zu ändern. Status zeigt nicht geprüft, geprüft, außerhalb der Toleranz oder Nachprüfung erforderlich; gespeicherte Kalibrieränderungen machen die alte Prüfung automatisch ungültig. • · Standardmuster-Vergleich: Muster-Nr., Quell-/Referenzstation (optional) und zulässige Abweichung eingeben, je Punkt Referenz- und lokalen Messwert füllen, dann „Vergleichen &amp; protokollieren“ für Abweichungen aller gefüllten Punkte und Gesamturteil; nur Audit, keine Koeffizientenänderung. • · Geräteübergabe: Kalibrierpaket (.otscal) mit beiden Sätzen B/A-Koeffizienten und Lochtabellen exportieren, auf der Zielstation importieren und bestätigen; Zertifikate und Prüfprotokolle werden nicht übertragen, danach Standardmuster-Vergleich oder Überprüfung ausführen. • 【3】Schritte • 1) Aktuelle Box und Standard prüfen; bei Bedarf „Box-Standard laden“ verwenden. • 2) Koeffizienten mit dem Faktorrechner füllen oder manuell anpassen. • 3) Vorschau prüfen und die Änderungsgröße bewerten. • 4) Auf „Bestätigen“ klicken; bei großen Änderungen oder Sprüngen der Lochfaktoren noch einmal bestätigen. • 5) Für Routineprüfungen die Kalibrierüberprüfung verwenden; bestanden wird nur protokolliert ohne Koeffizienten zu ändern, bei Überschreitung Koeffizienten anpassen und erneut prüfen. • 6) Beim Stationswechsel Kalibrierpaket von der bestätigten Station exportieren und nach Import auf der Zielstation Standardmuster-Vergleich oder Überprüfung ausführen. • 【4】Grenzen und Hinweise • · Alle Koeffizienten und die Standardspannung müssen größer als 0 sein; ein Lochdurchmesser darf pro Profil nur einmal vorkommen. • · Skalare Änderungen ab 20%, Lochänderungen ab 50%, Werte außerhalb 0,5-2,0 oder benachbarte Lochverhältnisse über 1,5 benötigen eine zweite Bestätigung statt einer Sperre. • · Gespeicherte Kalibrierung gilt sofort für neue Tests, wird protokolliert und kann zurückgeholt werden; Prüfergebnisse werden ebenfalls protokolliert, ändern aber nie das Kalibrierprofil. • · Während eines Tests keine Box wechseln und keine Koeffizienten ändern. • 【5】Fehlersuche • · Bestätigen verlangt einen zweiten Klick: Änderungen und Vorschau prüfen, dann erneut bestätigen. • · Rechner oder Überprüfung lehnt Eingaben ab: Referenz- und Messwert müssen gültige Zahlen sein (Referenz > 0, Messwert bei Überprüfung ≥ 0), zulässige Abweichung zwischen 0 und 100%. • · Status zeigt Nachprüfung erforderlich: Kalibrierkoeffizienten wurden geändert gespeichert; Überprüfung erneut ausführen. Ist Zurückholen nicht verfügbar, Audit-Protokoll und Historie dieser Box prüfen. • · Ergebnisse unerwartet: Box, Standardspannung und Lochfaktoren prüfen, Standard laden oder letzte Kalibrierung zurückholen und das erste Gerät nachprüfen. • 【6】FAQ • · Unterschied Überprüfung und Kalibrierung: Überprüfung berechnet nur die Abweichung und protokolliert sie ohne Koeffizienten zu ändern; Kalibrierung passt Koeffizienten an und speichert sie. • · Inhalt des Kalibrierpakets: nur beide Sätze B/A-Koeffizienten und Lochtabellen; keine Zertifikate, Prüfprotokolle oder Modelle; vorhandene Zertifikate bleiben, alte Prüfungen werden nach dem Import ungültig. • · Warum zwei Sätze: Box B nutzt IEC 62885-2, Box A nutzt ASTM F558 mit anderen Formeln und Einheiten; jedes Rezept nutzt den Satz seiner Box. • · Was bedeutet 1,0: keine Korrektur, Messwerte werden direkt verwendet. • · Neustart nötig: nein, neue Tests verwenden die gespeicherten Werte sofort.</sys:String>
-<sys:String x:Key="HelpSystemBody">【1】Zweck • Schnittstellen und Hardware, Mock-Modus, Etikett und Druck, Sprache und Theme sowie Import/Export von Stationspaketen konfigurieren. • 【2】Oberfläche und Felder • · Schnittstellen und Hardware: 4I4D (IO), ZWD415, 218A (Druck), BDSWL (Umgebung); Mock-Hardware, Temperatur/Feuchte/Druck-Sensor, Altbestand Vakuum /3, Ports aktualisieren. • · Bericht und Etikett: Etikettbreite/-höhe (Breite 20–150 mm, Höhe 15–150 mm; 60×40 üblich), Etikettendrucker, Autodruck. • · Darstellung und Speichern: Sprache, Theme, Systemeinstellungen speichern. • · Konfigurationspaket: .otspkg mit Modellparametern, Kalibrierung, Laufzeiteinstellungen, Etikett/Druck exportieren/importieren; vor dem Import wird die aktuelle Konfiguration nach Exports\ConfigBackup gesichert. • · Umgebungs-Strategie: Streng blockiert formale Prüfungen bei ungültiger Umgebung; Produktion folgt der Rezeptvorgabe; Engineering erlaubt Standardwerte mit klarer Kennzeichnung; Mock läuft automatisch als Simulation und ist von der formalen Qualitätsstatistik ausgeschlossen. • 【3】Schritte • 1) Geräteports wählen und "Ports aktualisieren"; ohne Prüfstand Mock aktivieren. • 2) Etikettgröße und Drucker setzen, Autodruck nach Bedarf aktivieren. • 3) Sprache/Theme wählen; Sprache zeigt sofort, Theme wechselt sofort. • 4) "Systemeinstellungen speichern" speichert die aktuelle Konfiguration. • 5) Konfigurationspakete nach Bedarf exportieren/importieren und das Zusammenführungsergebnis prüfen. • 【4】Grenzen und Hinweise • · Speichern der Systemeinstellungen und Import von Paketen laufen lokal ohne Anmeldung. • · Während eines Tests sind Ports gesperrt; Änderungen gelten nach dem Speichern für neue Tests. • · Autodruck gilt nur für gespeicherte Produktionsdatensätze und nicht im Mock-Modus. • · Beim Import werden Modelle nach Namen zusammengeführt und die Kalibrierkoeffizienten aus dem Paket übernommen. • 【5】Fehlersuche • · Port nicht erkannt: Kabel, Treiber, USB-Seriell-Adapter und Portbelegung prüfen, dann Ports aktualisieren. • · Etikettdruck auffällig: Druckerauswahl, Papiergröße und Autodruck prüfen. • · Konfigurationsimport fehlschlägt: .otspkg-Format und Versionskompatibilität prüfen. • · Änderungen wirken nicht: prüfen, ob "Systemeinstellungen speichern" geklickt wurde, nicht nur die Steuerelemente ändern. • 【6】FAQ • · Wozu Mock-Modus: interne Simulation zur Ablaufprüfung ohne Prüfstand, ohne physische Ports und ohne Speicherung der Ergebnisse. • · Ist für den Theme-Wechsel ein Neustart nötig: nein, hell/dunkel wirkt sofort und die Präferenz wird gemerkt. • · Enthält das Paket Testdatensätze: nein, nur Stationskonfiguration.</sys:String>
+    <sys:String x:Key="HelpSystemBody">【1】Zweck • Betriebsmodus und Hardware-Strategie, globale Spannung, Geräteschnittstellen und IO-Kanalzuordnung, Sprache/Theme/Ton, Berichtskopf und Etikettendrucker sowie Import/Export von Stationspaketen konfigurieren. • 【2】Oberfläche und Felder • · Betriebsmodus: Betriebsmodus-Schalter (Mock, Temperatur/Feuchte-Sensor, Gleichstromnetzteil, Wechselstromquelle, automatischer Start bei Standby-Produkt) und Umgebungs-Strategie (Streng/Produktion/Engineering; Mock läuft automatisch als Simulation). • · Geräte &amp; Schnittstellen: automatische Erkennung, Aktualisieren, Schnittstellenverbindung testen sowie Schnittstellen für 4I4D, ZWD415, 218A, BDSWL, PSU und HEC-1110. • · Spannung &amp; IO: globale Spannung (Prüfspannung, Spannungsdifferenz-Grenze, DC-Kompensation, Dezimalstellen) und IO-Kanalzuordnung (Ausgänge Y1–Y16, Eingänge X1–X8; doppelte Zuordnung in derselben Richtung wird sofort markiert und blockiert das Speichern; Standardwerte wiederherstellbar). • · Oberfläche &amp; Interaktion: Sprache (sofortige Vorschau, nach dem Speichern beibehalten), Theme (sofort wirksam und gemerkt), Ergebniston. • · Bericht &amp; Druck: Berichtskopf und Rückverfolgbarkeit (Firma/Adresse/Kontakt, Logo-Pfad, Geräte- und Stationscode, Berichtsnummern-Präfix, Norm- und Methodennummer); Etikettendrucker (leer lassen, um bei jedem Druck zu fragen); Etikettgröße und Autodruck wurden nach „Modellparameter → Testkombination“ verschoben und gelten pro Modell. • · Konfigurationspflege: .otspkg exportieren/importieren (Modelle, Kalibrierkoeffizienten, Laufzeiteinstellungen, Etikett und Druck; ohne Testdatensätze; vor dem Import wird die aktuelle Konfiguration nach Exports\ConfigBackup gesichert). • 【3】Schritte • 1) Ohne Prüfstand Mock aktivieren und die Umgebungs-Strategie wählen; mit Prüfstand die Geräteports wählen und „Ports automatisch erkennen“ oder „Ports aktualisieren“ ausführen. • 2) Die IO-Kanalzuordnung anhand der Verdrahtung prüfen und Konflikte vor dem Speichern beheben. • 3) Bei Bedarf globale Spannung, Berichtskopf und Etikettendrucker anpassen. • 4) Sprache/Theme wählen; Sprache zeigt sofort eine Vorschau, Theme wirkt sofort. • 5) „Systemeinstellungen speichern“ klicken; beim Zurückkehren zur Prüfstation und Wiederaufnahme der Überwachung verbindet sich die Hardware mit der neuen Konfiguration neu. • 6) Vor Import/Export eines Konfigurationspakets ungespeicherte Änderungen speichern oder verwerfen und nach dem Import das Ergebnis prüfen. • 【4】Grenzen und Hinweise • · Speichern der Systemeinstellungen und Import von Paketen laufen lokal ohne Anmeldung. • · Schlägt die Speicherprüfung fehl, erscheint ein Dialog und die Ansicht springt zur betroffenen Kategorie und zum Feld (z. B. doppelter IO-Kanal, ungültige Spannung oder nicht konfigurierter Port). • · Während eines Tests sind Ports gesperrt; beim Öffnen der Systemeinstellungen wird die Überwachung pausiert und die Hardware getrennt, beim Zurückkehren zur Prüfstation neu verbunden. • · Etikettgröße und Autodruck werden pro Modell in den Modellparametern gesetzt; im Mock-Modus wird nie gedruckt. • · Beim Import werden Modelle nach Namen zusammengeführt und die Kalibrierkoeffizienten aus dem Paket übernommen. • 【5】Fehlersuche • · Port nicht erkannt: Kabel, Treiber, USB-Seriell-Adapter und Portbelegung prüfen, dann Ports aktualisieren oder automatisch erkennen. • · Speichern nicht möglich: dem Dialog folgen und doppelte IO-Kanäle, Prüfspannung größer 0 sowie leere oder kollidierende Ports prüfen. • · Etikettdruck auffällig: Druckerauswahl prüfen und Etikettgröße sowie Autodruck in den Modellparametern kontrollieren. • · Import/Export nicht verfügbar: zuerst ungespeicherte Änderungen speichern oder verwerfen. • · Konfigurationsimport fehlgeschlagen: .otspkg-Format und Versionskompatibilität prüfen. • 【6】FAQ • · Wozu Mock-Modus: interne Simulation zur Ablaufprüfung ohne Prüfstand, ohne physische Ports und ohne Speicherung der Ergebnisse. • · Ist für den Theme-Wechsel ein Neustart nötig: nein, hell/dunkel wirkt sofort und die Präferenz wird gemerkt. • · Warum ändert sich der Portstatus nach dem Speichern nicht: Diese Seite verbindet keine physischen Geräte; die Verbindung erfolgt beim Zurückkehren zur Prüfstation und Wiederaufnahme der Überwachung. Vorher mit „Ports automatisch erkennen“ prüfen. • · Enthält das Paket Testdatensätze: nein, nur Stationskonfiguration.</sys:String>
 <sys:String x:Key="HelpDeviceOpsBody">【1】Zweck • Gerätezustand, Trennungserereignisse und Laufzeitprotokolle prüfen, Selbsttest/Neuverbindung ausführen sowie Datenbanksicherung, Wiederherstellungsprüfung und Diagnoseexport durchführen. • 【2】Oberfläche und Felder • · Gerätekarten: Verbindungsstatus und wichtige Werte, Datenfrische (während eines Tests: 10 s ohne Antwort = verzögert, 30 s = keine Daten), letzte Antwortzeit, Erneut prüfen, Neu verbinden. • · Betriebsereignisse: Gerät, Typ, Zeit, Details; Filter nach Gerät/Typ/Stichwort, automatische Aktualisierung alle 10 s; vor dem Löschen werden Ereignisse als CSV archiviert. • · Datenwartung: Datenbankpfad, Größe, letzte Sicherung, Anzahl Sicherungen, Wiederherstellungsprüfung, Sicherungsordner (separates Laufwerk oder Netzwerkpfad verwenden, damit Sicherungen nicht auf derselben Festplatte wie die Datenbank liegen); Jetzt sichern, Sicherungsordner öffnen, Wiederherstellung prüfen, Diagnose exportieren; Sicherungsliste mit Prüfen/Wiederherstellen, vor der Wiederherstellung wird automatisch eine PreRestore-Sicherung erstellt, Übungskopien bleiben maximal 3. • · Demodaten: letzte Tage und Datensätze pro Tag einstellen, um Testdatensätze mit DEMO-Präfix für Verlauf, Qualitätsstatistik und Schulung zu erzeugen; per Klick löschbar, ohne Schichtstatistik zu verändern. • · Wartungseinstellungen: automatische Neuverbindung, automatische Sicherung im Hintergrund (stündliche Prüfung, alle 24 Stunden), Aufbewahrung (Standard 14, Bereich 1–365), Sicherungsordner, Speichern. • · Protokolle: Stichwortfilter, asynchrone Aktualisierung (letzte 512 KB/500 Zeilen), Protokollordner öffnen; jede Protokolldatei im Diagnosepaket ist auf 20 MB begrenzt. • 【3】Schritte • 1) Gerätekarten prüfen; bei auffälligen Geräten Erneut prüfen oder Neu verbinden klicken. • 2) Trennungen und Kommunikationsfehler in der Ereignistabelle suchen; Ereignisse nur bei Bedarf löschen. • 3) Nach Bedarf sichern, regelmäßig Wiederherstellungen prüfen und Diagnose für den Support exportieren. • 4) Für Demo-Verlauf oder Qualitätsdaten im Bereich Demodaten Tage und Datensätze pro Tag setzen und erzeugen; danach Demodaten löschen. • 5) Automatische Neuverbindung, Autosicherung und Aufbewahrung setzen und speichern. • 【4】Grenzen und Hinweise • · Selbsttest, Neuverbindung, Sicherung, Wiederherstellungsprüfung, Ereignislöschung und Demodaten laufen lokal ohne Anmeldung. • · Während eines Tests ist keine Neuverbindung möglich. • · Ereignislöschung, Sicherung, Wiederherstellungsprüfung, Demo-Erzeugung/-Löschung und Diagnoseexport werden auditiert. • 【5】Fehlersuche • · Neuverbindung fehlschlägt: Schnittstelle, Kabel, Treiber und Portbelegung prüfen. • · Sicherung fehlschlägt: Speicherplatz, Datenbankbelegung und Ordnerrechte prüfen. • · Protokolle aktualisieren nicht: Protokollstufe, Aktualisieren und Ordnerrechte prüfen. • · Wiederherstellungsprüfung fehlschlägt: Sicherungsintegrität und Versionskompatibilität prüfen; ggf. Support kontaktieren. • 【6】FAQ • · Was löscht die Aufbewahrung: Nach Erreichen der Anzahl werden die ältesten Sicherungen bereinigt; die neueste bleibt unberührt. • · Was enthält das Diagnosepaket: Laufzeitprotokolle und Konfiguration, keine Testdatensätze. • · Beeinflussen Demodaten die echte Statistik: Demodatensätze tragen das DEMO-Präfix, sind separat löschbar und verändern die Schichtstatistik nicht; im gewählten Zeitraum fließen sie zusammen mit echten Datensätzen in die Qualitätsstatistik ein. • · Warum keine Neuverbindung: Sie ist während eines Tests gesperrt; Testende abwarten.</sys:String>
 <sys:String x:Key="HelpQualityBody">【1】Zweck • Qualitäts-KPI, Ausbeutetrend, NG-Pareto, proaktive Warnungen, Prozessfähigkeit, Analyse und Spezialanalyse nach Zeitraum, Modell und Gruppierung berechnen; CSV exportieren. • 【2】Oberfläche und Felder • · Filter: Zeitraum, Modell, Gruppierung (Stunde/Schicht/Tag/Modell), Zielausbeute, Schnelldaten. • · Übersicht: Ergebnis-Karte (Ausbeute in einem Satz, Empfehlung, NG-Details), Testgesamt, Gut, Schlecht, Ausbeute, Ausbeutetrend, NG-Pareto. • · Warnungen: X-MR-Regelkarten, Kritisch/Warnung, Offen/Beobachtung/Erledigt, Bestätigen/Erledigen, Springen. • · Prozessfähigkeit: Cp/Cpk/Pp/Ppk, Histogramm, Grenzen und Snapshot-Version. • · Analyse: Erstpass-Ausbeute, Wiederholungen, Snapshot-Statistik. • · Spezialanalyse: 7-Tage-Vergleich vor/nach Spezifikationsänderung, kombinierte Überschreitungen, Geräteereignisse/Stillstände, 7-Tage-Trend. • 【3】Schritte • 1) Zeitraum, Modell, Gruppierung und Zielausbeute wählen. • 2) KPI und Trends prüfen und Haupt-NG-Punkte finden. • 3) Offene Warnungen bearbeiten: Bestätigen→Beobachtung, Disposition eingeben→Erledigen. • 4) Prozessfähigkeit/Analyse/Spezialanalyse zur Ursachenfindung nutzen. • 5) CSV exportieren und mit dem aktuellen Filter abgleichen. • 【4】Grenzen und Hinweise • · Ansehen und Exportieren der Qualität laufen lokal ohne Anmeldung. • · Statistiken nutzen nur gespeicherte Datensätze; Mock-Ergebnisse werden nicht gespeichert und zählen nicht. • · Warnungen bauen Regelkarten je Modell + Spezifikationsversion + Punkt; Cpk ≥ 1.33 ist ausreichend, Cpk &lt; 1.0 oder Reserve &lt; 0 ist hohes Risiko. • · Alte Datensätze ohne Snapshot nutzen aktuelle Modellgrenzen und werden markiert. • 【5】Fehlersuche • · Zahlen weichen ab: Zeitraum, Modell, Gruppierung, Barcode-Schalter und Snapshots prüfen. • · Keine Warnungen: Datenmenge im Bereich, aktivierte Punkte und abgeschlossene Warnungssuche prüfen. • · Prozessfähigkeit fehlt: Stichprobenumfang, Punkte und Snapshots prüfen. • · Export leer: prüfen, ob der aktuelle Filter Datensätze hat. • 【6】FAQ • · Warum keine Erstpass-Ausbeute: Barcodes sind deaktiviert, Wiederholungen lassen sich nicht per SN zusammenführen. • · Was ist ein Spezifikations-Snapshot: die zum Testzeitpunkt erfasste Grenzwertversion für Vorher/Nachher-Vergleiche. • · Wie werden Stillstände gezählt: zwei aufeinanderfolgende Geräte mit mehr als 10 Minuten Abstand gelten als Stillstand.</sys:String>
 <sys:String x:Key="HelpSearchLabel">Suche</sys:String>
@@ -1955,8 +2078,8 @@
     <sys:String x:Key="TipCalSaveDetail">Speichert Kalibrierkoeffizienten und Modus mit Audit-Eintrag; erfordert Inspector- oder Administratorrecht.</sys:String>
     <sys:String x:Key="TipCalLinkCardDetail">Verbindet die IO-Steuerkarte; bei Fehlern seriellen Port und Stromversorgung prüfen.</sys:String>
     <sys:String x:Key="TipCalChannelDetail">Schaltet diesen Ausgang; während eines Tests nicht manuell umschalten.</sys:String>
-    <sys:String x:Key="TipCalUnitKpaDetail">Vakuum in kPa anzeigen.</sys:String>
-    <sys:String x:Key="TipCalUnitInH2ODetail">Vakuum in In.H2O anzeigen.</sys:String>
+    <sys:String x:Key="TipCalUnitKpaDetail">Auswählen, um das Vakuummeter auf kPa umzuschalten und den Wert sofort neu zu lesen.</sys:String>
+    <sys:String x:Key="TipCalUnitInH2ODetail">Auswählen, um das Vakuummeter auf In.H2O umzuschalten und den Wert sofort neu zu lesen.</sys:String>
     <sys:String x:Key="TipCalReadPressureDetail">Aktuellen Wert des Vakuum-Messgeräts lesen.</sys:String>
     <sys:String x:Key="TipCalSwitchUnitDetail">Anzeigeeinheit zwischen kPa und In.H2O wechseln.</sys:String>
     <sys:String x:Key="TipCalReadTempHumiDetail">Umgebungstemperatur, Luftfeuchte und Luftdruck lesen.</sys:String>
@@ -1968,14 +2091,13 @@
     <sys:String x:Key="TipSysTempHumiDetail">Temperatur-/Feuchtesensor aktivieren; wenn deaktiviert, gelten Standardwerte.</sys:String>
     <sys:String x:Key="TipSysRefreshPortsDetail">Verfügbare serielle Ports neu suchen.</sys:String>
     <sys:String x:Key="TipSysPortDetail">Seriellen Port für dieses Gerät wählen; der Portname kann manuell eingegeben werden.</sys:String>
-    <sys:String x:Key="TipSysSaveDetail">Speichert die Systemeinstellungen und wendet sie sofort an (außer Sprache und Theme).</sys:String>
     <sys:String x:Key="TipSysPrinterDetail">Etikettendrucker wählen; leer lassen, um bei jedem Druck zu fragen.</sys:String>
     <sys:String x:Key="TipSysRefreshPrintersDetail">Installierte Drucker neu suchen.</sys:String>
     <sys:String x:Key="TipSysAutoPrintDetail">Gilt nur für gespeicherte Produktionsdatensätze; im Simulationsmodus wird nie gedruckt.</sys:String>
     <sys:String x:Key="TipSysLanguageDetail">Oberflächensprache wechseln; sofort wirksam.</sys:String>
     <sys:String x:Key="TipSysThemeDetail">Zwischen hellem und dunklem Theme wechseln; wirkt sofort.</sys:String>
     <sys:String x:Key="TipSysExportConfigDetail">Aktuelle Arbeitsplatzkonfiguration als .otspkg-Datei speichern.</sys:String>
-    <sys:String x:Key="TipSysImportConfigDetail">Konfiguration aus einer .otspkg-Datei importieren (nur Administrator).</sys:String>
+    <sys:String x:Key="TipSysImportConfigDetail">Konfiguration aus einer .otspkg-Datei importieren (lokaler Vorgang, keine Anmeldung nötig).</sys:String>
     <sys:String x:Key="TipSysPort4I4DTitle">IO-Steuerkarten-Port</sys:String>
     <sys:String x:Key="TipSysPortZWD415Title">Leistungsmessgerät-Port</sys:String>
     <sys:String x:Key="TipSysPort218ATitle">Vakuum-Messgerät-Port</sys:String>
@@ -2040,13 +2162,14 @@
     <sys:String x:Key="TipQaTargetDetail">Zielausbeute (%); Gruppen darunter werden rot markiert.</sys:String>
     <sys:String x:Key="TipQaPresetDetail">Setzt den Statistikzeitraum auf diesen Bereich und aktualisiert sofort.</sys:String>
     <sys:String x:Key="TipQaTabOverviewDetail">Ausbeute, NG-Gründe, Takt und weitere Übersichtskennzahlen anzeigen.</sys:String>
-    <sys:String x:Key="TipQaTabShortcut">Ctrl+1~5 wechselt zwischen den Qualitätsregisterkarten.</sys:String>
+    <sys:String x:Key="TipQaTabShortcut">Ctrl+1~6 wechselt zwischen den Qualitätsregisterkarten.</sys:String>
     <sys:String x:Key="TipQaTabAlertsDetail">Proaktive Qualitätswarnungen prüfen und bestätigen oder lösen.</sys:String>
     <sys:String x:Key="TipQaTabCapabilityDetail">Prozessfähigkeitskennzahlen nach Rezeptversion anzeigen.</sys:String>
     <sys:String x:Key="TipQaTabInsightsDetail">Umgebungskorrelation, Kalibrierstufen-Vergleich und Leistungsreserven anzeigen.</sys:String>
     <sys:String x:Key="TipQaTabAdvancedDetail">Erstausbeute und Nachtestquote anzeigen.</sys:String>
     <sys:String x:Key="TipQaScanDetail">Bereich erneut prüfen und Qualitätswarnungen erzeugen.</sys:String>
     <sys:String x:Key="TipQaAlertGridDetail">Warnung per Klick auswählen; rechts Begründung eingeben, dann bestätigen oder lösen.</sys:String>
+    <sys:String x:Key="TipQaAlertStatusFilterDetail">Alarmanzeige nach Status filtern; Badge und Zusammenfassung zählen weiterhin alle Status im aktuellen Zeitraum.</sys:String>
     <sys:String x:Key="TipQaDispositionDetail">Ursache und Maßnahme erfassen; wird beim Bestätigen oder Lösen im Audit gespeichert.</sys:String>
     <sys:String x:Key="TipQaAckDetail">Warnung als zur Kenntnis genommen markieren, noch nicht gelöst.</sys:String>
     <sys:String x:Key="TipQaResolveDetail">Warnung als gelöst markieren; eine Begründung ist erforderlich.</sys:String>
@@ -2150,8 +2273,8 @@
     <sys:String x:Key="OpsErrorNextStep">Empfehlung: Stromversorgung und serielles Kabel prüfen, dann Neu verbinden oder Selbsttest ausführen.</sys:String>
     <sys:String x:Key="ModelLimitsGuideHint">Unter-/Obergrenze angeben. Werte im Bereich (inkl.) bestehen; Speichern gilt nur für neue Prüfungen.</sys:String>
     <sys:String x:Key="ModelDirtySelectHint">Ungespeicherte Änderungen: Erst speichern oder verwerfen, dann als aktives Modell setzen.</sys:String>
-    <sys:String x:Key="CalStepsBanner">3-Schritte-Kalibrierung: 1) Box wählen (Box B = IEC62885-2 / Box A = ASTM F558) → 2) Faktorrechner nutzen oder Koeffizienten anpassen → 3) Mit Bestätigen speichern; für Routineprüfungen Kalibrierüberprüfung nutzen (nur Protokoll, keine Koeffizientenänderung)</sys:String>
-    <sys:String x:Key="QaCapabilityLegend">Referenz: Cpk ≥ 1,33 Fähig · 1,00–1,33 Grenzwertig · &lt; 1,00 Unzureichend</sys:String>
+    <sys:String x:Key="CalStepsBanner">Kalibrierablauf: oben Box wählen (Box B = IEC62885-2 / Box A = ASTM F558) → im Reiter „Kalibrierkoeffizienten“ Faktorrechner nutzen oder Koeffizienten anpassen → oben rechts „Kalibrierung speichern“; Routineprüfungen und Standardmuster-Vergleiche im Reiter „Prüfung &amp; Vergleich“ (nur Protokoll, keine Koeffizientenänderung).</sys:String>
+    <sys:String x:Key="QaCapabilityLegend">Referenz: Cpk ≥ {0:0.00} fähig · ≥ 1,00 grenzwertig · &lt; 1,00 unzureichend</sys:String>
     <sys:String x:Key="TestBenchLockedHint">Prüfung läuft: Seitenwechsel und Zurücksetzen sind gesperrt.</sys:String>
     <sys:String x:Key="ShortcutsDialogTitle">Tastenkürzel &amp; Tipps</sys:String>
     <sys:String x:Key="ShortcutHelp">Handbuch der aktuellen Seite öffnen</sys:String>
@@ -2306,7 +2429,7 @@
     <sys:String x:Key="RptStepEta1">Wirkungsgrad 1</sys:String>
     <sys:String x:Key="RptStepEta2">Wirkungsgrad 2</sys:String>
     <sys:String x:Key="RptStepEta3">Wirkungsgrad 3</sys:String>
-    <sys:String x:Key="RptStepVac">Vakuum-Test</sys:String>
+    <sys:String x:Key="RptStepVac">Voll geschlossener Test</sys:String>
     <sys:String x:Key="RptStepUnknown">Testschritt</sys:String>
     <sys:String x:Key="RptProTitleSingleUnit">Einzelgeräte-Prüfbericht</sys:String>
     <sys:String x:Key="RptProTitleBatch">Chargen-Lieferbericht</sys:String>
@@ -2490,7 +2613,34 @@
     <sys:String x:Key="MsgDebugSupplyExitBody">Der Ausgang der programmierbaren Quelle ist noch EIN. Vor dem Verlassen ausschalten.</sys:String>
     <sys:String x:Key="TipDebugToggleSupplyDetail">Nur verfügbar, wenn die Quelle verbunden ist; EINschalten schaltet die andere Quelle zuerst AUS.</sys:String>
     <sys:String x:Key="TipDebugReadSupplyDetail">Aktuelle Ausgangsspannung, -strom, -frequenz und EIN/AUS-Zustand von PSU und AC-Quelle lesen.</sys:String>
-    <sys:String x:Key="TipDebugSupplySetpointDetail">Wird vor dem EINschalten an die gewählte Quelle gesendet; die Frequenz gilt nur für die AC-Quelle.</sys:String>
+    <sys:String x:Key="TipDebugSupplySetpointDetail">Wird vor dem Einschalten an diese Quelle gesendet; Werte müssen innerhalb der Gerätegrenzen liegen.</sys:String>
+    <sys:String x:Key="TipDebugAllOutputsOffDetail">Schaltet sofort alle IO-Ausgangskanäle und beide programmierbaren Quellen aus.</sys:String>
+    <sys:String x:Key="TipDebugInputToggleDetail">Eingangskanäle (X1~X8) ein- oder ausblenden; wird nach dem Lesen des IO-Zustands automatisch eingeblendet.</sys:String>
+    <sys:String x:Key="BtnReconnectAll">Alle neu verbinden</sys:String>
+    <sys:String x:Key="TipDebugReconnectAllDetail">Versucht alle aktivierten, aber nicht verbundenen Geräte zu verbinden (4I4D IO, 218A, ZWD415, BDSWL, PSU, HEC-1110) und aktualisiert Status und Messwerte.</sys:String>
+    <sys:String x:Key="MsgDebugReconnectAllOk">Alle aktivierten Geräte sind verbunden; Status aktualisiert.</sys:String>
+    <sys:String x:Key="MsgDebugReconnectAllPartial">Einige Geräte sind weiterhin nicht verbunden: {0}. Serielle Einstellungen und Verkabelung prüfen.</sys:String>
+    <sys:String x:Key="GrpExtendedOutputs">Erweiterte Ausgänge (Y9~Y16)</sys:String>
+    <sys:String x:Key="TipDebugExtendedOutputsDetail">Erweiterte Ausgangskanäle Y9~Y16 ein- oder ausblenden; wird automatisch eingeblendet, wenn ein Kanal einer Funktion zugeordnet ist (z. B. Effizienzzylinder 2/3) oder als EIN gelesen wird.</sys:String>
+    <sys:String x:Key="MsgDebugOutputsActiveTitle">Debug-Ausgänge sind noch EIN</sys:String>
+    <sys:String x:Key="MsgDebugOutputsActiveBody">Folgende Ausgänge sind noch EIN:&#10;{0}&#10;&#10;Beim Verlassen wird versucht, sie auszuschalten und die Geräte zu trennen. Zuerst den Prüfstand sicher machen.</sys:String>
+    <sys:String x:Key="MsgDebugAllOutputsOffOk">Alle Ausgänge sind AUS.</sys:String>
+    <sys:String x:Key="MsgDebugAllOutputsOffPartial">Einige Ausgänge konnten nicht ausgeschaltet werden: {0}</sys:String>
+    <sys:String x:Key="MsgDebugOutputPsuOffFailed">PSU-Ausgang konnte nicht als AUS bestätigt werden.</sys:String>
+    <sys:String x:Key="MsgDebugOutputAcOffFailed">HEC-1110-Ausgang konnte nicht als AUS bestätigt werden.</sys:String>
+    <sys:String x:Key="MsgDebugOutputPsuUnconfirmed">PSU ist nicht verbunden; ihr Ausgang konnte nicht ausgeschaltet werden.</sys:String>
+    <sys:String x:Key="MsgDebugOutputAcUnconfirmed">HEC-1110 ist nicht verbunden; ihr Ausgang konnte nicht ausgeschaltet werden.</sys:String>
+    <sys:String x:Key="MsgDebugOutputIoOffFailed">IO-Ausgangskanäle konnten nicht vollständig als AUS bestätigt werden.</sys:String>
+    <sys:String x:Key="MsgDebugOutputIoUnconfirmed">IO-Karte ist nicht verbunden; folgende Ausgangskanäle konnten nicht ausgeschaltet werden: {0}</sys:String>
+    <sys:String x:Key="MsgDebugCleanupFailed">Einige Debug-Ausgänge konnten nicht als AUS bestätigt werden: {0}. Vor dem Fortfahren den Prüfstand prüfen.</sys:String>
+    <sys:String x:Key="MsgDebugCleanupFailedConfirmExit">Einige Debug-Ausgänge konnten nicht als AUS bestätigt werden:&#10;{0}&#10;&#10;Prüfstand stromlos halten und Hardware prüfen. Programm trotzdem schließen?</sys:String>
+    <sys:String x:Key="BtnSupplyTurnOn">Ausgang EIN</sys:String>
+    <sys:String x:Key="BtnSupplyTurnOff">Ausgang AUS</sys:String>
+    <sys:String x:Key="MsgSupplyTurningOn">{0} wird eingeschaltet, warten auf stabile Ausgabe...</sys:String>
+    <sys:String x:Key="MsgSupplyTurningOff">{0}-Ausgang wird ausgeschaltet...</sys:String>
+    <sys:String x:Key="MsgSupplyInterlockOffFail">Verriegelung: andere Quelle ließ sich nicht ausschalten; {0} wurde nicht eingeschaltet.</sys:String>
+    <sys:String x:Key="MsgPsuSetpointInvalid">Ungültige PSU-Sollwerte: Spannung muss &gt; 0 und höchstens {0} V sein; Stromgrenze &gt; 0 und höchstens {1} A.</sys:String>
+    <sys:String x:Key="MsgAcSetpointInvalid">Ungültige Sollwerte der Wechselstromquelle: Spannung &gt; 0 und höchstens {0} V; Frequenz {1}-{2} Hz; Stromgrenze &gt; 0 und höchstens {3} A.</sys:String>
     <sys:String x:Key="XlsxSheetAstmRawRecords">ASTM-Rohdaten</sys:String>
     <!-- Batterieprodukt / Nennspannungsbereich (v3.6) -->
     <sys:String x:Key="LblBatteryProduct">Batterieprodukt</sys:String>
@@ -2704,6 +2854,7 @@
     <sys:String x:Key="CfgErrModelVerdict">Modell '{0}': Bewertungs- oder Ergebniskonfiguration ungültig.</sys:String>
     <!-- SPC-Prozessüberwachung -->
     <sys:String x:Key="QaTabSpc">SPC-Prozessüberwachung</sys:String>
+    <sys:String x:Key="QaTabPurposeSpc">Diese Registerkarte beantwortet: Ist der Prozess beherrscht und welcher Rohdatensatz gehört zu jedem auffälligen Punkt?</sys:String>
     <sys:String x:Key="TipQaTabSpcDetail">I-MR- / X̄-R-Karten, EWMA, CUSUM, Cp/Cpk, Pp/Ppk, Normalität, Korrelation, Schichtvergleich und Trendwarnungen je Modell, Norm und Rezeptversion; Spezifikations- und Eingriffsgrenzen werden getrennt angezeigt.</sys:String>
     <sys:String x:Key="QaSpcBusy">SPC-Prozessüberwachung wird berechnet...</sys:String>
     <sys:String x:Key="QaSpcError">SPC-Berechnung fehlgeschlagen: {0}</sys:String>
@@ -2769,6 +2920,7 @@
     <sys:String x:Key="QaSpcViolationCount">{0} auffällige(r) Punkt(e)</sys:String>
     <sys:String x:Key="QaSpcViolationHint">Jeder auffällige Punkt gehört zu einem Rohdatensatz; „Rohdatensatz anzeigen“ öffnet genau diesen Datensatz in der Historie.</sys:String>
     <sys:String x:Key="QaSpcViolationNone">Keine auffälligen Punkte für diese Gruppe und dieses Merkmal.</sys:String>
+    <sys:String x:Key="QaSpcViolationScrollHint">Viele auffällige Punkte; in der Tabelle scrollen, um alle zu sehen.</sys:String>
     <sys:String x:Key="QaSpcViewRecord">Rohdatensatz anzeigen</sys:String>
     <sys:String x:Key="QaSpcRuleBeyond">Außerhalb der Eingriffsgrenze</sys:String>
     <sys:String x:Key="QaSpcRuleRun">{0}+ Punkte auf einer Seite</sys:String>
@@ -2909,3 +3061,4 @@
     <sys:String x:Key="ErrManualElectricInputCancelled">Manuelle elektrische Eingabe abgebrochen - Test abgebrochen</sys:String>
     <sys:String x:Key="ErrManualElectricInputInvalid">Ungültige manuelle elektrische Werte - Test abgebrochen</sys:String>
 </ResourceDictionary>
+

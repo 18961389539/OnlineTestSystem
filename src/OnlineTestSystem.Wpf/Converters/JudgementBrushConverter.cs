@@ -35,12 +35,12 @@ public sealed class JudgementBrushConverter : IValueConverter
 }
 
 /// <summary>
-/// 测量项底色：未测白、合格浅蓝、超差浅橙，与前景色同色系（Okabe-Ito 浅色阶）。
+/// 测量项底色：未测白、合格浅蓝绿、超差浅橙，与前景色同色系（Okabe-Ito 浅色阶）。
 /// </summary>
 public sealed class JudgementBackgroundConverter : IValueConverter
 {
     private static Brush DefaultBrush => ThemeBrush.Get("Brush.Surface", 0xFFFFFFFF);
-    private static Brush OkBrush => ThemeBrush.Get("Brush.PassSurface", 0xFFE6F1FB);
+    private static Brush OkBrush => ThemeBrush.Get("Brush.PassSurface", 0xFFE7F6F0);
     private static Brush NgBrush => ThemeBrush.Get("Brush.FailSurface", 0xFFFAECE7);
 
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

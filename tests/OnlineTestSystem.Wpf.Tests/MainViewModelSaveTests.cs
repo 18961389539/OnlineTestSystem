@@ -1735,6 +1735,7 @@ public sealed class WpfDispatcherFixture : IDisposable
                 });
                 app.Resources.Add("BoolToVisibilityConverter", new BoolToVisibilityConverter());
                 app.Resources.Add("InverseBoolConverter", new InverseBoolConverter());
+                app.Resources.Add("OperationStatusBrushConverter", new OperationStatusBrushConverter());
                 app.Resources.Add("JudgementBrushConverter", new JudgementBrushConverter());
                 app.Resources.Add("JudgementBackgroundConverter", new JudgementBackgroundConverter());
                 app.Resources.Add("JudgementSymbolConverter", new JudgementSymbolConverter());

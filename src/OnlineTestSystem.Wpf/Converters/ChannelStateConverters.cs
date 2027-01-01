@@ -24,7 +24,7 @@ public sealed class ChannelStateTextConverter : IValueConverter
 
 public sealed class ChannelStateBrushConverter : IValueConverter
 {
-    private static Brush UnknownBrush => ThemeBrush.Get("Brush.TextMuted", 0xFF6B7280);
+    private static Brush UnknownBrush => ThemeBrush.Get("Brush.TextMuted", 0xFF374151);
     private static Brush OnBrush => ThemeBrush.Get("Brush.Danger", 0xFFDC2626);
     private static Brush OffBrush => ThemeBrush.Get("Brush.PassText", 0xFF007A5A);
 

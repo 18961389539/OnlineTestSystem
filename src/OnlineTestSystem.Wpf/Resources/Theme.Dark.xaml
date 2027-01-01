@@ -19,6 +19,8 @@
     <SolidColorBrush x:Key="Brush.OutlineStrong" Color="#FF64748B" />
     <SolidColorBrush x:Key="Brush.Divider" Color="#FF334155" />
     <SolidColorBrush x:Key="Brush.DividerStrong" Color="#FF475569" />
+    <!-- 浮层阴影基础色（与 Theme.xaml 成对，Tooltip 等阴影在深色主题下有明确取值） -->
+    <Color x:Key="Color.Shadow">#FF000000</Color>
 
     <!-- ===== 文本 ===== -->
     <SolidColorBrush x:Key="Brush.TextInk" Color="#FFFFFFFF" />
@@ -85,18 +87,20 @@
     <SolidColorBrush x:Key="Brush.AdminAccent" Color="#FFA78BFA" />
     <SolidColorBrush x:Key="Brush.AdminTint" Color="#FF2E1F4D" />
 
-    <!-- ===== HandyControl 深色皮肤颜色映射 ===== -->
-    <Color x:Key="PrimaryColor">#FF3B82F6</Color>
-    <Color x:Key="DarkPrimaryColor">#FF2563EB</Color>
+    <!-- ===== HandyControl 深色皮肤颜色映射
+         约束：每个 *Color 必须与同名桥接画刷（ThemePaletteTests 逐项校验）一致，
+         否则直接引用 Color 资源的第三方模板会与引用 Brush 的模板配色分裂。 ===== -->
+    <Color x:Key="PrimaryColor">#FF2563EB</Color>
+    <Color x:Key="DarkPrimaryColor">#FF1D4ED8</Color>
     <Color x:Key="LightPrimaryColor">#FF172A46</Color>
     <Color x:Key="AccentColor">#FFFB923C</Color>
-    <Color x:Key="DarkAccentColor">#FFEA580C</Color>
+    <Color x:Key="DarkAccentColor">#FFFB923C</Color>
 
     <Color x:Key="PrimaryTextColor">#FFF1F5F9</Color>
     <Color x:Key="SecondaryTextColor">#FFE2E8F0</Color>
     <Color x:Key="ThirdlyTextColor">#FFCBD5E1</Color>
     <Color x:Key="ReverseTextColor">#FF0B1220</Color>
-    <Color x:Key="TextIconColor">#FFF1F5F9</Color>
+    <Color x:Key="TextIconColor">#FFFFFFFF</Color>
     <Color x:Key="TitleColor">#FFF1F5F9</Color>
     <Color x:Key="SecondaryTitleColor">#FFE2E8F0</Color>
 
@@ -107,19 +111,19 @@
     <Color x:Key="SecondaryRegionColor">#FF263348</Color>
     <Color x:Key="ThirdlyRegionColor">#FF1E293B</Color>
     <Color x:Key="DefaultColor">#FF1E293B</Color>
-    <Color x:Key="DarkDefaultColor">#FF263348</Color>
+    <Color x:Key="DarkDefaultColor">#FF263854</Color>
 
     <Color x:Key="DangerColor">#FFEF4444</Color>
-    <Color x:Key="DarkDangerColor">#FFDC2626</Color>
+    <Color x:Key="DarkDangerColor">#FFFCA5A5</Color>
     <Color x:Key="LightDangerColor">#FF3F1D24</Color>
     <Color x:Key="WarningColor">#FFFBBF24</Color>
-    <Color x:Key="DarkWarningColor">#FFD97706</Color>
+    <Color x:Key="DarkWarningColor">#FFFDE68A</Color>
     <Color x:Key="LightWarningColor">#FF3A2812</Color>
     <Color x:Key="InfoColor">#FF3B82F6</Color>
-    <Color x:Key="DarkInfoColor">#FF2563EB</Color>
+    <Color x:Key="DarkInfoColor">#FF38BDF8</Color>
     <Color x:Key="LightInfoColor">#FF14314A</Color>
     <Color x:Key="SuccessColor">#FF34D399</Color>
-    <Color x:Key="DarkSuccessColor">#FF059669</Color>
+    <Color x:Key="DarkSuccessColor">#FF34D399</Color>
     <Color x:Key="LightSuccessColor">#FF0F2E24</Color>
 
     <!-- ===== HandyControl 画刷桥接（深色）：与 Theme.xaml 成对定义，换肤时随主题字典整体替换 ===== -->

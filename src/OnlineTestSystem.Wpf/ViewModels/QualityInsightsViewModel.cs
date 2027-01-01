@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Wpf.Services;
 using Serilog;
 
 namespace OnlineTestSystem.Wpf.ViewModels;
@@ -74,6 +75,9 @@ public partial class QualityInsightsViewModel : ObservableObject
     private QualityInsightSummary? _summary;
     private bool _loaded;
     private int _loadVersion;
+    private Task _loadTask = Task.CompletedTask;
+    private int _loadTaskVersion = -1;
+    private CancellationTokenSource? _loadCts;
     private int _environmentExcludedRecords;
 
     public ObservableCollection<InsightRetestItem> Retests { get; } = new();
@@ -129,52 +133,51 @@ public partial class QualityInsightsViewModel : ObservableObject
         EnvironmentNote = BuildEnvironmentNote();
     }
 
-    /// <summary>筛选条件变化后调用：标记数据过期，下次进入标签时重新查询。</summary>
+    /// <summary>筛选条件变化后调用：作废旧查询并取消仍在运行的分析，下次进入标签时按最新条件重载。</summary>
     public void Invalidate(QualityQuery query)
     {
         _query = query;
         _loaded = false;
         _loadVersion++;
+        CancelLoad();
     }
 
-    /// <summary>进入“深入分析”标签时调用；已加载且条件未变时直接复用。</summary>
-    public async Task EnsureLoadedAsync()
+    /// <summary>进入“深入分析”标签时调用；已加载且条件未变时直接复用，进行中的查询复用同一任务。</summary>
+    public Task EnsureLoadedAsync()
     {
-        if (_loaded || _query == null) return;
+        if (_loaded || _query == null) return Task.CompletedTask;
 
-        // 同一时间只允许一个查询。若期间筛选条件变化，旧结果会被版本号丢弃，
-        // 并在 finally 中自动按最新条件重载，避免页面停留在旧数据。
-        if (IsBusy) return;
+        int version = _loadVersion;
+        if (_loadTaskVersion == version && !_loadTask.IsCompleted)
+            return _loadTask;
 
         var query = _query;
-        int version = _loadVersion;
-        bool retryWithLatestQuery = false;
+        var cts = new CancellationTokenSource();
+        _loadCts = cts;
+        _loadTaskVersion = version;
+        _loadTask = LoadCoreAsync(version, query, cts);
+        return _loadTask;
+    }
 
+    private async Task LoadCoreAsync(int version, QualityQuery query, CancellationTokenSource cts)
+    {
         try
         {
             IsBusy = true;
             ErrorText = string.Empty;
-            var summary = await _service.BuildAsync(query);
-            if (version != _loadVersion)
-            {
-                retryWithLatestQuery = true;
-                return;
-            }
+            var summary = await _service.BuildAsync(query, cts.Token);
+            if (version != _loadVersion) return;
 
             Apply(summary);
             _loaded = true;
         }
         catch (OperationCanceledException)
         {
-            // 取消不视为错误；也不自动重试，避免持续取消时形成循环。
+            // 取消不视为错误：新条件会启动新的加载任务。
         }
         catch (Exception ex)
         {
-            if (version != _loadVersion)
-            {
-                retryWithLatestQuery = true;
-                return;
-            }
+            if (version != _loadVersion) return;
 
             Log.Error(ex, "Quality insight analysis failed");
             ErrorText = Loc.F("QiError", "Analysis failed: {0}", ex.Message);
@@ -182,11 +185,17 @@ public partial class QualityInsightsViewModel : ObservableObject
         }
         finally
         {
-            IsBusy = false;
-
-            if (retryWithLatestQuery && _query != null)
-                _ = EnsureLoadedAsync();
+            cts.Dispose();
+            if (version == _loadVersion) IsBusy = false;
         }
+    }
+
+    private void CancelLoad()
+    {
+        var cts = _loadCts;
+        _loadCts = null;
+        if (cts == null) return;
+        try { cts.Cancel(); } catch (ObjectDisposedException) { }
     }
 
     /// <summary>
@@ -195,13 +204,14 @@ public partial class QualityInsightsViewModel : ObservableObject
     /// 没有按钮就只能去改筛选或重进页面。
     /// </summary>
     [RelayCommand]
-    private async Task ReloadAsync()
+    private Task ReloadAsync()
     {
-        if (_query is null) return; // 还没拿到筛选条件，等父页面刷新时会自动加载
+        if (_query is null) return Task.CompletedTask; // 还没拿到筛选条件，等父页面刷新时会自动加载
 
         _loaded = false;
         _loadVersion++;
-        await EnsureLoadedAsync();
+        CancelLoad();
+        return EnsureLoadedAsync();
     }
 
     /// <summary>语言切换后重算所有展示文案，不重新查库。</summary>
@@ -430,14 +440,5 @@ public partial class QualityInsightsViewModel : ObservableObject
             ? $"{value.Value.ToString("0.###", CultureInfo.InvariantCulture)} {unit}".TrimEnd()
             : "—";
 
-    private static string ItemLabel(string key) => key switch
-    {
-        QualityStatisticsKeys.ItemFlow => Loc.T("QaItemFlow", "Air flow"),
-        QualityStatisticsKeys.ItemPower => Loc.T("QaItemPower", "Input power"),
-        QualityStatisticsKeys.ItemCurrent => Loc.T("QaItemCurrent", "Open current"),
-        QualityStatisticsKeys.ItemP2 => Loc.T("QaItemP2", "Suction power"),
-        QualityStatisticsKeys.ItemEfficiency => Loc.T("QaItemEfficiency", "Efficiency"),
-        QualityStatisticsKeys.ItemVacuum => Loc.T("QaItemVacuum", "Full Closed Vacuum"),
-        _ => key
-    };
+    private static string ItemLabel(string key) => QualityLabels.Item(key);
 }

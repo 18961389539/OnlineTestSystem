@@ -125,6 +125,53 @@ public class CalibrationPreviewTests(WpfDispatcherFixture ui) : IDisposable
     });
 
     [Fact]
+    public Task PreviewSampleInfo_ShowsProvenance_AndNoMismatchForMatchingStandard() => _ui.RunAsync(async () =>
+    {
+        await Task.CompletedTask;
+        var vm = BuildViewModel();
+        vm.SetRawSample(Sample() with
+        {
+            RecordedAt = new DateTime(2027, 1, 1, 14, 20, 0),
+            ModelName = "C3003-B3",
+            SerialNumber = "SN-0001",
+            HoleSizeMm = 50
+        });
+
+        Assert.Contains("C3003-B3", vm.PreviewSampleInfo, StringComparison.Ordinal);
+        Assert.Contains("SN-0001", vm.PreviewSampleInfo, StringComparison.Ordinal);
+        Assert.Contains("50", vm.PreviewSampleInfo, StringComparison.Ordinal);
+        Assert.Contains("L/s", vm.PreviewSampleInfo, StringComparison.Ordinal);
+        Assert.False(vm.IsPreviewSampleMismatch);
+        Assert.Equal(string.Empty, vm.PreviewSampleMismatchWarning);
+    });
+
+    [Fact]
+    public Task PreviewSampleMismatch_WarnsWhenSampleStandardDiffersFromSelectedBox() => _ui.RunAsync(async () =>
+    {
+        var vm = BuildViewModel();
+        await vm.LoadAsync(220, 220, TestBox.B);
+        Assert.False(vm.HasUnsavedChanges); // 刚载入不应显示未保存修改
+        // 选中 B 箱（IEC）；样本却是按 A 箱（ASTM）标准测得的
+        vm.SetRawSample(Sample() with { IsAstm = true });
+
+        Assert.True(vm.IsPreviewSampleMismatch);
+        Assert.False(string.IsNullOrWhiteSpace(vm.PreviewSampleMismatchWarning));
+        Assert.Contains("ASTM", vm.PreviewSampleMismatchWarning, StringComparison.Ordinal);
+
+        // 切到 A 箱后标准一致，提醒消失
+        vm.ConfirmHandler = (_, _) => true;
+        vm.IsBoxA = true;
+        Assert.False(vm.IsPreviewSampleMismatch);
+        Assert.Equal(string.Empty, vm.PreviewSampleMismatchWarning);
+
+        // 清空样本后来源与提醒一并清空
+        vm.SetRawSample(null);
+        Assert.Equal(string.Empty, vm.PreviewSampleInfo);
+        Assert.False(vm.IsPreviewSampleMismatch);
+        Assert.Equal(string.Empty, vm.PreviewSampleMismatchWarning);
+    });
+
+    [Fact]
     public Task MissingAuditService_SaysUnavailable_NotSilentlyNothing() => _ui.RunAsync(async () =>
     {
         await Task.CompletedTask;

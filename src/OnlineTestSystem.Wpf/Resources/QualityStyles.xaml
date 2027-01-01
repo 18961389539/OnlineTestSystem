@@ -1,0 +1,123 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        质量页共享样式：总览 / 预警 / 能力 / 深入分析 / 专项分析 / SPC 共用。
+        各质量视图通过本地 ResourceDictionary.MergedDictionaries 合并本文件，
+        不再各自复制一份几乎相同的 DataGrid、单元格、区块标题与 KPI 样式。
+    -->
+    <Style x:Key="QualityCell" TargetType="TextBlock">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style x:Key="QualityCellNum" TargetType="TextBlock" BasedOn="{StaticResource QualityCell}">
+        <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Numeric}" />
+        <Setter Property="TextAlignment" Value="Right" />
+    </Style>
+    <Style x:Key="QualityGrid" TargetType="DataGrid">
+        <Setter Property="AutoGenerateColumns" Value="False" />
+        <Setter Property="IsReadOnly" Value="True" />
+        <Setter Property="CanUserAddRows" Value="False" />
+        <Setter Property="CanUserSortColumns" Value="True" />
+        <Setter Property="SelectionMode" Value="Single" />
+        <Setter Property="HeadersVisibility" Value="Column" />
+        <Setter Property="GridLinesVisibility" Value="Horizontal" />
+        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+        <Setter Property="RowBackground" Value="{DynamicResource Brush.Surface}" />
+        <Setter Property="AlternatingRowBackground" Value="{DynamicResource Brush.SurfaceMuted}" />
+        <Setter Property="AlternationCount" Value="2" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Brush.Divider}" />
+        <Setter Property="ColumnHeaderHeight" Value="40" />
+        <Setter Property="RowHeight" Value="38" />
+        <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+        <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+    </Style>
+    <Style x:Key="QualitySectionTitle" TargetType="TextBlock" BasedOn="{StaticResource CardTitle}">
+        <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style x:Key="QualityBar" TargetType="Border">
+        <Setter Property="Width" Value="3" />
+        <Setter Property="Height" Value="14" />
+        <Setter Property="CornerRadius" Value="1.5" />
+        <Setter Property="Margin" Value="0,0,8,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource Brush.Info}" />
+    </Style>
+    <Style x:Key="QualityKpiLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+    </Style>
+    <Style x:Key="QualityKpiValue" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{DynamicResource FontSize.Kpi}" />
+        <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Numeric}" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="Margin" Value="0,4,0,0" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="QualityKpiSub" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+    <Style x:Key="QualityHint" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="QualityTabPurpose" TargetType="TextBlock" BasedOn="{StaticResource QualityHint}">
+        <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
+
+    <!-- 质量页筛选区与总览沿用 Qa* 旧键名，统一指向共享样式 -->
+    <Style x:Key="QaFilterLabel" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style x:Key="QaCell" TargetType="TextBlock" BasedOn="{StaticResource QualityCell}" />
+    <Style x:Key="QaCellNum" TargetType="TextBlock" BasedOn="{StaticResource QualityCellNum}" />
+    <Style x:Key="QaKpiLabel" TargetType="TextBlock" BasedOn="{StaticResource QualityKpiLabel}" />
+    <Style x:Key="QaKpiValue" TargetType="TextBlock" BasedOn="{StaticResource QualityKpiValue}" />
+    <Style x:Key="QaKpiSub" TargetType="TextBlock" BasedOn="{StaticResource QualityKpiSub}" />
+    <Style x:Key="QaBar" TargetType="Border" BasedOn="{StaticResource QualityBar}">
+        <Setter Property="Background" Value="{DynamicResource Brush.Pass}" />
+        <Style.Triggers>
+            <!-- 低于目标属于超差语义：与良率文字、NG 判定同用 Fail 朱红，避免同页同时出现两种红 -->
+            <DataTrigger Binding="{Binding BelowTarget}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Fail}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="QaPill" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource Radius.Sm}" />
+        <Setter Property="Padding" Value="8,2" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
+    </Style>
+    <Style x:Key="QaPillText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+    </Style>
+    <Style x:Key="QaDrillButton" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource Radius.Sm}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

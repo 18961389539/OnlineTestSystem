@@ -1,19 +1,44 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Win32;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Wpf.Services;
+using OnlineTestSystem.Wpf.Shortcuts;
 using OnlineTestSystem.Wpf.ViewModels;
 
 namespace OnlineTestSystem.Wpf.Views.Pages;
 
-public partial class CalibrationPageView : UserControl
+public partial class CalibrationPageView : UserControl, ISectionFocusHost
 {
     public CalibrationPageView()
     {
         InitializeComponent();
+    }
+
+    /// <summary>配置校验“前往修复”要定位标定分区时，先把页签切回「标定系数」。</summary>
+    public bool PrepareSection(string sectionKey)
+    {
+        if (!string.Equals(sectionKey, SectionKeys.CalibrationProfile, StringComparison.Ordinal)) return false;
+        if (CalibrationCard.DataContext is CalibrationViewModel vm)
+            vm.SelectedSectionIndex = (int)CalibrationPageSectionIndex.Coefficients;
+        return true;
+    }
+
+    /// <summary>Ctrl+S 保存标定；手势定义见 <see cref="ShortcutCatalog"/>（Calibration 作用域）。</summary>
+    private void OnPagePreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (CalibrationCard.DataContext is not CalibrationViewModel vm) return;
+        if (!ShortcutCatalog.TryMatch(ShortcutScope.Calibration, e, out var shortcut)) return;
+
+        if (shortcut.Id == ShortcutIds.SaveCalibration)
+        {
+            e.Handled = true;
+            if (vm.HasUnsavedChanges)
+                AsyncHandler.Run(SaveCalibrationAsync, Loc.T("ActSaveCalibration", "Saving calibration"));
+        }
     }
 
     /// <summary>
@@ -40,11 +65,8 @@ public partial class CalibrationPageView : UserControl
             return;
         }
 
+        // 保存结果（成功/校验失败/大变更确认）由 ViewModel 统一写状态并弹轻提示，页面不再重复弹一次。
         await calibVm.ConfirmCommand.ExecuteAsync(null);
-        if (calibVm.LastSaveSucceeded)
-            UiNotifier.Success(calibVm.StatusMessage);
-        else
-            UiNotifier.Warning(calibVm.StatusMessage);
     }
 
     /// <summary>
@@ -84,9 +106,7 @@ public partial class CalibrationPageView : UserControl
         };
         if (dialog.ShowDialog() != true) return;
 
-        bool ok = await vm.ExportCalibrationTransferAsync(dialog.FileName, ReportTextsProvider.SoftwareVersion);
-        if (ok) UiNotifier.Success(vm.StatusMessage);
-        else UiNotifier.Warning(vm.StatusMessage);
+        await vm.ExportCalibrationTransferAsync(dialog.FileName, ReportTextsProvider.SoftwareVersion);
     }
 
     private void OnImportCalTransferClick(object sender, RoutedEventArgs e)
@@ -144,8 +164,6 @@ public partial class CalibrationPageView : UserControl
             MessageBoxResult.No);
         if (confirm != MessageBoxResult.Yes) return;
 
-        bool ok = await vm.ImportCalibrationTransferAsync(package);
-        if (ok) UiNotifier.Success(vm.StatusMessage);
-        else UiNotifier.Warning(vm.StatusMessage);
+        await vm.ImportCalibrationTransferAsync(package);
     }
 }

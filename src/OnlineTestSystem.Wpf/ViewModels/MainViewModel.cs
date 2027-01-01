@@ -283,6 +283,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>
     /// 主操作卡「开始测试」按钮是否显示：仅待机/等待启动阶段展示；
     /// 测试中、已完成、NG 待确认、配置暂停、安全锁存或硬件告警时由各自提示/按钮接管。
+    /// 精简模式下按钮的使能状态是能否开测的唯一提示。
     /// </summary>
     public bool ShowStartTestButton => !IsTesting
         && CurrentPhase is TestPhase.Idle or TestPhase.WaitingStart
@@ -301,7 +302,8 @@ public partial class MainViewModel : ObservableObject
         && (!UseBarcode || (HasBarcode && BarcodeValidation.IsValid(ActiveModel, BarcodeInput)));
 
     /// <summary>
-    /// 主操作卡精简模式：待机/等待启动且没有启动被拒原因时，卡内只保留一行状态 +「开始测试」按钮；
+    /// 主操作卡精简模式：待机/等待启动且没有启动被拒原因时，卡内只保留「开始测试」按钮；
+    /// 能否点击直接由按钮使能（<see cref="CanStartTest"/>）表达，不再显示状态文字提示；
     /// 操作说明只放在按钮 ToolTip 与帮助文档里，避免标题/说明/进度把同一句话说三遍、占掉半张卡。
     /// 启动被拒原因、测试中、NG 待确认、完成、告警等状态恢复完整卡片，动态信息一条都不隐藏。
     /// </summary>

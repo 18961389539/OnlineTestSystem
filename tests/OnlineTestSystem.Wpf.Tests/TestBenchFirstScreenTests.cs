@@ -242,12 +242,13 @@ public class TestBenchFirstScreenTests(WpfDispatcherFixture ui)
         });
 
     /// <summary>
-    /// 待机/等待启动且没有启动被拒原因时，主操作卡精简成「一行状态 + 开始按钮」（约 80px），
+    /// 待机/等待启动且没有启动被拒原因时，主操作卡精简成只剩「开始测试」按钮（约 58px），
+    /// 能否点击只由按钮使能状态表达，不再显示「可以开始测试」等状态文字；
     /// 标题/说明/进度收进按钮 ToolTip 与帮助文档；出现启动被拒原因或进入测试后恢复完整卡片，
     /// 动态信息不能被精简模式藏掉。
     /// </summary>
     [Fact]
-    public Task OperatorActionCard_CompactsToStatusAndButton_WhenReadyToStart()
+    public Task OperatorActionCard_CompactsToButtonOnly_WhenReadyToStart()
         => ui.RunAsync(async () =>
         {
             var (window, vm, services) = CreateWindow();
@@ -255,7 +256,7 @@ public class TestBenchFirstScreenTests(WpfDispatcherFixture ui)
             {
                 var content = (FrameworkElement)window.Content;
                 var card = Require<FrameworkElement>(window, "OperatorActionCard");
-                var status = Require<TextBlock>(window, "TxtOperatorActionState");
+                var stateRow = Require<FrameworkElement>(window, "OperatorActionStateRow");
                 var title = Require<TextBlock>(window, "TxtOperatorActionTitle");
                 var detail = Require<TextBlock>(window, "TxtOperatorActionDetail");
                 var progress = Require<TextBlock>(window, "TxtOperatorActionProgress");
@@ -269,15 +270,24 @@ public class TestBenchFirstScreenTests(WpfDispatcherFixture ui)
                 await LayoutAsync(content, WorkAreaWidth, WorkAreaHeight);
 
                 Assert.True(vm.IsOperatorActionCompact);
-                Assert.True(status.Visibility == Visibility.Visible, "状态行必须保留");
+                Assert.Equal(Visibility.Collapsed, stateRow.Visibility);
                 Assert.Equal(Visibility.Collapsed, title.Visibility);
                 Assert.Equal(Visibility.Collapsed, detail.Visibility);
                 Assert.Equal(Visibility.Collapsed, progress.Visibility);
                 Assert.Equal(Visibility.Visible, button.Visibility);
                 Assert.True(button.IsEnabled);
-                Assert.True(card.ActualHeight <= 100,
-                    $"精简后的主操作卡应约 80px 高，实际 {card.ActualHeight:0.0}");
+                Assert.True(card.ActualHeight <= 80,
+                    $"精简后的主操作卡应约 58px 高，实际 {card.ActualHeight:0.0}");
                 double compactHeight = card.ActualHeight;
+
+                // 不可开测时仍保持精简，只用按钮禁用表达不可点击，不再追加文字提示。
+                vm.UseBarcode = true;
+                await LayoutAsync(content, WorkAreaWidth, WorkAreaHeight);
+                Assert.True(vm.IsOperatorActionCompact);
+                Assert.Equal(Visibility.Collapsed, stateRow.Visibility);
+                Assert.Equal(Visibility.Visible, button.Visibility);
+                Assert.False(button.IsEnabled);
+                vm.UseBarcode = false;
 
                 // 启动被拒（动态原因）必须完整显示，不能只在 ToolTip 里。
                 vm.OnSnapshotUpdated(new TestSnapshot
@@ -289,6 +299,7 @@ public class TestBenchFirstScreenTests(WpfDispatcherFixture ui)
                 });
                 await LayoutAsync(content, WorkAreaWidth, WorkAreaHeight);
                 Assert.False(vm.IsOperatorActionCompact);
+                Assert.Equal(Visibility.Visible, stateRow.Visibility);
                 Assert.Equal(Visibility.Visible, title.Visibility);
                 Assert.Equal(Visibility.Visible, detail.Visibility);
                 Assert.Equal(Visibility.Visible, progress.Visibility);
@@ -306,6 +317,7 @@ public class TestBenchFirstScreenTests(WpfDispatcherFixture ui)
                 });
                 await LayoutAsync(content, WorkAreaWidth, WorkAreaHeight);
                 Assert.False(vm.IsOperatorActionCompact);
+                Assert.Equal(Visibility.Visible, stateRow.Visibility);
                 Assert.Equal(Visibility.Visible, title.Visibility);
                 Assert.Equal(Visibility.Visible, detail.Visibility);
             }

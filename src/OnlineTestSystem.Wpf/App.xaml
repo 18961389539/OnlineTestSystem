@@ -20,6 +20,7 @@
             <conv:PassRateBrushConverter x:Key="PassRateBrushConverter" />
             <conv:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
             <conv:InverseBoolConverter x:Key="InverseBoolConverter" />
+            <conv:OperationStatusBrushConverter x:Key="OperationStatusBrushConverter" />
             <conv:ChannelStateTextConverter x:Key="ChannelStateTextConverter" />
             <conv:ChannelStateBrushConverter x:Key="ChannelStateBrushConverter" />
             <conv:DeviceNameConverter x:Key="DeviceNameConverter" />

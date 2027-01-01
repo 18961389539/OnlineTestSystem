@@ -103,6 +103,9 @@ public partial class QualitySpcViewModel : ObservableObject
     private SpcReport? _report;
     private bool _loaded;
     private int _loadVersion;
+    private Task _loadTask = Task.CompletedTask;
+    private int _loadTaskVersion = -1;
+    private CancellationTokenSource? _loadCts;
     private bool _suppressSelection;
 
     public ObservableCollection<SpcGroupOption> Groups { get; } = new();
@@ -175,6 +178,7 @@ public partial class QualitySpcViewModel : ObservableObject
 
     // ── 异常点 ──────────────────────────────────────────────────────────────
     [ObservableProperty] private bool _hasViolations;
+    [ObservableProperty] private bool _hasViolationOverflow;
     [ObservableProperty] private string _violationCountText = string.Empty;
     [ObservableProperty] private string _violationHint = string.Empty;
     [ObservableProperty] private string _violationEmptyText = string.Empty;
@@ -226,49 +230,51 @@ public partial class QualitySpcViewModel : ObservableObject
         ParetoEmptyText = Loc.T("QaSpcParetoNone", "No NG records in this group.");
     }
 
-    /// <summary>筛选条件变化后调用：标记数据过期，下次进入标签时重新查询。</summary>
+    /// <summary>筛选条件变化后调用：作废旧查询并取消仍在运行的分析，下次进入标签时按最新条件重载。</summary>
     public void Invalidate(QualityQuery query)
     {
         _query = query;
         _loaded = false;
         _loadVersion++;
+        CancelLoad();
     }
 
-    /// <summary>进入“SPC 过程监控”标签时调用；已加载且条件未变时直接复用。</summary>
-    public async Task EnsureLoadedAsync()
+    /// <summary>进入“SPC 过程监控”标签时调用；已加载且条件未变时直接复用，进行中的查询复用同一任务。</summary>
+    public Task EnsureLoadedAsync()
     {
-        if (_loaded || _query == null) return;
-        if (IsBusy) return;
+        if (_loaded || _query == null) return Task.CompletedTask;
+
+        int version = _loadVersion;
+        if (_loadTaskVersion == version && !_loadTask.IsCompleted)
+            return _loadTask;
 
         var query = _query;
-        int version = _loadVersion;
-        bool retryWithLatestQuery = false;
+        var cts = new CancellationTokenSource();
+        _loadCts = cts;
+        _loadTaskVersion = version;
+        _loadTask = LoadCoreAsync(version, query, cts);
+        return _loadTask;
+    }
 
+    private async Task LoadCoreAsync(int version, QualityQuery query, CancellationTokenSource cts)
+    {
         try
         {
             IsBusy = true;
             ErrorText = string.Empty;
-            var report = await _service.BuildAsync(query);
-            if (version != _loadVersion)
-            {
-                retryWithLatestQuery = true;
-                return;
-            }
+            var report = await _service.BuildAsync(query, ct: cts.Token);
+            if (version != _loadVersion) return;
 
             ApplyReport(report);
             _loaded = true;
         }
         catch (OperationCanceledException)
         {
-            // 取消不视为错误，也不自动重试。
+            // 取消不视为错误：新条件会启动新的加载任务。
         }
         catch (Exception ex)
         {
-            if (version != _loadVersion)
-            {
-                retryWithLatestQuery = true;
-                return;
-            }
+            if (version != _loadVersion) return;
 
             Log.Error(ex, "Quality SPC analysis failed");
             ErrorText = Loc.F("QaSpcError", "SPC analysis failed: {0}", ex.Message);
@@ -276,10 +282,17 @@ public partial class QualitySpcViewModel : ObservableObject
         }
         finally
         {
-            IsBusy = false;
-            if (retryWithLatestQuery && _query != null)
-                _ = EnsureLoadedAsync();
+            cts.Dispose();
+            if (version == _loadVersion) IsBusy = false;
         }
+    }
+
+    private void CancelLoad()
+    {
+        var cts = _loadCts;
+        _loadCts = null;
+        if (cts == null) return;
+        try { cts.Cancel(); } catch (ObjectDisposedException) { }
     }
 
     /// <summary>语言切换后重算所有展示文案，不重新查库。</summary>
@@ -629,6 +642,7 @@ public partial class QualitySpcViewModel : ObservableObject
 
         HasItem = false;
         HasViolations = false;
+        HasViolationOverflow = false;
         HasCorrelations = false;
         HasShifts = false;
         HasShiftDeltas = false;
@@ -658,6 +672,7 @@ public partial class QualitySpcViewModel : ObservableObject
         {
             HasItem = false;
             HasViolations = false;
+            HasViolationOverflow = false;
             HasXbarCharts = false;
             Violations.Clear();
             ISeries = MrSeries = XbarSeries = RangeSeries = EwmaSeries = CusumSeries = null;
@@ -818,6 +833,8 @@ public partial class QualitySpcViewModel : ObservableObject
             });
         }
         HasViolations = Violations.Count > 0;
+        // 表内可见约 7 行（MaxHeight 320 - 表头 40 / 行高 38）：超出时明确提示可在表内滚动查看
+        HasViolationOverflow = Violations.Count > 7;
         ViolationCountText = HasViolations
             ? Loc.F("QaSpcViolationCount", "{0} anomaly point(s)", Violations.Count)
             : string.Empty;
@@ -845,20 +862,10 @@ public partial class QualitySpcViewModel : ObservableObject
         SpcRuleKeys.RangeOut => Loc.T("QaSpcRuleRange", "Subgroup range out of limits"),
         SpcRuleKeys.Ewma => Loc.T("QaSpcRuleEwma", "EWMA beyond limit"),
         SpcRuleKeys.Cusum => Loc.T("QaSpcRuleCusum", "CUSUM alarm"),
-        _ => violation.RuleKey
+        _ => Loc.T("QaRuleOther", "Other rule")
     };
 
-    private static string ItemLabel(string key) => key switch
-    {
-        QualityStatisticsKeys.ItemFlow => Loc.T("QaItemFlow", "Air flow"),
-        QualityStatisticsKeys.ItemPower => Loc.T("QaItemPower", "Input power"),
-        QualityStatisticsKeys.ItemCurrent => Loc.T("QaItemCurrent", "Open current"),
-        QualityStatisticsKeys.ItemP2 => Loc.T("QaItemP2", "Suction power"),
-        QualityStatisticsKeys.ItemEfficiency => Loc.T("QaItemEfficiency", "Efficiency"),
-        QualityStatisticsKeys.ItemVacuum => Loc.T("QaItemVacuum", "Full Closed Vacuum"),
-        QualityStatisticsKeys.UnknownReason => Loc.T("QaItemUnknown", "Unidentified"),
-        _ => key
-    };
+    private static string ItemLabel(string key) => QualityLabels.Item(key);
 
     // ── 下钻 ────────────────────────────────────────────────────────────────
 

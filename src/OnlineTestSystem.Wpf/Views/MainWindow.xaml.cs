@@ -555,7 +555,8 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// 调试页离开/切主题/退出前的输出安全提示：气缸或程控电源任一仍开启都需要拦截。
+    /// 调试页离开/切主题/退出前的输出安全提示：任一 IO 输出通道（含 DC/AC 供电继电器）或程控电源仍开启都需要拦截，
+    /// 并逐项列出处于 ON 的输出，避免只提示「气缸」而漏掉供电继电器。
     /// </summary>
     private bool TryGetDebugOutputWarning(out string title, out string body)
     {
@@ -563,21 +564,14 @@ public partial class MainWindow : Window
         body = string.Empty;
         if (_debugVm == null) return false;
 
-        bool cylinderOn = _debugVm.IsCylinderChannelOn();
-        bool supplyOn = _debugVm.IsSupplyOutputOn;
-        if (!cylinderOn && !supplyOn) return false;
+        var activeOutputs = _debugVm.GetActiveOutputLabels();
+        if (activeOutputs.Count == 0) return false;
 
-        if (supplyOn && !cylinderOn)
-        {
-            title = Loc.T("MsgDebugSupplyExitTitle", "Supply output still on");
-            body = Loc.T("MsgDebugSupplyExitBody",
-                "Programmable supply output is still ON. Turn it off before leaving.");
-            return true;
-        }
-
-        title = Loc.T("MsgDebugExitTitle", "Cylinder still on");
-        body = Loc.T("MsgDebugExitBody",
-            "Cylinder channel is still ON. Make sure the bench is safe before leaving.");
+        title = Loc.T("MsgDebugOutputsActiveTitle", "Debug outputs are still ON");
+        body = Loc.F(
+            "MsgDebugOutputsActiveBody",
+            "The following outputs are still ON:\n{0}\n\nThe app will try to turn them off and disconnect before leaving. Make sure the bench is safe first.",
+            string.Join("\n", activeOutputs.Select(output => "  · " + output)));
         return true;
     }
 
@@ -759,6 +753,12 @@ public partial class MainWindow : Window
 
     private async Task SwitchPageCoreAsync(WorkbenchPage target)
     {
+        // 离开校准页前保护未保存的标定修改：与切换箱型的口径一致，确认后才丢弃。
+        if (_vm.CurrentPage == WorkbenchPage.Calibration
+            && target != WorkbenchPage.Calibration
+            && !ConfirmLeaveCalibrationWithUnsavedChanges())
+            return;
+
         if (_vm.CurrentPage == WorkbenchPage.DeviceOps)
             _opsVm?.PausePolling();
 
@@ -775,7 +775,15 @@ public partial class MainWindow : Window
                     MessageBoxResult.No);
                 if (leave != MessageBoxResult.Yes) return;
             }
-            await _debugVm.CleanupAsync();
+            // 清理会同时关闭全部 IO 输出通道与两台程控电源并回读确认；未确认关闭的项目必须明确告知现场。
+            var cleanupFailures = await _debugVm.CleanupAsync();
+            if (cleanupFailures.Count > 0)
+            {
+                UiNotifier.Warning(Loc.F(
+                    "MsgDebugCleanupFailed",
+                    "Some debug outputs could not be confirmed OFF: {0}. Check the bench before continuing.",
+                    string.Join("; ", cleanupFailures)));
+            }
         }
 
         if ((_vm.CurrentPage == WorkbenchPage.ModelSettings && _modelSettingsVm is { IsDirty: true })
@@ -821,6 +829,7 @@ public partial class MainWindow : Window
                 break;
 
             case WorkbenchPage.SystemSettings:
+                bool systemSettingsAlreadyLoaded = _systemSettingsVm != null;
                 await EnsureSystemSettingsLoadedAsync();
                 var systemSettingsPage = EnsurePage(SystemSettingsHost, ref _systemSettingsPage);
                 systemSettingsPage.DataContext = _systemSettingsVm;
@@ -835,6 +844,9 @@ public partial class MainWindow : Window
                         App.ApplyLanguage(_systemSettingsVm.SelectedLanguage);
                     }
                 };
+                // 再次进入页面时重新读取（无未保存修改）并重扫串口，避免看到别处改配置/插拔串口后的旧状态。
+                if (systemSettingsAlreadyLoaded && _systemSettingsVm != null)
+                    await _systemSettingsVm.RefreshOnActivatedAsync();
                 break;
 
             case WorkbenchPage.Calibration:
@@ -973,6 +985,24 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// 当前在校准页且有未保存标定修改时，切页/关闭前询问是否丢弃。
+    /// 只在当前页就是校准页时询问，避免在其他页反复被已经“确认丢弃”的残留表单拦住。
+    /// </summary>
+    private bool ConfirmLeaveCalibrationWithUnsavedChanges()
+    {
+        if (_vm.CurrentPage != WorkbenchPage.Calibration) return true;
+        if (_calibVm is not { HasUnsavedChanges: true }) return true;
+        return UiNotifier.ShowDialog(
+            this,
+            Loc.T("MsgCalibLeaveUnsaved",
+                "The calibration page has unsaved changes. Leaving will discard them. Continue?"),
+            Loc.T("NavCalibration", "Calibration"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.No) == MessageBoxResult.Yes;
+    }
+
     private async Task<bool> ConfirmSaveDirtySettingsAsync()
     {
         bool isModelPage = _vm.CurrentPage == WorkbenchPage.ModelSettings
@@ -1036,13 +1066,53 @@ public partial class MainWindow : Window
         else
         {
             if (_systemSettingsVm == null) return false;
-            if (!_systemSettingsVm.ValidatePortSettings(out var systemError))
+            // 与编辑页保存走同一个全量校验入口：IO 冲突、电压非法、串口问题都要弹窗并定位到出错设置项，
+            // 不能校验失败后静默中止（表现为点了"是"既不保存也不离开/关闭）。
+            var issue = _systemSettingsVm.ValidateAll();
+            if (issue != null)
             {
-                _systemSettingsVm.ShowValidationNotice(systemError);
-                UiNotifier.ShowDialog(this, systemError, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                _systemSettingsVm.ShowValidationNotice(issue.Message);
+                UiNotifier.ShowDialog(this, issue.Message, Loc.T("TitleValidation", "Validation"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (_systemSettingsPage != null)
+                    await _systemSettingsPage.FocusValidationIssueAsync(issue);
+                else
+                    await GoToSectionAsync(new ConfigErrorTarget(WorkbenchPage.SystemSettings, issue.SectionKey, issue.Field));
                 return false;
             }
-            if (!await _systemSettingsVm.SaveAsync()) return false;
+
+            var highRiskChanges = await _systemSettingsVm.GetHighRiskChangesAsync();
+            if (highRiskChanges.Count > 0)
+            {
+                bool confirmed;
+                if (_systemSettingsPage != null)
+                {
+                    confirmed = await _systemSettingsPage.ConfirmHighRiskChangesAsync(highRiskChanges);
+                }
+                else
+                {
+                    string detail = string.Join(Environment.NewLine, highRiskChanges.Select(change => "· " + change));
+                    confirmed = UiNotifier.ShowDialog(
+                        this,
+                        Loc.F("MsgHighRiskSettingsConfirm", "以下变更会影响台架行为，确认保存吗？\n\n{0}", detail),
+                        Loc.T("TitleConfirmHighRisk", "确认高风险变更"),
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Warning,
+                        MessageBoxResult.No) == MessageBoxResult.Yes;
+                }
+                if (!confirmed) return false;
+            }
+
+            if (!await _systemSettingsVm.SaveAsync())
+            {
+                // 校验问题已在上面拦截；这里失败通常是写库异常，同样必须让用户看到原因，不能静默中止。
+                UiNotifier.ShowDialog(
+                    this,
+                    _systemSettingsVm.StatusNotice,
+                    Loc.T("TitleSaveError", "Save Error"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                return false;
+            }
         }
 
         if (!await _vm.TryReloadConfigurationAsync()) return false;
@@ -1308,8 +1378,24 @@ public partial class MainWindow : Window
                     MessageBoxResult.No);
                 if (confirmLeave != MessageBoxResult.Yes) return;
             }
+            var cleanupFailures = await _debugVm.CleanupAsync();
+            if (cleanupFailures.Count > 0)
+            {
+                var forceExit = UiNotifier.ShowDialog(
+                    this,
+                    Loc.F(
+                        "MsgDebugCleanupFailedConfirmExit",
+                        "Some debug outputs could not be confirmed OFF:\n{0}\n\nKeep the bench powered off and check the hardware. Close the application anyway?",
+                        string.Join("\n", cleanupFailures.Select(failure => "  · " + failure))),
+                    Loc.T("TitleConfirmExit", "Confirm Exit"),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No);
+                if (forceExit != MessageBoxResult.Yes) return;
+            }
         }
 
+        if (!ConfirmLeaveCalibrationWithUnsavedChanges()) return;
         if (!await ConfirmSaveDirtySettingsAsync()) return;
 
         try

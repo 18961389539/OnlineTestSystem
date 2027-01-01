@@ -83,7 +83,7 @@ public sealed class SpcPlotChart : FrameworkElement, IThemeAware
             : left + (double)index / (points.Count - 1) * plotW;
 
         var pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        var textBrush = ThemeBrush.Get("Brush.TextMuted", 0xFF6B7280);
+        var textBrush = ThemeBrush.Get("Brush.TextMuted", 0xFF374151);
         var axisPen = new Pen(ThemeBrush.Get("Brush.DividerStrong", 0xFFCBD5E1), 1);
         var linePen = new Pen(ThemeBrush.Get("Brush.TextSecondary", 0xFF1F2937), 1.4);
         var clPen = new Pen(ThemeBrush.Get("Brush.Info", 0xFF1D4ED8), 1.1) { DashStyle = DashStyles.Dash };

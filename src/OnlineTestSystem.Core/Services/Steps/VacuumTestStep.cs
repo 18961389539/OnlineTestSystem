@@ -18,7 +18,7 @@ public sealed class VacuumTestStep : ITestStep
             return StepResult.Failed(context.L("ErrCylinderSwitch", "Cylinder Switch Error - Test Fail"));
 
         if (!await context.WaitPhaseAsync(
-                context.L("StepVacuum", "Vacuum Test"),
+                context.L("StepVacuum", "Full Closed Test"),
                 TestSteps.Duration(model, StepId),
                 cancellationToken))
             return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrPowerOff", "Power Off - Test Fail"));
@@ -79,7 +79,7 @@ public sealed class VacuumTestStep : ITestStep
         context.Publish(context.CurrentSnapshot with
         {
             ElapsedSeconds = (int)(DateTime.UtcNow - context.StartedAt).TotalSeconds,
-            StepMessage = context.L("StepVacuumFinish", "Vacuum Test Finish"),
+            StepMessage = context.L("StepVacuumFinish", "Full Closed Test Finish"),
             StepIndex = context.StepIndex,
             TotalSteps = context.TotalSteps,
             StepProgress = 1,

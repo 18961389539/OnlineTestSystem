@@ -1,14 +1,7 @@
-using System.Collections.ObjectModel;
 using System.Globalization;
-using System.IO;
-using System.Text;
 using System.Windows;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
-using OnlineTestSystem.Wpf.Services;
-using Serilog;
 
 
 namespace OnlineTestSystem.Wpf.ViewModels;
@@ -19,52 +12,41 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 public sealed partial class QualityStatsViewModel
 {
     /// <summary>
-    /// 把统计结果铺到界面集合里。单独公开是为了让页面测试不落库也能验证展示逻辑。
+    /// 把完整统计结果铺到界面集合里。单独公开是为了让页面测试不落库也能验证展示逻辑。
+    /// <para>
+    /// 统一走分层加载的同一组 Apply* 映射方法，不再另写一套字段公式，
+    /// 避免"完整结果直接铺"与"分层到达"两条路径口径漂移。
+    /// </para>
     /// </summary>
     public void ApplySummary(QualitySummary summary)
     {
-        _summary = summary;
-        HasData = summary.HasData;
-        EmptyHint = summary.HasData ? string.Empty : Loc.T("QaNoData", "No test records in the selected range.");
-
-        RangeText = Loc.F("QaRange", "{0} ~ {1} · shift starts {2:00}:00, {3}h per shift",
-            summary.From.ToString("d"),
-            summary.To.ToString("d"),
-            summary.ShiftStartHour,
-            summary.ShiftLengthHours);
-
-        TotalText = summary.Total.ToString(CultureInfo.InvariantCulture);
-        OkText = summary.Ok.ToString(CultureInfo.InvariantCulture);
-        NgText = summary.Ng.ToString(CultureInfo.InvariantCulture);
-        YieldText = summary.YieldPercent.ToString("0.0", CultureInfo.InvariantCulture) + "%";
-
-        TrendText = Math.Abs(summary.TrendDeltaPoints) < 0.05
-            ? Loc.T("QaTrendFlat", "Yield is flat versus the first half of the range")
-            : Loc.F("QaTrend", "Second half {0} by {1:0.0} pts vs. first half",
-                summary.TrendDeltaPoints > 0
-                    ? Loc.T("QaTrendUp", "improved")
-                    : Loc.T("QaTrendDown", "dropped"),
-                Math.Abs(summary.TrendDeltaPoints));
-
-        NgDetailText = summary.Ng == 0
-            ? Loc.T("QaNoNg", "No NG in this range")
-            : Loc.F("QaNgDetail", "{0} NG unit(s) · {1} out-of-limit item(s) · {2} without identifiable cause",
-                summary.Ng, summary.NgOccurrences, summary.NgWithoutReason);
-        NgSummaryText = summary.Ng == 0
-            ? Loc.T("QaNoNgShort", "No NG")
-            : Loc.F("QaNgSummary", "{0} out-of-limit item(s) · {1} unidentified",
-                summary.NgOccurrences, summary.NgWithoutReason);
-
-        ApplyTakt(summary.Takt);
-        ApplyBuckets(summary);
-        ApplyNgReasons(summary);
-        ApplyCapability(summary);
-        ApplyDataHealth(summary.DataHealth);
-        ApplyComparisons(summary.Comparisons);
+        ApplyOverview(new QualityOverview(
+            From: summary.From,
+            To: summary.To,
+            ModelName: summary.ModelName,
+            LineNum: summary.LineNum,
+            GroupBy: summary.GroupBy,
+            Standard: summary.Standard,
+            ShiftStartHour: summary.ShiftStartHour,
+            ShiftLengthHours: summary.ShiftLengthHours,
+            Total: summary.Total,
+            Ok: summary.Ok,
+            Ng: summary.Ng));
+        ApplyTrend(new QualityTrendData(
+            summary.Buckets, summary.TrendDeltaPoints, summary.Total, summary.Ok, summary.Ng));
+        ApplyNgAnalysis(new QualityNgAnalysis(
+            summary.NgReasons, summary.NgOccurrences, summary.NgWithoutReason, summary.Takt));
+        ApplyCapabilityLayer(summary.Capability);
+        ApplyDataHealthLayer(summary.DataHealth);
+        ApplyComparisonLayer(summary.Comparisons);
 
         // 结论要最后算：它读 NgReasons / Capability / Comparisons，前面铺完才拿得到完整数据。
         RefreshConclusion();
     }
+
+    /// <summary>区间良率是否低于目标：概览层与分桶层共用同一判定，避免两处公式漂移。</summary>
+    private void UpdateYieldBelowTarget()
+        => YieldBelowTarget = _summary?.HasData == true && _summary.YieldPercent < TargetYield;
 
     private void ApplyTakt(TaktStats takt)
     {
@@ -93,12 +75,28 @@ public sealed partial class QualityStatsViewModel
                 takt.IdleCount, FormatSeconds(takt.IdleSeconds), takt.SampleCount);
     }
 
+    /// <summary>空态一键动作文案：受机型筛选影响时提示清除筛选，否则提示扩大日期范围。</summary>
+    private void RefreshEmptyActionText(string? modelName)
+        => EmptyActionText = string.IsNullOrWhiteSpace(modelName)
+            ? Loc.T("QaEmptyActionWiden", "View last 30 days")
+            : Loc.T("QaEmptyActionClearModel", "Clear model filter");
+
     private void ApplyBuckets(QualitySummary summary)
     {
         Buckets.Clear();
+        double targetYield = TargetYield;
+        // 柱长按 [floor, 100] 刻度放大，避免 95%~99.8% 的桶看起来都接近满格；
+        // 低于目标仍用红色标识，并在副行直接标出与目标的差值。
+        double floor = Math.Min(90, Math.Max(0, targetYield - 2));
+        double span = Math.Max(0.001, 100 - floor);
+        string pointUnit = " " + Loc.T("QaUnitPoint", "pt");
+        BucketScaleHint = Loc.F(
+            "QaTrendScaleHint",
+            "Bars zoom to {0:0.#}–100%; red marks below the {1:0.0}% target.",
+            floor, targetYield);
         foreach (var bucket in summary.Buckets)
         {
-            double ratio = Math.Clamp(bucket.YieldPercent / 100.0, 0, 1);
+            double ratio = Math.Clamp((bucket.YieldPercent - floor) / span, 0, 1);
             Buckets.Add(new QualityBucketItem
             {
                 Start = bucket.Start,
@@ -107,13 +105,20 @@ public sealed partial class QualityStatsViewModel
                     ?? (summary.GroupBy == QualityGroupBy.Model ? bucket.Key : null),
                 Label = bucket.Label,
                 CountText = Loc.F("QaBucketCount", "{0} pcs · OK {1} · NG {2}", bucket.Total, bucket.Ok, bucket.Ng),
+                DeltaText = bucket.Total > 0
+                    ? Loc.F("QaBucketDelta", "{0} vs target",
+                        FormatSignedDelta(
+                            Math.Round(bucket.YieldPercent - targetYield, 1),
+                            "+0.0;-0.0;0.0",
+                            pointUnit))
+                    : string.Empty,
                 YieldText = bucket.YieldPercent.ToString("0.0", CultureInfo.InvariantCulture) + "%",
                 NgText = bucket.Ng > 0
                     ? Loc.F("QaBucketNg", "NG {0}", bucket.Ng)
                     : string.Empty,
                 BarWidth = new GridLength(Math.Max(0.001, ratio), GridUnitType.Star),
                 RestWidth = new GridLength(Math.Max(0.001, 1 - ratio), GridUnitType.Star),
-                BelowTarget = bucket.Total > 0 && bucket.YieldPercent < TargetYield
+                BelowTarget = bucket.Total > 0 && bucket.YieldPercent < targetYield
             });
         }
 
@@ -121,16 +126,16 @@ public sealed partial class QualityStatsViewModel
         HasSingleBucket = summary.Buckets.Count == 1;
         SingleBucket = HasSingleBucket ? Buckets[0] : null;
         // 目标良率改变时会只重算 Buckets，因此两个「低于目标」标志都在这里更新
-        YieldBelowTarget = summary.HasData && summary.YieldPercent < TargetYield;
+        UpdateYieldBelowTarget();
         if (HasSingleBucket)
         {
             var bucket = summary.Buckets[0];
             SingleBucketYieldText = bucket.YieldPercent.ToString("0.0", CultureInfo.InvariantCulture) + "%";
-            SingleBucketYieldBelowTarget = bucket.Total > 0 && bucket.YieldPercent < TargetYield;
+            SingleBucketYieldBelowTarget = bucket.Total > 0 && bucket.YieldPercent < targetYield;
             SingleBucketMetaText = Loc.F("QaSingleBucketMeta", "{0} · {1} pcs tested", bucket.Label, bucket.Total);
             SingleBucketNgText = bucket.Ng > 0
-                ? Loc.F("QaSingleBucketNg", "{0} NG · target {1:0.0}%", bucket.Ng, TargetYield)
-                : Loc.F("QaSingleBucketOk", "All units within limits · target {0:0.0}%", TargetYield);
+                ? Loc.F("QaSingleBucketNg", "{0} NG · target {1:0.0}%", bucket.Ng, targetYield)
+                : Loc.F("QaSingleBucketOk", "All units within limits · target {0:0.0}%", targetYield);
         }
         else
         {
@@ -168,6 +173,9 @@ public sealed partial class QualityStatsViewModel
     private void ApplyCapability(QualitySummary summary)
     {
         Capability.Clear();
+        // 能力判级跟随目标 Cpk（下限 1.00 已由归一化保证）：
+        // ≥ 目标值判能力充足，≥ 1.00 判临界/关注，< 1.00 判能力不足。
+        double targetCpk = TargetCpk;
         foreach (var row in summary.Capability)
         {
             double? index = row.Cpk ?? row.Ppk;
@@ -200,7 +208,7 @@ public sealed partial class QualityStatsViewModel
             {
                 item.StatusText = Loc.T("QaCapUnknown", "—");
             }
-            else if (index >= 1.33)
+            else if (index >= targetCpk)
             {
                 item.IsCapable = true;
                 item.StatusText = Loc.T("QaCapGood", "Capable");
@@ -431,7 +439,7 @@ public sealed partial class QualityStatsViewModel
             YieldText = yield.HasValue
                 ? PercentText(yield.Value)
                 : "—",
-            YieldDeltaText = FormatSignedDelta(yieldDelta, "+0.0;-0.0;0.0", " pt"),
+            YieldDeltaText = FormatSignedDelta(yieldDelta, "+0.0;-0.0;0.0", " " + Loc.T("QaUnitPoint", "pt")),
             CpkText = cpk.HasValue
                 ? cpk.Value.ToString("0.00", CultureInfo.InvariantCulture)
                 : "—",
@@ -439,7 +447,7 @@ public sealed partial class QualityStatsViewModel
             TaktText = averageTaktSeconds.HasValue
                 ? FormatSeconds(averageTaktSeconds.Value)
                 : "—",
-            TaktDeltaText = FormatSignedDelta(taktDelta, "+0.0;-0.0;0.0", " s"),
+            TaktDeltaText = FormatSignedDelta(taktDelta, "+0.0;-0.0;0.0", " " + Loc.T("QaUnitSecond", "s")),
             HasPeriodData = hasPeriodData,
             IsBenchmark = isBenchmark,
             YieldImproved = yieldDelta > 0.05,

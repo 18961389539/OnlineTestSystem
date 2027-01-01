@@ -43,7 +43,11 @@ public sealed record QualityConclusion(
 /// </summary>
 public static class QualityConclusionBuilder
 {
-    public static QualityConclusion Build(QualitySummary? summary, Func<string, string> labelOf, double targetYield)
+    public static QualityConclusion Build(
+        QualitySummary? summary,
+        Func<string, string> labelOf,
+        double targetYield,
+        double targetCpk = 1.33)
     {
         ArgumentNullException.ThrowIfNull(labelOf);
 
@@ -97,14 +101,15 @@ public static class QualityConclusionBuilder
         string detail = Loc.F("QaConclusionSuggest", "{0}", SuggestionFor(top.Key));
 
         // 过程能力不足与"当下这批不良"是两件事，但都指向同一个处置动作，所以并进同一句补充。
-        int weakCapability = summary.Capability.Count(x => x.Cpk is < 1.0);
+        // 口径与过程能力表一致：有效指数取 Cpk（缺失时回退 Ppk），低于目标 Cpk 即视为不足。
+        double effectiveTargetCpk = double.IsFinite(targetCpk) ? Math.Clamp(targetCpk, 1.0, 3.0) : 1.33;
+        int weakCapability = summary.Capability.Count(x => (x.Cpk ?? x.Ppk) is { } index && index < effectiveTargetCpk);
         if (weakCapability > 0)
         {
-            detail = string.IsNullOrEmpty(detail)
-                ? Loc.F("QaConclusionCapability",
-                    "{0} item(s) also have insufficient capability (Cpk < 1.0).", weakCapability)
-                : detail + " " + Loc.F("QaConclusionCapability",
-                    "{0} item(s) also have insufficient capability (Cpk < 1.0).", weakCapability);
+            string capabilityNote = Loc.F("QaConclusionCapability",
+                "{0} item(s) also have insufficient capability (Cpk < {1:0.00}).",
+                weakCapability, effectiveTargetCpk);
+            detail = string.IsNullOrEmpty(detail) ? capabilityNote : detail + " " + capabilityNote;
         }
 
         // Unknown 是"NG 但定位不到超差项"，钻进去查不到东西，所以不给钻取按钮。

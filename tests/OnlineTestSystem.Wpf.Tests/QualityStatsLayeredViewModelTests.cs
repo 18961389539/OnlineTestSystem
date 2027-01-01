@@ -12,7 +12,7 @@ namespace OnlineTestSystem.Wpf.Tests;
 public class QualityStatsLayeredViewModelTests(WpfDispatcherFixture ui)
 {
     [Fact]
-    public Task Refresh_LoadsBaseLayers_AndCapabilityOnlyWhenTabOpened()
+    public Task Refresh_LoadsBaseLayers_PreloadsCapabilityInBackground_AndKeepsComparisonLazy()
         => ui.RunAsync(async () =>
         {
             string tempDir = Path.Combine(Path.GetTempPath(), $"ots_qa_vm_layer_{Guid.NewGuid():N}");
@@ -42,7 +42,6 @@ public class QualityStatsLayeredViewModelTests(WpfDispatcherFixture ui)
                 Assert.Equal(1, service.TrendCalls);
                 Assert.Equal(1, service.NgCalls);
                 Assert.Equal(1, service.HealthCalls);
-                Assert.Equal(0, service.CapabilityCalls);
                 Assert.Equal(0, service.ComparisonCalls);
 
                 Assert.Equal("31", vm.TotalText);
@@ -52,11 +51,14 @@ public class QualityStatsLayeredViewModelTests(WpfDispatcherFixture ui)
                 Assert.NotEmpty(vm.NgSummaryText);
                 Assert.Contains("1", vm.NgSummaryText);
                 Assert.False(vm.HasComparisons);
-                Assert.Empty(vm.Capability);
 
-                // 打开过程能力页签才触发第四层 Cpk 计算。
-                vm.SelectedTabIndex = 2;
+                // 过程能力在基础层之后后台预取：结论卡/导出不再取决于是否打开过程能力页签。
                 await WaitUntilAsync(() => service.CapabilityCalls == 1 && vm.Capability.Count > 0);
+                Assert.NotEmpty(vm.Capability);
+
+                // 打开过程能力页签复用同一结果，不重复查库。
+                vm.SelectedTabIndex = 2;
+                await Task.Delay(60);
                 Assert.Equal(1, service.CapabilityCalls);
                 Assert.NotEmpty(vm.Capability);
                 Assert.Equal(0, service.ComparisonCalls);

@@ -123,7 +123,6 @@ public class ThemeSwitchTests(WpfDispatcherFixture ui)
                 var pass = ColorOf(Application.Current!.TryFindResource("Brush.PassText"));
                 var fail = ColorOf(Application.Current.TryFindResource("Brush.FailText"));
                 Assert.Equal(pass, ColorOf(vm.PortValidationBrush));
-                Assert.Equal(pass, ColorOf(vm.ConnectionSummaryBrush));
                 Assert.Equal(fail, ColorOf(vm.StatusNoticeBrush));
                 Assert.NotEqual(lightValidation, ColorOf(vm.PortValidationBrush));
                 Assert.NotEqual(lightNotice, ColorOf(vm.StatusNoticeBrush));

@@ -2319,7 +2319,8 @@
                                                 <Viewbox Stretch="Uniform" MaxHeight="72" HorizontalAlignment="Left">
                                                     <StackPanel>
                                                         <!-- 标签样张永远代表白纸打印效果：纸面内的文字固定用墨色，
-                                                             不能继承深色主题的浅色前景，否则白底白字看不见。 -->
+                                                             不能继承深色主题的浅色前景，否则白底白字看不见。
+                                                             OK 徽标用固定墨绿（浅色 PassText 值），保持全应用只有一种绿。 -->
                                                         <Border Width="{Binding LabelWidthMm}" Height="{Binding LabelHeightMm}"
                                                                 MinWidth="20" MinHeight="15" Background="White"
                                                                 TextElement.Foreground="#FF111827"
@@ -2340,7 +2341,7 @@
                                                                                    FontWeight="SemiBold"
                                                                                    TextTrimming="CharacterEllipsis" />
                                                                         <TextBlock Text="OK" FontSize="8" FontWeight="Bold"
-                                                                                   Foreground="#FF16A34A"
+                                                                                   Foreground="#FF007A5A"
                                                                                    HorizontalAlignment="Right" />
                                                                     </DockPanel>
                                                                     <Border Height="14" Margin="0,2,0,0"

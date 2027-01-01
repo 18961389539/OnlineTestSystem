@@ -5,7 +5,7 @@ namespace OnlineTestSystem.Wpf.Shortcuts;
 /// <summary>
 /// 全局快捷键注册表：所有手势、作用域与速查文案键都只在这里声明。
 /// <para>
-/// 分派方式：主窗口匹配 Global（以及质量页的 Ctrl+1~5），各页面/窗口用
+/// 分派方式：主窗口匹配 Global（以及质量页的 Ctrl+1~6），各页面/窗口用
 /// <see cref="TryMatch(ShortcutScope, KeyEventArgs, out ShortcutDefinition)"/> 匹配自己的作用域，
 /// 再按 <see cref="ShortcutIds"/> 调动作。这样既不把动作搬到一个上帝类里，也不会出现
 /// 「速查写着 Ctrl+S、代码里其实是 Ctrl+D」这种漂移。
@@ -93,6 +93,9 @@ public static class ShortcutCatalog
             new(ShortcutIds.ClearRecipeSearch, ShortcutScope.ModelSettings, ModifierKeys.None, [Key.Escape],
                 "Esc", "ShortcutClearRecipeSearch"),
 
+            new(ShortcutIds.SaveCalibration, ShortcutScope.Calibration, ModifierKeys.Control, [Key.S],
+                "Ctrl + S", "ShortcutSaveCalibration"),
+
             new(ShortcutIds.StepNextRow, ShortcutScope.ModelStepTable, ModifierKeys.None, [Key.Enter, Key.Down],
                 "Enter / ↓", "ShortcutStepNextRow"),
             new(ShortcutIds.StepPrevRow, ShortcutScope.ModelStepTable, ModifierKeys.None, [Key.Up],
@@ -106,8 +109,8 @@ public static class ShortcutCatalog
                 "Esc", "ShortcutCloseDetail"),
 
             new(ShortcutIds.QualityTabs, ShortcutScope.Quality, ModifierKeys.Control,
-                [Key.D1, Key.D2, Key.D3, Key.D4, Key.D5],
-                "Ctrl + 1~5", "ShortcutQualityTabs"),
+                [Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6],
+                "Ctrl + 1~6", "ShortcutQualityTabs"),
 
             new(ShortcutIds.HelpSearch, ShortcutScope.Help, ModifierKeys.Control, [Key.F],
                 "Ctrl + F", "ShortcutHelpSearch"),

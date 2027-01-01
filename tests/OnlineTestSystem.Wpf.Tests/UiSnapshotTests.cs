@@ -261,12 +261,21 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             RenderZoom(rateZoom, Path.Combine(outDir, "11-history-rate-zoom.png"), scale: 4);
         }
 
-        // ── 6. 系统设置页 ─────────────────────────────────────────
+        // ── 6. 系统设置页：6 个分类全渲染 + 1024×600 窄屏走查（深色主题由 OTS_UI_THEME=dark 切换） ──
         {
-            var vm = new SystemSettingsViewModel(new OnlineTestRepository(factory));
-            await vm.LoadAsync();
-            var page = new SystemSettingsPageView { DataContext = vm };
-            Render(page, Path.Combine(outDir, "12-system-settings.png"), measureHeight: 900);
+            for (int category = 0; category < 6; category++)
+            {
+                var vm = new SystemSettingsViewModel(new OnlineTestRepository(factory));
+                await vm.LoadAsync();
+                vm.SelectedCategoryIndex = category;
+                var page = new SystemSettingsPageView { DataContext = vm };
+                string wideName = category == 0
+                    ? "12-system-settings.png"
+                    : $"12-system-settings-{category}.png";
+                Render(page, Path.Combine(outDir, wideName), measureHeight: 900);
+                Render(page, Path.Combine(outDir, $"12-system-settings-{category}-1024x600.png"),
+                    measureHeight: 600, measureWidth: 1024);
+            }
         }
 
         // ── 7. 设备运维页（真实设备服务 + Mock 硬件） ────────────────
@@ -330,15 +339,15 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
         }
     }
 
-    private static void Render(FrameworkElement element, string path, double measureHeight = Height)
+    private static void Render(FrameworkElement element, string path, double measureHeight = Height, double measureWidth = Width)
     {
         ApplyWindowInheritedDefaults(element);
-        element.Measure(new Size(Width, measureHeight));
-        element.Arrange(new Rect(0, 0, Width, measureHeight));
+        element.Measure(new Size(measureWidth, measureHeight));
+        element.Arrange(new Rect(0, 0, measureWidth, measureHeight));
         element.UpdateLayout();
 
         var bitmap = new RenderTargetBitmap(
-            (int)Math.Ceiling(Width), (int)Math.Ceiling(measureHeight), 96, 96, PixelFormats.Pbgra32);
+            (int)Math.Ceiling(measureWidth), (int)Math.Ceiling(measureHeight), 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(element);
 
         var encoder = new PngBitmapEncoder();

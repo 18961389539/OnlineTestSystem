@@ -1,12 +1,4 @@
-using System.Collections.ObjectModel;
-using System.Globalization;
-using System.IO;
-using System.Text;
-using System.Windows;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
-using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Services;
 using Serilog;
 
@@ -62,6 +54,16 @@ public sealed partial class QualityStatsViewModel
 
     partial void OnTargetYieldChanged(double value)
     {
+        if (_restoringTargets) return;
+
+        double normalized = NormalizeTargetYield(value);
+        if (!double.IsFinite(value) || Math.Abs(normalized - value) > 1e-9)
+        {
+            TargetYield = normalized; // 越界输入拉回合法区间，内层赋值继续完成后续刷新
+            return;
+        }
+
+        PersistTargets();
         // 目标基准只影响展示，不需要重新查库
         if (_summary == null) return;
         ApplyBuckets(_summary);
@@ -72,17 +74,76 @@ public sealed partial class QualityStatsViewModel
 
     partial void OnTargetCpkChanged(double value)
     {
-        if (_summary != null) ApplyComparisons(_summary.Comparisons);
+        if (_restoringTargets) return;
+
+        double normalized = NormalizeTargetCpk(value);
+        if (!double.IsFinite(value) || Math.Abs(normalized - value) > 1e-9)
+        {
+            TargetCpk = normalized;
+            return;
+        }
+
+        PersistTargets();
+        RebuildCapabilityLegend();
+        if (_summary == null) return;
+        // 目标 Cpk 决定能力判级与结论补充，必须与基准对比一起重算。
+        ApplyCapability(_summary);
+        ApplyComparisons(_summary.Comparisons);
+        RefreshConclusion();
     }
+
+    private void PersistTargets()
+    {
+        _targetStore?.Write(new QualityTargets(TargetYield, TargetCpk));
+    }
+
+    /// <summary>筛选控件连续变化时的合并窗口：300ms 内的多次变更只触发一次查询。</summary>
+    internal const int FilterDebounceMilliseconds = 300;
+    private CancellationTokenSource? _debounceCts;
 
     private void TriggerRefresh()
     {
-        if (!_ready) return;
-        _ = RefreshAsync();
+        if (!_ready || _suppressAutoRefresh) return;
+        CancelDebounce();
+        var cts = new CancellationTokenSource();
+        _debounceCts = cts;
+        _ = DebouncedRefreshAsync(cts);
+    }
+
+    private async Task DebouncedRefreshAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(FilterDebounceMilliseconds, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            cts.Dispose();
+            return;
+        }
+
+        if (!ReferenceEquals(_debounceCts, cts))
+        {
+            cts.Dispose();
+            return;
+        }
+
+        _debounceCts = null;
+        cts.Dispose();
+        await RefreshAsync();
+    }
+
+    private void CancelDebounce()
+    {
+        var cts = _debounceCts;
+        _debounceCts = null;
+        if (cts == null) return;
+        try { cts.Cancel(); } catch (ObjectDisposedException) { }
     }
 
     public void Dispose()
     {
+        CancelDebounce();
         CancelRefresh();
         App.LanguageChanged -= OnLanguageChanged;
     }

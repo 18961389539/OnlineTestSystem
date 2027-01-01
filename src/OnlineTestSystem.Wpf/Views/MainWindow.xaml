@@ -1068,7 +1068,8 @@
                                 </StackPanel>
 
                                 <!-- 当前动作：原顶部大卡压缩进左轨，仍用 OperatorActionTone 驱动语义色。
-                                     待机/等待启动（IsOperatorActionCompact）只保留一行状态 +「开始测试」按钮，
+                                     待机/等待启动（IsOperatorActionCompact）只保留「开始测试」按钮，
+                                     能否点击直接由按钮使能（CanStartTest）表达，不再显示状态文字；
                                      操作说明收纳到按钮 ToolTip 与帮助文档；其余状态仍显示完整标题/说明/进度。 -->
                                 <Border x:Name="OperatorActionCard" Grid.Row="1" Padding="11,8" BorderThickness="1" Margin="0,0,0,10"
                                         CornerRadius="{StaticResource Radius.Md}"
@@ -1104,7 +1105,8 @@
                                         </Style>
                                     </Border.Style>
                                     <StackPanel>
-                                        <StackPanel Orientation="Horizontal">
+                                        <StackPanel x:Name="OperatorActionStateRow" Orientation="Horizontal"
+                                                    Visibility="{Binding IsOperatorActionCompact, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
                                             <Path Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center">
                                                 <Path.Style>
                                                     <Style TargetType="Path">
@@ -1170,14 +1172,25 @@
                                                 Content="{DynamicResource BtnStartTest}"
                                                 Command="{Binding StartTestCommand}"
                                                 IsEnabled="{Binding CanStartTest}"
-                                                Style="{StaticResource DialogPrimaryButton}"
-                                                Height="40" MinWidth="0" Padding="8,0" Margin="0,6,0,0"
+                                                Height="40" MinWidth="0" Padding="8,0"
                                                 HorizontalAlignment="Stretch"
                                                 FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
                                                 Visibility="{Binding ShowStartTestButton, Converter={StaticResource BoolToVisibilityConverter}}"
                                                 AutomationProperties.Name="{DynamicResource BtnStartTest}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource BtnStartTest}"
-                                                controls:ToolTipAssistant.Detail="{DynamicResource TipStartTestButton}" />
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipStartTestButton}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource DialogPrimaryButton}">
+                                                    <Setter Property="Margin" Value="0,6,0,0" />
+                                                    <Style.Triggers>
+                                                        <!-- 精简模式只剩按钮，去掉与状态行之间的上间距，保持卡片上下留白对称 -->
+                                                        <DataTrigger Binding="{Binding IsOperatorActionCompact}" Value="True">
+                                                            <Setter Property="Margin" Value="0" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
                                         <!-- 判定项 NG 停机：必须人工确认后才继续；按钮直接驱动引擎的等待门闩 -->
                                         <StackPanel Margin="0,8,0,0"
                                                     Visibility="{Binding IsNgHoldPending, Converter={StaticResource BoolToVisibilityConverter}}">

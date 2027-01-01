@@ -22,6 +22,27 @@ public static class SectionKeys
     /// <summary>校准与调试 · 标定档与系数区。</summary>
     public const string CalibrationProfile = "Cal.Profile";
 
+    /// <summary>系统设置 · 设备与连接：运行模式开关、环境策略与待机检测。</summary>
+    public const string SystemMode = "Sys.Mode";
+
+    /// <summary>系统设置 · 设备与连接：全局电压设置。</summary>
+    public const string SystemVoltage = "Sys.Voltage";
+
+    /// <summary>系统设置 · 设备与连接：串口配置与状态。</summary>
+    public const string SystemPorts = "Sys.Ports";
+
+    /// <summary>系统设置 · 设备与连接：IO 通道映射。</summary>
+    public const string SystemIoMap = "Sys.IoMap";
+
+    /// <summary>系统设置 · 界面与交互类别。</summary>
+    public const string SystemAppearance = "Sys.Appearance";
+
+    /// <summary>系统设置 · 标签与打印：报告抬头与追溯信息。</summary>
+    public const string SystemReport = "Sys.Report";
+
+    /// <summary>系统设置 · 标签与打印：标签打印机。</summary>
+    public const string SystemPrinter = "Sys.Printer";
+
     /// <summary>系统设置 · 配置维护类别（配置包导入/导出入口）。</summary>
     public const string SystemPackage = "Sys.Package";
 

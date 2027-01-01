@@ -77,7 +77,10 @@ public sealed class OpenFlowTestStep : ITestStep
             FlowCorrectionFactor: rawSampleRes.FlowCorrectionFactor,
             IsAstm: rawSampleRes.IsAstm,
             AstmCs: rawSampleRes.AstmCs,
-            AstmBtInHg: rawSampleRes.AstmBtInHg);
+            AstmBtInHg: rawSampleRes.AstmBtInHg,
+            RecordedAt: DateTime.Now,
+            ModelName: model.ModelName,
+            SerialNumber: record.Sn);
 
         // 先记录逐项实测值：仅测量模式下不产生判定（JudgeIf 返回 NotTested），
         // 测量区仍需要展示这些数字，不能因为没判定就显示空行。

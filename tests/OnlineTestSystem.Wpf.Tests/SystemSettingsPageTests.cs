@@ -1,11 +1,15 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
 using OnlineTestSystem.Hardware.Configuration;
+using OnlineTestSystem.Wpf.Controls;
+using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
 using OnlineTestSystem.Wpf.Views.Pages;
 
@@ -47,36 +51,38 @@ public class SystemSettingsPageTests : IDisposable
             page.UpdateLayout();
 
             var categoryList = Descendants(page).OfType<ListBox>().Single(x => x.Name == "CategoryList");
-            var devicesPanel = Descendants(page).OfType<StackPanel>().Single(x => x.Name == "DevicesCategoryPanel");
-            var appearancePanel = Descendants(page).OfType<StackPanel>().Single(x => x.Name == "AppearanceCategoryPanel");
-            var printingPanel = Descendants(page).OfType<StackPanel>().Single(x => x.Name == "PrintingCategoryPanel");
-            var maintenancePanel = Descendants(page).OfType<StackPanel>().Single(x => x.Name == "MaintenanceCategoryPanel");
+            var panels = new[]
+            {
+                Descendants(page).OfType<StackPanel>().Single(x => x.Name == "ModeCategoryPanel"),
+                Descendants(page).OfType<StackPanel>().Single(x => x.Name == "PortsCategoryPanel"),
+                Descendants(page).OfType<StackPanel>().Single(x => x.Name == "PowerCategoryPanel"),
+                Descendants(page).OfType<StackPanel>().Single(x => x.Name == "AppearanceCategoryPanel"),
+                Descendants(page).OfType<StackPanel>().Single(x => x.Name == "PrintingCategoryPanel"),
+                Descendants(page).OfType<StackPanel>().Single(x => x.Name == "MaintenanceCategoryPanel")
+            };
 
-            // 单机模式移除了「安全与权限」分类（账号/口令/权限已删除），剩 4 个分类。
-            Assert.Equal(4, categoryList.Items.Count);
+            // 6 个分类：运行模式 / 设备与串口 / 电压与 IO / 界面与交互 / 报告与打印 / 配置维护。
+            Assert.Equal(6, categoryList.Items.Count);
             Assert.Equal(0, vm.SelectedCategoryIndex);
-            Assert.Equal(Visibility.Visible, devicesPanel.Visibility);
-            Assert.Equal(Visibility.Collapsed, appearancePanel.Visibility);
+            Assert.Equal(Visibility.Visible, panels[0].Visibility);
+            Assert.All(panels.Skip(1), p => Assert.Equal(Visibility.Collapsed, p.Visibility));
             Assert.False(vm.IsDirty);
 
             var navBounds = categoryList.TransformToAncestor(page).TransformBounds(new Rect(categoryList.RenderSize));
-            var detailBounds = devicesPanel.TransformToAncestor(page).TransformBounds(new Rect(devicesPanel.RenderSize));
+            var detailBounds = panels[0].TransformToAncestor(page).TransformBounds(new Rect(panels[0].RenderSize));
             Assert.True(detailBounds.Left >= navBounds.Right);
 
-            categoryList.SelectedIndex = 1;
-            page.UpdateLayout();
-            Assert.Equal(Visibility.Collapsed, devicesPanel.Visibility);
-            Assert.Equal(Visibility.Visible, appearancePanel.Visibility);
-            Assert.False(vm.IsDirty);
-
-            categoryList.SelectedIndex = 2;
-            page.UpdateLayout();
-            Assert.Equal(Visibility.Visible, printingPanel.Visibility);
-
-            categoryList.SelectedIndex = 3;
-            page.UpdateLayout();
-            Assert.Equal(Visibility.Visible, maintenancePanel.Visibility);
-            Assert.False(vm.IsDirty);
+            for (int index = 1; index < panels.Length; index++)
+            {
+                categoryList.SelectedIndex = index;
+                page.UpdateLayout();
+                Assert.Equal(index, vm.SelectedCategoryIndex);
+                for (int other = 0; other < panels.Length; other++)
+                {
+                    Assert.Equal(other == index ? Visibility.Visible : Visibility.Collapsed, panels[other].Visibility);
+                }
+                Assert.False(vm.IsDirty);
+            }
         });
 
     [Fact]
@@ -93,9 +99,13 @@ public class SystemSettingsPageTests : IDisposable
 
             vm.UseMockHardware = true;
             Assert.Equal("Mock", vm.PortOverviewState);
-            Assert.Equal("6 / 6", vm.ReadyDevicesFractionText);
+            // 分母与实机同口径：只算已启用设备（默认温湿度关闭 = 5 台）。
+            Assert.Equal("5 / 5", vm.ReadyDevicesFractionText);
             Assert.Equal(100, vm.ReadyDevicesRatio);
             Assert.False(vm.HasDevicesIssue);
+            vm.EnableTempHumiSensor = true;
+            Assert.Equal("6 / 6", vm.ReadyDevicesFractionText);
+            vm.EnableTempHumiSensor = false;
 
             var page = new SystemSettingsPageView { DataContext = vm };
             page.Measure(new Size(920, 494));
@@ -240,6 +250,11 @@ public class SystemSettingsPageTests : IDisposable
             page.Arrange(new Rect(0, 0, 1260, 750));
             page.UpdateLayout();
 
+            var powerPanel = Descendants(page).OfType<StackPanel>().Single(x => x.Name == "PowerCategoryPanel");
+            vm.SelectedCategoryIndex = 2;
+            page.UpdateLayout();
+            Assert.Equal(Visibility.Visible, powerPanel.Visibility);
+
             var boxes = Descendants(page).OfType<TextBox>()
                 .Where(box => System.Windows.Data.BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path
                     is nameof(SystemSettingsViewModel.TestVoltage)
@@ -250,6 +265,543 @@ public class SystemSettingsPageTests : IDisposable
             Assert.Equal(4, boxes.Count);
             Assert.All(boxes, box => Assert.Equal(Visibility.Visible, box.Visibility));
         });
+
+    [Fact]
+    public Task ValidateAll_ReturnsOffendingSectionAndField_AndFailedSaveDoesNotPersist()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+            string originalIoJson = (await repo.GetRuntimeSettingsAsync()).IoChannelMapJson;
+
+            // IO 通道重复：指向后出现的字段（红灯 Y7 改成 Y6，与绿灯冲突）
+            vm.IoRedLightChannel = 6;
+            var ioIssue = vm.ValidateAll();
+            Assert.NotNull(ioIssue);
+            Assert.Equal(SectionKeys.SystemIoMap, ioIssue!.SectionKey);
+            Assert.Equal(nameof(SystemSettingsViewModel.IoRedLightChannel), ioIssue.Field);
+            Assert.True(vm.HasIoChannelConflict);
+            Assert.True(vm.IsIoRedLightConflict);
+            Assert.True(vm.IsIoGreenLightConflict);
+            Assert.False(vm.IsIoBuzzerConflict);
+
+            Assert.False(await vm.SaveAsync());
+            Assert.Equal(ioIssue.Field, vm.LastValidationIssue?.Field);
+            Assert.True(vm.IsDirty);
+            Assert.Equal(originalIoJson, (await repo.GetRuntimeSettingsAsync()).IoChannelMapJson);
+
+            // 恢复默认映射后冲突消失，改为校验电压
+            vm.ResetIoChannelMappingCommand.Execute(null);
+            Assert.False(vm.HasIoChannelConflict);
+            vm.TestVoltage = 0;
+            var voltageIssue = vm.ValidateAll();
+            Assert.NotNull(voltageIssue);
+            Assert.Equal(SectionKeys.SystemVoltage, voltageIssue!.SectionKey);
+            Assert.Equal(nameof(SystemSettingsViewModel.TestVoltage), voltageIssue.Field);
+
+            // 电压修好后轮到串口：空串口指向对应下拉字段
+            vm.TestVoltage = 220;
+            vm.UseMockHardware = false;
+            vm.Com4I4D = string.Empty;
+            var portIssue = vm.ValidateAll();
+            Assert.NotNull(portIssue);
+            Assert.Equal(SectionKeys.SystemPorts, portIssue!.SectionKey);
+            Assert.Equal(nameof(SystemSettingsViewModel.Com4I4D), portIssue.Field);
+
+            // 修好串口后全量校验通过
+            vm.UseMockHardware = true;
+            Assert.Null(vm.ValidateAll());
+        });
+
+    [Fact]
+    public Task IoChannelConflict_ResetsToDefaults_AndCleanResetDoesNotDirty()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            // 未改动时点恢复默认不应把页面置脏
+            vm.ResetIoChannelMappingCommand.Execute(null);
+            Assert.False(vm.IsDirty);
+            Assert.Equal(9, vm.IoEtaCylinder2Channel);
+            Assert.Equal(8, vm.IoBuzzerChannel);
+
+            vm.IoLeftStartChannel = 1; // 与急停 X1 冲突
+            Assert.True(vm.HasIoChannelConflict);
+            Assert.True(vm.IsIoLeftStartConflict);
+            Assert.True(vm.IsIoEmergencyStopConflict);
+            Assert.Contains("X1", vm.IoChannelConflictMessage);
+
+            vm.ResetIoChannelMappingCommand.Execute(null);
+            Assert.False(vm.HasIoChannelConflict);
+            Assert.Equal(1, vm.IoEmergencyStopChannel);
+            Assert.Equal(2, vm.IoLeftStartChannel);
+            Assert.Equal(3, vm.IoRightStartChannel);
+        });
+
+    [Fact]
+    public Task DirtyState_DisablesConfigPackageButtons_AndShowsBlockedHint()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+            var page = new SystemSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1260, 750));
+            page.Arrange(new Rect(0, 0, 1260, 750));
+            page.UpdateLayout();
+
+            vm.SelectedCategoryIndex = 5;
+            page.UpdateLayout();
+
+            var maintenancePanel = VisualDescendants(page).OfType<StackPanel>()
+                .Single(x => x.Name == "MaintenanceCategoryPanel");
+            var packageButtons = VisualDescendants(maintenancePanel).OfType<Button>().ToList();
+            // 配置维护分类下只有导出与导入两个按钮
+            Assert.Equal(2, packageButtons.Count);
+            Assert.All(packageButtons, b => Assert.True(b.IsEnabled));
+
+            vm.TestVoltage = 230;
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            page.UpdateLayout();
+            Assert.True(vm.IsDirty);
+            Assert.False(vm.CanEditConfigPackage);
+            Assert.All(packageButtons, b => Assert.False(b.IsEnabled));
+
+            var hint = VisualDescendants(maintenancePanel).OfType<TextBlock>()
+                .Single(t => t.Text == Loc.T("MsgConfigPackageBlockedDirty", "Save or discard unsaved changes before importing or exporting a configuration package."));
+            var hintBanner = Assert.IsType<Border>(VisualTreeHelper.GetParent(hint));
+            Assert.Equal(Visibility.Visible, hintBanner.Visibility);
+
+            await vm.DiscardChangesAsync();
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            page.UpdateLayout();
+            Assert.False(vm.IsDirty);
+            Assert.True(vm.CanEditConfigPackage);
+            Assert.All(packageButtons, b => Assert.True(b.IsEnabled));
+            Assert.Equal(Visibility.Collapsed, hintBanner.Visibility);
+        });
+
+    [Fact]
+    public Task Save_CommitsRuntimeSettingsAndReportProfileAtomically_RollsBackOnFailure()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var reportService = new ProfessionalReportService(_factory);
+            var vm = new SystemSettingsViewModel(repo, reportService: reportService);
+            await vm.LoadAsync();
+
+            vm.UseMockHardware = true;
+            vm.TestVoltage = 235;
+            vm.ReportCompanyName = "ACME Labs";
+            Assert.True(await vm.SaveAsync());
+            Assert.False(vm.IsDirty);
+            Assert.Null(vm.LastValidationIssue);
+            Assert.Equal(235, (await repo.GetRuntimeSettingsAsync()).TestVoltage);
+            Assert.Equal("ACME Labs", (await reportService.GetStationProfileAsync()).CompanyName);
+
+            // 让报告站配置的 UPDATE 失败：运行设置必须一起回滚，不能出现"提示保存失败但一半已写入"。
+            await using (var db = _factory.CreateDbContext())
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "CREATE TRIGGER fail_profile_update BEFORE UPDATE ON report_station_profile " +
+                    "BEGIN SELECT RAISE(ABORT, 'profile update blocked'); END;");
+            }
+
+            try
+            {
+                vm.TestVoltage = 240;
+                vm.ReportCompanyName = "Should Roll Back";
+                Assert.True(vm.IsDirty);
+                Assert.False(await vm.SaveAsync());
+
+                Assert.True(vm.IsDirty);
+                Assert.Equal(235, (await repo.GetRuntimeSettingsAsync()).TestVoltage);
+                Assert.Equal("ACME Labs", (await reportService.GetStationProfileAsync()).CompanyName);
+            }
+            finally
+            {
+                await using var db = _factory.CreateDbContext();
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS fail_profile_update;");
+            }
+        });
+
+    [Fact]
+    public Task SectionKeys_AreRegisteredInPage_AndPrepareSectionSwitchesCategory()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+            var page = new SystemSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1260, 750));
+            page.Arrange(new Rect(0, 0, 1260, 750));
+            page.UpdateLayout();
+
+            foreach (var key in new[]
+                     {
+                         SectionKeys.SystemMode, SectionKeys.SystemVoltage, SectionKeys.SystemPorts,
+                         SectionKeys.SystemIoMap, SectionKeys.SystemAppearance, SectionKeys.SystemReport,
+                         SectionKeys.SystemPrinter, SectionKeys.SystemPackage
+                     })
+            {
+                Assert.True(SectionHighlighter.TryGetSection(key, out var element) && element != null, key);
+            }
+
+            Assert.True(page.PrepareSection(SectionKeys.SystemMode));
+            Assert.Equal(0, vm.SelectedCategoryIndex);
+            Assert.True(page.PrepareSection(SectionKeys.SystemPorts));
+            Assert.Equal(1, vm.SelectedCategoryIndex);
+            Assert.True(page.PrepareSection(SectionKeys.SystemIoMap));
+            Assert.Equal(2, vm.SelectedCategoryIndex);
+            Assert.True(page.PrepareSection(SectionKeys.SystemVoltage));
+            Assert.Equal(2, vm.SelectedCategoryIndex);
+            Assert.True(page.PrepareSection(SectionKeys.SystemAppearance));
+            Assert.Equal(3, vm.SelectedCategoryIndex);
+            Assert.True(page.PrepareSection(SectionKeys.SystemPrinter));
+            Assert.Equal(4, vm.SelectedCategoryIndex);
+            Assert.True(page.PrepareSection(SectionKeys.SystemPackage));
+            Assert.Equal(5, vm.SelectedCategoryIndex);
+            Assert.False(page.PrepareSection("Sys.Unknown"));
+            Assert.False(vm.IsDirty);
+        });
+
+    [Fact]
+    public Task DirtySnapshot_TracksEditsAndReverts_AndCleanSaveSkipsWrite()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            Assert.False(vm.IsDirty);
+            Assert.False(vm.CanSaveSettings);
+            Assert.False(vm.CanDiscardSettings);
+
+            vm.TestVoltage = 230;
+            Assert.True(vm.IsDirty);
+            Assert.True(vm.CanSaveSettings);
+            Assert.True(vm.CanDiscardSettings);
+            Assert.False(vm.CanEditConfigPackage);
+
+            // 改回原值后应恢复干净（旧的白名单做法会一直脏）
+            vm.TestVoltage = 220;
+            Assert.False(vm.IsDirty);
+            Assert.False(vm.CanSaveSettings);
+            Assert.True(vm.CanEditConfigPackage);
+
+            vm.SelectedLanguage = "en-US";
+            Assert.True(vm.IsDirty);
+            vm.SelectedLanguage = "zh-CN";
+            Assert.False(vm.IsDirty);
+
+            // 无修改时保存不写库、不产生变更
+            Assert.True(await vm.SaveAsync());
+            Assert.Equal(Loc.T("MsgNoSettingsChanges", "No changes to save."), vm.StatusNotice);
+            Assert.Equal(220, (await repo.GetRuntimeSettingsAsync()).TestVoltage);
+        });
+
+    [Fact]
+    public Task HighRiskChanges_DetectsMockVoltageStandby_AndClearsAfterSave()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+            Assert.Empty(await vm.GetHighRiskChangesAsync());
+
+            vm.UseMockHardware = true;
+            vm.TestVoltage = 230;
+            vm.EnableStandbyProductDetection = true;
+            var changes = await vm.GetHighRiskChangesAsync();
+            Assert.Equal(3, changes.Count);
+            Assert.Contains(changes, c => c.Contains("Mock", StringComparison.Ordinal));
+            Assert.Contains(changes, c => c.Contains("220", StringComparison.Ordinal) && c.Contains("230", StringComparison.Ordinal));
+            Assert.Contains(changes, c => c.Contains("待机", StringComparison.Ordinal));
+
+            Assert.True(await vm.SaveAsync());
+            Assert.Empty(await vm.GetHighRiskChangesAsync());
+            Assert.False(vm.IsDirty);
+
+            // 关闭待机自动开测同样是高风险变更
+            vm.EnableStandbyProductDetection = false;
+            var off = await vm.GetHighRiskChangesAsync();
+            Assert.Single(off);
+        });
+
+    [Fact]
+    public Task ReportLogo_ValidationAndPreview_AndReportGroupsCollapsedByDefault()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+            var page = new SystemSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1260, 750));
+            page.Arrange(new Rect(0, 0, 1260, 750));
+            page.UpdateLayout();
+            vm.SelectedCategoryIndex = 4;
+            page.UpdateLayout();
+
+            // 公司抬头 / 报告编号默认展开，选填的设备追溯默认收起
+            var expanders = VisualDescendants(page).OfType<Expander>().ToList();
+            Assert.Equal(3, expanders.Count);
+            Assert.True(expanders[0].IsExpanded);
+            Assert.True(expanders[1].IsExpanded);
+            Assert.False(expanders[2].IsExpanded);
+
+            string logoPath = Path.Combine(_tempDir, "logo.png");
+            await File.WriteAllBytesAsync(logoPath, Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="));
+            vm.ReportLogoPath = logoPath;
+            Assert.True(vm.HasReportLogoPreview);
+            Assert.True(vm.HasReportLogoStatus);
+            Assert.Null(vm.ValidateAll());
+
+            vm.ReportLogoPath = Path.Combine(_tempDir, "missing.png");
+            Assert.False(vm.HasReportLogoPreview);
+            var missing = vm.ValidateAll();
+            Assert.NotNull(missing);
+            Assert.Equal(SectionKeys.SystemReport, missing!.SectionKey);
+            Assert.Equal(nameof(SystemSettingsViewModel.ReportLogoPath), missing.Field);
+            Assert.False(await vm.SaveAsync());
+
+            string textPath = Path.Combine(_tempDir, "logo.txt");
+            await File.WriteAllTextAsync(textPath, "not an image");
+            vm.ReportLogoPath = textPath;
+            var format = vm.ValidateAll();
+            Assert.NotNull(format);
+            Assert.Equal(SectionKeys.SystemReport, format!.SectionKey);
+
+            vm.ReportLogoPath = logoPath;
+            vm.ClearReportLogoCommand.Execute(null);
+            Assert.Equal(string.Empty, vm.ReportLogoPath);
+            Assert.False(vm.HasReportLogoPreview);
+            Assert.False(vm.HasReportLogoStatus);
+            Assert.Null(vm.ValidateAll());
+        });
+
+    [Fact]
+    public Task PortActionFlags_RespectMockAndBusy_AndTestPortsInMockIsNoOp()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            Assert.False(string.IsNullOrWhiteSpace(vm.LastPortScanText));
+            Assert.True(vm.CanAutoDetectPorts);
+            Assert.True(vm.CanRefreshPorts);
+            Assert.True(vm.CanTestPorts);
+            Assert.True(vm.CanEditPorts);
+            Assert.False(vm.CanEditTempHumiPort);
+            vm.EnableTempHumiSensor = true;
+            Assert.True(vm.CanEditTempHumiPort);
+
+            vm.UseMockHardware = true;
+            Assert.False(vm.CanAutoDetectPorts);
+            Assert.False(vm.CanRefreshPorts);
+            Assert.False(vm.CanTestPorts);
+            await vm.TestPortsAsync();
+            Assert.True(vm.HasPortTestSummary);
+
+            // 探测/测试进行中：编辑、测试与保存全部禁用
+            vm.UseMockHardware = false;
+            vm.IsTestingPorts = true;
+            Assert.True(vm.IsPortBusy);
+            Assert.False(vm.CanEditPorts);
+            Assert.False(vm.CanTestPorts);
+            Assert.False(vm.CanEditTempHumiPort);
+            Assert.False(vm.CanSaveSettings);
+            Assert.False(vm.CanDiscardSettings);
+            vm.IsTestingPorts = false;
+            Assert.True(vm.CanEditPorts);
+            Assert.True(vm.CanTestPorts);
+        });
+
+    [Fact]
+    public Task RefreshOnActivated_ReloadsWhenClean_AndPreservesEditsWhenDirty()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            // 别处修改了数据库（如配置包导入/恢复备份）
+            var saved = await repo.GetRuntimeSettingsAsync();
+            saved.LabelPrinterName = "OtherPrinter";
+            await repo.SaveRuntimeSettingsAsync(saved);
+
+            vm.TestVoltage = 230; // 有未保存修改
+            await vm.RefreshOnActivatedAsync();
+            Assert.True(vm.IsDirty);
+            Assert.Equal(230, vm.TestVoltage);
+            Assert.NotEqual("OtherPrinter", vm.LabelPrinterName);
+
+            await vm.DiscardChangesAsync();
+            Assert.False(vm.IsDirty);
+            Assert.Equal("OtherPrinter", vm.LabelPrinterName);
+
+            var saved2 = await repo.GetRuntimeSettingsAsync();
+            saved2.LabelPrinterName = "ActivatedPrinter";
+            await repo.SaveRuntimeSettingsAsync(saved2);
+            await vm.RefreshOnActivatedAsync();
+            Assert.Equal("ActivatedPrinter", vm.LabelPrinterName);
+            Assert.False(vm.IsDirty);
+        });
+
+    [Fact]
+    public Task Page_AdaptsSideColumnsAtNarrowWidths_AndRendersAllCategoriesAt1024x600()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+            var page = new SystemSettingsPageView { DataContext = vm };
+
+            page.Measure(new Size(1360, 820));
+            page.Arrange(new Rect(0, 0, 1360, 820));
+            page.UpdateLayout();
+            var root = Assert.IsType<Grid>(page.FindName("RootLayout"));
+            Assert.Equal(216, root.ColumnDefinitions[0].Width.Value);
+            Assert.Equal(12, root.ColumnDefinitions[1].Width.Value);
+            Assert.Equal(244, root.ColumnDefinitions[4].Width.Value);
+
+            // 1024 宽屏窗口扣除边距后约 996：两侧收紧，中间区仍保有可用宽度
+            page.Measure(new Size(996, 560));
+            page.Arrange(new Rect(0, 0, 996, 560));
+            page.UpdateLayout();
+            Assert.Equal(176, root.ColumnDefinitions[0].Width.Value);
+            Assert.Equal(8, root.ColumnDefinitions[1].Width.Value);
+            Assert.Equal(200, root.ColumnDefinitions[4].Width.Value);
+            Assert.True(root.ColumnDefinitions[2].ActualWidth >= 560,
+                $"center width was {root.ColumnDefinitions[2].ActualWidth:0.#}");
+
+            // 中等宽度（如 1100）走中间档
+            page.Measure(new Size(1100, 700));
+            page.Arrange(new Rect(0, 0, 1100, 700));
+            page.UpdateLayout();
+            Assert.Equal(196, root.ColumnDefinitions[0].Width.Value);
+            Assert.Equal(220, root.ColumnDefinitions[4].Width.Value);
+
+            // 1024×600 下 6 个分类都能正常布局且不超出页面宽度
+            page.Measure(new Size(996, 560));
+            page.Arrange(new Rect(0, 0, 996, 560));
+            var panelNames = new[]
+            {
+                "ModeCategoryPanel", "PortsCategoryPanel", "PowerCategoryPanel",
+                "AppearanceCategoryPanel", "PrintingCategoryPanel", "MaintenanceCategoryPanel"
+            };
+            for (int i = 0; i < panelNames.Length; i++)
+            {
+                vm.SelectedCategoryIndex = i;
+                page.UpdateLayout();
+                var panel = Assert.IsType<StackPanel>(page.FindName(panelNames[i]));
+                Assert.Equal(Visibility.Visible, panel.Visibility);
+                Assert.True(panel.ActualWidth > 0);
+                Assert.True(panel.ActualWidth <= 996, $"{panelNames[i]} width {panel.ActualWidth}");
+            }
+        });
+
+    [Fact]
+    public Task PendingHighRiskHint_UpdatesLive_AndThemeAndPolicySummaryFollowState()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+            Assert.False(vm.HasPendingHighRiskChanges);
+
+            vm.TestVoltage = 230;
+            Assert.True(vm.HasPendingHighRiskChanges);
+            Assert.Contains("230", vm.PendingHighRiskText, StringComparison.Ordinal);
+            vm.TestVoltage = 220;
+            Assert.False(vm.HasPendingHighRiskChanges);
+
+            vm.UseMockHardware = false;
+            vm.EnvironmentPolicyIndex = 0;
+            string strict = vm.EnvironmentPolicySummary;
+            vm.EnvironmentPolicyIndex = 2;
+            string engineering = vm.EnvironmentPolicySummary;
+            Assert.NotEqual(strict, engineering);
+            Assert.Contains("严格", strict, StringComparison.Ordinal);
+            Assert.Contains("工程", engineering, StringComparison.Ordinal);
+            vm.UseMockHardware = true;
+            Assert.Contains("Mock", vm.EnvironmentPolicySummary, StringComparison.Ordinal);
+
+            bool originalDark = App.IsDarkTheme;
+            try
+            {
+                App.ApplyTheme(false, persist: false);
+                vm.OnThemeChanged();
+                string lightText = vm.ThemeToggleText;
+                Assert.NotNull(vm.ThemeToggleIcon);
+                Assert.Contains("深色", lightText, StringComparison.Ordinal);
+
+                App.ApplyTheme(true, persist: false);
+                vm.OnThemeChanged();
+                string darkText = vm.ThemeToggleText;
+                Assert.NotEqual(lightText, darkText);
+                Assert.Contains("浅色", darkText, StringComparison.Ordinal);
+                Assert.NotNull(vm.ThemeToggleIcon);
+            }
+            finally
+            {
+                App.ApplyTheme(originalDark, persist: false);
+                vm.OnThemeChanged();
+            }
+        });
+
+    [Fact]
+    public Task FocusValidationIssue_SwitchesToOffendingCategory_WithoutThrowing()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+            var page = new SystemSettingsPageView { DataContext = vm };
+            var window = new Window
+            {
+                Content = page,
+                Width = 1000,
+                Height = 700,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false,
+                ShowActivated = false
+            };
+            window.Show();
+            try
+            {
+                await Dispatcher.Yield(DispatcherPriority.Loaded);
+                Assert.Equal(0, vm.SelectedCategoryIndex);
+
+                vm.TestVoltage = 0;
+                var issue = vm.ValidateAll();
+                Assert.NotNull(issue);
+                await page.FocusValidationIssueAsync(issue!);
+                Assert.Equal(2, vm.SelectedCategoryIndex); // 电压与 IO
+
+                var powerPanel = Assert.IsType<StackPanel>(page.FindName("PowerCategoryPanel"));
+                Assert.Equal(Visibility.Visible, powerPanel.Visibility);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+    private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject root)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var nested in VisualDescendants(child)) yield return nested;
+        }
+    }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

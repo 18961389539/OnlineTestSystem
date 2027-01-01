@@ -147,6 +147,28 @@ public class QualityConclusionBuilderTests(WpfDispatcherFixture ui)
     });
 
     [Fact]
+    public Task WeakCapability_FollowsTargetCpk() => ui.RunAsync(async () =>
+    {
+        await Task.CompletedTask;
+
+        var summary = Summary(
+            total: 100, ok: 90, ng: 10,
+            reasons: [new NgReasonItem(QualityStatisticsKeys.ItemVacuum, 10, 100.0, 100.0)],
+            capability: [Capability(QualityStatisticsKeys.ItemVacuum, cpk: 0.72),
+                         Capability(QualityStatisticsKeys.ItemFlow, cpk: 1.45)]);
+
+        var atDefault = QualityConclusionBuilder.Build(summary, Labels, targetYield: 98);
+        var strict = QualityConclusionBuilder.Build(summary, Labels, targetYield: 98, targetCpk: 1.5);
+
+        // 默认目标 1.33：只有 0.72 不足；目标提到 1.50 后 1.45 也算不足，且阈值随文案更新。
+        Assert.Contains("1", atDefault.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("1.50", atDefault.Detail, StringComparison.Ordinal);
+        Assert.Contains("2", strict.Detail, StringComparison.Ordinal);
+        Assert.Contains("1.5", strict.Detail, StringComparison.Ordinal);
+        AssertNoPlaceholder(strict);
+    });
+
+    [Fact]
     public Task YieldDelta_IsExpressedRelativeToPreviousPeriod() => ui.RunAsync(async () =>
     {
         await Task.CompletedTask;

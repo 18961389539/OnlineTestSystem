@@ -151,8 +151,8 @@
     <sys:String x:Key="StepEfficiencyFinish">效率测试完成</sys:String>
     <sys:String x:Key="StepEfficiency2Finish">效率2测试完成</sys:String>
     <sys:String x:Key="StepEfficiency3Finish">效率3测试完成</sys:String>
-    <sys:String x:Key="StepVacuum">真空测试</sys:String>
-    <sys:String x:Key="StepVacuumFinish">真空测试完成</sys:String>
+    <sys:String x:Key="StepVacuum">全闭测试</sys:String>
+    <sys:String x:Key="StepVacuumFinish">全闭测试完成</sys:String>
     <sys:String x:Key="StepBarcodeRequired">缺少条码 - 未保存</sys:String>
     <sys:String x:Key="StepBarcodeCancelled">条码已取消 - 未保存</sys:String>
     <sys:String x:Key="StepTestNg">测试不合格，请重测</sys:String>
@@ -339,8 +339,7 @@
     <sys:String x:Key="ValCalibrationFactor">所有校准系数与标准电压必须大于 0。</sys:String>
     <sys:String x:Key="MsgLabelSettingsMoved">标签尺寸与自动打印已移至「机种配方 → 测试项目」，按机型分别设置。</sys:String>
 
-    <!-- CalibrationWindow -->
-    <sys:String x:Key="WinCalibrationTitle">标定系数调整</sys:String>
+    <!-- Calibration page -->
     <sys:String x:Key="LblTestBox">测试箱型</sys:String>
     <sys:String x:Key="BoxNameB">IEC62885-2（B 箱）</sys:String>
     <sys:String x:Key="BoxNameA">ASTM F558（A 箱）</sys:String>
@@ -398,8 +397,8 @@
     <sys:String x:Key="BtnLoadDefaultCalibration">恢复默认标定</sys:String>
     <sys:String x:Key="TipCalLoadDefaultDetail">载入当前箱型默认标定：7 项标量系数恢复 1.0，孔径系数表恢复旧程序默认值（只改表单，点「确认」保存生效）。</sys:String>
     <sys:String x:Key="MsgCalibDefaultsLoaded">已载入当前箱型默认标定（标量 1.0 + 默认孔径表），点「确认」保存后生效。</sys:String>
+    <sys:String x:Key="MsgCalibDefaultsConfirm">将当前箱型表单恢复为默认标定（7 项标量系数 1.0 + 默认孔径表）？未保存的修改会被覆盖；点「确认」保存后才生效。</sys:String>
     <sys:String x:Key="MsgCalibSwitchBoxUnsaved">当前箱型表单有未保存修改，切换后这些修改将从表单丢弃并载入另一箱型已保存值。继续？</sys:String>
-    <sys:String x:Key="MsgCalibLargeChangeConfirm">检测到较大变更：{0}。确认无误请再次点击「确认」保存。</sys:String>
     <sys:String x:Key="CalAnomalyChanged">{0} {1:0.###} → {2:0.###}（{3:+0;-0}%）</sys:String>
     <sys:String x:Key="CalAnomalyRange">{0} = {1:0.###} 超出常规范围 0.5~2.0。</sys:String>
     <sys:String x:Key="CalAnomalyHoleRange">孔径 {0:0.###} mm 的系数 {1:0.###} 超出常规范围 0.5~2.0。</sys:String>
@@ -428,9 +427,12 @@
     <sys:String x:Key="CalVerifyStateStale">需重新核查</sys:String>
     <sys:String x:Key="CalVerifyNone">该箱型暂无核查记录。</sys:String>
     <sys:String x:Key="CalVerifyAuditUnavailable">审计日志不可用，无法显示或记录核查结果。</sys:String>
-    <sys:String x:Key="CalVerifyLatestPass">上次核查：通过 · {0:yyyy-MM-dd HH:mm} · {1} 偏差 {2:0.##}% / 允许 {3:0.##}%</sys:String>
-    <sys:String x:Key="CalVerifyLatestFail">上次核查：超差 · {0:yyyy-MM-dd HH:mm} · {1} 偏差 {2:0.##}% / 允许 {3:0.##}%</sys:String>
     <sys:String x:Key="CalVerifyStaleSuffix">（标定系数已变更，需重新核查）</sys:String>
+    <sys:String x:Key="CalVerifyItemPassLine">通过 · {0:yyyy-MM-dd HH:mm} · 偏差 {1:0.##}% / 允许 {2:0.##}%</sys:String>
+    <sys:String x:Key="CalVerifyItemFailLine">超差 · {0:yyyy-MM-dd HH:mm} · 偏差 {1:0.##}% / 允许 {2:0.##}%</sys:String>
+    <sys:String x:Key="CalVerifySummary">已核查 {0} 项：{1} 项通过，{2} 项超差{3}。</sys:String>
+    <sys:String x:Key="CalUnsavedFormHint">表单有未保存的标定修改：请先点上方「确认」保存标定，再做核查/比对；核查与比对只针对已保存并生效的系数。</sys:String>
+    <sys:String x:Key="MsgCalibVerifyUnsaved">表单有未保存的标定修改，未记录核查。请先点「确认」保存标定，再重新核查。</sys:String>
     <sys:String x:Key="MsgCalibVerifyInvalid">请输入有效数值：标准值 &gt; 0、实测值 ≥ 0，允许偏差在 0~100% 之间。</sys:String>
     <sys:String x:Key="MsgCalibVerifyUnavailable">审计日志不可用，核查结果未记录。</sys:String>
     <sys:String x:Key="MsgCalibVerifyRecordFailed">记录核查结果失败：{0}</sys:String>
@@ -453,6 +455,7 @@
     <sys:String x:Key="SampleCompareRowPass">偏差 {0:0.##}% · 通过</sys:String>
     <sys:String x:Key="SampleCompareRowFail">偏差 {0:0.##}% · 超差（允许 {1:0.##}%）</sys:String>
     <sys:String x:Key="MsgSampleCompareNeedId">请填写标准样机编号后再比对。</sys:String>
+    <sys:String x:Key="MsgSampleCompareUnsaved">表单有未保存的标定修改，未记录比对。请先点「确认」保存标定，再重新比对。</sys:String>
     <sys:String x:Key="MsgSampleCompareInvalidTolerance">允许偏差必须是大于 0 且不超过 100 的有效数字。</sys:String>
     <sys:String x:Key="MsgSampleCompareInvalidRow">「{0}」的参考值/实测值无效：参考值必须大于 0，实测值必须大于等于 0。</sys:String>
     <sys:String x:Key="MsgSampleCompareNoRows">请至少完整填写一个比对项目（参考值与本站实测值）。</sys:String>
@@ -479,6 +482,52 @@
     <sys:String x:Key="CalTransferIssueInvalid">标定档内容非法。</sys:String>
     <sys:String x:Key="ActExportCalTransfer">导出标定传递包</sys:String>
     <sys:String x:Key="ActImportCalTransfer">导入标定传递包</sys:String>
+    <!-- 校准页工作流：页签、粘性保存栏、差异摘要、样本来源、行内公式与校验、离开确认 -->
+    <sys:String x:Key="CalTabCoefficients">标定系数</sys:String>
+    <sys:String x:Key="CalTabVerification">核查与比对</sys:String>
+    <sys:String x:Key="CalTabTransfer">设备间传递</sys:String>
+    <sys:String x:Key="BtnSaveCalibration">保存标定</sys:String>
+    <sys:String x:Key="BtnSaveCalibrationAccess">保存标定(_S)</sys:String>
+    <sys:String x:Key="CalSaveStateUnsaved">有未保存修改 · 上次保存 {0:yyyy-MM-dd HH:mm}</sys:String>
+    <sys:String x:Key="CalSaveStateUnsavedNoTime">有未保存修改</sys:String>
+    <sys:String x:Key="CalSaveStateSaved">已保存 · {0:yyyy-MM-dd HH:mm}</sys:String>
+    <sys:String x:Key="CalSaveStateClean">无未保存修改</sys:String>
+    <sys:String x:Key="CalChangeItem">{0}：{1:0.####} → {2:0.####}</sys:String>
+    <sys:String x:Key="CalChangeHoleItem">孔径 {0:0.###} mm：{1} → {2:0.####}</sys:String>
+    <sys:String x:Key="CalChangeHoleAdded">未配置</sys:String>
+    <sys:String x:Key="CalChangeHoleRemoved">已删除</sys:String>
+    <sys:String x:Key="CalChangeMore">… 另有 {0} 项</sys:String>
+    <sys:String x:Key="CalChangeSummary">与已保存对比：{0}</sys:String>
+    <sys:String x:Key="MsgCalibLargeChangeConfirmDialog">检测到较大变更：&#10;{0}&#10;&#10;仍要保存这份标定吗？</sys:String>
+    <sys:String x:Key="MsgCalibLargeChangeCancelled">已取消保存：较大变更未确认。</sys:String>
+    <sys:String x:Key="MsgCalibLeaveUnsaved">校准页有未保存的修改，离开将丢弃这些修改。继续？</sys:String>
+    <sys:String x:Key="ShortcutSaveCalibration">保存标定（校准页）</sys:String>
+    <sys:String x:Key="CalVerifyFormulaHint">偏差 = |实测 − 标准| ÷ 标准 × 100%，不超过允许偏差即通过。</sys:String>
+    <sys:String x:Key="SampleCompareFormulaHint">偏差 = |本站实测 − 参考| ÷ 参考 × 100%，不超过允许偏差即通过。</sys:String>
+    <sys:String x:Key="CalPreviewSamplePrefix">样本：{0}</sys:String>
+    <sys:String x:Key="CalPreviewSampleFallback">最近一次全开步骤的原始读数</sys:String>
+    <sys:String x:Key="CalPreviewSampleModel">机种 {0}</sys:String>
+    <sys:String x:Key="CalPreviewSampleSn">SN {0}</sys:String>
+    <sys:String x:Key="CalPreviewSampleHole">孔板 {0:0.###} mm</sys:String>
+    <sys:String x:Key="CalPreviewSampleUnit">风量单位 {0}</sys:String>
+    <sys:String x:Key="CalPreviewBoxMismatch">该样本按 {0} 测得，当前选中的是 {1}；试算混用了两套标准，请切换到匹配箱型或重新测试后再参考这些数值。</sys:String>
+    <!-- 布局/整洁：经验范围即时提示、孔径表辅助操作、单位符号 -->
+    <sys:String x:Key="CalRangeHint">经验范围提示：{0}</sys:String>
+    <sys:String x:Key="CalAnomalyVoltageRange">标准电压 {0:0.#} V 超出常用范围 50~300 V。</sys:String>
+    <sys:String x:Key="BtnFillStandardHoleFactors">补全标准孔径</sys:String>
+    <sys:String x:Key="TipCalibFillStandardHoleFactorsDetail">把所有尚未配置的标准孔径补进孔径表（系数 1.0 = 不修正），已有孔径保持不变；只改表单，保存后生效。</sys:String>
+    <sys:String x:Key="BtnSortHoleFactors">按孔径排序</sys:String>
+    <sys:String x:Key="TipCalibSortHoleFactorsDetail">按孔径从小到大整理孔径表行的显示顺序；不改系数，也不改变保存内容。</sys:String>
+    <sys:String x:Key="BtnUndoRemoveHoleFactor">撤销删除</sys:String>
+    <sys:String x:Key="TipCalibUndoRemoveHoleFactorDetail">恢复最近一次被移除的孔径行（原位置与原系数）；只改表单，保存后生效。</sys:String>
+    <sys:String x:Key="MsgCalibHoleFactorRestored">已恢复被删除的孔径行（未保存，点「保存标定」后生效）。</sys:String>
+    <sys:String x:Key="MsgCalibHoleFactorUndoConflict">孔径 {0:0.###} mm 已存在，无法恢复被删除的行。</sys:String>
+    <sys:String x:Key="MsgCalibHoleFactorsFilled">已补全 {0} 个标准孔径（系数 1.0，未保存，点「保存标定」后生效）。</sys:String>
+    <sys:String x:Key="MsgCalibHoleFactorsAllPresent">所有标准孔径均已配置，无需补全。</sys:String>
+    <sys:String x:Key="UnitVolt">V</sys:String>
+    <sys:String x:Key="UnitWatt">W</sys:String>
+    <sys:String x:Key="UnitAmpere">A</sys:String>
+    <sys:String x:Key="UnitPercent">%</sys:String>
 
     <!-- HistoryQueryWindow -->
     <sys:String x:Key="WinHistoryTitle">历史记录查询与导出</sys:String>
@@ -494,6 +543,18 @@
     <sys:String x:Key="BtnViewDetail">详情</sys:String>
     <sys:String x:Key="TipViewDetail">查看选中记录的测量项、余量、测试条件与同 SN 复测记录</sys:String>
     <sys:String x:Key="BtnQueryComparison">查询对比</sys:String>
+    <sys:String x:Key="BtnQueryComparisonBusy">计算中…</sys:String>
+    <sys:String x:Key="TipQaCompareBusyDetail">正在计算周期对比，完成后可再次查询；计算期间按钮不可用。</sys:String>
+    <sys:String x:Key="QaCompareEmptyHint">尚未计算。点击「查询对比」生成上一周期、去年同期与目标基准对比。</sys:String>
+    <sys:String x:Key="QaEmptyActionWiden">查看近 30 天</sys:String>
+    <sys:String x:Key="QaEmptyActionClearModel">清除机型筛选</sys:String>
+    <sys:String x:Key="QaLastRefreshed">上次刷新 {0:HH:mm:ss}</sys:String>
+    <sys:String x:Key="QaTrendScaleHint">柱长按 {0:0.#}–100% 刻度放大；红色为低于目标 {1:0.0}%</sys:String>
+    <sys:String x:Key="QaBucketDelta">较目标 {0}</sys:String>
+    <sys:String x:Key="QaUnitSecond">秒</sys:String>
+    <sys:String x:Key="QaUnitMinute">分</sys:String>
+    <sys:String x:Key="QaUnitHour">小时</sys:String>
+    <sys:String x:Key="QaUnitPoint">个百分点</sys:String>
     <sys:String x:Key="BtnLoadMore">加载更多</sys:String>
     <sys:String x:Key="LblHistoryPageSize">每页</sys:String>
     <sys:String x:Key="TipHistoryPageSize">历史列表每页显示记录数（100/200/500）</sys:String>
@@ -619,6 +680,7 @@
     <sys:String x:Key="MsgDebugNeverRead">未读取</sys:String>
     <sys:String x:Key="MsgDebugLastRead">最近成功读取：{0}</sys:String>
     <sys:String x:Key="GrpVacuumGauge">负压表</sys:String>
+    <sys:String x:Key="LblPressureUnit">当前单位</sys:String>
     <sys:String x:Key="BtnSwitchVacuumUnit">切换负压单位</sys:String>
     <sys:String x:Key="BtnReadVacuum">读取负压值</sys:String>
     <sys:String x:Key="GrpThermohygrometer">温湿度大气压表</sys:String>
@@ -650,6 +712,8 @@
     <sys:String x:Key="IoFuncSpare">备用</sys:String>
     <sys:String x:Key="LblIoChannelMap">IO 通道映射</sys:String>
     <sys:String x:Key="TipIoChannelMap">按现场接线设置各功能对应的 Y/X 通道；保存后测试流程、预演计划与调试页同步生效。</sys:String>
+    <sys:String x:Key="BtnResetIoChannelMap">恢复默认映射</sys:String>
+    <sys:String x:Key="TipResetIoChannelMap">将所有 IO 通道恢复为默认接线映射；保存后生效。</sys:String>
     <sys:String x:Key="ValIoOutputDuplicate">IO 输出通道 Y{0} 被重复分配。</sys:String>
     <sys:String x:Key="ValIoInputDuplicate">IO 输入通道 X{0} 被重复分配。</sys:String>
     <sys:String x:Key="BtnOpen">打开</sys:String>
@@ -712,7 +776,7 @@
     <sys:String x:Key="MsgMockPortsRefreshed">当前为仿真硬件，无需扫描串口。</sys:String>
     <sys:String x:Key="SettingsUnsaved">未保存</sys:String>
     <sys:String x:Key="SettingsMockPortsTitle">模拟端口，无需接线</sys:String>
-    <sys:String x:Key="SettingsMockPortsBody">4I4D、ZWD415、218A 与 BDSWL 均由内置仿真驱动提供数据。保存后将切到仿真运行，不会访问物理串口。</sys:String>
+    <sys:String x:Key="SettingsMockPortsBody">4I4D、ZWD415、218A、BDSWL、PSU 与 HEC-1110 均由内置仿真驱动提供数据。保存后将切到仿真运行，不会访问物理串口。</sys:String>
     <sys:String x:Key="PortOnlineMark">● 在线</sys:String>
     <sys:String x:Key="PortOfflineMark">○ 离线</sys:String>
     <sys:String x:Key="PortDisabledMark">— 未启用</sys:String>
@@ -760,7 +824,7 @@
     <sys:String x:Key="MsgDebugMockReady">模拟调试设备已连接。</sys:String>
     <sys:String x:Key="MsgDebugAllReady">所有调试串口设备已连接。</sys:String>
     <sys:String x:Key="MsgDebugOffline">离线：</sys:String>
-    <sys:String x:Key="MsgDebugOfflineSummary">有 {0} 个设备未连接。请到“系统与端口”页检查串口设置，再点“连接板卡/读取”重试。</sys:String>
+    <sys:String x:Key="MsgDebugOfflineSummary">有 {0} 个设备未连接。请到「系统设置」检查串口设置，再点「重新连接全部」重试。</sys:String>
     <sys:String x:Key="IoMockConnected">模拟已连接</sys:String>
     <sys:String x:Key="IoConnected">已连接</sys:String>
     <sys:String x:Key="IoDisconnected">未连接</sys:String>
@@ -773,6 +837,7 @@
     <sys:String x:Key="MsgUnitSwitched">218A 单位已切换为 {0}。</sys:String>
     <sys:String x:Key="MsgUnitSwitchFailed">218A 单位切换失败。</sys:String>
     <sys:String x:Key="MsgUnitSwitchError">218A 单位切换错误：{0}</sys:String>
+    <sys:String x:Key="MsgUnitSwitchedReadFailed">218A 单位已切换为 {0}，但读数失败，请点「读取负压值」重试。</sys:String>
     <sys:String x:Key="Msg218AReadOk">218A 读取成功。</sys:String>
     <sys:String x:Key="Msg218AReadFail">218A 读取失败或超时。</sys:String>
     <sys:String x:Key="Msg218AReadError">218A 读取错误：{0}</sys:String>
@@ -843,7 +908,7 @@
     <sys:String x:Key="MsgConfirmDeleteModel">确认删除机种“{0}”？历史记录与规格快照保留；若它是当前生产机种，删除后主测试台会暂停，需先启用其他机种。</sys:String>
     <sys:String x:Key="MsgDeleteLastModelBlocked">至少必须保留一个已配置的测试机种。</sys:String>
     <sys:String x:Key="MsgImportFailed">导入失败：{0}</sys:String>
-    <sys:String x:Key="MsgSaveSettingsOnClose">关闭前是否保存已修改的设置？（需要管理员登录；选“否”放弃修改。）</sys:String>
+    <sys:String x:Key="MsgSaveSettingsOnClose">关闭或离开前是否保存已修改的设置？（选“是”保存；选“否”放弃修改；选“取消”返回。）</sys:String>
 
     <!-- DataGrid 列名 -->
     <sys:String x:Key="ColModelName">机种名</sys:String>
@@ -858,7 +923,7 @@
     <sys:String x:Key="RecipeStepEta1Short">效1</sys:String>
     <sys:String x:Key="RecipeStepEta2Short">效2</sys:String>
     <sys:String x:Key="RecipeStepEta3Short">效3</sys:String>
-    <sys:String x:Key="RecipeStepVacShort">真空</sys:String>
+    <sys:String x:Key="RecipeStepVacShort">全闭</sys:String>
     <sys:String x:Key="RecipeStepsNone">无</sys:String>
     <sys:String x:Key="RecipeValueEnabled">启用</sys:String>
     <sys:String x:Key="RecipeValueDisabled">关闭</sys:String>
@@ -1068,12 +1133,56 @@
     <sys:String x:Key="SysCatAppearanceTitle">界面与交互</sys:String>
     <sys:String x:Key="SysCatAppearanceSub">语言 · 主题 · 提示音</sys:String>
     <sys:String x:Key="SysCatAppearanceDesc">配置界面语言、明暗主题与测试结果提示音。</sys:String>
-    <sys:String x:Key="SysCatPrintingTitle">标签与打印</sys:String>
-    <sys:String x:Key="SysCatPrintingSub">打印机 · 标签规则</sys:String>
-    <sys:String x:Key="SysCatPrintingDesc">选择默认标签打印机，并查看机种级标签规格说明。</sys:String>
+    <sys:String x:Key="SysCatPrintingSub">报告抬头 · 打印机</sys:String>
+    <sys:String x:Key="SysCatPrintingDesc">配置报告抬头与追溯信息，并选择默认标签打印机。</sys:String>
     <sys:String x:Key="SysCatMaintenanceTitle">配置维护</sys:String>
     <sys:String x:Key="SysCatMaintenanceSub">导出 · 导入配置包</sys:String>
     <sys:String x:Key="SysCatMaintenanceDesc">导出当前工位配置用于备份或克隆，或从配置包合并导入。</sys:String>
+    <sys:String x:Key="LblPendingHighRisk">待确认的高风险变更</sys:String>
+    <sys:String x:Key="BtnSwitchToDark">切换到深色</sys:String>
+    <sys:String x:Key="BtnSwitchToLight">切换到浅色</sys:String>
+    <sys:String x:Key="EnvPolicySummaryStrict">严格模式：环境数据无效时禁止开始正式测试，直到温湿度气压恢复有效。</sys:String>
+    <sys:String x:Key="EnvPolicySummaryProduction">生产模式：按当前配方对环境数据的要求决定，配方要求有效环境时无效即禁止测试。</sys:String>
+    <sys:String x:Key="EnvPolicySummaryEngineering">工程模式：环境无效时使用默认值继续，但记录与报告会明确标记。</sys:String>
+    <sys:String x:Key="EnvPolicySummaryMock">当前为 Mock 仿真：环境数据按模拟处理，不进入正式质量统计。</sys:String>
+    <sys:String x:Key="SysCatPrintingTitle">报告与打印</sys:String>
+    <sys:String x:Key="SysSaveHint">配置更改不会影响正在进行的测试；点击保存后生效。串口与硬件改动在返回测试台恢复监控时重新连接生效。</sys:String>
+    <sys:String x:Key="TipSysSaveDetail">保存系统设置；串口与硬件改动在返回测试台恢复监控时重新连接生效。</sys:String>
+    <sys:String x:Key="SysCatModeTitle">运行模式</sys:String>
+    <sys:String x:Key="SysCatModeSub">Mock · 环境策略</sys:String>
+    <sys:String x:Key="SysCatModeDesc">选择实机或模拟运行，并配置环境数据处理策略与待机产品接入自动开测。</sys:String>
+    <sys:String x:Key="SysCatPortsTitle">设备与串口</sys:String>
+    <sys:String x:Key="SysCatPortsSub">自动探测 · 6 台设备</sys:String>
+    <sys:String x:Key="SysCatPortsDesc">自动探测或手动指定 4I4D、ZWD415、218A、BDSWL、PSU 与 HEC-1110 的串口，并测试连通性。</sys:String>
+    <sys:String x:Key="SysCatPowerTitle">电压与 IO</sys:String>
+    <sys:String x:Key="SysCatPowerSub">全局电压 · IO 映射</sys:String>
+    <sys:String x:Key="SysCatPowerDesc">配置所有机型共用的试验电压，以及各功能对应的 IO 输入/输出通道。</sys:String>
+    <sys:String x:Key="SysLastPortScan">最近检测：{0:HH:mm:ss}</sys:String>
+    <sys:String x:Key="SysMockEnabledSummary">{0} 台模拟设备已启用</sys:String>
+    <sys:String x:Key="MsgPortTestRunning">正在测试串口连通（只读）…</sys:String>
+    <sys:String x:Key="MsgPortTestDone">串口连通测试：{0}/{1} 通过 — {2}</sys:String>
+    <sys:String x:Key="MsgPortTestFailed">串口连通测试失败：{0}</sys:String>
+    <sys:String x:Key="BtnRefreshPrinters">刷新打印机</sys:String>
+    <sys:String x:Key="BtnBrowseLogo">选择图片</sys:String>
+    <sys:String x:Key="TipBrowseReportLogo">选择报告抬头的 Logo 图片（PNG/JPG/BMP）</sys:String>
+    <sys:String x:Key="BtnClearLogo">清除</sys:String>
+    <sys:String x:Key="TipClearReportLogo">清除已选择的报告 Logo</sys:String>
+    <sys:String x:Key="ValReportLogoFormat">仅支持 PNG/JPG/BMP 图片。</sys:String>
+    <sys:String x:Key="ValReportLogoMissing">报告 Logo 文件不存在。</sys:String>
+    <sys:String x:Key="ValReportLogoUnreadable">无法读取该图片文件。</sys:String>
+    <sys:String x:Key="MsgReportLogoOk">已选择：{0}</sys:String>
+    <sys:String x:Key="MsgNoSettingsChanges">没有需要保存的修改。</sys:String>
+    <sys:String x:Key="TitleConfirmHighRisk">确认高风险变更</sys:String>
+    <sys:String x:Key="MsgHighRiskSettingsConfirm">以下变更会影响台架行为，确认保存吗？&#10;&#10;{0}</sys:String>
+    <sys:String x:Key="MsgHighRiskMockOn">切换到 Mock 模拟运行：不访问物理串口，测试结果不保存。</sys:String>
+    <sys:String x:Key="MsgHighRiskMockOff">关闭 Mock 切换到实机运行：返回测试台后按实机重新连接设备。</sys:String>
+    <sys:String x:Key="MsgHighRiskTestVoltage">全局试验电压：{0:0.###} V → {1:0.###} V</sys:String>
+    <sys:String x:Key="MsgHighRiskStandbyOn">开启待机产品接入检测自动开测：待机将闭合供电继电器并保持程控电源输出，检测到产品接入后自动开测。</sys:String>
+    <sys:String x:Key="MsgHighRiskStandbyOff">关闭待机产品接入检测自动开测：待机将断开供电继电器输出。</sys:String>
+    <sys:String x:Key="LblReportGroupCompany">公司抬头</sys:String>
+    <sys:String x:Key="LblReportGroupNumbering">报告编号与标准</sys:String>
+    <sys:String x:Key="LblReportGroupTraceability">设备追溯信息（选填）</sys:String>
+    <sys:String x:Key="TipReportGroupTraceability">可留空；填写后会出现在报告的设备追溯栏。</sys:String>
     <sys:String x:Key="SysMockHint">用于脱机调试与功能演示</sys:String>
     <sys:String x:Key="SysTempHumiHint">环境数据参与当前测试</sys:String>
     <sys:String x:Key="SysPowerSupplyHint">按设定值供电并回读电压电流</sys:String>
@@ -1097,7 +1206,6 @@
     <sys:String x:Key="SysThemeDark">深色控制台</sys:String>
     <sys:String x:Key="SysOverviewPrinterLabel">标签打印机</sys:String>
     <sys:String x:Key="SysPrinterAsk">打印时选择</sys:String>
-    <sys:String x:Key="SysSaveHint">配置更改后不会影响正在进行的测试；点击保存后生效。</sys:String>
     <sys:String x:Key="SysBtnDiscard">放弃更改</sys:String>
     <sys:String x:Key="MsgSystemSettingsDiscarded">已放弃未保存的系统设置更改。</sys:String>
     <sys:String x:Key="SysLanguageInstantHint">切换下拉项后界面立即预览生效；保存后将在下次启动时保持。</sys:String>
@@ -1105,8 +1213,9 @@
     <sys:String x:Key="SysThemeInstantNote">切换主题会立即生效，无需重启。</sys:String>
     <sys:String x:Key="SysExportCardDesc">将当前机型配方、标定系数、串口与标签设置导出为 .otspkg 文件（不含测试记录）。</sys:String>
     <sys:String x:Key="SysImportCardDesc">导入 .otspkg 文件前会自动校验并在 Exports\ConfigBackup 创建当前配置备份。</sys:String>
+    <sys:String x:Key="MsgConfigPackageBlockedDirty">当前有未保存的修改，请先保存或放弃更改，再导入或导出配置包。</sys:String>
     <sys:String x:Key="TipExportConfig">把当前工位配置保存为 .otspkg 文件</sys:String>
-    <sys:String x:Key="TipImportConfig">从 .otspkg 文件导入配置（需管理员）</sys:String>
+    <sys:String x:Key="TipImportConfig">从 .otspkg 文件导入配置（本机直接操作，无需登录；有未保存修改时不可用）</sys:String>
     <sys:String x:Key="WinConfigImport">导入配置包</sys:String>
     <sys:String x:Key="CfgSource">来源工位</sys:String>
     <sys:String x:Key="CfgCreatedAt">创建时间</sys:String>
@@ -1330,8 +1439,15 @@
     <sys:String x:Key="QaTabCapability">过程能力</sys:String>
     <sys:String x:Key="QaTabInsights">深入分析</sys:String>
     <sys:String x:Key="QaTabAdvanced">专项分析</sys:String>
+    <sys:String x:Key="QaTabPurposeOverview">本页回答：所选区间整体质量如何？主要问题集中在哪一项？</sys:String>
+    <sys:String x:Key="QaTabPurposeAlerts">本页回答：当前范围内有哪些异常需要确认或处置？</sys:String>
+    <sys:String x:Key="QaTabPurposeCapability">本页回答：哪些测量项过程能力不足、需要优先改善？</sys:String>
+    <sys:String x:Key="QaTabPurposeInsights">本页回答：不良是否与复测、环境、标定档或性能余量有关？</sys:String>
+    <sys:String x:Key="QaTabPurposeAdvanced">本页回答：规格变更、缺陷组合、设备事件或趋势预测能否解释波动？</sys:String>
     <sys:String x:Key="QaAdvEmptyTitle">暂无专项分析数据</sys:String>
     <sys:String x:Key="QaAdvEmpty">当前区间没有测试记录。</sys:String>
+    <sys:String x:Key="QaAdvDeviceOther">其他设备</sys:String>
+    <sys:String x:Key="QaAdvEventOther">其他事件</sys:String>
     <sys:String x:Key="QaAdvBusy">正在计算专项分析…</sys:String>
     <sys:String x:Key="QaAdvError">专项分析失败：{0}</sys:String>
     <sys:String x:Key="QaAdvTimelineTitle">质量事件时间线</sys:String>
@@ -1514,7 +1630,7 @@
     <sys:String x:Key="QaConclusionHintKeep">保持当前夹具与标定不变；下一次调整应当由数据支撑，而不是凭手感。</sys:String>
     <sys:String x:Key="QaConclusionHintNoReason">存在不合格但定位不到超差项，请核对规格快照与判定开关是否被关闭。</sys:String>
     <sys:String x:Key="QaConclusionSuggest">建议：{0}</sys:String>
-    <sys:String x:Key="QaConclusionCapability">另有 {0} 项过程能力不足（Cpk &lt; 1.0）。</sys:String>
+    <sys:String x:Key="QaConclusionCapability">另有 {0} 项过程能力不足（Cpk &lt; {1:0.00}）。</sys:String>
     <sys:String x:Key="QaConclusionDeltaFlat">，与上一周期基本持平</sys:String>
     <sys:String x:Key="QaConclusionDeltaUp">，较上一周期上升 {0} 个百分点</sys:String>
     <sys:String x:Key="QaConclusionDeltaDown">，较上一周期下降 {0} 个百分点</sys:String>
@@ -1595,6 +1711,7 @@
     <sys:String x:Key="QaItemEfficiency">效率</sys:String>
     <sys:String x:Key="QaItemVacuum">全闭真空度</sys:String>
     <sys:String x:Key="QaItemUnknown">无法定位</sys:String>
+    <sys:String x:Key="QaItemOther">其他项目</sys:String>
     <sys:String x:Key="QaCapGood">能力充足</sys:String>
     <sys:String x:Key="QaCapMarginal">能力一般</sys:String>
     <sys:String x:Key="QaCapBad">能力不足</sys:String>
@@ -1639,6 +1756,9 @@
     <sys:String x:Key="QaAlertCount">{0} 条</sys:String>
     <sys:String x:Key="QaAlertNone">所选区间内未发现质量预警。</sys:String>
     <sys:String x:Key="QaAlertEmptyHint">可调整时间范围，或点击“立即扫描”重新检测。</sys:String>
+    <sys:String x:Key="QaAlertFilterAll">全部状态</sys:String>
+    <sys:String x:Key="QaAlertNoneForFilter">当前状态筛选下没有预警。</sys:String>
+    <sys:String x:Key="QaAlertListTruncated">仅显示前 {0} 条预警，请缩小时间范围或按状态筛选。</sys:String>
     <sys:String x:Key="QaAlertSummary">待处理 {0}（严重 {1} / 警告 {2}）· 观察中 {3} · 共 {4} 条</sys:String>
     <sys:String x:Key="QaAlertScanDone">扫描完成：新增 {0} 条，更新 {1} 条。</sys:String>
     <sys:String x:Key="QaAlertErrScan">预警扫描失败：{0}</sys:String>
@@ -1668,6 +1788,8 @@
     <sys:String x:Key="QaRuleRunShift">连续 7 点位于中心线同一侧</sys:String>
     <sys:String x:Key="QaRuleMovingRange">移动极差超出其上控制限</sys:String>
     <sys:String x:Key="QaRuleNgRun">连续出现不合格品</sys:String>
+    <sys:String x:Key="QaKindOther">其他类型</sys:String>
+    <sys:String x:Key="QaRuleOther">其他规则</sys:String>
     <sys:String x:Key="QaStatusOpen">待处理</sys:String>
     <sys:String x:Key="QaStatusAck">观察中</sys:String>
     <sys:String x:Key="QaStatusResolved">已处置</sys:String>
@@ -1682,6 +1804,9 @@
     <sys:String x:Key="QaAlertColDetected">检出时间</sys:String>
     <sys:String x:Key="QaAlertColWindow">时间窗口</sys:String>
     <sys:String x:Key="QaAlertDisposition">处置说明</sys:String>
+    <sys:String x:Key="QaAlertRecordedDisposition">已记录的处置说明</sys:String>
+    <sys:String x:Key="QaAlertHandledResolved">已由 {0} 于 {1:MM-dd HH:mm} 处置</sys:String>
+    <sys:String x:Key="QaAlertHandledAcked">已由 {0} 于 {1:MM-dd HH:mm} 确认</sys:String>
     <sys:String x:Key="QaAlertJumpTo">继续查看该机型</sys:String>
     <sys:String x:Key="QaAck">确认</sys:String>
     <sys:String x:Key="QaResolve">处置</sys:String>
@@ -1891,7 +2016,7 @@
 <sys:String x:Key="HelpHistoryBody">【1】页面用途 • 查询、核对、导出和打印历史测试记录。支持按记录号、条码、机种和时间范围检索，并查看单台详情与复测记录。 • 【2】界面与字段 • · 查询区：查询字段（全部/记录号/条码/机种）、关键字、按测试时间起止、快捷日期、查询与重置。 • · 结果区：记录表格、表内关键字筛选、仅看 NG、列显示分组（全开测量/分项测量/附加信息）。 • · 页头摘要：可见记录数、OK/NG 数量与良率摘要。 • · 详情抽屉：测量项、余量、测试条件、判定、同 SN 复测记录。 • · 导出/打印：导出范围、导出 Excel、打印报告（A4 PDF）、打印标签。 • 【3】操作步骤 • 1）选择查询字段并输入关键字，或设置时间范围；按 Enter/查询。 • 2）在结果表内筛选、切换列组、按需开启仅看 NG。 • 3）双击记录查看详情，按 Esc 关闭。 • 4）选择导出范围后导出 Excel；选中记录可打印报告或标签。 • 【4】限制与注意 • · 历史记录只读，查看、导出与打印均在本机直接操作，无需登录。 • · 导出按钮仅在当前可见记录 &gt; 0 时可用；表内筛选为空时先清除筛选或改选全部匹配。 • · 打印动作会记入审计；标签尺寸与打印机在系统设置页配置。 • 【5】故障排查 • · 查询无结果：确认字段、关键字与日期范围；时间范围包含起止当天。 • · 无法导出：检查是否有可见记录、上次查询结果是否已变化。 • · 详情缺失：旧记录可能没有规格快照或复测信息，页面会提示统计限制。 • · 打印失败：检查系统设置中的标签打印机与纸张尺寸。 • 【6】常见问题 • · 导出范围与表格不一致：导出范围独立于表内筛选，选择“全部匹配”会导出查询命中的全部记录。 • · 记录时间与本地时间不同：确认测试机时区与系统时间，记录时间来自测试保存时刻。 • · 删除记录：页面不提供删除，历史记录用于追溯，需按数据策略处理。</sys:String>
 <sys:String x:Key="HelpModelsBody">【1】页面用途 • 维护配方并区分编辑对象与当前生产机种；页头显示当前机种与未保存状态。 • 【2】表格与编辑 • 单击只载入配方，不切换生产；当前行会高亮，并显示测试项、单位、条码和标定档摘要。可拖动分隔条调整编辑区与表格高度。 • · 环境要求与允许范围：可设置允许默认值/必须实测/必须实测且在范围内，并配置温度、湿度、大气压的允许上下限；范围随配方冻结到测试记录，报告据此解释环境数据。 • · 仅测量模式：勾选后只采集并记录数据，不产生 OK/NG 判定，终态显示“仅测量”。 • 【3】复制、放弃与保存 • “复制新建”生成未落库的唯一机种名，“放弃修改”恢复已保存值。顶部“保存配方”一次保存全部参数；同名配方覆盖前必须确认。保存后若该配方不是当前生产机种，会询问是否立即切换。编辑的正是当前生产机种时，编辑区顶部会提示“保存后立即生效”。“口径与输出”里的“高级 / 兼容口径”（兼容负压/3、直流阈值与倍率）默认折叠，有非默认值时自动展开并标注“已自定义”。 • 【4】启用与防错 • 已保存配方可直接启用；复制、保存、删除和导入均在本机直接操作。启用需点“设为当前机种”或双击并确认；有未保存或输入错误时不能启用。 • 【5】追溯 • 保存不会改写历史规格快照；删除不可恢复，删除当前机种前先切换。</sys:String>
 <sys:String x:Key="HelpCalibrationBody">【1】页面用途 • 按测试箱型调整标定系数并区分标定与核查：B 箱对应 EN 60312-1:2017+A11:2022 / EN IEC 62885-2:2018（欧标），A 箱对应 ASTM F558（美标）；标定用于修改并保存系数，核查只判定偏差并留痕，不修改系数；页面进入时自动选中当前配方的测试箱型。 • 【2】界面与字段 • · 箱型：显示当前标准与单位（B 箱 L/s、kPa；A 箱 CFM、inH2O）；切换箱型时若表单有未保存修改会先确认。 • · 标准电压：用于电压修正的参考电压。 • · 系数设置：主区为全开风量、全开功率、全开电流；「高级系数」展开后显示全闭真空度、吸入功率、吸入效率与转速；默认 1.0 表示不修正。 • · 按孔径的真空度系数：按孔板直径（mm）逐孔配置，孔径 0 表示全闭；未配置孔径按 1.0，全闭未配置时沿用全闭真空度系数。 • · 标准值反算系数：选择目标参数，填写标准表读数与实测读数，点「计算并填入」按“系数 = 标准值 ÷ 实测值”填入表单；目标为孔径系数时填写孔径，尚未配置的孔径会自动新增一行。 • · 试算预览：按最近一次全开步骤实测值对比已保存系数与表单系数；改系数立即更新，变化超过 5% 标黄。 • · 恢复默认标定 / 恢复上次标定：分别载入当前箱型默认值（标量 1.0 + 默认孔径表）或审计日志中上次保存前的系数；只改表单，点「确认」后保存生效。 • · 标定核查：选择核查项（真空度、风量、全开功率、全开电流），填标准值、实测值、允许偏差与标准器/样机编号，点「核查并记录」计算偏差并写入审计；不修改任何标定系数。状态显示未核查、核查通过、核查超差或需重新核查；标定系数保存变更后旧核查自动标记为需重新核查。 • · 标准样机比对：填写样机编号、来源/基准工位（可选）与允许偏差，逐项填参考值和本站实测值，点「比对并记录」一次算全部已填项目的偏差与总判定，只写审计不改系数。 • · 设备间传递：导出标定传递包（.otscal）携带 B/A 两套系数与孔径表，在目标工位导入并确认后载入本页；证书与核查记录不随包传递，导入后需用标准样机比对或核查确认。 • 【3】操作步骤 • 1）确认当前箱型与适用标准；需要基准值时点「恢复默认标定」。 • 2）用「标准值反算系数」逐项换算并填入，或手工微调系数。 • 3）查看试算预览，确认变化幅度可接受。 • 4）点「确认」保存；若变更过大或孔径系数跳变，会提示再次确认，第二次点击生效。 • 5）日常用「标定核查」确认偏差在允许范围内；核查通过只留痕不改系数，超差则回到标定调整系数并重新核查。 • 6）换工位时在已确认工位导出标定传递包，在目标工位导入后用标准样机比对或核查确认。 • 【4】限制与注意 • · 所有系数与标准电压必须大于 0；同一标定档内孔径不能重复。 • · 标量变化达到 20%、孔径系数变化达到 50%、数值超出 0.5~2.0 或相邻孔径系数跳变超过 1.5 倍时需再次点击确认，不会直接拦截。 • · 标定保存后新测试立即生效并写入审计，可恢复；核查记录同样写入审计但不改变标定档。 • · 测试进行中不要切换箱型或修改系数。 • 【5】故障排查 • · 确认时被提示再次确认：核对列出的变更项与试算预览，确认无误后再点一次「确认」。 • · 反算或核查提示无效：标准值与实测值必须为有效数字（标准值大于 0，核查实测值大于等于 0），允许偏差在 0~100% 之间。 • · 核查状态显示需重新核查：标定系数已保存变更，重新执行一次核查即可；无法恢复上次标定：确认审计日志可用且该箱型有历史记录。 • · 结果异常：核对箱型、标准电压与孔径系数，恢复默认或上次标定后做首件复测。 • 【6】常见问题 • · 核查和标定有什么区别：核查只计算偏差并记录，不改系数；标定才调整并保存系数。 • · 传递包包含什么：只含 B/A 两套标定系数与孔径表，不含证书、核查记录和配方；导入后原有证书保留、旧核查自动过期。 • · 为什么分 B/A 两套：B 箱按 IEC 62885-2、A 箱按 ASTM F558，计算口径与单位不同，配方按自己的测试箱型使用对应一套。 • · 系数 1.0 的含义：不做修正，直接使用实测值。 • · 修改后是否需要重启：不需要，新测试立即使用保存后的系数。</sys:String>
-<sys:String x:Key="HelpSystemBody">【1】页面用途 • 配置串口与硬件、Mock 模式、标签与打印、语言与主题，以及导入/导出工位配置包。 • 【2】界面与字段 • · 串口与硬件：4I4D（IO）、ZWD415、218A（压力）、BDSWL（环境）串口；Mock 硬件、温湿度气压传感器、兼容旧版负压/3、刷新串口。 • · 报告与标签：标签宽/高（宽 20–150mm、高 15–150mm，常用 60×40）、标签打印机、自动打印。 • · 外观与保存：语言、主题、保存系统设置。 • · 配置包：导出/导入 .otspkg，范围包括机型参数、标定系数、运行设置、标签与打印；导入前自动备份到 Exports\ConfigBackup。 • · 环境处理策略：严格模式环境无效时禁止正式测试；生产模式按配方环境要求决定；工程模式允许默认值但记录与报告明确标记；Mock 自动为模拟模式，不进入正式质量统计。 • 【3】操作步骤 • 1）选择各设备串口，点刷新串口确认可用；无台架可启用 Mock。 • 2）设置标签尺寸与打印机，按需开启自动打印。 • 3）选择语言/主题；语言即时预览，主题切换立即生效。 • 4）点“保存系统设置”，保存当前配置。 • 5）按需导出或导入配置包，导入后核对合并结果。 • 【4】限制与注意 • · 保存系统设置与导入配置包均在本机直接操作，无需登录。 • · 测试进行中串口锁定；修改保存后新测试生效。 • · 自动打印只对已保存的正式记录生效，Mock 模式不打印。 • · 导入时机型按名称合并，标定系数以导入包为准。 • 【5】故障排查 • · 串口未检测到：检查线缆、驱动、USB 转串口与端口占用，点刷新串口。 • · 标签打印异常：检查打印机选择、纸张尺寸与自动打印设置。 • · 配置导入失败：检查文件格式 .otspkg 与版本兼容。 • · 保存不生效：确认已点击“保存系统设置”，而不是只修改控件。 • 【6】常见问题 • · Mock 模式有什么用：无台架时用内置仿真验证流程，不访问物理串口，结果不保存。 • · 主题切换需要重启吗：不需要，浅色/深色即时生效并记住偏好。 • · 配置包是否含测试记录：不含，只含工位配置。</sys:String>
+    <sys:String x:Key="HelpSystemBody">【1】页面用途 • 配置运行模式与硬件策略、全局电压、设备串口与 IO 通道映射、界面语言/主题/提示音、报告抬头与标签打印机，以及导入/导出工位配置包。 • 【2】界面与字段 • · 运行模式：运行模式开关（Mock、温湿度传感器、数控直流电源、变频电源、待机产品接入检测自动开测）与环境处理策略（严格/生产/工程，Mock 自动按模拟处理）。 • · 设备与串口：自动探测串口、刷新串口、测试串口连通，以及 4I4D、ZWD415、218A、BDSWL、PSU、HEC-1110 的串口。 • · 电压与 IO：全局电压（试验电压、压差阈值、直流补偿、直流小数位）与 IO 通道映射（输出 Y1–Y16、输入 X1–X8，同一方向重复分配会即时标红并阻止保存，可恢复默认映射）。 • · 界面与交互：语言（切换即预览，保存后保持）、主题（立即生效并记住偏好）、结果提示音。 • · 报告与打印：报告抬头与追溯信息（公司名称/地址/联系方式、Logo 路径、设备与工位编号、报告编号前缀、标准与方法编号）；标签打印机（留空则每次打印时询问）；标签尺寸与自动打印已移至「机种配方 → 测试项目」按机型设置。 • · 配置维护：导出/导入 .otspkg（机型参数、标定系数、运行设置、标签与打印；不含测试记录；导入前自动备份到 Exports\ConfigBackup）。 • 【3】操作步骤 • 1）无台架时开启 Mock 并按需设置环境处理策略；有台架时选择各设备串口，点“自动探测串口”或“刷新串口”确认可用。 • 2）按现场接线核对 IO 通道映射，冲突项修正后再保存。 • 3）需要时修改全局电压、报告抬头与标签打印机。 • 4）选择语言/主题；语言即时预览，主题立即生效。 • 5）点“保存系统设置”，保存后返回测试台恢复监控时硬件按新配置重新连接。 • 6）配置包导入/导出前需先保存或放弃当前修改；导入后核对合并结果。 • 【4】限制与注意 • · 保存系统设置与导入配置包均在本机直接操作，无需登录。 • · 保存校验失败会弹窗并定位到出错分类与字段（例如重复的 IO 通道、非法电压、未配置的串口）。 • · 测试进行中串口锁定；进入系统设置页会暂停监控并断开硬件，离开后返回测试台重新连接。 • · 标签尺寸与自动打印按机型在机种配方页设置；Mock 模式不打印。 • · 导入时机型按名称合并，标定系数以导入包为准。 • 【5】故障排查 • · 串口未检测到：检查线缆、驱动、USB 转串口与端口占用，点刷新串口或自动探测。 • · 无法保存：按弹窗定位检查 IO 通道是否重复、试验电压是否大于 0、串口是否为空或冲突。 • · 标签打印异常：检查打印机选择，并在机种配方页核对标签尺寸与自动打印。 • · 配置导入/导出不可用：先保存或放弃未保存的修改。 • · 配置导入失败：检查文件格式 .otspkg 与版本兼容。 • 【6】常见问题 • · Mock 模式有什么用：无台架时用内置仿真验证流程，不访问物理串口，结果不保存。 • · 主题切换需要重启吗：不需要，浅色/深色即时生效并记住偏好。 • · 保存后为什么串口状态还没变：设置页不连接物理设备，返回测试台恢复监控时才按新配置重连；可先用“自动探测串口”验证。 • · 配置包是否含测试记录：不含，只含工位配置。</sys:String>
 <sys:String x:Key="HelpDeviceOpsBody">【1】页面用途 • 查看设备健康状态、断线事件与运行日志，执行自检/重连，并进行数据库备份、恢复验证与诊断导出。 • 【2】界面与字段 • · 设备卡：各设备连接状态与关键参数、数据新鲜度（测试期间 10 秒无应答为数据延迟，30 秒为无数据）、最后应答时间、重新检测、重连。 • · 运维事件：设备、类型、时间、异常详情；按设备/类型/关键字筛选，支持每 10 秒自动刷新；清空前自动归档 CSV。 • · 数据维护：数据库路径、大小、最近备份、备份份数、恢复验证、备份目录（可指定独立磁盘或网络路径，避免与数据库同盘）；立即备份、打开备份目录、恢复验证、导出诊断包；备份列表可选择后验证或恢复，恢复前自动生成 PreRestore 备份，恢复演练副本保留最近 3 份。 • · 演示数据：设置最近天数与每天条数，生成 DEMO- 前缀的演示测试记录，用于历史、质量统计与培训演示；可一键清除，不影响班次产量。 • · 运维设置：掉线自动重连、后台自动备份（每小时检查、满 24 小时执行）、保留份数（默认 14，范围 1–365）、备份目录、保存。 • · 日志：关键字筛选、异步刷新（读取尾部 512KB/500 行）、打开日志目录；诊断包每个日志最多 20MB。 • 【3】操作步骤 • 1）查看设备卡，异常设备点重新检测或重连。 • 2）在事件表定位断线与通信失败，必要时清空事件（谨慎）。 • 3）按需立即备份，定期做恢复验证并导出诊断包给技术支持。 • 4）需要演示历史或质量数据时，在“演示数据”区设置天数与每天条数并生成；演示结束点“清除演示数据”。 • 5）设置自动重连/自动备份与保留份数并保存。 • 【4】限制与注意 • · 自检、重连、备份、恢复验证、清空事件与演示数据均在本机直接操作，无需登录。 • · 测试进行中不可重连。 • · 清空事件、备份、恢复验证、演示数据生成/清除与诊断导出会写入审计。 • 【5】故障排查 • · 重连失败：检查串口、线缆、驱动与端口占用。 • · 备份失败：检查磁盘空间、数据库占用与备份目录权限。 • · 日志无更新：确认日志级别、刷新与目录权限。 • · 恢复验证失败：核对备份文件完整性与版本兼容，必要时联系技术支持。 • 【6】常见问题 • · 备份保留会删除什么：超过保留份数后按时间清理最旧备份，最新备份不受影响。 • · 诊断包包含什么：运行日志与配置，不含测试记录。 • · 演示数据会不会污染真实统计：演示记录以 DEMO- 前缀标识，可单独清除，且不更新班次产量；在所选日期区间内会与真实记录一起参与质量统计。 • · 为什么不能重连：测试进行中锁定，等待当前测试结束。</sys:String>
 <sys:String x:Key="HelpQualityBody">【1】页面用途 • 按日期、机种与分组统计质量 KPI、良率趋势、NG Pareto、主动质量预警、过程能力、深入分析与专项分析，并导出 CSV。 • 【2】界面与字段 • · 筛选：日期范围、机种、分组（小时/班次/日/机种）、目标良率、快捷日期。 • · 总览：结论卡（一句话良率结论 + 处置建议 + 查看 NG 明细）、测试总数、合格、不合格、良率、良率趋势、NG Pareto。 • · 质量预警：X-MR 控制图、严重/警告、待处理/观察中/已处置、确认/处置、跳转。 • · 过程能力：Cp/Cpk/Pp/Ppk、直方图、规格限与快照版本。 • · 深入分析：一次通过率、复测、规格快照统计。 • · 专项分析：规格变更前后 7 天对比、组合超差、设备事件/停线、7 天趋势外推。 • 【3】操作步骤 • 1）选择日期范围、机种、分组与目标良率。 • 2）在总览查看 KPI 与趋势，定位主要 NG 项。 • 3）到质量预警处理待处理项：确认→观察，填写处置说明→处置。 • 4）到过程能力/深入分析/专项分析定位原因。 • 5）按需导出 CSV，确认与当前筛选一致。 • 【4】限制与注意 • · 质量查看与导出均在本机直接操作，无需登录。 • · 统计只基于已保存记录；Mock 结果不保存、不进入统计。 • · 预警按机型+规格版本+测量项建立控制图；Cpk ≥ 1.33 视为能力充足，Cpk &lt; 1.0 或余量 &lt; 0 标为高风险。 • · 缺少规格快照的旧记录会回退当前机型限值并提示。 • 【5】故障排查 • · 数字与预期不符：检查日期范围、机种、分组、条码开关与规格快照。 • · 无预警：确认区间内数据量、测量项启用与预警扫描是否完成。 • · 过程能力缺失：检查样本量、测量项与规格快照。 • · 导出为空：确认当前筛选有记录。 • 【6】常见问题 • · 一次通过率为何不可用：条码未启用，无法按 SN 归并复测。 • · 规格快照是什么：记录测试当时的限值版本，用于变更前后对比。 • · 停线如何统计：相邻两台超过 10 分钟计为停线。</sys:String>
 <sys:String x:Key="HelpSearchLabel">搜索</sys:String>
@@ -1961,8 +2086,8 @@
     <sys:String x:Key="TipCalSaveDetail">保存校准系数与方式并写入审计；需要质检或管理员权限。</sys:String>
     <sys:String x:Key="TipCalLinkCardDetail">尝试连接 IO 控制卡；失败时检查串口与供电。</sys:String>
     <sys:String x:Key="TipCalChannelDetail">切换该路输出；测试过程中请勿手动切换。</sys:String>
-    <sys:String x:Key="TipCalUnitKpaDetail">使用 kPa 显示负压。</sys:String>
-    <sys:String x:Key="TipCalUnitInH2ODetail">使用 In.H2O 显示负压。</sys:String>
+    <sys:String x:Key="TipCalUnitKpaDetail">点选即把负压表切换为 kPa，并立即按新单位重读读数。</sys:String>
+    <sys:String x:Key="TipCalUnitInH2ODetail">点选即把负压表切换为 In.H2O，并立即按新单位重读读数。</sys:String>
     <sys:String x:Key="TipCalReadPressureDetail">读取负压表当前值。</sys:String>
     <sys:String x:Key="TipCalSwitchUnitDetail">在 kPa 与 In.H2O 之间切换显示单位。</sys:String>
     <sys:String x:Key="TipCalReadTempHumiDetail">读取环境温度、湿度与大气压。</sys:String>
@@ -1974,14 +2099,13 @@
     <sys:String x:Key="TipSysTempHumiDetail">启用温湿度传感器；未启用时环境数据按默认值处理。</sys:String>
     <sys:String x:Key="TipSysRefreshPortsDetail">重新扫描可用串口。</sys:String>
     <sys:String x:Key="TipSysPortDetail">选择该设备对应的串口；可手动输入端口名。</sys:String>
-    <sys:String x:Key="TipSysSaveDetail">保存系统设置并立即生效（语言与主题除外）。</sys:String>
     <sys:String x:Key="TipSysPrinterDetail">选择标签打印机；留空则每次打印时询问。</sys:String>
     <sys:String x:Key="TipSysRefreshPrintersDetail">重新扫描已安装的打印机。</sys:String>
     <sys:String x:Key="TipSysAutoPrintDetail">仅对已保存的正式记录生效，模拟模式不打印。</sys:String>
     <sys:String x:Key="TipSysLanguageDetail">切换界面语言；立即生效。</sys:String>
     <sys:String x:Key="TipSysThemeDetail">切换浅色或深色主题，立即生效。</sys:String>
     <sys:String x:Key="TipSysExportConfigDetail">把当前工位配置保存为 .otspkg 文件。</sys:String>
-    <sys:String x:Key="TipSysImportConfigDetail">从 .otspkg 文件导入配置（需管理员）。</sys:String>
+    <sys:String x:Key="TipSysImportConfigDetail">从 .otspkg 文件导入配置（本机直接操作，无需登录）。</sys:String>
     <sys:String x:Key="TipSysPort4I4DTitle">IO 控制卡端口</sys:String>
     <sys:String x:Key="TipSysPortZWD415Title">电参数表端口</sys:String>
     <sys:String x:Key="TipSysPort218ATitle">负压表端口</sys:String>
@@ -2046,13 +2170,14 @@
     <sys:String x:Key="TipQaTargetDetail">目标良率（%）；低于该值的分组以红色标记。</sys:String>
     <sys:String x:Key="TipQaPresetDetail">将统计区间设为该范围并立即刷新。</sys:String>
     <sys:String x:Key="TipQaTabOverviewDetail">查看良率、NG 原因与节拍等总览指标。</sys:String>
-    <sys:String x:Key="TipQaTabShortcut">Ctrl+1~5 快速切换质量页标签。</sys:String>
+    <sys:String x:Key="TipQaTabShortcut">Ctrl+1~6 快速切换质量页标签。</sys:String>
     <sys:String x:Key="TipQaTabAlertsDetail">查看主动质量预警并执行确认或解决。</sys:String>
     <sys:String x:Key="TipQaTabCapabilityDetail">查看按配方版本拆分的过程能力指标。</sys:String>
     <sys:String x:Key="TipQaTabInsightsDetail">查看环境相关性、标定档对比与性能余量等深入分析。</sys:String>
     <sys:String x:Key="TipQaTabAdvancedDetail">查看一次通过率、复测率等专项分析。</sys:String>
     <sys:String x:Key="TipQaScanDetail">重新扫描当前区间并生成质量预警。</sys:String>
     <sys:String x:Key="TipQaAlertGridDetail">单击选择预警；右侧可填写处置说明并确认或解决。</sys:String>
+    <sys:String x:Key="TipQaAlertStatusFilterDetail">按处理状态筛选预警列表；角标与汇总仍统计当前日期范围内的全部状态。</sys:String>
     <sys:String x:Key="TipQaDispositionDetail">记录本次预警的原因与处理措施，随确认或解决写入审计。</sys:String>
     <sys:String x:Key="TipQaAckDetail">将预警标记为已知悉，暂不解决。</sys:String>
     <sys:String x:Key="TipQaResolveDetail">将预警标记为已解决；需填写处置说明。</sys:String>
@@ -2156,8 +2281,8 @@
     <sys:String x:Key="OpsErrorNextStep">建议处理：先检查设备供电与串口线缆，再点右侧「重连」或顶部「自检」。</sys:String>
     <sys:String x:Key="ModelLimitsGuideHint">填写下限 ~ 上限，实测值落入区间（含边界）判 OK；保存只对新测试生效，不改历史记录。</sys:String>
     <sys:String x:Key="ModelDirtySelectHint">存在未保存修改：请先保存或放弃修改后再设为当前机种。</sys:String>
-    <sys:String x:Key="CalStepsBanner">标定三步：① 选择箱型（B 箱 = IEC62885-2 / A 箱 = ASTM F558）→ ② 用「标准值反算系数」或手工微调系数 → ③ 点右上角「确认」保存；日常核对用「标定核查」（只记录结果，不改系数）</sys:String>
-    <sys:String x:Key="QaCapabilityLegend">判定参考：Cpk ≥ 1.33 能力充足 · 1.00~1.33 需关注 · &lt; 1.00 能力不足</sys:String>
+    <sys:String x:Key="CalStepsBanner">标定流程：在上方选择箱型（B 箱 = IEC62885-2 / A 箱 = ASTM F558）→ 在「标定系数」页签用标准值反算或手工微调系数 → 点右上角「保存标定」；日常核对与标准样机比对在「核查与比对」页签完成（只记录结果，不改系数）</sys:String>
+    <sys:String x:Key="QaCapabilityLegend">判定参考：Cpk ≥ {0:0.00} 能力充足 · ≥ 1.00 需关注 · &lt; 1.00 能力不足</sys:String>
     <sys:String x:Key="TestBenchLockedHint">测试进行中，页面切换与统计清零已锁定。</sys:String>
     <sys:String x:Key="ShortcutsDialogTitle">快捷键与效率技巧</sys:String>
     <sys:String x:Key="ShortcutHelp">打开当前页使用手册</sys:String>
@@ -2496,7 +2621,34 @@
     <sys:String x:Key="MsgDebugSupplyExitBody">程控电源输出仍处于开启状态，离开前请先关闭输出。</sys:String>
     <sys:String x:Key="TipDebugToggleSupplyDetail">仅在对应电源已连接时可用；开启前会先断开另一台电源。</sys:String>
     <sys:String x:Key="TipDebugReadSupplyDetail">读取 PSU 与变频电源当前的输出电压、电流、频率和开关状态。</sys:String>
-    <sys:String x:Key="TipDebugSupplySetpointDetail">切换输出为 ON 前按此设定值下发到对应电源；频率仅变频电源使用。</sys:String>
+    <sys:String x:Key="TipDebugSupplySetpointDetail">开启输出前按此设定值下发到对应电源；数值须在设备允许范围内，否则无法开启。</sys:String>
+    <sys:String x:Key="TipDebugAllOutputsOffDetail">立即关闭全部 IO 输出通道与两台程控电源的输出。</sys:String>
+    <sys:String x:Key="TipDebugInputToggleDetail">展开或收起输入通道（X1~X8）状态；点「读取 IO 状态」后会自动展开。</sys:String>
+    <sys:String x:Key="BtnReconnectAll">重新连接全部</sys:String>
+    <sys:String x:Key="TipDebugReconnectAllDetail">重新尝试连接所有已启用但未连接的设备（4I4D IO、218A、ZWD415、BDSWL、PSU、HEC-1110），并刷新设备状态与已连接设备的读数。</sys:String>
+    <sys:String x:Key="MsgDebugReconnectAllOk">所有已启用设备均已连接，状态已刷新。</sys:String>
+    <sys:String x:Key="MsgDebugReconnectAllPartial">部分设备仍未连接：{0}。请检查串口设置与接线。</sys:String>
+    <sys:String x:Key="GrpExtendedOutputs">扩展输出通道（Y9~Y16）</sys:String>
+    <sys:String x:Key="TipDebugExtendedOutputsDetail">展开或收起 Y9~Y16 扩展输出通道；映射中已分配功能（如效率气缸2/3）或读取到 ON 的通道会自动展开。</sys:String>
+    <sys:String x:Key="MsgDebugOutputsActiveTitle">调试输出仍处于开启状态</sys:String>
+    <sys:String x:Key="MsgDebugOutputsActiveBody">以下输出仍处于开启状态：&#10;{0}&#10;&#10;离开前将尝试自动关闭并断开设备，请先确认现场安全。</sys:String>
+    <sys:String x:Key="MsgDebugAllOutputsOffOk">全部输出已关闭。</sys:String>
+    <sys:String x:Key="MsgDebugAllOutputsOffPartial">部分输出未能关闭：{0}</sys:String>
+    <sys:String x:Key="MsgDebugOutputPsuOffFailed">PSU 输出未能确认关闭。</sys:String>
+    <sys:String x:Key="MsgDebugOutputAcOffFailed">HEC-1110 输出未能确认关闭。</sys:String>
+    <sys:String x:Key="MsgDebugOutputPsuUnconfirmed">PSU 未连接，无法关闭其输出。</sys:String>
+    <sys:String x:Key="MsgDebugOutputAcUnconfirmed">HEC-1110 未连接，无法关闭其输出。</sys:String>
+    <sys:String x:Key="MsgDebugOutputIoOffFailed">IO 输出通道未能确认全部关闭。</sys:String>
+    <sys:String x:Key="MsgDebugOutputIoUnconfirmed">IO 板卡未连接，以下输出通道无法关闭：{0}</sys:String>
+    <sys:String x:Key="MsgDebugCleanupFailed">部分调试输出未能确认关闭：{0}。请先确认现场断电/断气后再继续。</sys:String>
+    <sys:String x:Key="MsgDebugCleanupFailedConfirmExit">部分调试输出未能确认关闭：&#10;{0}&#10;&#10;请保持台架断电并检查硬件。仍要退出程序吗？</sys:String>
+    <sys:String x:Key="BtnSupplyTurnOn">开启输出</sys:String>
+    <sys:String x:Key="BtnSupplyTurnOff">关闭输出</sys:String>
+    <sys:String x:Key="MsgSupplyTurningOn">正在开启 {0}，等待输出稳定…</sys:String>
+    <sys:String x:Key="MsgSupplyTurningOff">正在关闭 {0} 输出…</sys:String>
+    <sys:String x:Key="MsgSupplyInterlockOffFail">互锁：另一台电源关闭失败，已取消开启 {0}。</sys:String>
+    <sys:String x:Key="MsgPsuSetpointInvalid">PSU 设定无效：电压需大于 0 且不超过 {0} V，限流需大于 0 且不超过 {1} A。</sys:String>
+    <sys:String x:Key="MsgAcSetpointInvalid">变频电源设定无效：电压需大于 0 且不超过 {0} V，频率需在 {1}~{2} Hz，限流需大于 0 且不超过 {3} A。</sys:String>
     <sys:String x:Key="XlsxSheetAstmRawRecords">ASTM 原始记录</sys:String>
     <!-- 电池产品 / 额定电压范围（v3.6） -->
     <sys:String x:Key="LblBatteryProduct">电池产品</sys:String>
@@ -2711,6 +2863,7 @@
     <sys:String x:Key="CfgErrModelVerdict">配方 '{0}' 的判定项或测试终态配置非法。</sys:String>
     <!-- SPC 过程监控 -->
     <sys:String x:Key="QaTabSpc">SPC 过程监控</sys:String>
+    <sys:String x:Key="QaTabPurposeSpc">本页回答：过程是否受控？异常点对应哪条原始记录？</sys:String>
     <sys:String x:Key="TipQaTabSpcDetail">按机型、标准与配方版本查看 I-MR / X̄-R / EWMA / CUSUM 控制图、Cp/Cpk、Pp/Ppk、正态性、相关性、班次对比与趋势预警；规格限与统计控制限分开显示。</sys:String>
     <sys:String x:Key="QaSpcBusy">正在计算 SPC 过程监控...</sys:String>
     <sys:String x:Key="QaSpcError">SPC 计算失败：{0}</sys:String>
@@ -2776,6 +2929,7 @@
     <sys:String x:Key="QaSpcViolationCount">{0} 个异常点</sys:String>
     <sys:String x:Key="QaSpcViolationHint">每个异常点都对应一条原始测试记录；点击「查看原始记录」按记录号精确下钻。</sys:String>
     <sys:String x:Key="QaSpcViolationNone">当前分组与测量项未发现异常点。</sys:String>
+    <sys:String x:Key="QaSpcViolationScrollHint">异常点较多，可在表格内上下滚动查看全部。</sys:String>
     <sys:String x:Key="QaSpcViewRecord">查看原始记录</sys:String>
     <sys:String x:Key="QaSpcRuleBeyond">越过控制限</sys:String>
     <sys:String x:Key="QaSpcRuleRun">连续 {0} 点同侧</sys:String>
@@ -2916,3 +3070,4 @@
     <sys:String x:Key="ErrManualElectricInputCancelled">手动输入电参数已取消 - 测试中止</sys:String>
     <sys:String x:Key="ErrManualElectricInputInvalid">手动输入电参数无效 - 测试中止</sys:String>
 </ResourceDictionary>
+

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows.Media;
 using System.Xml.Linq;
 
@@ -183,6 +184,105 @@ public class ThemePaletteTests
             Assert.NotEqual(lightRaw[bridge], darkRaw[bridge]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HandyControlColorMappings_MatchBridgeBrushes(bool dark)
+    {
+        // 主题里的 HC *Color 资源块与同名桥接画刷必须逐项相等：
+        // 直接引用 Color 的第三方模板和引用 Brush 的模板才不会配色分裂。
+        var brushes = ParseSolidBrushes(ThemePath(dark ? "Theme.Dark.xaml" : "Theme.xaml"));
+        var colors = ParseColors(ThemePath(dark ? "Theme.Dark.xaml" : "Theme.xaml"));
+
+        var failures = new List<string>();
+        var paired = new List<string>();
+        foreach (var (colorKey, color) in colors)
+        {
+            // Color.Shadow 等应用自有 Color 令牌没有同名画刷；SecondaryTitleColor 在 HC 无同名画刷
+            if (colorKey.StartsWith("Color.", StringComparison.Ordinal) ||
+                colorKey == "SecondaryTitleColor") continue;
+
+            string brushKey = colorKey[..^"Color".Length] + "Brush";
+            if (!brushes.TryGetValue(brushKey, out var brush))
+            {
+                failures.Add($"{colorKey} 没有同名桥接画刷 {brushKey}");
+                continue;
+            }
+            paired.Add(colorKey);
+            if (brush != color)
+                failures.Add($"{colorKey}={color} != {brushKey}={brush}");
+        }
+
+        Assert.True(paired.Count >= 30, $"HC 颜色/画刷配对数量异常（{paired.Count}），映射可能被删减");
+        Assert.True(failures.Count == 0,
+            $"{(dark ? "深色" : "浅色")}主题 HandyControl 颜色映射与画刷不一致：\n  " + string.Join("\n  ", failures));
+    }
+
+    [Fact]
+    public void CSharpThemeBrushFallbacks_MatchLightThemePalette()
+    {
+        // ThemeBrush.Get 的 argbFallback 是设计器/无资源环境的兜底，必须与浅色主题色板同值，
+        // 否则无资源场景会渲染出旧配色（本轮修掉的 Pass=0072B2/PassSurface=E6F1FB 即属此类漂移）。
+        var light = ParseSolidBrushes(ThemePath("Theme.xaml"));
+        var srcDir = Path.Combine(TestRepoPaths.RepositoryRoot!, "src", "OnlineTestSystem.Wpf");
+        var regex = new Regex(
+            @"ThemeBrush\.Get\(\s*""Brush\.(?<key>[A-Za-z]+)""\s*,\s*0x(?<hex>[0-9A-Fa-f]{8})\s*\)",
+            RegexOptions.Compiled | RegexOptions.Singleline);
+
+        var failures = new List<string>();
+        var checkedCount = 0;
+        foreach (var file in Directory.EnumerateFiles(srcDir, "*.cs", SearchOption.AllDirectories))
+        {
+            foreach (Match m in regex.Matches(File.ReadAllText(file)))
+            {
+                checkedCount++;
+                string key = "Brush." + m.Groups["key"].Value;
+                if (!light.TryGetValue(key, out var expected))
+                {
+                    failures.Add($"{Path.GetFileName(file)}: 兜底键 {key} 不在浅色主题色板中");
+                    continue;
+                }
+                Color fallback = ParseColor(m.Groups["hex"].Value);
+                if (fallback != expected)
+                    failures.Add($"{Path.GetFileName(file)}: {key} 兜底 {fallback} != 浅色主题 {expected}");
+            }
+        }
+
+        Assert.True(checkedCount >= 35, $"ThemeBrush.Get 静态可校验调用数异常：{checkedCount}");
+        Assert.True(failures.Count == 0, "C# 兜底色与浅色主题色板漂移：\n  " + string.Join("\n  ", failures));
+    }
+
+    [Fact]
+    public void ViewXaml_HardcodedHexColors_AreApprovedFixedInkOnly()
+    {
+        // 主题注释里的硬规则：禁止在窗口里直接写 #AARRGGBB，一切配色走语义令牌。
+        // 唯一例外是"物理介质固定色"（白纸样张永远按打印效果渲染、启动页高光、纸样投影渐变），白名单显式登记。
+        HashSet<string> whitelist = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "#FF111827", "#FFCBD5E1", "#FF64748B", "#FF94A3B8", // 标签样张纸面墨色/灰阶
+            "#FF007A5A",                                        // 样张 OK 徽标固定墨绿（浅色 PassText 值）
+            "#00FFFFFF", "#55FFFFFF",                           // 启动页高光渐变
+            "#00000000", "#22000000"                            // 型号页纸样投影渐变
+        };
+
+        var viewsDir = Path.Combine(TestRepoPaths.RepositoryRoot!, "src", "OnlineTestSystem.Wpf");
+        var failures = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(viewsDir, "*.xaml", SearchOption.AllDirectories))
+        {
+            string name = Path.GetFileName(file);
+            if (name.StartsWith("Theme", StringComparison.Ordinal) || name == "Icons.xaml") continue;
+            foreach (Match m in Regex.Matches(File.ReadAllText(file), @"#[0-9A-Fa-f]{8}"))
+            {
+                if (!whitelist.Contains(m.Value))
+                    failures.Add($"{name}: {m.Value}");
+            }
+        }
+
+        Assert.True(failures.Count == 0,
+            "窗口 XAML 出现未登记的硬编码颜色（应改用语义色令牌，或确认属固定介质色后登记白名单）：\n  "
+            + string.Join("\n  ", failures));
+    }
+
     private static Color Resolve(Dictionary<string, Color> brushes, string name)
         => name == "White" ? Colors.White : brushes["Brush." + name];
 
@@ -226,6 +326,19 @@ public class ThemePaletteTests
             string? hex = (string?)e.Attribute("Color");
             if (key is null || hex is null) continue;
             map[key] = ParseColor(hex);
+        }
+        return map;
+    }
+
+    private static Dictionary<string, Color> ParseColors(string path)
+    {
+        var map = new Dictionary<string, Color>(StringComparer.Ordinal);
+        foreach (var e in XDocument.Load(path).Descendants())
+        {
+            if (e.Name.LocalName != "Color") continue;
+            string? key = (string?)e.Attribute(Xaml + "Key");
+            if (key is null || string.IsNullOrWhiteSpace(e.Value)) continue;
+            map[key] = ParseColor(e.Value.Trim());
         }
         return map;
     }

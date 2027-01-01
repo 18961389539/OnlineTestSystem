@@ -1,7 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
-using OnlineTestSystem.Data.Services;
 using Serilog;
 
 namespace OnlineTestSystem.Wpf.ViewModels;
@@ -17,11 +16,17 @@ public sealed partial class QualityStatsViewModel
     private int _appliedOverviewVersion;
     private QualityQuery? _currentQuery;
     private bool _capabilityLoaded;
-    private bool _capabilityLoading;
+    private Task _capabilityTask = Task.CompletedTask;
+    private int _capabilityTaskVersion = -1;
     private bool _comparisonLoaded;
-    private bool _comparisonLoading;
+    private Task _comparisonTask = Task.CompletedTask;
+    private int _comparisonTaskVersion = -1;
 
-    [ObservableProperty] private bool _isComparisonLoading;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowComparisonPlaceholder))]
+    private bool _isComparisonLoading;
+
+    partial void OnIsComparisonLoadingChanged(bool value) => RefreshComparisonButtonText();
 
     private bool IsCurrentRefresh(int version) => version == _refreshVersion;
 
@@ -61,6 +66,7 @@ public sealed partial class QualityStatsViewModel
 
         HasData = overview.HasData;
         EmptyHint = overview.HasData ? string.Empty : Loc.T("QaNoData", "No test records in the selected range.");
+        RefreshEmptyActionText(overview.ModelName);
         RangeText = Loc.F("QaRange", "{0} ~ {1} · shift starts {2:00}:00, {3}h per shift",
             overview.From.ToString("d"), overview.To.ToString("d"),
             overview.ShiftStartHour, overview.ShiftLengthHours);
@@ -68,7 +74,7 @@ public sealed partial class QualityStatsViewModel
         OkText = overview.Ok.ToString(System.Globalization.CultureInfo.InvariantCulture);
         NgText = overview.Ng.ToString(System.Globalization.CultureInfo.InvariantCulture);
         YieldText = overview.YieldPercent.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "%";
-        YieldBelowTarget = overview.HasData && overview.YieldPercent < TargetYield;
+        UpdateYieldBelowTarget();
         TrendText = string.Empty;
         NgDetailText = overview.Ng == 0 ? Loc.T("QaNoNg", "No NG in this range") : string.Empty;
         NgSummaryText = overview.Ng == 0 ? Loc.T("QaNoNgShort", "No NG") : string.Empty;
@@ -164,15 +170,27 @@ public sealed partial class QualityStatsViewModel
         RefreshConclusion();
     }
 
-    /// <summary>第四层：只有进入过程能力页签时才计算完整 Cpk/Ppk。</summary>
-    private async Task EnsureCapabilityAsync()
+    /// <summary>
+    /// 第四层：过程能力（Cp/Cpk/Pp/Ppk）。概览刷新后在后台预取，进入页签、导出与结论卡
+    /// 共用同一任务；重复调用返回进行中的任务，不重复查库。查询失效后旧任务按版本号丢弃。
+    /// </summary>
+    private Task EnsureCapabilityAsync()
     {
-        if (_currentQuery == null || _capabilityLoaded || _capabilityLoading) return;
+        if (_currentQuery == null || _capabilityLoaded) return Task.CompletedTask;
         int version = _refreshVersion;
-        if (_appliedOverviewVersion != version) return;
+        if (_capabilityTaskVersion == version && !_capabilityTask.IsCompleted)
+            return _capabilityTask;
+        if (_appliedOverviewVersion != version) return Task.CompletedTask;
+
         var query = _currentQuery;
         var token = _refreshCts?.Token ?? CancellationToken.None;
-        _capabilityLoading = true;
+        _capabilityTaskVersion = version;
+        _capabilityTask = LoadCapabilityCoreAsync(version, query, token);
+        return _capabilityTask;
+    }
+
+    private async Task LoadCapabilityCoreAsync(int version, QualityQuery query, CancellationToken token)
+    {
         try
         {
             var rows = await _service.GetCapabilityAsync(query, ct: token);
@@ -188,22 +206,29 @@ public sealed partial class QualityStatsViewModel
             if (IsCurrentRefresh(version))
                 Log.Warning(ex, "Quality capability load failed");
         }
-        finally
-        {
-            _capabilityLoading = false;
-        }
     }
 
-    /// <summary>第五层：周期对比由用户主动点击查询，不随页面首屏自动计算。</summary>
+    /// <summary>第五层：周期对比由用户主动点击查询，不随页面首屏自动计算；导出前会自动补齐。</summary>
     [RelayCommand]
-    public async Task LoadComparisonAsync()
+    public Task LoadComparisonAsync() => EnsureComparisonLoadedAsync();
+
+    private Task EnsureComparisonLoadedAsync()
     {
-        if (_currentQuery == null || _comparisonLoading) return;
+        if (_currentQuery == null || _comparisonLoaded) return Task.CompletedTask;
         int version = _refreshVersion;
-        if (_appliedOverviewVersion != version) return;
+        if (_comparisonTaskVersion == version && !_comparisonTask.IsCompleted)
+            return _comparisonTask;
+        if (_appliedOverviewVersion != version) return Task.CompletedTask;
+
         var query = _currentQuery;
         var token = _refreshCts?.Token ?? CancellationToken.None;
-        _comparisonLoading = true;
+        _comparisonTaskVersion = version;
+        _comparisonTask = LoadComparisonCoreAsync(version, query, token);
+        return _comparisonTask;
+    }
+
+    private async Task LoadComparisonCoreAsync(int version, QualityQuery query, CancellationToken token)
+    {
         IsComparisonLoading = true;
         try
         {
@@ -225,8 +250,8 @@ public sealed partial class QualityStatsViewModel
         }
         finally
         {
-            _comparisonLoading = false;
-            IsComparisonLoading = false;
+            if (IsCurrentRefresh(version))
+                IsComparisonLoading = false;
         }
     }
 }

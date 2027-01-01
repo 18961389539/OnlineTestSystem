@@ -144,7 +144,7 @@
     <Color x:Key="DarkWarningColor">#FF92400E</Color>
     <Color x:Key="LightWarningColor">#FFFFF7ED</Color>
     <Color x:Key="InfoColor">#FF1D4ED8</Color>
-    <Color x:Key="DarkInfoColor">#FF1E40AF</Color>
+    <Color x:Key="DarkInfoColor">#FF0369A1</Color>
     <Color x:Key="LightInfoColor">#FFE0F2FE</Color>
     <Color x:Key="SuccessColor">#FF009E73</Color>
     <Color x:Key="DarkSuccessColor">#FF007A5A</Color>

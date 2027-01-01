@@ -411,6 +411,66 @@ public sealed class OnlineTestRepository
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// 运行时设置、报告站配置与审计同事务提交（系统设置页一次保存）。
+    /// 报告站配置为 null 时只保存运行时设置；任一部分失败整个事务回滚，不会出现只写入一半。
+    /// </summary>
+    public async Task SaveRuntimeSettingsAndStationProfileWithAuditAsync(
+        AppRuntimeSettings settings,
+        ReportStationProfile? profile,
+        AuditEntry? audit,
+        CancellationToken ct = default)
+    {
+        using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        await ApplyRuntimeSettingsAsync(db, settings, ct);
+        if (profile != null) await ApplyReportStationProfileAsync(db, profile, ct);
+        if (audit != null) await AuditChain.AttachAsync(db, audit, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>报告站配置的统一写入逻辑（系统设置页与报告服务共用，避免两处字段复制漂移）。</summary>
+    internal static async Task<ReportStationProfile> ApplyReportStationProfileAsync(
+        AppDbContext db,
+        ReportStationProfile profile,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+
+        var existing = await db.ReportStationProfiles.FirstOrDefaultAsync(ct);
+        if (existing == null)
+        {
+            profile.Id = 0;
+            profile.UpdatedAt = DateTime.Now;
+            db.ReportStationProfiles.Add(profile);
+            return profile;
+        }
+
+        existing.CompanyName = profile.CompanyName?.Trim() ?? string.Empty;
+        existing.CompanyAddress = profile.CompanyAddress?.Trim() ?? string.Empty;
+        existing.CompanyContact = profile.CompanyContact?.Trim() ?? string.Empty;
+        existing.LogoPath = profile.LogoPath?.Trim() ?? string.Empty;
+        existing.DeviceCode = profile.DeviceCode?.Trim() ?? string.Empty;
+        existing.StationCode = profile.StationCode?.Trim() ?? string.Empty;
+        existing.LineCode = profile.LineCode?.Trim() ?? string.Empty;
+        existing.IoModel = profile.IoModel?.Trim() ?? string.Empty;
+        existing.IoSerialNumber = profile.IoSerialNumber?.Trim() ?? string.Empty;
+        existing.PowerMeterModel = profile.PowerMeterModel?.Trim() ?? string.Empty;
+        existing.PowerMeterSerialNumber = profile.PowerMeterSerialNumber?.Trim() ?? string.Empty;
+        existing.PressureMeterModel = profile.PressureMeterModel?.Trim() ?? string.Empty;
+        existing.PressureMeterSerialNumber = profile.PressureMeterSerialNumber?.Trim() ?? string.Empty;
+        existing.TempHumiModel = profile.TempHumiModel?.Trim() ?? string.Empty;
+        existing.TempHumiSerialNumber = profile.TempHumiSerialNumber?.Trim() ?? string.Empty;
+        existing.StandardVersion = profile.StandardVersion?.Trim() ?? string.Empty;
+        existing.MethodNumber = profile.MethodNumber?.Trim() ?? string.Empty;
+        existing.ReportNoPrefix = ProfessionalReportService.NormalizePrefix(profile.ReportNoPrefix);
+        existing.TemplateVersion = string.IsNullOrWhiteSpace(profile.TemplateVersion)
+            ? ReportTemplateCatalog.CurrentVersion
+            : profile.TemplateVersion.Trim();
+        existing.UpdatedAt = DateTime.Now;
+        return existing;
+    }
+
     private static async Task ApplyModelAsync(AppDbContext db, VacuumModelSetting model, CancellationToken ct)
     {
         string normalized = model.ModelName.Trim().ToUpperInvariant();

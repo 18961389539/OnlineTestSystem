@@ -56,7 +56,7 @@ public partial class HistoryTrendChart : UserControl, IThemeAware
             BarHost.Visibility = Visibility.Visible;
             TxtNoData.Visibility = Visibility.Visible;
             TxtRate.Text = "—";
-            TxtRate.Foreground = ThemeBrush.Get("Brush.TextMuted", 0xFF6B7280);
+            TxtRate.Foreground = ThemeBrush.Get("Brush.TextMuted", 0xFF374151);
             TxtRate.ToolTip = Loc.T("TipHistoryStats", "OK / NG share of the visible records");
             return;
         }

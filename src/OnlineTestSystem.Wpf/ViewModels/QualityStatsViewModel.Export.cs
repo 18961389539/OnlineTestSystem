@@ -1,12 +1,8 @@
-using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using System.Windows;
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
-using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Wpf.Services;
 using Serilog;
 
@@ -19,7 +15,7 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 public sealed partial class QualityStatsViewModel
 {
     [RelayCommand]
-    private void ExportCsv()
+    private async Task ExportCsvAsync()
     {
         if (_summary == null || !_summary.HasData)
         {
@@ -29,6 +25,16 @@ public sealed partial class QualityStatsViewModel
 
         try
         {
+            // 过程能力与周期对比是惰性计算的层：导出完整 CSV 前先补齐，
+            // 避免「导出内容取决于之前点过哪些页签/按钮」。
+            await EnsureCapabilityAsync();
+            await EnsureComparisonLoadedAsync();
+            if (_summary == null || !_summary.HasData)
+            {
+                UiNotifier.Info(Loc.T("QaExportEmpty", "There is nothing to export yet."));
+                return;
+            }
+
             string dir = Path.Combine(
                 string.IsNullOrWhiteSpace(App.ExportDirectory)
                     ? Path.Combine(AppContext.BaseDirectory, "Exports")

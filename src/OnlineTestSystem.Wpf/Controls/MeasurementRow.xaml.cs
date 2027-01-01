@@ -120,7 +120,7 @@ public partial class MeasurementRow : UserControl, IThemeAware
             ? ThemeBrush.Get("Brush.Fail", 0xFFD55E00)
             : IsNearLimit
                 ? ThemeBrush.Get("Brush.WarningStrong", 0xFF9A5B0B)
-                : ThemeBrush.Get("Brush.Pass", 0xFF0072B2);
+                : ThemeBrush.Get("Brush.Pass", 0xFF009E73);
         MarkerDot.Fill = markerBrush;
         CompactMarkerDot.Fill = markerBrush;
 

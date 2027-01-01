@@ -46,42 +46,9 @@ public sealed class ProfessionalReportService
         ArgumentNullException.ThrowIfNull(profile);
 
         await using var db = await _factory.CreateDbContextAsync(ct);
-        var existing = await db.ReportStationProfiles.FirstOrDefaultAsync(ct);
-        if (existing == null)
-        {
-            profile.Id = 0;
-            profile.UpdatedAt = DateTime.Now;
-            db.ReportStationProfiles.Add(profile);
-        }
-        else
-        {
-            existing.CompanyName = profile.CompanyName.Trim();
-            existing.CompanyAddress = profile.CompanyAddress.Trim();
-            existing.CompanyContact = profile.CompanyContact.Trim();
-            existing.LogoPath = profile.LogoPath.Trim();
-            existing.DeviceCode = profile.DeviceCode.Trim();
-            existing.StationCode = profile.StationCode.Trim();
-            existing.LineCode = profile.LineCode.Trim();
-            existing.IoModel = profile.IoModel.Trim();
-            existing.IoSerialNumber = profile.IoSerialNumber.Trim();
-            existing.PowerMeterModel = profile.PowerMeterModel.Trim();
-            existing.PowerMeterSerialNumber = profile.PowerMeterSerialNumber.Trim();
-            existing.PressureMeterModel = profile.PressureMeterModel.Trim();
-            existing.PressureMeterSerialNumber = profile.PressureMeterSerialNumber.Trim();
-            existing.TempHumiModel = profile.TempHumiModel.Trim();
-            existing.TempHumiSerialNumber = profile.TempHumiSerialNumber.Trim();
-            existing.StandardVersion = profile.StandardVersion.Trim();
-            existing.MethodNumber = profile.MethodNumber.Trim();
-            existing.ReportNoPrefix = NormalizePrefix(profile.ReportNoPrefix);
-            existing.TemplateVersion = string.IsNullOrWhiteSpace(profile.TemplateVersion)
-                ? ReportTemplateCatalog.CurrentVersion
-                : profile.TemplateVersion.Trim();
-            existing.UpdatedAt = DateTime.Now;
-            profile = existing;
-        }
-
+        var saved = await OnlineTestRepository.ApplyReportStationProfileAsync(db, profile, ct);
         await db.SaveChangesAsync(ct);
-        return profile;
+        return saved;
     }
 
     // ── 报告编号 ───────────────────────────────────────────────────────
@@ -731,7 +698,7 @@ public sealed class ProfessionalReportService
         return generatedBy;
     }
 
-    private static string NormalizePrefix(string? prefix)
+    internal static string NormalizePrefix(string? prefix)
     {
         string value = (prefix ?? string.Empty).Trim().ToUpperInvariant();
         if (value.Length == 0) return "RPT";

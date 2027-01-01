@@ -62,8 +62,8 @@ public class DeviceDebugSupplyTests : IDisposable
             Assert.NotEqual("—", vm.PowerSupplyReadout);
             Assert.NotEqual("—", vm.AcPowerSourceReadout);
 
-            vm.SupplyVoltageSetpoint = "24";
-            vm.SupplyCurrentLimit = "5";
+            vm.PsuVoltageSetpoint = "24";
+            vm.PsuCurrentLimit = "5";
             await vm.ToggleSupplyCommand.ExecuteAsync("psu");
             Assert.True(vm.IsSupplyOutputOn);
             Assert.True(hw.MockState.PowerSupplyOutputOn);
@@ -72,9 +72,9 @@ public class DeviceDebugSupplyTests : IDisposable
             Assert.Contains("ON", vm.PowerSupplyReadout);
 
             // 开启交流电源前必须先把 PSU 输出断开（互锁）
-            vm.SupplyVoltageSetpoint = "230";
-            vm.SupplyFrequencySetpoint = "50";
-            vm.SupplyCurrentLimit = "10";
+            vm.AcVoltageSetpoint = "230";
+            vm.AcFrequencySetpoint = "50";
+            vm.AcCurrentLimit = "10";
             await vm.ToggleSupplyCommand.ExecuteAsync("ac");
             Assert.True(hw.MockState.AcOutputOn);
             Assert.False(hw.MockState.PowerSupplyOutputOn);
@@ -128,13 +128,17 @@ public class DeviceDebugSupplyTests : IDisposable
             var plan = Assert.IsType<TextBlock>(page.FindName("SupplyPlanText"));
             Assert.False(string.IsNullOrWhiteSpace(plan.Text));
 
-            var voltageBox = Assert.IsType<TextBox>(page.FindName("SupplyVoltageBox"));
-            var freqBox = Assert.IsType<TextBox>(page.FindName("SupplyFrequencyBox"));
-            var curBox = Assert.IsType<TextBox>(page.FindName("SupplyCurrentBox"));
-            Assert.Equal("24", voltageBox.Text);
-            Assert.Equal("50", freqBox.Text);
-            // 调试页限流默认跟随当前配方（交流配方默认 HEC-1110 最大电流 30 A）。
-            Assert.Equal("30", curBox.Text);
+            // PSU 与交流电源各自独立设定值：PSU 默认 24 V / 5 A，交流电源跟随配方 220 V / 50 Hz / 30 A。
+            var psuVoltageBox = Assert.IsType<TextBox>(page.FindName("PsuVoltageBox"));
+            var psuCurBox = Assert.IsType<TextBox>(page.FindName("PsuCurrentBox"));
+            var acVoltageBox = Assert.IsType<TextBox>(page.FindName("AcVoltageBox"));
+            var acFreqBox = Assert.IsType<TextBox>(page.FindName("AcFrequencyBox"));
+            var acCurBox = Assert.IsType<TextBox>(page.FindName("AcCurrentBox"));
+            Assert.Equal("24", psuVoltageBox.Text);
+            Assert.Equal("5", psuCurBox.Text);
+            Assert.Equal("220", acVoltageBox.Text);
+            Assert.Equal("50", acFreqBox.Text);
+            Assert.Equal("30", acCurBox.Text);
 
             var psuBtn = Assert.IsType<Button>(page.FindName("BtnTogglePsu"));
             var acBtn = Assert.IsType<Button>(page.FindName("BtnToggleAc"));
@@ -146,10 +150,11 @@ public class DeviceDebugSupplyTests : IDisposable
             Assert.Same(vm.ReadSupplyCommand, Assert.IsType<Button>(page.FindName("BtnReadSupply")).Command);
 
             // 设定值输入框写回 ViewModel（开启输出前必须真正生效）。
-            voltageBox.Text = "48";
-            curBox.Text = "3";
-            Assert.Equal("48", vm.SupplyVoltageSetpoint);
-            Assert.Equal("3", vm.SupplyCurrentLimit);
+            psuVoltageBox.Text = "48";
+            psuCurBox.Text = "3";
+            Assert.Equal("48", vm.PsuVoltageSetpoint);
+            Assert.Equal("3", vm.PsuCurrentLimit);
+            Assert.Equal("220", vm.AcVoltageSetpoint);
 
             await vm.ToggleSupplyCommand.ExecuteAsync("psu");
             page.UpdateLayout();

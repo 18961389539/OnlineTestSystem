@@ -125,6 +125,9 @@ public partial class QualityAdvancedViewModel : ObservableObject
     private QualityAdvancedSummary? _summary;
     private bool _loaded;
     private int _loadVersion;
+    private Task _loadTask = Task.CompletedTask;
+    private int _loadTaskVersion = -1;
+    private CancellationTokenSource? _loadCts;
 
     public ObservableCollection<AdvancedChangeItem> ChangeComparisons { get; } = new();
     public ObservableCollection<AdvancedPatternItem> DefectPatterns { get; } = new();
@@ -182,49 +185,51 @@ public partial class QualityAdvancedViewModel : ObservableObject
         HistogramTitle = Loc.T("QaAdvHistogram", "Distribution histogram");
     }
 
-    /// <summary>筛选条件变化后调用：标记数据过期，下次进入标签时重新查询。</summary>
+    /// <summary>筛选条件变化后调用：作废旧查询并取消仍在运行的分析，下次进入标签时按最新条件重载。</summary>
     public void Invalidate(QualityQuery query)
     {
         _query = query;
         _loaded = false;
         _loadVersion++;
+        CancelLoad();
     }
 
-    /// <summary>进入“专项分析”标签时调用；已加载且条件未变时直接复用。</summary>
-    public async Task EnsureLoadedAsync()
+    /// <summary>进入“专项分析”标签时调用；已加载且条件未变时直接复用，进行中的查询复用同一任务。</summary>
+    public Task EnsureLoadedAsync()
     {
-        if (_loaded || _query == null) return;
-        if (IsBusy) return;
+        if (_loaded || _query == null) return Task.CompletedTask;
+
+        int version = _loadVersion;
+        if (_loadTaskVersion == version && !_loadTask.IsCompleted)
+            return _loadTask;
 
         var query = _query;
-        int version = _loadVersion;
-        bool retryWithLatestQuery = false;
+        var cts = new CancellationTokenSource();
+        _loadCts = cts;
+        _loadTaskVersion = version;
+        _loadTask = LoadCoreAsync(version, query, cts);
+        return _loadTask;
+    }
 
+    private async Task LoadCoreAsync(int version, QualityQuery query, CancellationTokenSource cts)
+    {
         try
         {
             IsBusy = true;
             ErrorText = string.Empty;
-            var summary = await _service.BuildAsync(query);
-            if (version != _loadVersion)
-            {
-                retryWithLatestQuery = true;
-                return;
-            }
+            var summary = await _service.BuildAsync(query, cts.Token);
+            if (version != _loadVersion) return;
 
             Apply(summary);
             _loaded = true;
         }
         catch (OperationCanceledException)
         {
-            // 取消不视为错误，也不自动重试。
+            // 取消不视为错误：新条件会启动新的加载任务。
         }
         catch (Exception ex)
         {
-            if (version != _loadVersion)
-            {
-                retryWithLatestQuery = true;
-                return;
-            }
+            if (version != _loadVersion) return;
 
             Log.Error(ex, "Quality advanced analysis failed");
             ErrorText = Loc.F("QaAdvError", "Advanced analysis failed: {0}", ex.Message);
@@ -232,10 +237,17 @@ public partial class QualityAdvancedViewModel : ObservableObject
         }
         finally
         {
-            IsBusy = false;
-            if (retryWithLatestQuery && _query != null)
-                _ = EnsureLoadedAsync();
+            cts.Dispose();
+            if (version == _loadVersion) IsBusy = false;
         }
+    }
+
+    private void CancelLoad()
+    {
+        var cts = _loadCts;
+        _loadCts = null;
+        if (cts == null) return;
+        try { cts.Cancel(); } catch (ObjectDisposedException) { }
     }
 
     /// <summary>语言切换后重算所有展示文案，不重新查库。</summary>
@@ -301,7 +313,7 @@ public partial class QualityAdvancedViewModel : ObservableObject
             string after = Loc.F("QaAdvBeforeAfter", "{0} unit(s) · {1}%", row.AfterCount, row.AfterYieldPercent);
             string delta = row.BeforeCount == 0 || row.AfterCount == 0
                 ? "—"
-                : FormatSigned(row.YieldDeltaPoints, "+0.0;-0.0;0", " pt");
+                : FormatSigned(row.YieldDeltaPoints, "+0.0;-0.0;0", " " + Loc.T("QaUnitPoint", "pt"));
 
             string itemDelta = "—";
             if (row.HasItemDelta)
@@ -520,7 +532,7 @@ public partial class QualityAdvancedViewModel : ObservableObject
             ? PercentText(entry.AfterYieldPercent.Value)
             : "—";
         string delta = entry.YieldDeltaPoints.HasValue
-            ? FormatSigned(entry.YieldDeltaPoints, "+0.0;-0.0;0", " pt")
+            ? FormatSigned(entry.YieldDeltaPoints, "+0.0;-0.0;0", " " + Loc.T("QaUnitPoint", "pt"))
             : "—";
 
         return Loc.F(
@@ -653,17 +665,7 @@ public partial class QualityAdvancedViewModel : ObservableObject
         _ => ItemLabel(key)
     };
 
-    private static string ItemLabel(string key) => key switch
-    {
-        QualityStatisticsKeys.ItemFlow => Loc.T("QaItemFlow", "Air flow"),
-        QualityStatisticsKeys.ItemPower => Loc.T("QaItemPower", "Input power"),
-        QualityStatisticsKeys.ItemCurrent => Loc.T("QaItemCurrent", "Open current"),
-        QualityStatisticsKeys.ItemP2 => Loc.T("QaItemP2", "Suction power"),
-        QualityStatisticsKeys.ItemEfficiency => Loc.T("QaItemEfficiency", "Efficiency"),
-        QualityStatisticsKeys.ItemVacuum => Loc.T("QaItemVacuum", "Full Closed Vacuum"),
-        QualityStatisticsKeys.UnknownReason => Loc.T("QaAdvUnknownItem", "Unlocated"),
-        _ => key
-    };
+    private static string ItemLabel(string key) => QualityLabels.Item(key);
 
     private static string DeviceLabel(string device) => device switch
     {
@@ -673,7 +675,7 @@ public partial class QualityAdvancedViewModel : ObservableObject
         nameof(DeviceKind.TempHumi) => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),
         nameof(DeviceKind.PowerSupply) => Loc.T("DevPowerSupply", "DC power supply (PSU)"),
         nameof(DeviceKind.AcPowerSource) => Loc.T("DevAcPowerSource", "AC power source (HEC-1110)"),
-        _ => string.IsNullOrWhiteSpace(device) ? "—" : device
+        _ => string.IsNullOrWhiteSpace(device) ? "—" : Loc.T("QaAdvDeviceOther", "Other device")
     };
 
     private static string EventKindLabel(string kind) => kind switch
@@ -683,7 +685,7 @@ public partial class QualityAdvancedViewModel : ObservableObject
         nameof(DeviceEventKind.Error) => Loc.T("EvtError", "Communication error"),
         nameof(DeviceEventKind.SelfTest) => Loc.T("EvtSelfTest", "Self test"),
         nameof(DeviceEventKind.NoData) => Loc.T("EvtNoData", "No data"),
-        _ => string.IsNullOrWhiteSpace(kind) ? "—" : kind
+        _ => string.IsNullOrWhiteSpace(kind) ? "—" : Loc.T("QaAdvEventOther", "Other event")
     };
 
     private static string PercentText(double value)

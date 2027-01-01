@@ -19,7 +19,11 @@ public sealed record CalibrationRawSample(
     double FlowCorrectionFactor = 1.0,
     bool IsAstm = false,
     double AstmCs = 1.0,
-    double AstmBtInHg = 0.0);
+    double AstmBtInHg = 0.0,
+    // 样本来源信息（可选，旧记录/测试可不传）：试算预览据此标注出处并与当前所选箱型比对。
+    DateTime? RecordedAt = null,
+    string? ModelName = null,
+    string? SerialNumber = null);
 
 /// <summary>按某个标定档换算后的结果（与测试记录里落库的口径一致，含各自的小数位）。</summary>
 public sealed record CalibrationApplied(

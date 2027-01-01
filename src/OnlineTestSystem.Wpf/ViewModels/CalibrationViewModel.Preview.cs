@@ -36,6 +36,14 @@ public sealed partial class CalibrationViewModel
     /// <summary>有实测样本可试算。没有时界面显示原因而不是空表格。</summary>
     [ObservableProperty] private bool _hasPreview;
 
+    /// <summary>试算样本的来源摘要（时间/机种/SN/孔板/风量单位），让人判断样本是否有代表性。</summary>
+    [ObservableProperty] private string _previewSampleInfo = string.Empty;
+
+    /// <summary>样本所属标准（IsAstm）与当前所选箱型不一致时的醒目提醒。</summary>
+    [ObservableProperty] private string _previewSampleMismatchWarning = string.Empty;
+
+    [ObservableProperty] private bool _isPreviewSampleMismatch;
+
     /// <summary>试算下方的固定说明（含"哪些系数不参与本试算"）。</summary>
     public string PreviewNote => Loc.T("TipCalPreviewInert",
         "Speed factor and closed-only vacuum factor are not part of this preview: KRpm only applies to the recorded RPM (the sample has no RPM), and KShutH only applies to the closed step. The per-hole vacuum factor is resolved from the sample's hole diameter.");
@@ -51,20 +59,79 @@ public sealed partial class CalibrationViewModel
     }
 
     /// <summary>系数一改就重算预览：这是"改之前先看见后果"的全部意义。</summary>
-    partial void OnKOpenQChanged(double value) => RefreshPreview();
+    partial void OnKOpenQChanged(double value)
+    {
+        RefreshPreview();
+        RefreshUnsavedChanges();
+    }
 
-    partial void OnKOpenPowChanged(double value) => RefreshPreview();
+    partial void OnKOpenPowChanged(double value)
+    {
+        RefreshPreview();
+        RefreshUnsavedChanges();
+    }
 
-    partial void OnKOpenCurChanged(double value) => RefreshPreview();
+    partial void OnKOpenCurChanged(double value)
+    {
+        RefreshPreview();
+        RefreshUnsavedChanges();
+    }
 
-    partial void OnKP2Changed(double value) => RefreshPreview();
+    partial void OnKP2Changed(double value)
+    {
+        RefreshPreview();
+        RefreshUnsavedChanges();
+    }
 
-    partial void OnKEtaChanged(double value) => RefreshPreview();
+    partial void OnKEtaChanged(double value)
+    {
+        RefreshPreview();
+        RefreshUnsavedChanges();
+    }
+
+    /// <summary>根据样本元数据与当前箱型刷新来源摘要和标准不匹配提醒。</summary>
+    private void UpdatePreviewSampleInfo()
+    {
+        if (_sample is null)
+        {
+            PreviewSampleInfo = string.Empty;
+            PreviewSampleMismatchWarning = string.Empty;
+            IsPreviewSampleMismatch = false;
+            return;
+        }
+
+        var originParts = new List<string>();
+        if (_sample.RecordedAt is DateTime recordedAt)
+            originParts.Add(recordedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
+        if (!string.IsNullOrWhiteSpace(_sample.ModelName))
+            originParts.Add(Loc.F("CalPreviewSampleModel", "Model {0}", _sample.ModelName));
+        if (!string.IsNullOrWhiteSpace(_sample.SerialNumber))
+            originParts.Add(Loc.F("CalPreviewSampleSn", "SN {0}", _sample.SerialNumber));
+        string origin = originParts.Count > 0
+            ? string.Join(" · ", originParts)
+            : Loc.T("CalPreviewSampleFallback", "latest full-open step raw reading");
+
+        var detailParts = new List<string> { origin };
+        if (_sample.HoleSizeMm is double hole)
+            detailParts.Add(Loc.F("CalPreviewSampleHole", "hole {0:0.###} mm", hole));
+        detailParts.Add(Loc.F("CalPreviewSampleUnit", "flow unit {0}", FlowUnitConverter.Label(_sample.FlowUnit)));
+        PreviewSampleInfo = Loc.F("CalPreviewSamplePrefix", "Sample: {0}", string.Join(" · ", detailParts));
+
+        bool boxIsAstm = SelectedBox == TestBox.A;
+        IsPreviewSampleMismatch = _sample.IsAstm != boxIsAstm;
+        PreviewSampleMismatchWarning = IsPreviewSampleMismatch
+            ? Loc.F("CalPreviewBoxMismatch",
+                "This sample was measured under {0}, but the current box is {1}. The preview mixes standards — switch to the matching box or run a new test before relying on these numbers.",
+                _sample.IsAstm ? Loc.T("BoxNameA", "ASTM F558 (Box A)") : Loc.T("BoxNameB", "IEC62885-2 (Box B)"),
+                boxIsAstm ? Loc.T("BoxNameA", "ASTM F558 (Box A)") : Loc.T("BoxNameB", "IEC62885-2 (Box B)"))
+            : string.Empty;
+    }
 
     /// <summary>把"已保存的系数"与"表单里的系数"各换算一遍，逐项对比。</summary>
     public void RefreshPreview()
     {
         PreviewLines.Clear();
+        UpdatePreviewSampleInfo();
 
         if (_sample is null)
         {
@@ -91,11 +158,14 @@ public sealed partial class CalibrationViewModel
         var after = CalibrationMath.Apply(edited, _sample);
 
         string flowUnit = FlowUnitConverter.Label(_sample.FlowUnit);
+        string watt = Loc.T("UnitWatt", "W");
+        string ampere = Loc.T("UnitAmpere", "A");
+        string percent = Loc.T("UnitPercent", "%");
         AddLine(Loc.T("CalPreviewFlow", "Flow"), before.Flow, after.Flow, flowUnit);
-        AddLine(Loc.T("CalPreviewPower", "Open power"), before.Power, after.Power, "W");
-        AddLine(Loc.T("CalPreviewCurrent", "Open current"), before.Current, after.Current, "A");
-        AddLine(Loc.T("CalPreviewP2", "Suction power"), before.InletPower, after.InletPower, "W");
-        AddLine(Loc.T("CalPreviewEta", "Efficiency"), before.Efficiency, after.Efficiency, "%");
+        AddLine(Loc.T("CalPreviewPower", "Open power"), before.Power, after.Power, watt);
+        AddLine(Loc.T("CalPreviewCurrent", "Open current"), before.Current, after.Current, ampere);
+        AddLine(Loc.T("CalPreviewP2", "Suction power"), before.InletPower, after.InletPower, watt);
+        AddLine(Loc.T("CalPreviewEta", "Efficiency"), before.Efficiency, after.Efficiency, percent);
 
         HasPreview = true;
     }
@@ -200,7 +270,8 @@ public sealed partial class CalibrationViewModel
     {
         if (_auditService is null)
         {
-            StatusMessage = Loc.T("MsgCalibRestoreUnavailable", "Audit log is not available; cannot restore.");
+            SetStatus(OperationStatusKind.Warning,
+                Loc.T("MsgCalibRestoreUnavailable", "Audit log is not available; cannot restore."));
             return;
         }
 
@@ -224,35 +295,32 @@ public sealed partial class CalibrationViewModel
         catch (Exception ex)
         {
             Log.Warning(ex, "Reading calibration audit history failed");
-            StatusMessage = Loc.F("MsgCalibRestoreFailed", "Reading the audit log failed: {0}", ex.Message);
+            SetStatus(OperationStatusKind.Error,
+                Loc.F("MsgCalibRestoreFailed", "Reading the audit log failed: {0}", ex.Message));
             return;
         }
 
         if (entry is null)
         {
-            StatusMessage = Loc.F("MsgCalibNoPrevious",
-                "No earlier saved calibration found for {0}; nothing to restore.", key);
+            SetStatus(OperationStatusKind.Warning, Loc.F("MsgCalibNoPrevious",
+                "No earlier saved calibration found for {0}; nothing to restore.", key));
             return;
         }
 
         var previous = TryParseSnapshot(entry.BeforeJson);
         if (previous is null)
         {
-            StatusMessage = Loc.T("MsgCalibRestoreCorrupt",
-                "The stored snapshot cannot be read; restore aborted.");
+            SetStatus(OperationStatusKind.Error, Loc.T("MsgCalibRestoreCorrupt",
+                "The stored snapshot cannot be read; restore aborted."));
             return;
         }
 
-        var confirm = UiNotifier.ShowDialog(
-            null,
-            Loc.F("MsgCalibRestoreConfirm",
-                "Fill the form with the coefficients saved before {0:yyyy-MM-dd HH:mm}? Nothing is written to the database until you confirm the calibration.",
-                entry.Timestamp),
-            Loc.T("BtnRestoreLastCalibration", "Restore last calibration"),
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question,
-            MessageBoxResult.No);
-        if (confirm != MessageBoxResult.Yes) return;
+        if (!Confirm(
+                Loc.F("MsgCalibRestoreConfirm",
+                    "Fill the form with the coefficients saved before {0:yyyy-MM-dd HH:mm}? Nothing is written to the database until you confirm the calibration.",
+                    entry.Timestamp),
+                Loc.T("BtnRestoreLastCalibration", "Restore last calibration")))
+            return;
 
         StandardVoltage = previous.StandardVoltage;
         KShutH = previous.KShutH;
@@ -263,9 +331,11 @@ public sealed partial class CalibrationViewModel
         KEta = previous.KEta;
         KRpm = previous.KRpm;
         LoadHoleFactors(previous.HoleFactorsJson);
+        RefreshPreview();
+        RefreshUnsavedChanges();
 
-        StatusMessage = Loc.F("MsgCalibRestored",
+        SetStatus(OperationStatusKind.Info, Loc.F("MsgCalibRestored",
             "Loaded the calibration saved before {0:yyyy-MM-dd HH:mm}. Confirm the calibration to apply it.",
-            entry.Timestamp);
+            entry.Timestamp));
     }
 }
