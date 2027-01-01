@@ -366,35 +366,11 @@ public static class TestConfigurationValidator
     }
 
     /// <summary>
-    /// 终态前置条件（v3.8）：仅测量模式与申报值判定互斥；
-    /// 申报值参与判定时，对应测量步骤必须启用，否则引擎无法完成申报值核查。
-    /// 非仅测量模式下，任何启用步骤必须有判定项，避免「这一步永远不会 NG」。
+    /// 终态前置条件（v3.8）：非仅测量模式下，任何启用步骤必须有判定项，
+    /// 避免「这一步永远不会 NG」。
     /// </summary>
     private static void ValidateVerdictPreconditions(VacuumModelSetting model)
     {
-        if (model.MeasurementOnlyMode && model.DeclaredValuesParticipateInJudgement)
-            throw new TestConfigurationException(
-                ConfigErrorCodes.InvalidField,
-                $"Model '{model.ModelName}' cannot combine measurement-only mode with declared-value judgement.",
-                model.ModelName, nameof(model.MeasurementOnlyMode));
-
-        if (model.DeclaredValuesParticipateInJudgement)
-        {
-            if (model.DeclaredInputPowerW > 0 && !model.EnableOpenTest)
-                throw new TestConfigurationException(
-                    ConfigErrorCodes.InvalidField,
-                    $"Model '{model.ModelName}' requires the Open step for declared input power verification.",
-                    model.ModelName, nameof(model.EnableOpenTest));
-
-            bool needsEfficiency = model.DeclaredSuctionPowerW > 0 || model.DeclaredEfficiencyPct > 0;
-            bool hasEfficiency = model.EnableEta1Test || model.EnableEta2Test || model.EnableEta3Test;
-            if (needsEfficiency && !hasEfficiency)
-                throw new TestConfigurationException(
-                    ConfigErrorCodes.InvalidField,
-                    $"Model '{model.ModelName}' requires an efficiency step for declared suction power/efficiency verification.",
-                    model.ModelName, nameof(model.EnableEta1Test));
-        }
-
         if (model.MeasurementOnlyMode) return;
 
         foreach (var step in model.EffectiveStepOrder.Where(model.IsStepEnabled))

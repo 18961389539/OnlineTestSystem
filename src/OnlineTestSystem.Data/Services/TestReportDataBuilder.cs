@@ -46,24 +46,10 @@ public sealed class TestReportDataBuilder
             })
             .ToList();
 
-        bool declaredInJudgement = snapshot?.DeclaredValuesParticipateInJudgement == true;
-        var declaredRows = BuildDeclaredRows(snapshot, record);
-
         var ngItems = rows
             .Where(x => x.Status == JudgementStatus.Ng)
             .Select(x => $"{x.Label} {x.Value}{x.Unit} ({x.RangeText})")
             .ToList();
-        // 申报值参与判定时，把超差的申报项也列入结论 NG 明细，
-        // 否则会出现 Result=NG 但结论写着“全部在限值内”的自相矛盾。
-        if (declaredInJudgement && declaredRows != null)
-        {
-            foreach (var item in declaredRows.Where(x => !x.Passed))
-            {
-                ngItems.Add(
-                    $"{texts.DeclaredLabel(item.Key)} {item.Measured} " +
-                    $"({texts.DeclaredValue} {item.Declared}, {texts.DeclaredAllowed} {item.Allowed})");
-            }
-        }
 
         bool envNonZero = record.EnvTempC != 0 || record.EnvHumiRh != 0 || record.EnvPressureKpa != 0;
         bool envDefaultOrInvalid = string.Equals(snapshot?.EnvironmentSource, "Default", StringComparison.OrdinalIgnoreCase)
@@ -93,14 +79,15 @@ public sealed class TestReportDataBuilder
             Standard: TestStandardCatalog.CodeOf(standard),
             StandardMethod: TestStandardCatalog.Get(standard).MethodName,
             SupplySummary: BuildSupplySummary(snapshot?.Supply, texts),
-            DeclaredRows: declaredRows,
             IsBatteryProduct: snapshot?.IsBatteryProduct == true,
             RatedVoltageMin: snapshot?.RatedVoltageMin,
             RatedVoltageMax: snapshot?.RatedVoltageMax,
             TestVoltage: snapshot?.TestVoltage,
-            DeclaredInJudgement: declaredInJudgement,
             Environment: environment,
-            Verdict: verdict);
+            Verdict: verdict,
+            MotorModel: record.MotorModel,
+            ProductName: record.ProductName,
+            ProductModel: record.ProductModel);
     }
 
     /// <summary>构建测试终态明细；老记录没有该字段时返回 null，报告保持旧版布局。</summary>
@@ -204,47 +191,6 @@ public sealed class TestReportDataBuilder
         => value.HasValue
             ? value.Value.ToString(format, CultureInfo.InvariantCulture) + " " + unit
             : "—";
-
-    /// <summary>
-    /// 欧标生态设计申报值核查：输入功率不得高于申报值 + 容差，吸入功率/效率不得低于申报值 - 容差。
-    /// 配方未配置任何申报值时返回 null（报告不出该节）。
-    /// </summary>
-    private static IReadOnlyList<ReportDeclaredRow>? BuildDeclaredRows(SpecSnapshot? snapshot, TestRecord record)
-    {
-        if (snapshot == null) return null;
-
-        double? measuredEta = EfficiencyValue.Of(record);
-        var results = DeclaredValueVerifier.Verify(
-            snapshot.DeclaredInputPowerW ?? 0,
-            snapshot.DeclaredSuctionPowerW ?? 0,
-            snapshot.DeclaredEfficiencyPct ?? 0,
-            snapshot.DeclaredVerificationTolerancePct ?? DeclaredValueVerifier.DefaultTolerancePct,
-            record.TestOpenPower,
-            record.ExportP,
-            measuredEta ?? double.NaN);
-        if (results.Count == 0) return null;
-
-        return results
-            .Select(r =>
-            {
-                // 效率数据无效时显示「—」并判不通过，绝不把 0 伪装成实测值。
-                bool valid = r.Key != DeclaredValueVerifier.EfficiencyKey || measuredEta.HasValue;
-                return new ReportDeclaredRow(
-                    r.Key,
-                    valid ? r.Measured.ToString("0.##", CultureInfo.InvariantCulture) : "—",
-                    r.Declared.ToString("0.##", CultureInfo.InvariantCulture),
-                    r.Key switch
-                    {
-                        DeclaredValueVerifier.InputPowerKey =>
-                            $"≤ {r.Allowed.ToString("0.##", CultureInfo.InvariantCulture)} W",
-                        DeclaredValueVerifier.EfficiencyKey =>
-                            $"≥ {r.Allowed.ToString("0.##", CultureInfo.InvariantCulture)} %",
-                        _ => $"≥ {r.Allowed.ToString("0.##", CultureInfo.InvariantCulture)} W"
-                    },
-                    valid && r.Passed);
-            })
-            .ToList();
-    }
 
     /// <summary>把供电快照压成一行报告文案；没有供电快照时返回 null。</summary>
     private static string? BuildSupplySummary(SupplySnapshot? supply, ReportTexts texts)

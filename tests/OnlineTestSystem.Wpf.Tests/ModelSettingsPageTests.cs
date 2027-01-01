@@ -226,7 +226,7 @@ public class ModelSettingsPageTests : IDisposable
 
     /// <summary>电池产品自动切直流；额定电压范围自动取中值作为试验电压；字段随配方落库。</summary>
     [Fact]
-    public Task ModelSettings_BatteryVoltageRangeAndDeclaredJudgement()
+    public Task ModelSettings_BatteryVoltageRange()
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
@@ -248,13 +248,11 @@ public class ModelSettingsPageTests : IDisposable
             Assert.True(vm.ValidateModelFields(out _));
             Assert.Equal(230, vm.RotateVol);
 
-            vm.DeclaredValuesParticipateInJudgement = true;
             var model = vm.BuildModelFromFields();
             Assert.True(model.IsBatteryProduct);
             Assert.Equal(220, model.RatedVoltageMin);
             Assert.Equal(240, model.RatedVoltageMax);
             Assert.Equal(230, model.RotateVol);
-            Assert.True(model.DeclaredValuesParticipateInJudgement);
             Assert.Equal(PowerSupplyType.Dc, model.PowerSupplyType);
 
             await repo.SaveOrUpdateModelAsync(model);
@@ -264,7 +262,6 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Equal(230, saved.RotateVol);
             Assert.Equal(220, saved.RatedVoltageMin);
             Assert.Equal(240, saved.RatedVoltageMax);
-            Assert.True(saved.DeclaredValuesParticipateInJudgement);
         });
 
     [Fact]
@@ -1062,7 +1059,7 @@ public class ModelSettingsPageTests : IDisposable
 
     /// <summary>
     /// 页面校验与运行期校验口径对齐：直流不要求频率、电压容差不再 20% 封顶、
-    /// 申报容差必须 &gt;0、气压上限 200 kPa、复位电流 &gt;0/保持时间允许 0；
+    /// 气压上限 200 kPa、复位电流 &gt;0/保持时间允许 0；
     /// 旧版电压口径下配方级电压/范围字段已隐藏且不再校验。
     /// </summary>
     [Fact]
@@ -1081,16 +1078,10 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.RatedFrequencyHz));
             vm.RatedFrequencyHz = 50;
 
-            // 电压容差没有 20% 上限；申报核查容差必须大于 0 且不超过 100
+            // 电压容差没有 20% 上限
             vm.VoltageTolerancePct = 25;
             Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.VoltageTolerancePct));
             vm.VoltageTolerancePct = 1;
-
-            vm.DeclaredVerificationTolerancePct = 0;
-            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.DeclaredVerificationTolerancePct));
-            vm.DeclaredVerificationTolerancePct = 100;
-            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.DeclaredVerificationTolerancePct));
-            vm.DeclaredVerificationTolerancePct = 10;
 
             // 环境气压上限 200 kPa 与引擎一致
             vm.EnvPressureMinKpa = 95;
@@ -1732,27 +1723,17 @@ public class ModelSettingsPageTests : IDisposable
 
             vm.StandardIndex = 2;
             vm.VoltageTolerancePct = 0.5;
-            vm.DeclaredInputPowerW = 650;
-            vm.DeclaredSuctionPowerW = 400;
-            vm.DeclaredEfficiencyPct = 30;
-            vm.DeclaredVerificationTolerancePct = 8;
             var built = vm.BuildModelFromFields();
             Assert.Equal(TestStandard.US, built.Standard);
             Assert.Equal(FlowUnit.Cfm, built.FlowUnit);
             Assert.Equal(60, built.RatedFrequencyHz);
             Assert.Equal(0.5, built.VoltageTolerancePct);
-            Assert.Equal(650, built.DeclaredInputPowerW);
-            Assert.Equal(400, built.DeclaredSuctionPowerW);
-            Assert.Equal(30, built.DeclaredEfficiencyPct);
-            Assert.Equal(8, built.DeclaredVerificationTolerancePct);
 
             var vm2 = new ModelSettingsViewModel(repo);
             vm2.ApplyModelToFields(built);
             Assert.Equal(2, vm2.StandardIndex);
             Assert.Equal(FlowUnit.Cfm, vm2.FlowUnit);
             Assert.Equal(60, vm2.RatedFrequencyHz);
-            Assert.Equal(650, vm2.DeclaredInputPowerW);
-            Assert.Equal(8, vm2.DeclaredVerificationTolerancePct);
         });
 
     /// <summary>配方供电参数：交流 50/60 二选一且限流固定交流最大值；直流隐藏频率且限流固定直流最大值。</summary>
@@ -2072,8 +2053,6 @@ public class ModelSettingsPageTests : IDisposable
             model.AdaptivePowerFluctuationPct = 1.75;
             model.BarcodePattern = "^SN\\d{6}$";
             model.UseBarcode = true;
-            model.DeclaredInputPowerW = 650;
-            model.DeclaredEfficiencyPct = 31.5;
             model.LegacyDivideMaxHBy3 = false;
             model.StepOrder = "Eta2,Open,Eta1,Eta3,Vac";
             model.GetStepLimit(TestSteps.Eta2).EfficHi = 42.75;
@@ -2239,8 +2218,6 @@ public class ModelSettingsPageTests : IDisposable
             model.Standard = TestStandard.US;
             model.RatedFrequencyHz = 60;
             model.FlowUnit = FlowUnit.Cfm;
-            model.DeclaredInputPowerW = 650;
-            model.DeclaredEfficiencyPct = 30;
 
             var stepLabels = TestSteps.All.ToDictionary(x => x, x => x, StringComparer.OrdinalIgnoreCase);
             var itemLabels = TestSteps.ItemOrder.ToDictionary(x => x, x => x, StringComparer.OrdinalIgnoreCase);
@@ -2268,9 +2245,6 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Contains(values, v => v.Contains("60 Hz"));
             // 交流供电由 HEC-1110 程控输出，工艺卡写新设备名。
             Assert.Contains(values, v => v.Contains("HEC-1110"));
-            Assert.Contains(values, v => v.Contains("650 W"));
-            Assert.Contains(values, v => v.Contains("30 %"));
-            Assert.Contains(values, v => v.Contains("±10%"));
         });
 
     /// <summary>
@@ -2897,6 +2871,54 @@ public class ModelSettingsPageTests : IDisposable
             Assert.True(vm.IsBasicAdvancedExpanded);
             vm.ToggleBasicAdvancedCommand.Execute(null);
             Assert.False(vm.IsBasicAdvancedExpanded);
+        });
+
+    [Fact]
+    public Task ReportParameters_PersistWithRecipe_AndRenderInReportSection()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            vm.MotorModel = " MM-220 ";
+            vm.ProductName = " Vacuum Cleaner ";
+            vm.ProductModel = " VC-100 ";
+            Assert.True(vm.IsDirty);
+
+            var model = vm.BuildModelFromFields();
+            Assert.Equal("MM-220", model.MotorModel);
+            Assert.Equal("Vacuum Cleaner", model.ProductName);
+            Assert.Equal("VC-100", model.ProductModel);
+
+            await repo.SaveOrUpdateModelAsync(model);
+            var saved = await repo.GetModelByNameAsync(model.ModelName);
+            Assert.NotNull(saved);
+            Assert.Equal("MM-220", saved!.MotorModel);
+            Assert.Equal("Vacuum Cleaner", saved.ProductName);
+            Assert.Equal("VC-100", saved.ProductModel);
+
+            vm.ApplyModelToFields(saved);
+            Assert.Equal("MM-220", vm.MotorModel);
+            Assert.Equal("Vacuum Cleaner", vm.ProductName);
+            Assert.Equal("VC-100", vm.ProductModel);
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var boxes = Descendants(page).OfType<TextBox>().ToList();
+            Assert.Contains(boxes, box => box.Name == "MotorModelBox"
+                && BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == "MotorModel");
+            Assert.Contains(boxes, box => box.Name == "ProductNameBox"
+                && BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == "ProductName");
+            Assert.Contains(boxes, box => box.Name == "ProductModelBox"
+                && BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == "ProductModel");
+
+            // 页面上的输入直接回写 VM，保存后随配方持久化。
+            Descendants(page).OfType<TextBox>().Single(box => box.Name == "MotorModelBox").Text = "MM-330";
+            Assert.Equal("MM-330", vm.MotorModel);
         });
 
     /// <summary>逻辑树递归：DataTemplate 里的控件也在其中，够用来断言控件已实例化。</summary>

@@ -9,143 +9,298 @@
         <conv:JudgementSymbolConverter x:Key="StatusSymbol" />
     </UserControl.Resources>
 
-    <!-- 单行测量项：名称 / 实测值（按判定着色）+ 公差区间标尺 / 上下限。
-         紧凑行高（约 54px，原 68px）：常见 7 行配方在 1366×768 与 110% 缩放下也能整屏放下，尽量不出现测量区滚动条。 -->
-    <Grid Margin="0,2">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="10" />
-        </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <!-- 低分辨率下三栏也能放下：名称 96 / 实测值 1.5* / 限值 112，避免测量行把主页面撑出横向滚动 -->
-            <ColumnDefinition Width="*" MinWidth="96" />
-            <ColumnDefinition Width="1.5*" MinWidth="120" />
-            <ColumnDefinition Width="8" />
-            <ColumnDefinition Width="1*" MinWidth="112" />
-        </Grid.ColumnDefinitions>
-
-        <TextBlock Grid.Row="0" Grid.RowSpan="2" Text="{Binding Label, ElementName=Root}"
-                   FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Bold"
-                   Foreground="{DynamicResource Brush.TextPrimary}"
-                   VerticalAlignment="Center" TextWrapping="Wrap" />
-
-        <Border Grid.Row="0" Grid.Column="1" Height="40" CornerRadius="{StaticResource Radius.Md}"
-                BorderThickness="1.2">
-            <Border.Style>
-                <Style TargetType="Border">
-                    <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+    <Grid>
+        <!-- 舒适行：名称 / 实测值（按判定着色）+ 公差区间标尺 / 上下限。
+             常见 7 行配方在 1366×768 与 110% 缩放下也能整屏放下，视口足够时保持此布局。 -->
+        <Grid x:Name="ComfortableLayout" Margin="0,2">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Visibility" Value="Visible" />
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
-                            <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
-                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.PassOutline}" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
-                            <Setter Property="Background" Value="{DynamicResource Brush.FailSurface}" />
-                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Fail}" />
-                            <Setter Property="BorderThickness" Value="1.8" />
+                        <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed" />
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
-            </Border.Style>
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Value.Status, ElementName=Root, Converter={StaticResource StatusSymbol}}"
-                           Grid.Column="1"
-                           Margin="0,0,8,0" VerticalAlignment="Center"
-                           FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Bold">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
-                            <!-- 未测量时只保留一个破折号（值本身显示 —），避免出现 "— —" 双占位 -->
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="NotTested">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-                <TextBlock Grid.Column="2" Text="{Binding Value.DisplayValue, ElementName=Root}"
-                           FontFamily="{DynamicResource FontFamily.Numeric}"
-                           FontSize="{DynamicResource FontSize.Title}" FontWeight="Bold"
-                           VerticalAlignment="Center">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-                <TextBlock Grid.Column="3" Text="{Binding Unit, ElementName=Root}"
-                           Margin="8,0,14,9" VerticalAlignment="Bottom"
-                           FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
-                           Foreground="{DynamicResource Brush.TextSecondary}" />
-            </Grid>
-        </Border>
+            </Grid.Style>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="10" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <!-- 低分辨率下三栏也能放下：名称 96 / 实测值 1.5* / 限值 112，避免测量行把主页面撑出横向滚动 -->
+                <ColumnDefinition Width="*" MinWidth="96" />
+                <ColumnDefinition Width="1.5*" MinWidth="120" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="1*" MinWidth="112" />
+            </Grid.ColumnDefinitions>
 
-        <!-- 公差区间标尺（Bullet Gauge）：左 20% 低于下限 / 中 60% 合格区间 / 右 20% 超上限 -->
-        <Grid x:Name="GaugeHost" Grid.Row="1" Grid.Column="1" Margin="2,1,2,0" Height="8"
-              SizeChanged="OnGaugeSizeChanged" ToolTip="{DynamicResource TipGaugeLegend}">
-            <Grid Height="4" VerticalAlignment="Center">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="0.2*" />
-                    <ColumnDefinition Width="0.6*" />
-                    <ColumnDefinition Width="0.2*" />
-                </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{DynamicResource Brush.FailSurface}" CornerRadius="2,0,0,2" />
-                <Border Grid.Column="1" Background="{DynamicResource Brush.PassSurface}"
-                        BorderBrush="{DynamicResource Brush.OutlineStrong}" BorderThickness="1,0,1,0" />
-                <Border Grid.Column="2" Background="{DynamicResource Brush.FailSurface}" CornerRadius="0,2,2,0" />
+            <TextBlock Grid.Row="0" Grid.RowSpan="2" Text="{Binding Label, ElementName=Root}"
+                       FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Bold"
+                       Foreground="{DynamicResource Brush.TextPrimary}"
+                       VerticalAlignment="Center" TextWrapping="Wrap" />
+
+            <Border Grid.Row="0" Grid.Column="1" Height="40" CornerRadius="{StaticResource Radius.Md}"
+                    BorderThickness="1.2">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
+                                <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.PassOutline}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
+                                <Setter Property="Background" Value="{DynamicResource Brush.FailSurface}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Fail}" />
+                                <Setter Property="BorderThickness" Value="1.8" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Value.Status, ElementName=Root, Converter={StaticResource StatusSymbol}}"
+                               Grid.Column="1"
+                               Margin="0,0,8,0" VerticalAlignment="Center"
+                               FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Bold">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                <!-- 未测量时只保留一个破折号（值本身显示 —），避免出现 "— —" 双占位 -->
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="NotTested">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Grid.Column="2" Text="{Binding Value.DisplayValue, ElementName=Root}"
+                               FontFamily="{DynamicResource FontFamily.Numeric}"
+                               FontSize="{DynamicResource FontSize.Title}" FontWeight="Bold"
+                               VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Grid.Column="3" Text="{Binding Unit, ElementName=Root}"
+                               Margin="8,0,14,9" VerticalAlignment="Bottom"
+                               FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
+                               Foreground="{DynamicResource Brush.TextSecondary}" />
+                </Grid>
+            </Border>
+
+            <!-- 公差区间标尺（Bullet Gauge）：左 20% 低于下限 / 中 60% 合格区间 / 右 20% 超上限 -->
+            <Grid x:Name="GaugeHost" Grid.Row="1" Grid.Column="1" Margin="2,1,2,0" Height="8"
+                  SizeChanged="OnGaugeSizeChanged" ToolTip="{DynamicResource TipGaugeLegend}">
+                <Grid Height="4" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="0.2*" />
+                        <ColumnDefinition Width="0.6*" />
+                        <ColumnDefinition Width="0.2*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Background="{DynamicResource Brush.FailSurface}" CornerRadius="2,0,0,2" />
+                    <Border Grid.Column="1" Background="{DynamicResource Brush.PassSurface}"
+                            BorderBrush="{DynamicResource Brush.OutlineStrong}" BorderThickness="1,0,1,0" />
+                    <Border Grid.Column="2" Background="{DynamicResource Brush.FailSurface}" CornerRadius="0,2,2,0" />
+                </Grid>
+                <Canvas x:Name="MarkerCanvas" IsHitTestVisible="False">
+                    <Ellipse x:Name="MarkerDot" Width="8" Height="8" Canvas.Top="0" Visibility="Collapsed"
+                             Stroke="{DynamicResource Brush.Surface}" StrokeThickness="1.2" />
+                </Canvas>
             </Grid>
-            <Canvas x:Name="MarkerCanvas" IsHitTestVisible="False">
-                <Ellipse x:Name="MarkerDot" Width="8" Height="8" Canvas.Top="0" Visibility="Collapsed"
-                         Stroke="{DynamicResource Brush.Surface}" StrokeThickness="1.2" />
-            </Canvas>
+
+            <Border Grid.Row="0" Grid.RowSpan="2" Grid.Column="3" Height="46" CornerRadius="{StaticResource Radius.Md}"
+                    Background="{DynamicResource Brush.SurfaceMuted}"
+                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                    VerticalAlignment="Top">
+                <Grid Margin="10,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource LblUp}" FontSize="11"
+                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                        <TextBlock Text="{Binding Upper, ElementName=Root}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                   FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
+                                   Foreground="{DynamicResource Brush.ValueText}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource LblLo}" FontSize="11"
+                                   Foreground="{DynamicResource Brush.TextMuted}" TextAlignment="Right" />
+                        <TextBlock Text="{Binding Lower, ElementName=Root}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                   FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
+                                   Foreground="{DynamicResource Brush.ValueText}" TextAlignment="Right" />
+                    </StackPanel>
+                </Grid>
+            </Border>
         </Grid>
 
-        <Border Grid.Row="0" Grid.RowSpan="2" Grid.Column="3" Height="46" CornerRadius="{StaticResource Radius.Md}"
-                Background="{DynamicResource Brush.SurfaceMuted}"
-                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                VerticalAlignment="Top">
-            <Grid Margin="10,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource LblUp}" FontSize="11"
-                               Foreground="{DynamicResource Brush.TextMuted}" />
-                    <TextBlock Text="{Binding Upper, ElementName=Root}" FontFamily="{DynamicResource FontFamily.Numeric}"
+        <!-- 紧凑行：项数较多、单列舒适行放不下时启用；保留名称/实测值/判定/标尺/上下限全部信息，
+             行高约 36px，并支持 2~3 列排布，使 15~25 项在常见工位分辨率下也能整屏显示。 -->
+        <Grid x:Name="CompactLayout" Margin="0,1">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="6" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="58" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition Width="*" MinWidth="84" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Grid.Row="0" Text="{Binding Label, ElementName=Root}"
+                       FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
+                       Foreground="{DynamicResource Brush.TextPrimary}"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       ToolTip="{Binding Label, ElementName=Root}" />
+
+            <Border Grid.Row="0" Grid.Column="2" MinHeight="28" CornerRadius="{StaticResource Radius.Sm}"
+                    BorderThickness="1.2">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
+                                <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.PassOutline}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
+                                <Setter Property="Background" Value="{DynamicResource Brush.FailSurface}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Fail}" />
+                                <Setter Property="BorderThickness" Value="1.8" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Value.Status, ElementName=Root, Converter={StaticResource StatusSymbol}}"
+                               Grid.Column="1" Margin="0,0,3,0" VerticalAlignment="Center"
+                               FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="NotTested">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Grid.Column="2" Text="{Binding Value.DisplayValue, ElementName=Root}"
+                               FontFamily="{DynamicResource FontFamily.Numeric}"
                                FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
-                               Foreground="{DynamicResource Brush.ValueText}" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource LblLo}" FontSize="11"
-                               Foreground="{DynamicResource Brush.TextMuted}" TextAlignment="Right" />
-                    <TextBlock Text="{Binding Lower, ElementName=Root}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                               FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
-                               Foreground="{DynamicResource Brush.ValueText}" TextAlignment="Right" />
-                </StackPanel>
+                               VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Grid.Column="3" Text="{Binding Unit, ElementName=Root}"
+                               Margin="4,0,6,4" VerticalAlignment="Bottom"
+                               FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                               Foreground="{DynamicResource Brush.TextSecondary}" />
+                </Grid>
+            </Border>
+
+            <Grid x:Name="CompactGaugeHost" Grid.Row="1" Grid.Column="2" Margin="2,0,2,0" Height="6"
+                  SizeChanged="OnGaugeSizeChanged" ToolTip="{DynamicResource TipGaugeLegend}">
+                <Grid Height="3" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="0.2*" />
+                        <ColumnDefinition Width="0.6*" />
+                        <ColumnDefinition Width="0.2*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Background="{DynamicResource Brush.FailSurface}" CornerRadius="1.5,0,0,1.5" />
+                    <Border Grid.Column="1" Background="{DynamicResource Brush.PassSurface}"
+                            BorderBrush="{DynamicResource Brush.OutlineStrong}" BorderThickness="1,0,1,0" />
+                    <Border Grid.Column="2" Background="{DynamicResource Brush.FailSurface}" CornerRadius="0,1.5,1.5,0" />
+                </Grid>
+                <Canvas x:Name="CompactMarkerCanvas" IsHitTestVisible="False">
+                    <Ellipse x:Name="CompactMarkerDot" Width="6" Height="6" Canvas.Top="0" Visibility="Collapsed"
+                             Stroke="{DynamicResource Brush.Surface}" StrokeThickness="1" />
+                </Canvas>
             </Grid>
-        </Border>
+
+            <Border Grid.Row="0" Grid.Column="4" MinHeight="28" Padding="5,1"
+                    CornerRadius="{StaticResource Radius.Sm}"
+                    Background="{DynamicResource Brush.SurfaceMuted}"
+                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                    VerticalAlignment="Center">
+                <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{DynamicResource LblUp}" FontSize="10" Margin="0,0,3,0"
+                                   Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Upper, ElementName=Root}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                   FontSize="11" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{DynamicResource LblLo}" FontSize="10" Margin="0,0,3,0"
+                                   Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Lower, ElementName=Root}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                   FontSize="11" FontWeight="Bold" Foreground="{DynamicResource Brush.ValueText}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </UserControl>

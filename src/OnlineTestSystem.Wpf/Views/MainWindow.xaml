@@ -4,7 +4,6 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:hc="https://handyorg.github.io/handycontrol"
         xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls"
-        xmlns:converters="clr-namespace:OnlineTestSystem.Wpf.Converters"
         xmlns:pages="clr-namespace:OnlineTestSystem.Wpf.Views.Pages"
         xmlns:services="clr-namespace:OnlineTestSystem.Wpf.Services"
         Title="{DynamicResource AppTitle}"
@@ -20,7 +19,6 @@
     </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
-        <converters:StringEqualsConverter x:Key="StringEqualsConverter" />
         <!-- 左侧导航按钮：支持 Tag="True" 高亮指示条 -->
         <Style x:Key="NavRailButtonStyle" TargetType="Button"
                BasedOn="{StaticResource {x:Type Button}}">
@@ -1024,70 +1022,6 @@
                                                                TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </StackPanel>
-                                            <Button x:Name="BtnSwitchModel" Content="{DynamicResource BtnSwitchModel}"
-                                                    Height="36" Padding="14,0" Margin="0,6,0,0"
-                                                    HorizontalAlignment="Left"
-                                                    FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                    Style="{StaticResource DialogButton}"
-                                                    IsEnabled="{Binding CanSwitchPage}"
-                                                    controls:ToolTipAssistant.Title="{DynamicResource BtnSwitchModel}"
-                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipQuickSwitchModelDetail}"
-                                                    Click="OnQuickSwitchModelClick" />
-                                            <Popup x:Name="QuickModelPopup" PlacementTarget="{Binding ElementName=BtnSwitchModel}"
-                                                   Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
-                                                   PopupAnimation="Fade">
-                                                <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Divider}"
-                                                        BorderThickness="1" CornerRadius="{StaticResource Radius.Lg}" Padding="10" Width="240"
-                                                        Margin="0,4,0,0">
-                                                    <StackPanel>
-                                                        <TextBlock Text="{DynamicResource QuickSwitchModelTitle}" Style="{StaticResource CardTitle}"
-                                                                   Margin="0,0,0,3" />
-                                                        <TextBlock Text="{DynamicResource QuickSwitchModelHint}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                                   Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                                            <ItemsControl ItemsSource="{Binding QuickSwitchModels}">
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate>
-                                                                        <Button Style="{StaticResource DialogButton}" Height="40" Padding="10,0"
-                                                                                Margin="0,0,0,4" HorizontalContentAlignment="Stretch"
-                                                                                Tag="{Binding}" Click="OnQuickModelItemClick">
-                                                                            <Grid>
-                                                                                <TextBlock Text="{Binding ModelName}" VerticalAlignment="Center"
-                                                                                           TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
-                                                                                <Border HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                                                        Background="{DynamicResource Brush.PassSurface}"
-                                                                                        BorderBrush="{DynamicResource Brush.PassOutline}"
-                                                                                        BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}"
-                                                                                        Padding="5,1">
-                                                                                    <Border.Style>
-                                                                                        <Style TargetType="Border">
-                                                                                            <Setter Property="Visibility" Value="Collapsed" />
-                                                                                            <Style.Triggers>
-                                                                                                <DataTrigger Value="True">
-                                                                                                    <DataTrigger.Binding>
-                                                                                                        <MultiBinding Converter="{StaticResource StringEqualsConverter}">
-                                                                                                            <Binding Path="ModelName" />
-                                                                                                            <Binding Path="DataContext.ModelNameText"
-                                                                                                                     RelativeSource="{RelativeSource AncestorType={x:Type Window}}" />
-                                                                                                        </MultiBinding>
-                                                                                                    </DataTrigger.Binding>
-                                                                                                    <Setter Property="Visibility" Value="Visible" />
-                                                                                                </DataTrigger>
-                                                                                            </Style.Triggers>
-                                                                                        </Style>
-                                                                                    </Border.Style>
-                                                                                    <TextBlock Text="{DynamicResource ModelActiveBadge}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                                                               Foreground="{DynamicResource Brush.PassText}" FontWeight="SemiBold" />
-                                                                                </Border>
-                                                                            </Grid>
-                                                                        </Button>
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                        </ScrollViewer>
-                                                    </StackPanel>
-                                                </Border>
-                                            </Popup>
                                     </StackPanel>
                                     <WrapPanel Margin="0,7,0,0">
                                         <StackPanel Orientation="Horizontal" Margin="0,0,6,0"
@@ -1522,8 +1456,9 @@
                                 </Grid.RowDefinitions>
 
                                 <!-- 测量区行集合由当前配方决定（启用步骤 × 判定项），不再写死六行：
-                                     只检测两项就只显示两行；项数超出可用高度时只在测量区内部滚动。
-                                     行高与分组标题均已压缩，常见 7 行配方在 1366×768 下也尽量不滚动。 -->
+                                     只检测两项就只显示两行；视口足够时保持舒适单列，项数较多放不下时
+                                     由后台自适应布局（MainWindow.Measurements.cs）自动切换多列/紧凑行，
+                                     并自动滚动到当前测试步骤；极端窄屏仍只在测量区内部滚动。 -->
                                 <Grid Grid.Row="0" Margin="0,0,0,6">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource GrpMeasurements}" Style="{StaticResource CardTitle}"
@@ -1550,27 +1485,62 @@
 
                                 <Grid Grid.Row="1">
                                     <ScrollViewer x:Name="MeasurementScrollViewer"
-                                                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
                                                   CanContentScroll="False"
                                                   Visibility="{Binding HasMeasurementItems, Converter={StaticResource BoolToVisibilityConverter}}">
-                                        <ItemsControl ItemsSource="{Binding MeasurementGroups}"
+                                        <ItemsControl x:Name="MeasurementGroupsControl" ItemsSource="{Binding MeasurementGroups}"
                                                       MinWidth="{Binding ViewportWidth, ElementName=MeasurementScrollViewer}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <StackPanel>
                                                         <Border BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1"
                                                                 Padding="0,0,0,2" Margin="0,0,0,2">
-                                                            <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                                       FontWeight="Bold" Foreground="{DynamicResource Brush.TextMuted}" />
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <Border Grid.Column="0" Width="3" CornerRadius="1.5" Margin="0,1,6,1">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Setter Property="Background" Value="Transparent" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                                    <Setter Property="Background" Value="{DynamicResource Brush.Info}" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                </Border>
+                                                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                           FontWeight="Bold" VerticalAlignment="Center">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </Grid>
                                                         </Border>
                                                         <ItemsControl ItemsSource="{Binding Items}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <controls:MeasurementItemsPanel Columns="{Binding Columns}" ColumnGap="8" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
                                                                     <controls:MeasurementRow Label="{Binding Label}"
                                                                                              Unit="{Binding Unit}"
                                                                                              Value="{Binding Value}"
                                                                                              Upper="{Binding Upper}"
-                                                                                             Lower="{Binding Lower}" />
+                                                                                             Lower="{Binding Lower}"
+                                                                                             IsCompact="{Binding IsCompact}" />
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>

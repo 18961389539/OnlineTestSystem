@@ -11,7 +11,7 @@ public sealed class SpecSnapshot
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
-        // 未配置的申报值 / 电压范围保持 null，与「配置为 0」区分。
+        // 未配置的可空字段保持 null，与「配置为 0」区分。
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         WriteIndented = false
     };
@@ -159,13 +159,7 @@ public sealed class SpecSnapshot
     public double RatedFrequencyHz { get; set; } = 50;
     public double VoltageTolerancePct { get; set; } = 1.0;
 
-    /// <summary>欧标申报值核查参数；null = 未配置。</summary>
-    public double? DeclaredInputPowerW { get; set; }
-    public double? DeclaredSuctionPowerW { get; set; }
-    public double? DeclaredEfficiencyPct { get; set; }
-    public double? DeclaredVerificationTolerancePct { get; set; }
-
-    // ── 电池产品 / 额定电压范围 / 申报值判定 ─────────────────────────────
+    // ── 电池产品 / 额定电压范围 ─────────────────────────────────────────
     public bool IsBatteryProduct { get; set; }
 
     /// <summary>额定电压范围；null = 未配置范围。</summary>
@@ -174,9 +168,6 @@ public sealed class SpecSnapshot
 
     /// <summary>本次试验电压（范围中值或单值额定电压）。</summary>
     public double TestVoltage { get; set; }
-
-    /// <summary>申报值是否参与 OK/NG 判定。</summary>
-    public bool DeclaredValuesParticipateInJudgement { get; set; }
 
     /// <summary>测试供电方式与闭环监控结果。</summary>
     public SupplySnapshot Supply { get; set; } = new();
@@ -349,12 +340,6 @@ public sealed class SpecSnapshot
             FlowUnit = model.FlowUnitLabel,
             RatedFrequencyHz = model.RatedFrequencyHz,
             VoltageTolerancePct = model.VoltageTolerancePct,
-            DeclaredInputPowerW = model.DeclaredInputPowerW > 0 ? model.DeclaredInputPowerW : null,
-            DeclaredSuctionPowerW = model.DeclaredSuctionPowerW > 0 ? model.DeclaredSuctionPowerW : null,
-            DeclaredEfficiencyPct = model.DeclaredEfficiencyPct > 0 ? model.DeclaredEfficiencyPct : null,
-            DeclaredVerificationTolerancePct = model.DeclaredVerificationTolerancePct > 0
-                ? model.DeclaredVerificationTolerancePct
-                : null,
             IsBatteryProduct = model.IsBatteryProduct,
             // 旧版口径：试验电压是全局单值（RATEVOLTAGE），不再使用配方额定电压范围；
             // 只有未传入全局电压的演示/兼容路径才继续读配方字段。
@@ -365,7 +350,6 @@ public sealed class SpecSnapshot
                 ? null
                 : (model.HasRatedVoltageRange ? model.RatedVoltageMax : null),
             TestVoltage = testVoltageOverride ?? model.EffectiveTestVoltage,
-            DeclaredValuesParticipateInJudgement = model.DeclaredValuesParticipateInJudgement,
             AdaptiveStability = AdaptiveStabilitySnapshot.From(model)
         };
     }

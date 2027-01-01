@@ -175,6 +175,12 @@ public partial class ModelSettingsViewModel : ObservableObject
         NotifyRecipeNameHints();
     }
     [ObservableProperty] private int _lineNum = 1;
+
+    // 报表参数（机型级）：随配方保存，测试时冻结到测试记录并显示在报告中。
+    [ObservableProperty] private string _motorModel = string.Empty;
+    [ObservableProperty] private string _productName = string.Empty;
+    [ObservableProperty] private string _productModel = string.Empty;
+
     [ObservableProperty] private double _openPowerLo;
     [ObservableProperty] private double _openPowerHi;
     [ObservableProperty] private double _p2Lo;
@@ -366,19 +372,12 @@ public partial class ModelSettingsViewModel : ObservableObject
     public EnvironmentRequirement EnvironmentRequirementValue
         => (EnvironmentRequirement)Math.Clamp(EnvironmentRequirementIndex, 0, 2);
 
-    // ── 欧标生态设计申报值核查（0 = 未配置）────────────────────────────
-    [ObservableProperty] private double _declaredInputPowerW;
-    [ObservableProperty] private double _declaredSuctionPowerW;
-    [ObservableProperty] private double _declaredEfficiencyPct;
-    [ObservableProperty] private double _declaredVerificationTolerancePct = 10.0;
-
-    // ── 电池产品 / 额定电压范围 / 申报值判定（v3.6）────────────────────
+    // ── 电池产品 / 额定电压范围（v3.6）──────────────────────────────────
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAcSupply))]
     private bool _isBatteryProduct;
     [ObservableProperty] private double _ratedVoltageMin;
     [ObservableProperty] private double _ratedVoltageMax;
-    [ObservableProperty] private bool _declaredValuesParticipateInJudgement;
 
     partial void OnIsBatteryProductChanged(bool value)
     {
@@ -734,6 +733,9 @@ public partial class ModelSettingsViewModel : ObservableObject
         EditingModelName = m.ModelName;
         ModelName = m.ModelName;
         LineNum = m.LineNum;
+        MotorModel = m.MotorModel?.Trim() ?? string.Empty;
+        ProductName = m.ProductName?.Trim() ?? string.Empty;
+        ProductModel = m.ProductModel?.Trim() ?? string.Empty;
         OpenPowerLo = m.OpenPowerLo;
         OpenPowerHi = m.OpenPowerHi;
         P2Lo = m.P2Lo;
@@ -771,16 +773,9 @@ public partial class ModelSettingsViewModel : ObservableObject
         RatedFrequencyHz = NormalizeFrequency(
             m.RatedFrequencyHz > 0 ? m.RatedFrequencyHz : TestStandardCatalog.Get(m.Standard).DefaultFrequencyHz);
         VoltageTolerancePct = m.VoltageTolerancePct >= 0 ? m.VoltageTolerancePct : 1.0;
-        DeclaredInputPowerW = m.DeclaredInputPowerW;
-        DeclaredSuctionPowerW = m.DeclaredSuctionPowerW;
-        DeclaredEfficiencyPct = m.DeclaredEfficiencyPct;
-        DeclaredVerificationTolerancePct = m.DeclaredVerificationTolerancePct > 0
-            ? m.DeclaredVerificationTolerancePct
-            : 10.0;
         IsBatteryProduct = m.IsBatteryProduct;
         RatedVoltageMin = m.RatedVoltageMin;
         RatedVoltageMax = m.RatedVoltageMax;
-        DeclaredValuesParticipateInJudgement = m.DeclaredValuesParticipateInJudgement;
 
         // 环境数据要求（v3.7）：老配方零值/非法范围回退到历史默认范围。
         EnvironmentRequirementIndex = (int)m.EnvironmentRequirementMode;
@@ -847,6 +842,9 @@ public partial class ModelSettingsViewModel : ObservableObject
     {
         ModelName = ModelName.Trim(),
         LineNum = LineNum,
+        MotorModel = MotorModel?.Trim() ?? string.Empty,
+        ProductName = ProductName?.Trim() ?? string.Empty,
+        ProductModel = ProductModel?.Trim() ?? string.Empty,
         OpenPowerLo = OpenPowerLo,
         OpenPowerHi = OpenPowerHi,
         P2Lo = P2Lo,
@@ -877,14 +875,9 @@ public partial class ModelSettingsViewModel : ObservableObject
         RatedFrequencyHz = RatedFrequencyHz,
         VoltageTolerancePct = VoltageTolerancePct,
         CurrentLimitA = CurrentLimitA,
-        DeclaredInputPowerW = DeclaredInputPowerW,
-        DeclaredSuctionPowerW = DeclaredSuctionPowerW,
-        DeclaredEfficiencyPct = DeclaredEfficiencyPct,
-        DeclaredVerificationTolerancePct = DeclaredVerificationTolerancePct,
         IsBatteryProduct = IsBatteryProduct,
         RatedVoltageMin = RatedVoltageMin,
         RatedVoltageMax = RatedVoltageMax,
-        DeclaredValuesParticipateInJudgement = DeclaredValuesParticipateInJudgement,
         EnvironmentRequirementMode = EnvironmentRequirementValue,
         MeasurementOnlyMode = MeasurementOnlyMode,
         EnvTempMinC = EnvTempMinC,

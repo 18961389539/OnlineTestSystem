@@ -26,6 +26,27 @@ public class TestReportDataBuilderTests
         => SpecSnapshot.From(Model(), new CalibrationProfile(), new EnvironmentReading(20, 60, 101.3)).ToJson();
 
     [Fact]
+    public void Build_CarriesReportParametersFromRecord()
+    {
+        var record = new TestRecord
+        {
+            RecId = "R-PARAM",
+            ModelName = "REPORT-M",
+            MotorModel = "MM-220",
+            ProductName = "Vacuum Cleaner",
+            ProductModel = "VC-100",
+            SpecSnapshotJson = SnapshotJson()
+        };
+
+        var data = new TestReportDataBuilder().Build(record, ReportTexts.Default);
+
+        Assert.Equal("MM-220", data.MotorModel);
+        Assert.Equal("Vacuum Cleaner", data.ProductName);
+        Assert.Equal("VC-100", data.ProductModel);
+        Assert.True(data.HasReportParameters);
+    }
+
+    [Fact]
     public void BuildMeasuredItems_IncludesDerivedOpenAndClosedValues()
     {
         var record = new TestRecord

@@ -151,7 +151,10 @@ public sealed class ProfessionalReportService
                 string.IsNullOrWhiteSpace(record.OperatorDisplayName)
                     ? record.OperatorUserName
                     : record.OperatorDisplayName,
-                BuildNgSummary(record, texts)))
+                BuildNgSummary(record, texts),
+                record.MotorModel,
+                record.ProductName,
+                record.ProductModel))
             .ToList();
 
         var stepResults = primary == null
@@ -179,7 +182,7 @@ public sealed class ProfessionalReportService
             : null;
 
         string reportNo = await NextReportNoAsync(profile.ReportNoPrefix, DateTime.Now, ct);
-        string result = DetermineOverallResult(request.TemplateKind, records, stepResults, declaredRows: legacy?.DeclaredRows, calibration);
+        string result = DetermineOverallResult(request.TemplateKind, records, stepResults, calibration);
         string templateVersion = string.IsNullOrWhiteSpace(profile.TemplateVersion)
             ? ReportTemplateCatalog.VersionOf(request.TemplateKind)
             : profile.TemplateVersion;
@@ -201,7 +204,6 @@ public sealed class ProfessionalReportService
             Products: products,
             StepResults: stepResults,
             SamplePoints: samplePoints,
-            DeclaredRows: legacy?.DeclaredRows ?? Array.Empty<ReportDeclaredRow>(),
             NgReasons: ngReasons,
             OverallResult: result,
             Environment: environment,
@@ -644,7 +646,10 @@ public sealed class ProfessionalReportService
                 .Select(x => new ReportProductRow(
                     x.Sn, x.ModelName, x.LineNum, x.AddTime, x.TestValue,
                     string.IsNullOrWhiteSpace(x.OperatorDisplayName) ? x.OperatorUserName : x.OperatorDisplayName,
-                    string.IsNullOrWhiteSpace(x.ReasonCode) ? string.Empty : x.ReasonCode))
+                    string.IsNullOrWhiteSpace(x.ReasonCode) ? string.Empty : x.ReasonCode,
+                    x.MotorModel,
+                    x.ProductName,
+                    x.ProductModel))
                 .ToList());
     }
 
@@ -703,7 +708,6 @@ public sealed class ProfessionalReportService
         ReportTemplateKind kind,
         IReadOnlyList<TestRecord> records,
         IReadOnlyList<ReportStepResult> steps,
-        IReadOnlyList<ReportDeclaredRow>? declaredRows,
         CalibrationProfile calibration)
     {
         if (kind == ReportTemplateKind.Calibration)
@@ -716,8 +720,7 @@ public sealed class ProfessionalReportService
         bool recordsOk = records.Count > 0 && records.All(x =>
             string.Equals(x.TestValue, "OK", StringComparison.OrdinalIgnoreCase));
         bool stepsOk = steps.All(x => x.Status != ReportItemStatus.Fail);
-        bool declaredOk = declaredRows == null || declaredRows.All(x => x.Passed);
-        return recordsOk && stepsOk && declaredOk ? "OK" : "NG";
+        return recordsOk && stepsOk ? "OK" : "NG";
     }
 
     private static string ResolveOperatorName(TestRecord? record, string generatedBy)

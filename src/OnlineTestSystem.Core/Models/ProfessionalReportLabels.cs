@@ -54,6 +54,9 @@ public sealed class ProfessionalReportLabels
 
     public string Instrument { get; init; } = "Instrument";
     public string Model { get; init; } = "Model";
+    public string MotorModel { get; init; } = "Motor model";
+    public string ProductName { get; init; } = "Product name";
+    public string ProductModel { get; init; } = "Product model";
     public string SerialNumber { get; init; } = "Serial No.";
     public string CertificateNo { get; init; } = "Certificate No.";
     public string ValidUntil { get; init; } = "Valid until";
@@ -130,7 +133,6 @@ public sealed class ProfessionalReportLabels
     public string ReasonOutOfLowerLimit { get; init; } = "Below lower limit";
     public string ReasonMissingMeasurement { get; init; } = "Missing measurement";
     public string ReasonEquipmentFault { get; init; } = "Equipment fault";
-    public string ReasonDeclaredValueExceeded { get; init; } = "Declared value exceeded";
     public string ReasonInvalidData { get; init; } = "Invalid data";
     public string ReasonSkipped { get; init; } = "Not judged";
     public string ReasonManualReject { get; init; } = "Manual reject";
@@ -169,7 +171,6 @@ public sealed class ProfessionalReportLabels
         ReportReasonCodes.OutOfLowerLimit => ReasonOutOfLowerLimit,
         ReportReasonCodes.MissingMeasurement => ReasonMissingMeasurement,
         ReportReasonCodes.EquipmentFault => ReasonEquipmentFault,
-        ReportReasonCodes.DeclaredValueExceeded => ReasonDeclaredValueExceeded,
         ReportReasonCodes.InvalidData => ReasonInvalidData,
         ReportReasonCodes.Skipped => ReasonSkipped,
         ReportReasonCodes.ManualReject => ReasonManualReject,

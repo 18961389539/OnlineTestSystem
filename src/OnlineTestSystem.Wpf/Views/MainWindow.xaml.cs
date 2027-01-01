@@ -106,6 +106,7 @@ public partial class MainWindow : Window
         _lifetime = views.Lifetime;
         InitializeComponent();
         DataContext = vm;
+        InitializeMeasurementLayout();
         _lastObservedWindowState = WindowState;
 
         // 切页慢于 160ms 才显示等待遮罩：快速切页不闪，慢切页（首次构页/暂停监控/重连硬件）有明确反馈。
@@ -458,47 +459,6 @@ public partial class MainWindow : Window
     private void OnTroubleshootHardwareClick(object sender, RoutedEventArgs e)
     {
         HelpWindow.ShowOrActivate(this, HelpWindow.TroubleshootingPageIndex);
-    }
-
-    private void OnQuickSwitchModelClick(object sender, RoutedEventArgs e)
-        => AsyncHandler.Run(async () =>
-        {
-            if (!_vm.CanSwitchPage) return;
-            await _vm.LoadQuickSwitchModelsAsync();
-            QuickModelPopup.IsOpen = true;
-        }, Loc.T("QuickSwitchModelTitle", "Quick-switch model"));
-
-    private void OnQuickModelItemClick(object sender, RoutedEventArgs e)
-    {
-        QuickModelPopup.IsOpen = false;
-        if (sender is not Button { Tag: VacuumModelSetting model }) return;
-        AsyncHandler.Run(() => QuickActivateModelAsync(model), Loc.T("ActActivateRecipe", "Activating recipe"));
-    }
-
-    private async Task QuickActivateModelAsync(VacuumModelSetting model)
-    {
-        if (!_vm.CanSwitchPage) return;
-        if (string.Equals(_vm.ActiveModel.ModelName, model.ModelName, StringComparison.OrdinalIgnoreCase))
-            return;
-
-        var confirm = UiNotifier.ShowDialog(
-            this,
-            Loc.F(
-                "MsgConfirmActivateModel",
-                "Activate recipe '{0}' for production? New tests will use this recipe.",
-                model.ModelName),
-            Loc.T("TitleConfirm", "Confirm"),
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question,
-            MessageBoxResult.No);
-        if (confirm != MessageBoxResult.Yes) return;
-
-        if (await _vm.QuickActivateModelAsync(model))
-        {
-            if (_modelSettingsVm is { IsDirty: false })
-                await _modelSettingsVm.LoadAsync();
-            UiNotifier.Success(Loc.F("MsgModelSelected", "Selected active model: {0}", model.ModelName));
-        }
     }
 
     private void ShowShortcutsDialog()

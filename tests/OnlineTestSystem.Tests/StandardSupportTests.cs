@@ -137,7 +137,6 @@ public class StandardSupportTests
             RatedVoltageMax = 240,
             RotateVol = 220,
             IsBatteryProduct = true,
-            DeclaredValuesParticipateInJudgement = true,
             PowerSupplyType = PowerSupplyType.Ac
         };
         var target = new VacuumModelSetting();
@@ -148,11 +147,10 @@ public class StandardSupportTests
         Assert.Equal(220, target.RatedVoltageMin);
         Assert.Equal(240, target.RatedVoltageMax);
         Assert.Equal(230, target.RotateVol);
-        Assert.True(target.DeclaredValuesParticipateInJudgement);
     }
 
     [Fact]
-    public void SpecSnapshot_FreezesBatteryVoltageRangeAndDeclaredJudgement()
+    public void SpecSnapshot_FreezesBatteryVoltageRange()
     {
         var model = new VacuumModelSetting
         {
@@ -160,9 +158,7 @@ public class StandardSupportTests
             RotateVol = 220,
             RatedVoltageMin = 220,
             RatedVoltageMax = 240,
-            IsBatteryProduct = true,
-            DeclaredInputPowerW = 650,
-            DeclaredValuesParticipateInJudgement = true
+            IsBatteryProduct = true
         };
         var snap = SpecSnapshot.From(model, new CalibrationProfile(), new EnvironmentReading(20, 60, 101.3));
 
@@ -170,7 +166,6 @@ public class StandardSupportTests
         Assert.Equal(220, snap.RatedVoltageMin);
         Assert.Equal(240, snap.RatedVoltageMax);
         Assert.Equal(230, snap.TestVoltage);
-        Assert.True(snap.DeclaredValuesParticipateInJudgement);
     }
 
     [Fact]
@@ -508,37 +503,7 @@ public class StandardSupportTests
     }
 
     [Fact]
-    public async Task Engine_DeclaredValuesParticipateInJudgement_MarksNgWhenOutOfTolerance()
-    {
-        var (record, spec) = await RunDeclaredJudgementAsync(participate: true);
-
-        Assert.NotNull(record);
-        Assert.Equal("NG", record!.TestValue);
-        Assert.True(spec!.DeclaredValuesParticipateInJudgement);
-
-        var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
-        Assert.True(report.DeclaredInJudgement);
-        Assert.False(report.DeclaredWithinTolerance);
-        Assert.Contains(report.NgItems, x => x.Contains("Input power"));
-    }
-
-    [Fact]
-    public async Task Engine_DeclaredValues_ReportOnlyWhenSwitchOff()
-    {
-        var (record, spec) = await RunDeclaredJudgementAsync(participate: false);
-
-        Assert.NotNull(record);
-        Assert.Equal("OK", record!.TestValue);
-        Assert.False(spec!.DeclaredValuesParticipateInJudgement);
-
-        var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
-        Assert.False(report.DeclaredInJudgement);
-        Assert.False(report.DeclaredWithinTolerance);
-        Assert.Empty(report.NgItems);
-    }
-
-    [Fact]
-    public void Report_ShowsBatteryVoltageRangeAndDeclaredJudgement()
+    public void Report_ShowsBatteryVoltageRangeAndSupply()
     {
         var model = new VacuumModelSetting
         {
@@ -546,10 +511,7 @@ public class StandardSupportTests
             RotateVol = 220,
             RatedVoltageMin = 220,
             RatedVoltageMax = 240,
-            IsBatteryProduct = true,
-            DeclaredInputPowerW = 500,
-            DeclaredVerificationTolerancePct = 10,
-            DeclaredValuesParticipateInJudgement = true
+            IsBatteryProduct = true
         };
         var snap = SpecSnapshot.From(model, new CalibrationProfile(), new EnvironmentReading(20, 60, 101.3));
         snap.Supply = new SupplySnapshot
@@ -567,7 +529,7 @@ public class StandardSupportTests
             Standard = "EU",
             Unit = "L/s",
             TestOpenPower = 700,
-            TestValue = "NG",
+            TestValue = "OK",
             SpecSnapshotJson = snap.ToJson()
         };
 
@@ -576,48 +538,11 @@ public class StandardSupportTests
         Assert.Equal(220, report.RatedVoltageMin);
         Assert.Equal(240, report.RatedVoltageMax);
         Assert.Equal(230, report.TestVoltage);
-        Assert.True(report.DeclaredInJudgement);
         Assert.Contains("PSU battery substitute", report.SupplySummary);
-        Assert.Contains(report.NgItems, x => x.Contains("Input power"));
 
         var localized = new TestReportDataBuilder().Build(
             record, ReportTexts.Default with { SupplyBatterySubstitute = "PSU 替代电池" });
         Assert.Contains("PSU 替代电池", localized.SupplySummary);
-    }
-
-    [Fact]
-    public void Report_DeclaredValuesVerification_ComparesMeasuredAgainstDeclaredAndTolerance()
-    {
-        var model = new VacuumModelSetting
-        {
-            Standard = TestStandard.EU,
-            DeclaredInputPowerW = 650,
-            DeclaredSuctionPowerW = 400,
-            DeclaredEfficiencyPct = 30,
-            DeclaredVerificationTolerancePct = 10
-        };
-        var snap = SpecSnapshot.From(model, new CalibrationProfile(), new EnvironmentReading(20, 60, 101.3));
-        var record = new TestRecord
-        {
-            RecId = "R-DECL",
-            ModelName = "M-DECL",
-            Standard = "EU",
-            Unit = "L/s",
-            TestOpenPower = 700,
-            ExportP = 380,
-            ExportEta = "25",
-            TestValue = "OK",
-            SpecSnapshotJson = snap.ToJson()
-        };
-
-        var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
-
-        Assert.True(report.HasDeclaredValues);
-        Assert.Equal(3, report.DeclaredRows!.Count);
-        Assert.True(report.DeclaredRows.Single(r => r.Key == "DeclaredInputPower").Passed);   // 700 ≤ 715
-        Assert.True(report.DeclaredRows.Single(r => r.Key == "DeclaredSuctionPower").Passed); // 380 ≥ 360
-        Assert.False(report.DeclaredRows.Single(r => r.Key == "DeclaredEfficiency").Passed);  // 25 < 27
-        Assert.False(report.DeclaredWithinTolerance);
     }
 
     [Fact]
@@ -683,35 +608,6 @@ public class StandardSupportTests
         Assert.Contains("(超出容差)", outOfTolerance.SupplySummary);
     }
 
-    private static async Task<(TestRecord? Record, SpecSnapshot? Spec)> RunDeclaredJudgementAsync(bool participate)
-    {
-        await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true };
-        var model = BuildWideModel(
-            standard: TestStandard.EU,
-            voltage: 230,
-            frequency: 50,
-            flowUnit: FlowUnit.LiterPerSecond,
-            supplyType: PowerSupplyType.Ac);
-        // 实测全开输入功率远高于 10 W × 1.1，确保申报值核查必然超差
-        model.DeclaredInputPowerW = 10;
-        model.DeclaredVerificationTolerancePct = 10;
-        model.DeclaredValuesParticipateInJudgement = participate;
-
-        await hw.ApplySettingsAsync(settings, model.RotateVol);
-        hw.MockState.CleanerPoweredOn = true;
-
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
-        engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b(120));
-
-        var record = await engine.RunSingleTestSequenceAsync(
-            new ElectricReading(230, 3.45, 690, 50),
-            new EnvironmentReading(20, 60, 101.3),
-            CancellationToken.None);
-        var spec = record == null ? null : SpecSnapshot.TryParse(record.SpecSnapshotJson);
-        return (record, spec);
-    }
-
     [Fact]
     public async Task Migrations_ApplyFromScratch_AndPersistStandardAndSupplyColumns()
     {
@@ -737,12 +633,9 @@ public class StandardSupportTests
                     RotateVol = 120,
                     RatedFrequencyHz = 60,
                     VoltageTolerancePct = 1,
-                    DeclaredInputPowerW = 650,
-                    DeclaredVerificationTolerancePct = 8,
                     IsBatteryProduct = true,
                     RatedVoltageMin = 110,
-                    RatedVoltageMax = 130,
-                    DeclaredValuesParticipateInJudgement = true
+                    RatedVoltageMax = 130
                 });
                 await db.SaveChangesAsync();
             }
@@ -755,13 +648,10 @@ public class StandardSupportTests
                 Assert.Equal(FlowUnit.Cfm, loaded.FlowUnit);
                 Assert.Equal(60, loaded.RatedFrequencyHz);
                 Assert.Equal(1, loaded.VoltageTolerancePct);
-                Assert.Equal(650, loaded.DeclaredInputPowerW);
-                Assert.Equal(8, loaded.DeclaredVerificationTolerancePct);
                 Assert.True(loaded.IsBatteryProduct);
                 Assert.Equal(110, loaded.RatedVoltageMin);
                 Assert.Equal(130, loaded.RatedVoltageMax);
                 Assert.Equal(120, loaded.EffectiveTestVoltage);
-                Assert.True(loaded.DeclaredValuesParticipateInJudgement);
             }
         }
         finally

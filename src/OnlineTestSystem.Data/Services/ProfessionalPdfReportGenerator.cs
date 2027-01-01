@@ -435,15 +435,22 @@ public sealed class ProfessionalPdfReportGenerator
         if (data.Products.Count == 1)
         {
             var product = data.Products[0];
-            KeyValueTable(container, new (string, string)[]
+            var rows = new List<(string, string)>
             {
                 (labels.SerialNumber, product.Sn),
                 (labels.Model, product.ModelName),
-                (labels.LineCode, product.LineNum.ToString(CultureInfo.InvariantCulture)),
-                (labels.GeneratedAt, product.TestTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)),
-                (labels.AcceptanceResult, product.Result),
-                (labels.Operator, OrDash(product.OperatorName, labels))
-            });
+                (labels.LineCode, product.LineNum.ToString(CultureInfo.InvariantCulture))
+            };
+            if (!string.IsNullOrWhiteSpace(product.MotorModel))
+                rows.Add((labels.MotorModel, product.MotorModel));
+            if (!string.IsNullOrWhiteSpace(product.ProductName))
+                rows.Add((labels.ProductName, product.ProductName));
+            if (!string.IsNullOrWhiteSpace(product.ProductModel))
+                rows.Add((labels.ProductModel, product.ProductModel));
+            rows.Add((labels.GeneratedAt, product.TestTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)));
+            rows.Add((labels.AcceptanceResult, product.Result));
+            rows.Add((labels.Operator, OrDash(product.OperatorName, labels)));
+            KeyValueTable(container, rows);
             return;
         }
 

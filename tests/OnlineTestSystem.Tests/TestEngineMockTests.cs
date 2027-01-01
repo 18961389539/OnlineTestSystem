@@ -164,6 +164,9 @@ public class TestEngineMockTests
         var model = new VacuumModelSetting
         {
             ModelName = "TEST-MOCK",
+            MotorModel = "MM-MOCK",
+            ProductName = "MOCK PRODUCT",
+            ProductModel = "PM-MOCK",
             // 测试项开关与真空口径自 v2 起随配方走（TestEngine 从 _model 读取）
             EnableOpenTest = true,
             EnableEta1Test = true,
@@ -232,6 +235,10 @@ public class TestEngineMockTests
 
         Assert.NotNull(record);
         Assert.Equal("OK", record.TestValue);
+        // 报表参数随测试记录冻结（老程序 APRecHead 同名字段）
+        Assert.Equal("MM-MOCK", record.MotorModel);
+        Assert.Equal("MOCK PRODUCT", record.ProductName);
+        Assert.Equal("PM-MOCK", record.ProductModel);
         Assert.True(record.TestOpenPower > 0);
         Assert.True(record.TestQ > 0);
         Assert.True(record.TestP2 > 0);

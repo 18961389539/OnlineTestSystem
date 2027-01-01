@@ -555,7 +555,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _currentLanguageLabel = "EN";
     [ObservableProperty] private bool _isOnboardingVisible;
 
-    public ObservableCollection<VacuumModelSetting> QuickSwitchModels { get; } = new();
     public ObservableCollection<WorkflowStepItem> WorkflowSteps { get; } = new();
     public ObservableCollection<WaveformSample> WaveformSamples { get; } = new();
     private const int MaxWaveformPoints = 50;

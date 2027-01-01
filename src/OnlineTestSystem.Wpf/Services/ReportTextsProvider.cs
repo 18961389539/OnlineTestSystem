@@ -60,15 +60,6 @@ public static class ReportTextsProvider
         UnitAirWatt: Loc.T("RptUnitAirWatt", "AW"),
         Standard: Loc.T("RptStandard", "Standard"),
         Supply: Loc.T("RptSupply", "Test supply"),
-        DeclaredTitle: Loc.T("RptDeclaredTitle", "Declared value verification"),
-        DeclaredInputPower: Loc.T("RptDeclaredInputPower", "Input power"),
-        DeclaredSuctionPower: Loc.T("RptDeclaredSuctionPower", "Suction power"),
-        DeclaredEfficiency: Loc.T("RptDeclaredEfficiency", "Efficiency"),
-        DeclaredMeasured: Loc.T("RptDeclaredMeasured", "Measured"),
-        DeclaredValue: Loc.T("RptDeclaredValue", "Declared"),
-        DeclaredAllowed: Loc.T("RptDeclaredAllowed", "Allowed"),
-        DeclaredOk: Loc.T("RptDeclaredOk", "OK"),
-        DeclaredFail: Loc.T("RptDeclaredFail", "FAIL"),
         SupplyMaxVoltageDeviation: Loc.T("RptSupplyMaxVoltageDeviation", "max ΔV"),
         SupplyMaxFrequencyDeviation: Loc.T("RptSupplyMaxFrequencyDeviation", "max Δf"),
         SupplyWithinTolerance: Loc.T("RptSupplyWithinTolerance", "within tolerance"),
@@ -78,9 +69,6 @@ public static class ReportTextsProvider
         BatteryProductYes: Loc.T("RptYes", "Yes"),
         RatedVoltage: Loc.T("LblRatedVoltage", "Rated voltage"),
         SupplyBatterySubstitute: Loc.T("RptSupplyBatterySubstitute", "PSU battery substitute"),
-        DeclaredInJudgementNote: Loc.T(
-            "RptDeclaredInJudgementNote",
-            "Declared values are included in the OK/NG judgement."),
         EnvironmentData: Loc.T("RptEnvData", "Environment data"),
         EnvironmentFallbackUsed: Loc.T("RptEnvFallbackUsed", "DEFAULT VALUE USED IN CALCULATION"),
         EnvironmentRaw: Loc.T("RptEnvRaw", "Raw"),
@@ -105,7 +93,10 @@ public static class ReportTextsProvider
         VerdictMetricSteps: Loc.T("RptVerdictMetricSteps", "Steps"),
         VerdictMetricJudged: Loc.T("RptVerdictMetricJudged", "Judged"),
         VerdictMetricInvalid: Loc.T("RptVerdictMetricInvalid", "Invalid"),
-        VerdictMetricMissing: Loc.T("RptVerdictMetricMissing", "Missing"));
+        VerdictMetricMissing: Loc.T("RptVerdictMetricMissing", "Missing"),
+        MotorModel: Loc.T("LblMotorModel", "Motor model"),
+        ProductName: Loc.T("LblProductName", "Product name"),
+        ProductModel: Loc.T("LblProductModel", "Product model"));
 
     public static string SoftwareVersion
         => typeof(App).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";

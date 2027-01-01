@@ -999,6 +999,11 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasColumnType("TEXT")
                         .UseCollation("NOCASE");
 
+                    b.Property<string>("MotorModel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("NgItemMask")
                         .HasColumnType("INTEGER");
 
@@ -1010,6 +1015,16 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<string>("OperatorUserName")
                         .IsRequired()
                         .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProductModel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ReasonCode")
@@ -1516,21 +1531,6 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<double>("CurrentLimitA")
                         .HasColumnType("REAL");
 
-                    b.Property<double>("DeclaredEfficiencyPct")
-                        .HasColumnType("REAL");
-
-                    b.Property<double>("DeclaredInputPowerW")
-                        .HasColumnType("REAL");
-
-                    b.Property<double>("DeclaredSuctionPowerW")
-                        .HasColumnType("REAL");
-
-                    b.Property<bool>("DeclaredValuesParticipateInJudgement")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<double>("DeclaredVerificationTolerancePct")
-                        .HasColumnType("REAL");
-
                     b.Property<double>("EfficHi")
                         .HasColumnType("REAL");
 
@@ -1608,6 +1608,11 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("MotorModel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("NgTime")
                         .HasColumnType("INTEGER");
 
@@ -1652,6 +1657,16 @@ namespace OnlineTestSystem.Data.Migrations
 
                     b.Property<int>("PowerSupplyType")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("ProductModel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
 
                     b.Property<double>("QHi")
                         .HasColumnType("REAL");

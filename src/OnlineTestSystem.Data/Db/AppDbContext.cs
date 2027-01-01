@@ -43,6 +43,9 @@ public sealed class AppDbContext : DbContext
             e.ToTable("vacuumset");
             e.HasKey(x => x.Id);
             e.Property(x => x.ModelName).HasMaxLength(50).IsRequired();
+            e.Property(x => x.MotorModel).HasMaxLength(100);
+            e.Property(x => x.ProductName).HasMaxLength(100);
+            e.Property(x => x.ProductModel).HasMaxLength(100);
             e.Property(x => x.CalibrationProfileKey).HasMaxLength(20);
             e.HasIndex(x => x.ModelName).IsUnique();
             // 分步限值随配方级联删除：删机型时残留的孤儿行会被历史报告误读成「有效限值」
@@ -71,6 +74,10 @@ public sealed class AppDbContext : DbContext
             // 索引（也按打开列 collation）才能真正被使用；不再在查询里包 EF.Functions.Collate。
             e.Property(x => x.Sn).HasMaxLength(45).UseCollation("NOCASE");
             e.Property(x => x.ModelName).HasMaxLength(50).UseCollation("NOCASE");
+            // 报表参数随记录冻结（老程序 APRecHead.MotorModel / ProductName / ProductModel）
+            e.Property(x => x.MotorModel).HasMaxLength(100);
+            e.Property(x => x.ProductName).HasMaxLength(100);
+            e.Property(x => x.ProductModel).HasMaxLength(100);
             e.Property(x => x.TestValue).HasMaxLength(10).UseCollation("NOCASE");
             e.Property(x => x.ExportEta).HasMaxLength(45);
             e.Property(x => x.Unit).HasMaxLength(45);

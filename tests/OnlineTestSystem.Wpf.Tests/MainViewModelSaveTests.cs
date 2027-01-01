@@ -1280,49 +1280,6 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
         });
 
     [Fact]
-    public Task QuickSwitchModel_LoadsSavedRecipesAndActivatesSelected()
-        => ui.RunAsync(async () =>
-        {
-            using var connection = new SqliteConnection("Data Source=:memory:");
-            await connection.OpenAsync();
-            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
-            await using (var db = factory.CreateDbContext())
-            {
-                await DatabaseInitializer.InitializeAsync(db);
-                var rt = await db.RuntimeSettings.SingleAsync();
-                rt.UseMockHardware = true;
-                await db.SaveChangesAsync();
-            }
-
-            var repo = new OnlineTestRepository(factory);
-            await using var hw = new HardwareManager();
-            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
-            var vm = new MainViewModel(repo, hw, engine);
-            await vm.InitializeAsync();
-
-            try
-            {
-                await vm.LoadQuickSwitchModelsAsync();
-                Assert.True(vm.QuickSwitchModels.Count >= 2);
-                var target = vm.QuickSwitchModels.First(m =>
-                    !string.Equals(m.ModelName, vm.ActiveModel.ModelName, StringComparison.OrdinalIgnoreCase));
-
-                // 测试进行中不允许切换
-                vm.IsTesting = true;
-                Assert.False(await vm.QuickActivateModelAsync(target));
-
-                vm.IsTesting = false;
-                Assert.True(await vm.QuickActivateModelAsync(target));
-                Assert.Equal(target.ModelName, vm.ActiveModel.ModelName);
-                Assert.Equal(target.ModelName, vm.ModelNameText);
-            }
-            finally
-            {
-                await engine.StopMonitorAsync();
-            }
-        });
-
-    [Fact]
     public Task HelpWindow_SelectsExtraDocsAndButtonsDoNotOverlap()
         => ui.RunAsync(() =>
         {

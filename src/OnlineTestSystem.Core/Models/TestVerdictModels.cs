@@ -7,7 +7,7 @@ namespace OnlineTestSystem.Core.Models;
 /// <item><see cref="Passed"/>：计划步骤全部完成、配置判定项全部产生且均为 OK。</item>
 /// <item><see cref="Failed"/>：判定项产生且至少一项 NG。</item>
 /// <item><see cref="Invalid"/>：存在 NaN / Infinity 或不可用测量值。</item>
-/// <item><see cref="Incomplete"/>：计划步骤/判定项未完成，包括申报值所需步骤未执行。</item>
+/// <item><see cref="Incomplete"/>：计划步骤/判定项未完成。</item>
 /// <item><see cref="EquipmentError"/>：设备读取/动作失败导致无法形成有效测量。</item>
 /// </list>
 /// </summary>
@@ -31,7 +31,6 @@ public static class TestVerdictReasonCodes
     public const string InvalidMeasurement = "VerdictInvalidMeasurement";
     public const string MissingJudgement = "VerdictMissingJudgement";
     public const string PlannedStepsIncomplete = "VerdictPlannedStepsIncomplete";
-    public const string DeclaredStepNotExecuted = "VerdictDeclaredStepNotExecuted";
     public const string EquipmentError = "VerdictEquipmentError";
 }
 
@@ -58,8 +57,6 @@ public sealed record TestVerdictInput(
     int InvalidMeasurementCount,
     int MissingJudgementCount,
     bool HasAnyFailure,
-    bool DeclaredValuesParticipateInJudgement,
-    bool DeclaredMeasurementStepsExecuted,
     bool HasEquipmentError = false);
 
 /// <summary>判定器输出：终态 + 原因码 + 覆盖度统计。</summary>
@@ -97,9 +94,6 @@ public static class TestVerdictEvaluator
 
         if (stats.HasStepShortfall)
             return Result(TestVerdict.Incomplete, TestVerdictReasonCodes.PlannedStepsIncomplete, stats);
-
-        if (input.DeclaredValuesParticipateInJudgement && !input.DeclaredMeasurementStepsExecuted)
-            return Result(TestVerdict.Incomplete, TestVerdictReasonCodes.DeclaredStepNotExecuted, stats);
 
         if (stats.HasInvalidMeasurement)
             return Result(TestVerdict.Invalid, TestVerdictReasonCodes.InvalidMeasurement, stats);
@@ -159,24 +153,6 @@ public static class TestVerdictEvaluator
     /// <summary>无效测量项数量：NaN / Infinity 一律不得视为合格。</summary>
     public static int CountInvalidMeasurements(IEnumerable<StepJudgement> judgements)
         => judgements.Count(j => !double.IsFinite(j.Value));
-
-    /// <summary>
-    /// 申报值参与判定时的测量步骤前置条件：输入功率依赖全开步骤，
-    /// 吸入功率/吸入效率依赖至少一个效率步骤。对应步骤没有执行时不得判合格。
-    /// </summary>
-    public static bool DeclaredMeasurementStepsExecuted(
-        VacuumModelSetting model,
-        IReadOnlyCollection<string> executedSteps)
-    {
-        ArgumentNullException.ThrowIfNull(model);
-        ArgumentNullException.ThrowIfNull(executedSteps);
-
-        bool needsOpen = model.DeclaredInputPowerW > 0;
-        bool needsEfficiency = model.DeclaredSuctionPowerW > 0 || model.DeclaredEfficiencyPct > 0;
-        bool hasOpen = executedSteps.Contains(TestSteps.Open, StringComparer.OrdinalIgnoreCase);
-        bool hasEfficiency = executedSteps.Any(step => TestSteps.IsEfficiency(step));
-        return (!needsOpen || hasOpen) && (!needsEfficiency || hasEfficiency);
-    }
 
     private static TestVerdictResult Result(
         TestVerdict verdict, string reasonCode, TestVerdictStatistics statistics)

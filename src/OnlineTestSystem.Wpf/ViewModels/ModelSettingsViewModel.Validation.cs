@@ -83,41 +83,6 @@ public partial class ModelSettingsViewModel
                 SectionKeys.ModelBasic, field: nameof(CurrentLimitA));
         }
 
-        if (!double.IsFinite(DeclaredInputPowerW) || DeclaredInputPowerW < 0
-            || !double.IsFinite(DeclaredSuctionPowerW) || DeclaredSuctionPowerW < 0
-            || !double.IsFinite(DeclaredEfficiencyPct) || DeclaredEfficiencyPct < 0)
-        {
-            Add(issues, Loc.T("ValDeclaredValues", "Declared values must not be negative."),
-                SectionKeys.ModelBasic, field: nameof(DeclaredInputPowerW));
-        }
-
-        if (!double.IsFinite(DeclaredVerificationTolerancePct)
-            || DeclaredVerificationTolerancePct <= 0 || DeclaredVerificationTolerancePct > 100)
-        {
-            Add(issues, Loc.T("ValDeclaredTolerance", "Declared verification tolerance must be greater than 0 and at most 100 %."),
-                SectionKeys.ModelBasic, field: nameof(DeclaredVerificationTolerancePct));
-        }
-
-        // 终态前置条件（v3.8）：仅测量模式不能与申报值判定并存。
-        if (MeasurementOnlyMode && DeclaredValuesParticipateInJudgement)
-        {
-            Add(issues, Loc.T("ValMeasurementOnlyDeclared",
-                    "Measurement-only mode cannot participate in declared-value judgement."),
-                SectionKeys.ModelBasic, field: nameof(MeasurementOnlyMode));
-        }
-        if (DeclaredValuesParticipateInJudgement)
-        {
-            if (DeclaredInputPowerW > 0 && !EnableOpenTest)
-                Add(issues, Loc.T("ValDeclaredNeedsOpen",
-                        "Declared input power verification requires the Open step."),
-                    SectionKeys.ModelSteps, TestSteps.Open, field: "IsEnabled");
-            if ((DeclaredSuctionPowerW > 0 || DeclaredEfficiencyPct > 0)
-                && !(EnableEta1Test || EnableEta2Test || EnableEta3Test))
-                Add(issues, Loc.T("ValDeclaredNeedsEfficiency",
-                        "Declared suction power/efficiency verification requires an efficiency step."),
-                    SectionKeys.ModelSteps, TestSteps.Eta1, field: "IsEnabled");
-        }
-
         // 环境允许范围（v3.7）：非法范围会让引擎无法判断「实际超限」还是「传感器故障」。
         if (!double.IsFinite(EnvTempMinC) || !double.IsFinite(EnvTempMaxC)
             || EnvTempMinC >= EnvTempMaxC

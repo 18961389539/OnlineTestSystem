@@ -18,11 +18,9 @@ public class TestVerdictTests
         int invalid = 0,
         int missing = 0,
         bool failed = false,
-        bool declared = false,
-        bool declaredSteps = true,
         bool equipment = false) => new(
         planned, completed, required, actual, invalid, missing,
-        failed, declared, declaredSteps, equipment);
+        failed, equipment);
 
     [Fact]
     public void AllJudgedItemsOff_IsMeasurementOnly_NotPassed()
@@ -59,15 +57,6 @@ public class TestVerdictTests
 
         Assert.Equal(TestVerdict.Incomplete, result.Verdict);
         Assert.Equal(TestVerdictReasonCodes.MissingJudgement, result.ReasonCode);
-    }
-
-    [Fact]
-    public void DeclaredValuesWithoutRequiredStep_IsIncomplete()
-    {
-        var result = TestVerdictEvaluator.Evaluate(Input(declared: true, declaredSteps: false));
-
-        Assert.Equal(TestVerdict.Incomplete, result.Verdict);
-        Assert.Equal(TestVerdictReasonCodes.DeclaredStepNotExecuted, result.ReasonCode);
     }
 
     [Fact]
@@ -201,43 +190,6 @@ public class TestVerdictTests
         Assert.Equal(snapshot!.PlannedStepCount, snapshot.CompletedStepCount);
         Assert.Equal(snapshot.RequiredJudgementCount, snapshot.ActualJudgementCount);
     }
-
-    [Fact]
-    public void Validator_RejectsDeclaredValuesWithoutRequiredStep()
-    {
-        var model = new VacuumModelSetting
-        {
-            ModelName = "VERDICT-DECL",
-            DeclaredValuesParticipateInJudgement = true,
-            DeclaredInputPowerW = 500,
-            EnableOpenTest = false,
-            EnableVacTest = true
-        };
-
-        var ex = Assert.Throws<TestConfigurationException>(() => TestConfigurationValidator.Validate(
-            model, new AppRuntimeSettings(), new CalibrationProfile(), new CalibrationProfile()));
-
-        Assert.Equal(ConfigErrorCodes.InvalidField, ex.Code);
-    }
-
-    [Fact]
-    public void Validator_RejectsMeasurementOnlyWithDeclaredJudgement()
-    {
-        var model = new VacuumModelSetting
-        {
-            ModelName = "VERDICT-MIXED",
-            MeasurementOnlyMode = true,
-            DeclaredValuesParticipateInJudgement = true,
-            EnableOpenTest = true,
-            EnableVacTest = true
-        };
-
-        var ex = Assert.Throws<TestConfigurationException>(() => TestConfigurationValidator.Validate(
-            model, new AppRuntimeSettings(), new CalibrationProfile(), new CalibrationProfile()));
-
-        Assert.Equal(ConfigErrorCodes.InvalidField, ex.Code);
-    }
-
 
     [Fact]
     public void Report_ShowsMeasurementOnlyVerdictAndCoverage()

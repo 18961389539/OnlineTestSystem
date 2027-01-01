@@ -8,7 +8,7 @@ namespace OnlineTestSystem.Wpf.Controls;
 
 /// <summary>
 /// 测量项行：左侧名称、中间实测值与判定 + 公差标尺、右侧上下限。
-/// 通过依赖属性绑定，主界面六行测量项共享同一套布局与判定配色。
+/// 通过依赖属性绑定，支持舒适行与紧凑行两套模板，由中栏自适应布局统一切换。
 /// </summary>
 public partial class MeasurementRow : UserControl, IThemeAware
 {
@@ -29,6 +29,10 @@ public partial class MeasurementRow : UserControl, IThemeAware
     public static readonly DependencyProperty LowerProperty = DependencyProperty.Register(
         nameof(Lower), typeof(string), typeof(MeasurementRow),
         new PropertyMetadata(string.Empty, OnGaugeInputChanged));
+
+    public static readonly DependencyProperty IsCompactProperty = DependencyProperty.Register(
+        nameof(IsCompact), typeof(bool), typeof(MeasurementRow),
+        new PropertyMetadata(false, OnGaugeInputChanged));
 
     public double MarkerFraction { get; private set; } = -1;
     public bool IsNearLimit { get; private set; }
@@ -69,6 +73,13 @@ public partial class MeasurementRow : UserControl, IThemeAware
         set => SetValue(LowerProperty, value);
     }
 
+    /// <summary>项数较多、视口放不下时为 true，切换为紧凑行模板。</summary>
+    public bool IsCompact
+    {
+        get => (bool)GetValue(IsCompactProperty);
+        set => SetValue(IsCompactProperty, value);
+    }
+
     private static void OnGaugeInputChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is MeasurementRow row) row.UpdateGauge();
@@ -89,6 +100,7 @@ public partial class MeasurementRow : UserControl, IThemeAware
             MarkerFraction = -1;
             IsNearLimit = false;
             MarkerDot.Visibility = Visibility.Collapsed;
+            CompactMarkerDot.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -104,19 +116,27 @@ public partial class MeasurementRow : UserControl, IThemeAware
         MarkerFraction = fraction;
         IsNearLimit = field.Status == JudgementStatus.Ok && (ratio <= 0.10 || ratio >= 0.90);
 
-        MarkerDot.Fill = field.Status == JudgementStatus.Ng
+        var markerBrush = field.Status == JudgementStatus.Ng
             ? ThemeBrush.Get("Brush.Fail", 0xFFD55E00)
             : IsNearLimit
                 ? ThemeBrush.Get("Brush.WarningStrong", 0xFF9A5B0B)
                 : ThemeBrush.Get("Brush.Pass", 0xFF0072B2);
+        MarkerDot.Fill = markerBrush;
+        CompactMarkerDot.Fill = markerBrush;
 
-        double width = GaugeHost.ActualWidth;
+        PlaceMarker(GaugeHost, MarkerDot, MarkerDot.Width, fraction);
+        PlaceMarker(CompactGaugeHost, CompactMarkerDot, CompactMarkerDot.Width, fraction);
+    }
+
+    private static void PlaceMarker(FrameworkElement host, System.Windows.Shapes.Ellipse dot, double dotSize, double fraction)
+    {
+        double width = host.ActualWidth;
         if (width > 8)
         {
-            double left = Math.Clamp(fraction * width - MarkerDot.Width / 2.0, 0, Math.Max(0, width - MarkerDot.Width));
-            Canvas.SetLeft(MarkerDot, left);
+            double left = Math.Clamp(fraction * width - dotSize / 2.0, 0, Math.Max(0, width - dotSize));
+            Canvas.SetLeft(dot, left);
         }
-        MarkerDot.Visibility = Visibility.Visible;
+        dot.Visibility = Visibility.Visible;
     }
 
     private static bool TryParseNumber(string? text, out double value)

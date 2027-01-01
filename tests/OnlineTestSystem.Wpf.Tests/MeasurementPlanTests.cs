@@ -17,7 +17,8 @@ using OnlineTestSystem.Wpf.Views;
 namespace OnlineTestSystem.Wpf.Tests;
 
 /// <summary>
-/// 中栏测量区由当前配方驱动：只显示配方实际判定的「步骤 × 指标」，超过六项时在测量区内部滚动，
+/// 中栏测量区由当前配方驱动：只显示配方实际判定的「步骤 × 指标」，
+/// 视口足够时保持舒适单列，项数较多放不下时自动切换多列/紧凑行并尽量一屏显示全部项；
 /// 仅测量模式回退显示默认测量项并明确标注；总判定条仍固定在中栏底部，整页不滚动。
 /// </summary>
 [Collection(WpfCollection.Name)]
@@ -110,7 +111,7 @@ public class MeasurementPlanTests(WpfDispatcherFixture ui)
         });
 
     [Fact]
-    public Task RecipeWithMoreThanSixJudgedItems_ShowsAllRows_AndScrollsInsideMeasurementArea()
+    public Task RecipeWithManyJudgedItems_AdaptsLayoutToShowAllRowsWithoutPageScroll()
         => ui.RunAsync(async () =>
         {
             double originalScale = App.UiScale;
@@ -144,24 +145,237 @@ public class MeasurementPlanTests(WpfDispatcherFixture ui)
                     var rows = Descendants<MeasurementRow>(content).ToArray();
                     Assert.Equal(25, rows.Length);
 
+                    // 自适应布局：25 项自动切换为紧凑多列，目标工作区内整屏显示，不再需要翻页滚动。
+                    Assert.All(vm.MeasurementGroups, g => Assert.True(g.Columns >= 2,
+                        $"group {g.Step} should use multiple columns, got {g.Columns}"));
+                    Assert.All(vm.MeasurementGroups.SelectMany(g => g.Items),
+                        item => Assert.True(item.IsCompact, $"{item.Step}/{item.ItemKey} should be compact"));
+
                     var measurementScroll = Require<ScrollViewer>(window, "MeasurementScrollViewer");
-                    Assert.True(measurementScroll.ScrollableHeight > 0.5,
-                        "25 rows must scroll inside the measurement area");
+                    Assert.True(measurementScroll.ScrollableHeight <= 0.5,
+                        $"adaptive layout should fit 25 rows without scroll, scrollable={measurementScroll.ScrollableHeight:0.0}, " +
+                        $"viewport={measurementScroll.ViewportHeight:0.0}, columns={vm.MeasurementGroups[0].Columns}");
+                    Assert.True(measurementScroll.ScrollableWidth <= 0.5,
+                        $"adaptive layout should not overflow horizontally, scrollable={measurementScroll.ScrollableWidth:0.0}");
                     AssertFullyVisible(content, Require<FrameworkElement>(window, "VerdictBar"), "VerdictBar");
                     var pageScroll = (ScrollViewer)window.FindName("MainContentScrollViewer");
                     Assert.True(pageScroll.ScrollableHeight <= 0.5,
                         $"page must not scroll with 25 rows, scrollable={pageScroll.ScrollableHeight:0.0}");
 
-                    // 滚动到末尾后最后一行必须可达，判定条仍然固定可见。
-                    measurementScroll.ScrollToEnd();
+                    // 所有行（含最后一组最后一行）都必须在测量区视口内完整可见。
+                    foreach (var row in rows)
+                    {
+                        var rowBounds = row.TransformToAncestor(measurementScroll)
+                            .TransformBounds(new Rect(row.RenderSize));
+                        Assert.True(rowBounds.Top >= -0.5 && rowBounds.Bottom <= measurementScroll.ViewportHeight + 0.5,
+                            $"row {row.Label} clipped vertically: top={rowBounds.Top:0.0}, bottom={rowBounds.Bottom:0.0}, " +
+                            $"viewport={measurementScroll.ViewportHeight:0.0}");
+                        Assert.True(rowBounds.Left >= -0.5 && rowBounds.Right <= measurementScroll.ViewportWidth + 0.5,
+                            $"row {row.Label} clipped horizontally: left={rowBounds.Left:0.0}, right={rowBounds.Right:0.0}, " +
+                            $"viewport={measurementScroll.ViewportWidth:0.0}");
+                    }
+                }
+            }
+            finally
+            {
+                App.ApplyUiScale(originalScale, persist: false);
+            }
+        });
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1.1)]
+    public Task FifteenItems_AtTargetWorkArea_AdaptToMultipleColumnsWithoutScroll(double uiScale)
+        => ui.RunAsync(async () =>
+        {
+            double originalScale = App.UiScale;
+            try
+            {
+                App.ApplyUiScale(uiScale, persist: false);
+                var model = CreateFifteenItemModel();
+                Assert.Equal(15, TestPlan.Build(model).Steps.Sum(s => s.JudgeItems.Count));
+
+                var (window, vm, services) = CreateWindow(model);
+                using (services)
+                {
+                    var content = (FrameworkElement)window.Content;
+                    await LayoutAsync(content, WorkAreaWidth - MaxWindowChromeMargin * 2,
+                        WorkAreaHeight - MaxWindowChromeMargin * 2);
+
+                    Assert.Equal(15, vm.MeasurementItemCount);
+                    Assert.Equal(3, vm.MeasurementGroups.Count);
+                    Assert.Equal(15, Descendants<MeasurementRow>(content).Count());
+
+                    // 15 项在工位目标分辨率下自动多列展示，整屏可见无需翻页。
+                    Assert.All(vm.MeasurementGroups, g => Assert.True(g.Columns >= 2,
+                        $"group {g.Step} should use multiple columns at scale {uiScale}, got {g.Columns}"));
+                    var measurementScroll = Require<ScrollViewer>(window, "MeasurementScrollViewer");
+                    Assert.True(measurementScroll.ScrollableHeight <= 0.5,
+                        $"15 rows should fit without scroll at scale {uiScale}, scrollable={measurementScroll.ScrollableHeight:0.0}");
+                    AssertFullyVisible(content, Require<FrameworkElement>(window, "VerdictBar"), "VerdictBar");
+                    var pageScroll = (ScrollViewer)window.FindName("MainContentScrollViewer");
+                    Assert.True(pageScroll.ScrollableHeight <= 0.5,
+                        $"page must not scroll, scrollable={pageScroll.ScrollableHeight:0.0}");
+
+                    foreach (var row in Descendants<MeasurementRow>(content))
+                    {
+                        var rowBounds = row.TransformToAncestor(measurementScroll)
+                            .TransformBounds(new Rect(row.RenderSize));
+                        Assert.True(rowBounds.Top >= -0.5 && rowBounds.Bottom <= measurementScroll.ViewportHeight + 0.5,
+                            $"row {row.Label} clipped vertically at scale {uiScale}: top={rowBounds.Top:0.0}, " +
+                            $"bottom={rowBounds.Bottom:0.0}, viewport={measurementScroll.ViewportHeight:0.0}");
+                    }
+                }
+            }
+            finally
+            {
+                App.ApplyUiScale(originalScale, persist: false);
+            }
+        });
+
+    [Fact]
+    public Task FifteenItems_NarrowWindow_UsesCompactTwoColumnsWithoutScroll()
+        => ui.RunAsync(async () =>
+        {
+            double originalScale = App.UiScale;
+            try
+            {
+                App.ApplyUiScale(1.1, persist: false);
+                var model = CreateFifteenItemModel();
+                var (window, vm, services) = CreateWindow(model);
+                using (services)
+                {
+                    var content = (FrameworkElement)window.Content;
+                    await LayoutAsync(content, 1366 - MaxWindowChromeMargin * 2, 768 - MaxWindowChromeMargin * 2);
+
+                    Assert.Equal(15, vm.MeasurementItemCount);
+                    Assert.Equal(3, vm.MeasurementGroups.Count);
+                    Assert.All(vm.MeasurementGroups, g => Assert.Equal(2, g.Columns));
+                    Assert.All(vm.MeasurementGroups.SelectMany(g => g.Items),
+                        item => Assert.True(item.IsCompact, $"{item.Step}/{item.ItemKey} should be compact at 1366x768"));
+
+                    var measurementScroll = Require<ScrollViewer>(window, "MeasurementScrollViewer");
+                    Assert.True(measurementScroll.ScrollableHeight <= 0.5,
+                        $"compact multi-column should fit 15 rows at 1366x768, scrollable={measurementScroll.ScrollableHeight:0.0}, " +
+                        $"viewport={measurementScroll.ViewportHeight:0.0}, columns={vm.MeasurementGroups[0].Columns}");
+                    Assert.True(measurementScroll.ScrollableWidth <= 0.5,
+                        $"compact multi-column must not overflow horizontally, scrollable={measurementScroll.ScrollableWidth:0.0}");
+                    AssertFullyVisible(content, Require<FrameworkElement>(window, "VerdictBar"), "VerdictBar");
+
+                    // 紧凑模板同样显示实测值/判定与标尺：OK 与 NG 都要落到对应行。
+                    vm.OnSnapshotUpdated(new TestSnapshot
+                    {
+                        StepJudgements =
+                        [
+                            new(TestSteps.Open, JudgeItemKeys.Power, 690, 100, 800, JudgementStatus.Ok),
+                            new(TestSteps.Eta2, JudgeItemKeys.Current, 12.5, 0, 10, JudgementStatus.Ng)
+                        ]
+                    });
+                    await FlushUiAsync();
+                    content.UpdateLayout();
+
+                    var rows = Descendants<MeasurementRow>(content).ToArray();
+                    var openPower = rows[0];
+                    Assert.Equal("690.00", openPower.Value.DisplayValue);
+                    Assert.Equal(JudgementStatus.Ok, openPower.Value.Status);
+                    Assert.Equal(Visibility.Collapsed,
+                        ((FrameworkElement)openPower.FindName("ComfortableLayout")).Visibility);
+                    Assert.Equal(Visibility.Visible,
+                        ((FrameworkElement)openPower.FindName("CompactLayout")).Visibility);
+                    var eta2Current = rows[13];
+                    Assert.Equal("12.50", eta2Current.Value.DisplayValue);
+                    Assert.Equal(JudgementStatus.Ng, eta2Current.Value.Status);
+                    Assert.Equal(Visibility.Visible,
+                        ((FrameworkElement)eta2Current.FindName("CompactMarkerDot")).Visibility);
+                }
+            }
+            finally
+            {
+                App.ApplyUiScale(originalScale, persist: false);
+            }
+        });
+
+    [Fact]
+    public void AdaptiveLayoutChooser_PrefersComfortable_ThenCompact_ThenMostColumns()
+    {
+        Assert.Equal(new MainWindow.MeasurementLayout(false, 1),
+            MainWindow.ChooseMeasurementLayout([2], 691, 582, 1.0));
+        Assert.Equal(new MainWindow.MeasurementLayout(false, 2),
+            MainWindow.ChooseMeasurementLayout([6, 6, 3], 691, 582, 1.0));
+        Assert.Equal(new MainWindow.MeasurementLayout(true, 2),
+            MainWindow.ChooseMeasurementLayout([6, 6, 3], 583, 532, 1.1));
+        Assert.Equal(new MainWindow.MeasurementLayout(true, 3),
+            MainWindow.ChooseMeasurementLayout([4, 6, 6, 6, 3], 691, 582, 1.0));
+        Assert.Equal(new MainWindow.MeasurementLayout(true, 2),
+            MainWindow.ChooseMeasurementLayout([4, 6, 6, 6, 3], 583, 532, 1.1));
+        Assert.Equal(new MainWindow.MeasurementLayout(true, 1),
+            MainWindow.ChooseMeasurementLayout([6], 340, 300, 1.0));
+        // 窄于舒适行最小列宽时即使项数少也切紧凑行，避免上下限列被裁掉。
+        Assert.Equal(new MainWindow.MeasurementLayout(true, 1),
+            MainWindow.ChooseMeasurementLayout([2], 298, 582, 1.0));
+        Assert.Equal(new MainWindow.MeasurementLayout(false, 1),
+            MainWindow.ChooseMeasurementLayout([2], 336, 582, 1.0));
+    }
+
+    [Fact]
+    public Task ActiveStep_IsHighlightedAndScrolledIntoView_WhenMeasurementAreaOverflows()
+        => ui.RunAsync(async () =>
+        {
+            double originalScale = App.UiScale;
+            try
+            {
+                App.ApplyUiScale(1.0, persist: false);
+                var model = new VacuumModelSetting
+                {
+                    ModelName = "ALL-STEPS-SCROLL",
+                    EnableOpenTest = true,
+                    EnableEta1Test = true,
+                    EnableEta2Test = true,
+                    EnableEta3Test = true,
+                    EnableVacTest = true
+                };
+                model.EnsureStepLimits();
+                var (window, vm, services) = CreateWindow(model);
+                using (services)
+                {
+                    var content = (FrameworkElement)window.Content;
+                    await LayoutAsync(content, 1366 - MaxWindowChromeMargin * 2, 720 - MaxWindowChromeMargin * 2);
+
+                    var measurementScroll = Require<ScrollViewer>(window, "MeasurementScrollViewer");
+                    Assert.True(measurementScroll.ScrollableHeight > 0.5,
+                        "test setup must overflow the measurement area");
+
+                    // 第 4 步（效率3）开始时：对应分组高亮并自动滚动到视口内。
+                    vm.OnSnapshotUpdated(new TestSnapshot
+                    {
+                        Phase = TestPhase.Sampling,
+                        StepIndex = 4,
+                        TotalSteps = 5
+                    });
+                    await FlushUiAsync();
                     content.UpdateLayout();
                     await FlushUiAsync();
-                    var lastBounds = rows[^1].TransformToAncestor(measurementScroll)
-                        .TransformBounds(new Rect(rows[^1].RenderSize));
-                    Assert.True(lastBounds.Bottom <= measurementScroll.ViewportHeight + 0.5,
-                        $"last row not reachable by scrolling: bottom={lastBounds.Bottom:0.0}, " +
-                        $"viewport={measurementScroll.ViewportHeight:0.0}");
-                    AssertFullyVisible(content, Require<FrameworkElement>(window, "VerdictBar"), "VerdictBar");
+
+                    Assert.True(vm.IsTesting);
+                    var active = Assert.Single(vm.MeasurementGroups.Where(g => g.IsActive));
+                    Assert.Equal(TestSteps.Eta3, active.Step);
+
+                    var groupsControl = Require<ItemsControl>(window, "MeasurementGroupsControl");
+                    int activeIndex = vm.MeasurementGroups.IndexOf(active);
+                    var container = Assert.IsAssignableFrom<FrameworkElement>(
+                        groupsControl.ItemContainerGenerator.ContainerFromIndex(activeIndex));
+                    var bounds = container.TransformToAncestor(measurementScroll)
+                        .TransformBounds(new Rect(container.RenderSize));
+                    Assert.True(bounds.Top >= -0.5 && bounds.Bottom <= measurementScroll.ViewportHeight + 0.5,
+                        $"active group not brought into view: top={bounds.Top:0.0}, bottom={bounds.Bottom:0.0}, " +
+                        $"viewport={measurementScroll.ViewportHeight:0.0}, offset={measurementScroll.VerticalOffset:0.0}");
+                    Assert.True(measurementScroll.VerticalOffset > 0.5,
+                        "active group below the fold should trigger auto-scroll");
+
+                    // 测试结束后取消高亮。
+                    vm.OnSnapshotUpdated(new TestSnapshot { Phase = TestPhase.Completed, OverallStatus = JudgementStatus.Ok });
+                    await FlushUiAsync();
+                    Assert.DoesNotContain(vm.MeasurementGroups, g => g.IsActive);
                 }
             }
             finally
@@ -315,6 +529,26 @@ public class MeasurementPlanTests(WpfDispatcherFixture ui)
                 Assert.Equal(JudgementStatus.Ok, current.Value.Status);
             }
         });
+
+    private static VacuumModelSetting CreateFifteenItemModel()
+    {
+        var model = new VacuumModelSetting
+        {
+            ModelName = "FIFTEEN-ITEMS",
+            EnableOpenTest = true,
+            EnableEta1Test = true,
+            EnableEta2Test = true,
+            EnableEta3Test = false,
+            EnableVacTest = false
+        };
+        model.EnsureStepLimits();
+        string allItems = string.Join(",", TestSteps.ItemOrder);
+        model.GetStepLimit(TestSteps.Open).JudgedItems = allItems;
+        model.GetStepLimit(TestSteps.Eta1).JudgedItems = allItems;
+        model.GetStepLimit(TestSteps.Eta2).JudgedItems =
+            $"{JudgeItemKeys.Power},{JudgeItemKeys.Current},{JudgeItemKeys.Vacuum}";
+        return model;
+    }
 
     private static (MainWindow Window, MainViewModel Vm, ServiceProvider Services) CreateWindow(VacuumModelSetting model)
     {

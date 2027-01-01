@@ -74,16 +74,6 @@ public sealed record ReportRow(
 }
 
 /// <summary>
-/// 欧标生态设计（如 (EU) 666/2013）申报值核查的一行：实测值 vs 申报值 vs 允许范围。
-/// </summary>
-public sealed record ReportDeclaredRow(
-    string Key,
-    string Measured,
-    string Declared,
-    string Allowed,
-    bool Passed);
-
-/// <summary>
 /// 报告中的环境数据明细（v3.7）：同时给出原始测量值、实际参与计算值、
 /// 替代原因、传感器编号与采集时间。默认值参与计算时报告必须能自证。
 /// </summary>
@@ -145,25 +135,26 @@ public sealed record TestReportData(
     string Standard = "CN",
     string? StandardMethod = null,
     string? SupplySummary = null,
-    IReadOnlyList<ReportDeclaredRow>? DeclaredRows = null,
-    // ── 电池产品 / 额定电压范围 / 申报值判定（v3.6）──────────────────
+    // ── 电池产品 / 额定电压范围（v3.6）──────────────────────────────
     bool IsBatteryProduct = false,
     double? RatedVoltageMin = null,
     double? RatedVoltageMax = null,
     double? TestVoltage = null,
-    bool DeclaredInJudgement = false,
     // ── 环境数据质量与替代明细（v3.7）────────────────────────────────
     ReportEnvironmentInfo? Environment = null,
     // ── 测试终态与判定覆盖度（v3.8）──────────────────────────────────
-    ReportVerdictInfo? Verdict = null)
+    ReportVerdictInfo? Verdict = null,
+    // ── 报表参数（机型级，随记录冻结）────────────────────────────────
+    string MotorModel = "",
+    string ProductName = "",
+    string ProductModel = "")
 {
     public bool IsOk => string.Equals(Result, "OK", StringComparison.OrdinalIgnoreCase);
 
-    public bool HasDeclaredValues => DeclaredRows is { Count: > 0 };
-
-    public bool? DeclaredWithinTolerance => DeclaredRows is { Count: > 0 }
-        ? DeclaredRows.All(x => x.Passed)
-        : null;
+    public bool HasReportParameters
+        => !string.IsNullOrWhiteSpace(MotorModel)
+           || !string.IsNullOrWhiteSpace(ProductName)
+           || !string.IsNullOrWhiteSpace(ProductModel);
 }
 
 /// <summary>
@@ -231,15 +222,6 @@ public sealed record ReportTexts(
     string UnitAirWatt = "AW",
     string Standard = "Standard",
     string Supply = "Power supply",
-    string DeclaredTitle = "Declared value verification",
-    string DeclaredInputPower = "Input power",
-    string DeclaredSuctionPower = "Suction power",
-    string DeclaredEfficiency = "Efficiency",
-    string DeclaredMeasured = "Measured",
-    string DeclaredValue = "Declared",
-    string DeclaredAllowed = "Allowed",
-    string DeclaredOk = "OK",
-    string DeclaredFail = "FAIL",
     // ── 试验供电说明（本地化拼接）────────────────────────────────────
     string SupplyMaxVoltageDeviation = "max ΔV",
     string SupplyMaxFrequencyDeviation = "max Δf",
@@ -250,12 +232,11 @@ public sealed record ReportTexts(
     string SupplyTypeAc = "AC",
     /// <summary>供电类型（直流）。</summary>
     string SupplyTypeDc = "DC",
-    // ── 电池产品 / 电压范围 / 申报值判定（v3.6）──────────────────────
+    // ── 电池产品 / 电压范围（v3.6）────────────────────────────────────
     string BatteryProduct = "Battery product",
     string BatteryProductYes = "Yes",
     string RatedVoltage = "Rated voltage",
     string SupplyBatterySubstitute = "PSU battery substitute",
-    string DeclaredInJudgementNote = "Declared values are included in the OK/NG judgement.",
     // ── 环境数据质量与替代说明（v3.7）────────────────────────────────
     string EnvironmentData = "Environment data",
     string EnvironmentFallbackUsed = "DEFAULT VALUE USED IN CALCULATION",
@@ -283,17 +264,12 @@ public sealed record ReportTexts(
     string StepEta2 = "Efficiency 2 test",
     string StepEta3 = "Efficiency 3 test",
     string StepVac = "Vacuum test",
-    string StepUnknown = "Test step")
+    string StepUnknown = "Test step",
+    // ── 报表参数（v3.9）──────────────────────────────────────────────
+    string MotorModel = "Motor model",
+    string ProductName = "Product name",
+    string ProductModel = "Product model")
 {
-    /// <summary>申报值核查行的本地化名称（报告表与结论 NG 明细共用）。</summary>
-    public string DeclaredLabel(string key) => key switch
-    {
-        "DeclaredInputPower" => DeclaredInputPower,
-        "DeclaredSuctionPower" => DeclaredSuctionPower,
-        "DeclaredEfficiency" => DeclaredEfficiency,
-        _ => key
-    };
-
     /// <summary>步骤标识 → 本地化名称。专业报告的步骤分组标题使用。</summary>
     public string StepName(string step) => step switch
     {

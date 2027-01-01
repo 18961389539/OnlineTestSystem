@@ -82,8 +82,6 @@ public sealed class PdfReportGenerator
             if (data.Environment != null && !string.IsNullOrWhiteSpace(data.Environment.Summary))
                 column.Item().Element(x => EnvironmentBlock(x, data.Environment, texts));
             column.Item().Element(x => Section(x, texts.Measurements, body => MeasurementTable(body, data, texts)));
-            if (data.HasDeclaredValues)
-                column.Item().Element(x => Section(x, texts.DeclaredTitle, body => DeclaredTable(body, data, texts)));
             column.Item().Element(x => Section(x, texts.Conclusion, body => ConclusionBlock(body, data, texts)));
             column.Item().Element(x => Section(x, texts.Remarks, body => RemarksBox(body)));
             column.Item().Element(x => Section(x, texts.Signature, body => SignatureBlock(body, texts)));
@@ -120,6 +118,12 @@ public sealed class PdfReportGenerator
             Pair(texts.Sn, data.Sn);
             Pair(texts.Model, data.ModelName);
             Pair(texts.Line, data.LineNum.ToString(CultureInfo.InvariantCulture));
+            if (!string.IsNullOrWhiteSpace(data.MotorModel))
+                Pair(texts.MotorModel, data.MotorModel);
+            if (!string.IsNullOrWhiteSpace(data.ProductName))
+                Pair(texts.ProductName, data.ProductName);
+            if (!string.IsNullOrWhiteSpace(data.ProductModel))
+                Pair(texts.ProductModel, data.ProductModel);
             Pair(texts.TestTime, data.TestTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             Pair(texts.Calibration, data.CalibrationProfile ?? "—");
             if (data.IsBatteryProduct)
@@ -263,49 +267,6 @@ public sealed class PdfReportGenerator
 
             column.Item().PaddingTop(5).Text(texts.SpecNote)
                 .FontSize(7.5f).FontColor(Colors.Grey.Darken1);
-        });
-    }
-
-    private static void DeclaredTable(IContainer container, TestReportData data, ReportTexts texts)
-    {
-        container.Column(column =>
-        {
-            column.Item().Table(table =>
-            {
-                table.ColumnsDefinition(columns =>
-                {
-                    columns.RelativeColumn(2.4f);
-                    columns.RelativeColumn(1.4f);
-                    columns.RelativeColumn(1.4f);
-                    columns.RelativeColumn(2f);
-                    columns.RelativeColumn(1f);
-                });
-
-                table.Header(header =>
-                {
-                    header.Cell().Element(HeaderCell).Text(texts.Item);
-                    header.Cell().Element(HeaderCell).AlignRight().Text(texts.DeclaredMeasured);
-                    header.Cell().Element(HeaderCell).AlignRight().Text(texts.DeclaredValue);
-                    header.Cell().Element(HeaderCell).AlignCenter().Text(texts.DeclaredAllowed);
-                    header.Cell().Element(HeaderCell).AlignCenter().Text(texts.Result);
-                });
-
-                foreach (var row in data.DeclaredRows ?? Array.Empty<ReportDeclaredRow>())
-                {
-                    table.Cell().Element(BodyCell).Text(texts.DeclaredLabel(row.Key));
-                    table.Cell().Element(BodyCell).AlignRight().Text(row.Measured);
-                    table.Cell().Element(BodyCell).AlignRight().Text(row.Declared);
-                    table.Cell().Element(BodyCell).AlignCenter().Text(row.Allowed);
-                    table.Cell().Element(BodyCell).AlignCenter().Text(row.Passed ? texts.DeclaredOk : texts.DeclaredFail)
-                        .Bold().FontColor(row.Passed ? Colors.Green.Darken3 : Colors.Red.Darken2);
-                }
-            });
-
-            if (data.DeclaredInJudgement)
-            {
-                column.Item().PaddingTop(4).Text(texts.DeclaredInJudgementNote)
-                    .FontSize(7.5f).FontColor(Colors.Grey.Darken1);
-            }
         });
     }
 

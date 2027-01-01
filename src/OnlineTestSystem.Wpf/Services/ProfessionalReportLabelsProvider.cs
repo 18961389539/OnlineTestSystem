@@ -55,6 +55,9 @@ public static class ProfessionalReportLabelsProvider
 
         Instrument = Loc.T("RptProInstrument", "Instrument"),
         Model = Loc.T("RptModel", "Model"),
+        MotorModel = Loc.T("LblMotorModel", "Motor model"),
+        ProductName = Loc.T("LblProductName", "Product name"),
+        ProductModel = Loc.T("LblProductModel", "Product model"),
         SerialNumber = Loc.T("RptProSerialNumber", "Serial No."),
         CertificateNo = Loc.T("RptProCertificateNo", "Certificate No."),
         ValidUntil = Loc.T("RptProValidUntil", "Valid until"),
@@ -131,7 +134,6 @@ public static class ProfessionalReportLabelsProvider
         ReasonOutOfLowerLimit = Loc.T("RptProReasonOutOfLowerLimit", "Below lower limit"),
         ReasonMissingMeasurement = Loc.T("RptProReasonMissingMeasurement", "Missing measurement"),
         ReasonEquipmentFault = Loc.T("RptProReasonEquipmentFault", "Equipment fault"),
-        ReasonDeclaredValueExceeded = Loc.T("RptProReasonDeclaredValueExceeded", "Declared value exceeded"),
         ReasonInvalidData = Loc.T("RptProReasonInvalidData", "Invalid data"),
         ReasonSkipped = Loc.T("RptProReasonSkipped", "Not judged"),
         ReasonManualReject = Loc.T("RptProReasonManualReject", "Manual reject")

@@ -40,6 +40,15 @@ public static class RecipeDiffService
             before.LineNum.ToString(CultureInfo.CurrentCulture),
             after.LineNum.ToString(CultureInfo.CurrentCulture));
         AddIfChanged(changes, basic,
+            Loc.T("LblMotorModel", "Motor model"),
+            before.MotorModel, after.MotorModel);
+        AddIfChanged(changes, basic,
+            Loc.T("LblProductName", "Product name"),
+            before.ProductName, after.ProductName);
+        AddIfChanged(changes, basic,
+            Loc.T("LblProductModel", "Product model"),
+            before.ProductModel, after.ProductModel);
+        AddIfChanged(changes, basic,
             Loc.T("LblRatedVoltage", "Rated voltage"),
             N(before.RotateVol), N(after.RotateVol));
         AddIfChanged(changes, basic,
@@ -64,16 +73,6 @@ public static class RecipeDiffService
             Loc.T("LblCurrentLimit", "Current limit"),
             before.CurrentLimitA > 0 ? $"{N(before.CurrentLimitA)} A" : $"{N(before.EffectiveCurrentLimitA)} A",
             after.CurrentLimitA > 0 ? $"{N(after.CurrentLimitA)} A" : $"{N(after.EffectiveCurrentLimitA)} A");
-        AddIfChanged(changes, basic, Loc.T("LblDeclaredInputPower", "Declared input power"),
-            N(before.DeclaredInputPowerW), N(after.DeclaredInputPowerW));
-        AddIfChanged(changes, basic, Loc.T("LblDeclaredSuctionPower", "Declared suction power"),
-            N(before.DeclaredSuctionPowerW), N(after.DeclaredSuctionPowerW));
-        AddIfChanged(changes, basic, Loc.T("LblDeclaredEfficiency", "Declared efficiency"),
-            N(before.DeclaredEfficiencyPct), N(after.DeclaredEfficiencyPct));
-        AddIfChanged(changes, basic, Loc.T("LblDeclaredTolerance", "Declared tolerance"),
-            N(before.DeclaredVerificationTolerancePct), N(after.DeclaredVerificationTolerancePct));
-        AddIfChanged(changes, basic, Loc.T("LblDeclaredInJudgement", "Declared values in judgement"),
-            B(before.DeclaredValuesParticipateInJudgement), B(after.DeclaredValuesParticipateInJudgement));
         AddIfChanged(changes, basic, Loc.T("LblBatteryProduct", "Battery product"),
             B(before.IsBatteryProduct), B(after.IsBatteryProduct));
 

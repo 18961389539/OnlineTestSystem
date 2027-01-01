@@ -13,6 +13,19 @@ public class VacuumModelSetting
     public string ModelName { get; set; } = "C3003-B3";
     public int LineNum { get; set; } = 1;
 
+    // ── 报表参数（机型级）──────────────────────────────────────────────
+    // 仅写入测试记录并显示在报告上，不参与 OK/NG 判定。
+    // 对应老程序 ConditionSet.ini [CONDITION] MODELNAME / SERIALNO / SAMPLENO
+    // 与 APRecHead.MotorModel / ProductName / ProductModel。
+    /// <summary>报表参数 · 电机型号。</summary>
+    public string MotorModel { get; set; } = string.Empty;
+
+    /// <summary>报表参数 · 产品名称。</summary>
+    public string ProductName { get; set; } = string.Empty;
+
+    /// <summary>报表参数 · 产品型号。</summary>
+    public string ProductModel { get; set; } = string.Empty;
+
     public double OpenPowerHi { get; set; } = 800;
     public double OpenPowerLo { get; set; } = 0;
     public double QHi { get; set; } = 100;
@@ -98,20 +111,7 @@ public class VacuumModelSetting
     /// <summary>程控电源限流（A）；0 = 未显式设置，按生效供电类型取设备最大电流（交流 30 A / 直流 20 A）。</summary>
     public double CurrentLimitA { get; set; }
 
-    // ── 欧标生态设计申报值核查（0 = 未配置）────────────────────────────
-    /// <summary>申报输入功率（W）；&gt;0 时按核查容差比对全开输入功率。</summary>
-    public double DeclaredInputPowerW { get; set; }
-
-    /// <summary>申报吸入功率（W）；&gt;0 时按核查容差比对最大吸入功率。</summary>
-    public double DeclaredSuctionPowerW { get; set; }
-
-    /// <summary>申报吸入效率（%）；&gt;0 时按核查容差比对最大吸入效率。</summary>
-    public double DeclaredEfficiencyPct { get; set; }
-
-    /// <summary>申报值核查容差百分比（默认 10%，按法规/客户要求调整）。</summary>
-    public double DeclaredVerificationTolerancePct { get; set; } = 10.0;
-
-    // ── 电池产品 / 额定电压范围 / 申报值判定（v3.6）──────────────────────
+    // ── 电池产品 / 额定电压范围（v3.6）──────────────────────────────────
     /// <summary>是否电池供电产品：按直流/满电口径测试，PSU 替代电池时在快照与报告标注。</summary>
     public bool IsBatteryProduct { get; set; }
 
@@ -120,9 +120,6 @@ public class VacuumModelSetting
 
     /// <summary>额定电压范围上限（V）；0 表示未配置范围。</summary>
     public double RatedVoltageMax { get; set; }
-
-    /// <summary>申报值核查是否参与 OK/NG 总判定（默认 false：仅报告核查）。</summary>
-    public bool DeclaredValuesParticipateInJudgement { get; set; }
 
     // ── 环境数据要求（v3.7）──────────────────────────────────────────────
     // 环境范围随配方保存：不同测试方法/客户标准对温湿度、气压的允许范围不同，
@@ -362,6 +359,9 @@ public class VacuumModelSetting
         if (includeModelName) ModelName = source.ModelName.Trim();
 
         LineNum = source.LineNum;
+        MotorModel = source.MotorModel?.Trim() ?? string.Empty;
+        ProductName = source.ProductName?.Trim() ?? string.Empty;
+        ProductModel = source.ProductModel?.Trim() ?? string.Empty;
         OpenPowerHi = source.OpenPowerHi;
         OpenPowerLo = source.OpenPowerLo;
         QHi = source.QHi;
@@ -408,16 +408,10 @@ public class VacuumModelSetting
         CurrentLimitA = double.IsFinite(source.CurrentLimitA) && source.CurrentLimitA > 0
             ? source.CurrentLimitA
             : source.EffectiveCurrentLimitA;
-        DeclaredInputPowerW = source.DeclaredInputPowerW;
-        DeclaredSuctionPowerW = source.DeclaredSuctionPowerW;
-        DeclaredEfficiencyPct = source.DeclaredEfficiencyPct;
-        DeclaredVerificationTolerancePct = source.DeclaredVerificationTolerancePct;
-
-        // 电池产品 / 额定电压范围 / 申报值判定
+        // 电池产品 / 额定电压范围
         IsBatteryProduct = source.IsBatteryProduct;
         RatedVoltageMin = source.RatedVoltageMin;
         RatedVoltageMax = source.RatedVoltageMax;
-        DeclaredValuesParticipateInJudgement = source.DeclaredValuesParticipateInJudgement;
 
         // 环境数据要求（v3.7）
         EnvironmentRequirementMode = source.EnvironmentRequirementMode;
@@ -514,6 +508,11 @@ public class TestRecord
     public string Sn { get; set; } = "NA";
     public string ModelName { get; set; } = "NA";
     public int LineNum { get; set; } = 1;
+
+    // ── 报表参数（测试时从配方冻结，老程序 APRecHead 同名字段）────────────
+    public string MotorModel { get; set; } = string.Empty;
+    public string ProductName { get; set; } = string.Empty;
+    public string ProductModel { get; set; } = string.Empty;
 
     public double TestOpenPower { get; set; }
     public double TestQ { get; set; }

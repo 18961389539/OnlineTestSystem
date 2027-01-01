@@ -15,7 +15,7 @@ public sealed class CultureSensitiveCollection { }
 
 /// <summary>
 /// 效率数值化与区域无关性验收：zh-CN / en-US / de-DE / fr-FR 下
-/// 测量结果、OK/NG 判定、数据库存储、PDF/Excel 数值与申报值判定保持一致。
+/// 测量结果、OK/NG 判定、数据库存储与 PDF/Excel 数值保持一致。
 /// </summary>
 [Collection("CultureSensitive")]
 public class EfficiencyCultureTests : IDisposable
@@ -49,32 +49,25 @@ public class EfficiencyCultureTests : IDisposable
     [InlineData("en-US")]
     [InlineData("de-DE")]
     [InlineData("fr-FR")]
-    public void SameRecord_FourCultures_ProduceIdenticalDbReportPdfExcelAndDeclaredJudgement(string culture)
+    public void SameRecord_FourCultures_ProduceIdenticalDbReportPdfExcel(string culture)
     {
         SetCulture(culture);
         var record = SampleRecord(25.36);
         var texts = DefaultTexts();
 
-        // 1) 申报值判定：使用数值列，不经过字符串解析
+        // 1) 效率数值列：不经过字符串解析
         double? measuredEta = EfficiencyValue.Of(record);
         Assert.Equal(25.36, measuredEta);
-        var declared = DeclaredValueVerifier.Verify(
-            700, 180, 25, 10, record.TestOpenPower, record.ExportP, measuredEta ?? double.NaN);
-        Assert.NotEmpty(declared);
-        Assert.All(declared, row => Assert.True(row.Passed));
 
         // 2) 数据库存储：数值列与兼容字符串列都区域无关
         Assert.Equal(25.36, record.ExportEfficiencyPct);
         Assert.Equal("25.36", record.ExportEta);
 
-        // 3) PDF 数据源（TestReportData.Rows / DeclaredRows）
+        // 3) PDF 数据源（TestReportData.Rows）
         var data = new TestReportDataBuilder().Build(record, texts);
         var etaRow = Assert.Single(data.Rows, r => r.Key == "Eta");
         Assert.Equal("25.36", etaRow.Value);
         Assert.Equal(JudgementStatus.Ok, etaRow.Status);
-        var declaredEta = Assert.Single(data.DeclaredRows!, r => r.Key == DeclaredValueVerifier.EfficiencyKey);
-        Assert.Equal("25.36", declaredEta.Measured);
-        Assert.True(declaredEta.Passed);
 
         string pdf = Path.Combine(_tempDir, $"report_{culture}.pdf");
         new PdfReportGenerator().Generate(data, texts, pdf);
@@ -183,9 +176,6 @@ public class EfficiencyCultureTests : IDisposable
 
         var data = new TestReportDataBuilder().Build(record, DefaultTexts());
         Assert.Equal("—", Assert.Single(data.Rows, r => r.Key == "Eta").Value);
-        var declaredEta = Assert.Single(data.DeclaredRows!, r => r.Key == DeclaredValueVerifier.EfficiencyKey);
-        Assert.Equal("—", declaredEta.Measured);
-        Assert.False(declaredEta.Passed);
 
         // ASTM 路径以数值效率列为准：无效数据留空，绝不静默写成 0
         var usRecord = SampleRecord(25.36);
@@ -255,12 +245,7 @@ public class EfficiencyCultureTests : IDisposable
             ModelName = "CULTURE-GUARD",
             Standard = TestStandard.EU,
             EnableOpenTest = true,
-            EnableEta1Test = true,
-            DeclaredInputPowerW = 700,
-            DeclaredSuctionPowerW = 180,
-            DeclaredEfficiencyPct = 25,
-            DeclaredVerificationTolerancePct = 10,
-            DeclaredValuesParticipateInJudgement = true
+            EnableEta1Test = true
         };
         var spec = SpecSnapshot.From(model, new CalibrationProfile(), "Sensor");
         return new TestRecord

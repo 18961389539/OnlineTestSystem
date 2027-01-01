@@ -20,33 +20,6 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 /// </summary>
 public partial class MainViewModel
 {
-    public async Task LoadQuickSwitchModelsAsync()
-    {
-        var list = await _repo.GetAllModelsAsync();
-        QuickSwitchModels.Clear();
-        foreach (var item in list)
-            QuickSwitchModels.Add(item);
-    }
-
-    public async Task<bool> QuickActivateModelAsync(VacuumModelSetting model)
-    {
-        if (IsTesting || model == null) return false;
-        if (string.Equals(ActiveModel.ModelName, model.ModelName, StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        var before = await _repo.GetRuntimeSettingsAsync();
-        var after = await _repo.GetRuntimeSettingsAsync();
-        after.ActiveModelName = model.ModelName;
-        var audit = _audit?.Create(AuditActions.ActivateModel, model.ModelName, before, after);
-
-        await _repo.ActivateModelWithAuditAsync(model.ModelName, audit);
-        if (_audit != null && audit != null)
-            await _audit.AnchorAsync(audit);
-
-        await TryReloadConfigurationAsync();
-        return true;
-    }
-
     [RelayCommand]
     private void ToggleMockPower()
     {

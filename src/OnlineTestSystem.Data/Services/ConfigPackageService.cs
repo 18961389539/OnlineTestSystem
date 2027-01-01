@@ -225,15 +225,7 @@ public sealed class ConfigPackageService
                 || !Enum.IsDefined(model.EnvironmentRequirementMode))
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.EnvDefaults, name));
 
-            // 终态前置条件（v3.8）：仅测量模式不能与申报值判定并存；
-            // 非仅测量模式的每个启用步骤必须有判定项；申报值所需步骤必须启用。
-            if (model.MeasurementOnlyMode && model.DeclaredValuesParticipateInJudgement)
-                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelVerdict, name));
-            if (model.DeclaredValuesParticipateInJudgement
-                && ((model.DeclaredInputPowerW > 0 && !model.EnableOpenTest)
-                    || ((model.DeclaredSuctionPowerW > 0 || model.DeclaredEfficiencyPct > 0)
-                        && !(model.EnableEta1Test || model.EnableEta2Test || model.EnableEta3Test))))
-                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelVerdict, name));
+            // 终态前置条件（v3.8）：非仅测量模式的每个启用步骤必须有判定项。
             if (!model.MeasurementOnlyMode
                 && model.EffectiveStepOrder.Where(model.IsStepEnabled)
                     .Any(step => model.GetStepLimit(step).EffectiveItems.Count == 0))

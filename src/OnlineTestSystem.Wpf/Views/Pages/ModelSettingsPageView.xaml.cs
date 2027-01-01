@@ -697,6 +697,9 @@ public partial class ModelSettingsPageView : UserControl
             Sn = "PREVIEW-SN",
             ModelName = string.IsNullOrWhiteSpace(vm.ModelName) ? "MODEL" : vm.ModelName,
             LineNum = vm.LineNum,
+            MotorModel = vm.MotorModel,
+            ProductName = vm.ProductName,
+            ProductModel = vm.ProductModel,
             TestValue = "OK",
             AddTime = DateTime.Now
         };
@@ -751,12 +754,7 @@ public partial class ModelSettingsPageView : UserControl
             Standard: Loc.T("LblStandard", "Standard"),
             Frequency: Loc.T("LblRatedFrequency", "Rated frequency"),
             Supply: Loc.T("LblPowerSupplyType", "Power supply type"),
-            VoltageTolerance: Loc.T("LblVoltageTolerance", "Voltage tolerance"),
-            Declared: Loc.T("CraftCardDeclared", "Declared values"),
-            DeclaredInputPower: Loc.T("LblDeclaredInputPower", "Declared input power"),
-            DeclaredSuctionPower: Loc.T("LblDeclaredSuctionPower", "Declared suction power"),
-            DeclaredEfficiency: Loc.T("LblDeclaredEfficiency", "Declared efficiency"),
-            DeclaredTolerance: Loc.T("LblDeclaredTolerance", "Declared tolerance"));
+            VoltageTolerance: Loc.T("LblVoltageTolerance", "Voltage tolerance"));
     }
 
     private static string SafeFileName(string value)

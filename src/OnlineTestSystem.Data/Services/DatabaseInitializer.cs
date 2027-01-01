@@ -459,19 +459,18 @@ public static class DatabaseInitializer
         // 配方供电类型（交流/直流）：INTEGER 列，默认 0 = 交流
         ("AddModelPowerSupplyType", async (conn, ct) =>
             await ColumnExistsAsync(conn, "vacuumset", "PowerSupplyType", ct)),
-        // 欧标/国标/美标支持：标准/供电参数/申报值 + 记录标准/空气瓦特列
+        // 欧标/国标/美标支持：标准/供电参数 + 记录标准/空气瓦特列
+        // （申报值相关列已在 RemoveDeclaredValues 中移除，不再作为指纹条件）
         ("AddStandardsSupport", async (conn, ct) =>
             await ColumnExistsAsync(conn, "vacuumset", "Standard", ct)
             && await ColumnExistsAsync(conn, "vacuumset", "RatedFrequencyHz", ct)
-            && await ColumnExistsAsync(conn, "vacuumset", "DeclaredInputPowerW", ct)
             && await ColumnExistsAsync(conn, "testrecord", "Standard", ct)
             && await ColumnExistsAsync(conn, "testrecord", "ExportAirWatts", ct)),
-        // 电池产品 / 额定电压范围 / 申报值判定：四列一起加，探测电池标记与范围下限即可
+        // 电池产品 / 额定电压范围：探测电池标记与范围下限即可
         ("AddBatteryAndVoltageRangeSupport", async (conn, ct) =>
             await ColumnExistsAsync(conn, "vacuumset", "IsBatteryProduct", ct)
             && await ColumnExistsAsync(conn, "vacuumset", "RatedVoltageMin", ct)
-            && await ColumnExistsAsync(conn, "vacuumset", "RatedVoltageMax", ct)
-            && await ColumnExistsAsync(conn, "vacuumset", "DeclaredValuesParticipateInJudgement", ct)),
+            && await ColumnExistsAsync(conn, "vacuumset", "RatedVoltageMax", ct)),
         // 清理旧兼容字段：FlowUnit 新列存在且旧风量单位列已移除
         ("RemoveLegacyCompat", async (conn, ct) =>
             await ColumnExistsAsync(conn, "vacuumset", "FlowUnit", ct)
@@ -581,7 +580,19 @@ public static class DatabaseInitializer
             && await ColumnExistsAsync(conn, "runtime_settings", "ComRpm", ct)),
         // 待机产品接入检测自动开测全局开关：默认关闭
         ("AddStandbyProductDetection", async (conn, ct) =>
-            await ColumnExistsAsync(conn, "runtime_settings", "EnableStandbyProductDetection", ct))
+            await ColumnExistsAsync(conn, "runtime_settings", "EnableStandbyProductDetection", ct)),
+        // 完整移除申报值核查：vacuumset 的 5 列已删除
+        ("RemoveDeclaredValues", async (conn, ct) =>
+            !await ColumnExistsAsync(conn, "vacuumset", "DeclaredInputPowerW", ct)
+            && !await ColumnExistsAsync(conn, "vacuumset", "DeclaredValuesParticipateInJudgement", ct)),
+        // 报表参数（机型级）：配方与测试记录各加电机型号 / 产品名称 / 产品型号三列
+        ("AddReportParameters", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "vacuumset", "MotorModel", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "ProductName", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "ProductModel", ct)
+            && await ColumnExistsAsync(conn, "testrecord", "MotorModel", ct)
+            && await ColumnExistsAsync(conn, "testrecord", "ProductName", ct)
+            && await ColumnExistsAsync(conn, "testrecord", "ProductModel", ct))
     };
 
     private static async Task<bool> NoEmptyBoxHoleFactorsAsync(

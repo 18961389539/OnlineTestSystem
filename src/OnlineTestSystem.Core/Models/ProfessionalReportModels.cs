@@ -69,7 +69,6 @@ public static class ReportReasonCodes
     public const string OutOfLowerLimit = "outOfLowerLimit";
     public const string MissingMeasurement = "missingMeasurement";
     public const string EquipmentFault = "equipmentFault";
-    public const string DeclaredValueExceeded = "declaredValueExceeded";
     public const string InvalidData = "invalidData";
     public const string Skipped = "skipped";
     public const string ManualReject = "manualReject";
@@ -77,7 +76,7 @@ public static class ReportReasonCodes
     public static IReadOnlyList<string> All { get; } = new[]
     {
         OutOfUpperLimit, OutOfLowerLimit, MissingMeasurement, EquipmentFault,
-        DeclaredValueExceeded, InvalidData, Skipped, ManualReject
+        InvalidData, Skipped, ManualReject
     };
 }
 
@@ -200,7 +199,10 @@ public sealed record ReportProductRow(
     DateTime TestTime,
     string Result,
     string OperatorName,
-    string NgSummary);
+    string NgSummary,
+    string MotorModel = "",
+    string ProductName = "",
+    string ProductModel = "");
 
 /// <summary>批量报告汇总。</summary>
 public sealed record ReportBatchSummary(
@@ -276,7 +278,6 @@ public sealed record ProfessionalReportData(
     IReadOnlyList<ReportProductRow> Products,
     IReadOnlyList<ReportStepResult> StepResults,
     IReadOnlyList<ReportSamplePoint> SamplePoints,
-    IReadOnlyList<ReportDeclaredRow> DeclaredRows,
     IReadOnlyList<ReportNgReason> NgReasons,
     string OverallResult,
     ReportEnvironmentInfo Environment,
@@ -295,8 +296,6 @@ public sealed record ProfessionalReportData(
     public bool HasSamples => SamplePoints.Count > 0;
 
     public bool HasNg => NgReasons.Count > 0;
-
-    public bool HasDeclared => DeclaredRows.Count > 0;
 
     public bool IsBatch => TemplateKind is ReportTemplateKind.BatchDelivery
         or ReportTemplateKind.EquipmentRepeatability

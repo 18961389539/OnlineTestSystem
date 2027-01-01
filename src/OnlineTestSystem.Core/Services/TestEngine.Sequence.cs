@@ -188,6 +188,9 @@ public sealed partial class TestEngine
                 RecId = recId,
                 ModelName = _model.ModelName,
                 LineNum = _model.LineNum,
+                MotorModel = _model.MotorModel?.Trim() ?? string.Empty,
+                ProductName = _model.ProductName?.Trim() ?? string.Empty,
+                ProductModel = _model.ProductModel?.Trim() ?? string.Empty,
                 Unit = _model.FlowUnitLabel,
                 Standard = TestStandardCatalog.CodeOf(_model.Standard),
                 AddTime = DateTime.Now,
@@ -352,44 +355,16 @@ public sealed partial class TestEngine
                 : string.Empty;
             record.ExportAirWatts = Math.Round(context.ExportAirWatts, 2);
 
-            bool invalidEfficiency = false;
-            bool declaredFailure = false;
-
-            // 欧标申报值核查：仅当配方开启「申报值参与判定」时纳入总判定；
-            // 与报告核查共用 DeclaredValueVerifier，避免报告与记录结论不一致。
-            if (_model.DeclaredValuesParticipateInJudgement && !_model.MeasurementOnlyMode)
-            {
-                double measuredEta = record.ExportEfficiencyPct ?? double.NaN;
-                if (!double.IsFinite(measuredEta))
-                {
-                    // 效率数据无效时禁止静默回退 0：标记为数据无效，按 NG 处理并给出明确原因码。
-                    invalidEfficiency = true;
-                }
-                else
-                {
-                    var declared = DeclaredValueVerifier.Verify(
-                        _model.DeclaredInputPowerW,
-                        _model.DeclaredSuctionPowerW,
-                        _model.DeclaredEfficiencyPct,
-                        _model.DeclaredVerificationTolerancePct,
-                        record.TestOpenPower,
-                        record.ExportP,
-                        measuredEta);
-                    declaredFailure = declared.Any(x => !x.Passed);
-                }
-            }
-
             // v3.8 终态裁决：不再用 judgements.Any(j => j.IsNg) 直接决定 OK。
-            // 计划步骤未完成、判定项缺失、NaN/Infinity、申报值所需步骤未执行、
-            // 所有判定项关闭等任一事实成立，都不得输出合格。
+            // 计划步骤未完成、判定项缺失、NaN/Infinity、所有判定项关闭等
+            // 任一事实成立，都不得输出合格。
             var plannedSteps = _model.EffectiveStepOrder.Where(_model.IsStepEnabled).ToList();
             var verdictStatistics = new TestVerdictStatistics(
                 PlannedSteps: _totalSteps,
                 CompletedSteps: completedSteps,
                 RequiredJudgementCount: TestVerdictEvaluator.CountRequiredJudgements(_model, plannedSteps),
                 ActualJudgementCount: judgements.Count,
-                InvalidMeasurementCount: TestVerdictEvaluator.CountInvalidMeasurements(judgements)
-                                        + (invalidEfficiency ? 1 : 0),
+                InvalidMeasurementCount: TestVerdictEvaluator.CountInvalidMeasurements(judgements),
                 MissingJudgementCount: TestVerdictEvaluator.CountMissingJudgements(_model, plannedSteps, judgements));
             var verdict = TestVerdictEvaluator.Evaluate(new TestVerdictInput(
                 PlannedSteps: verdictStatistics.PlannedSteps,
@@ -398,10 +373,7 @@ public sealed partial class TestEngine
                 ActualJudgementCount: verdictStatistics.ActualJudgementCount,
                 InvalidMeasurementCount: verdictStatistics.InvalidMeasurementCount,
                 MissingJudgementCount: verdictStatistics.MissingJudgementCount,
-                HasAnyFailure: judgements.Any(j => j.IsNg) || declaredFailure,
-                DeclaredValuesParticipateInJudgement: _model.DeclaredValuesParticipateInJudgement,
-                DeclaredMeasurementStepsExecuted: TestVerdictEvaluator.DeclaredMeasurementStepsExecuted(
-                    _model, executedSteps)));
+                HasAnyFailure: judgements.Any(j => j.IsNg)));
 
             // 操作员已确认「结束判 NG」：本台存在确定的 NG 判定项，终态必须是 Failed（测量 NG），
             // 不能因为剩余步骤被主动跳过而降级成 Incomplete（未完成/不可接受）。
