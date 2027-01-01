@@ -58,6 +58,7 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
     /// <summary>
     /// 可选 <c>OTS_UI_SCALE</c>（如 1.1）按指定界面缩放渲染，<c>OTS_UI_THEME</c>（dark）按深色主题渲染，
     /// <c>OTS_UI_SNAPSHOT_WIDTH</c> / <c>OTS_UI_SNAPSHOT_HEIGHT</c> 指定视口（如本机工作区 1536×824），
+    /// <c>OTS_UI_LANG</c>（en-US / de-DE / zh-CN）切换界面语言做多语言排版走查，
     /// <c>OTS_UI_SNAPSHOT_DIR</c> 指定输出目录；
     /// 用来走查 110% 字号下固定宽度/高度的控件会不会把文案裁掉，以及深/浅主题的配色对比度。
     /// </summary>
@@ -82,9 +83,14 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
 
         double originalScale = App.UiScale;
         bool originalDark = App.IsDarkTheme;
+        string originalLanguage = DetectSnapshotLanguage(Application.Current!.Resources.MergedDictionaries);
+        string? requestedLanguage = Environment.GetEnvironmentVariable("OTS_UI_LANG");
+        bool switchedLanguage = requestedLanguage is "zh-CN" or "en-US" or "de-DE"
+                                && !string.Equals(requestedLanguage, originalLanguage, StringComparison.OrdinalIgnoreCase);
         // 走查与真实 App.xaml 保持同一资源顺序：HandyControl 皮肤 + 控件模板先合并，应用主题与文案随后覆盖。
         // 否则截图里的 Button/ComboBox/DatePicker 会退回经典 Aero 外观，看不出深色主题下真实控件的配色。
         var dictionaries = Application.Current!.Resources.MergedDictionaries;
+        if (switchedLanguage) App.ApplyLanguage(requestedLanguage!, persist: false);
         var hcSkin = new ResourceDictionary
         {
             Source = new Uri("pack://application:,,,/HandyControl;component/Themes/SkinDefault.xaml", UriKind.Absolute)
@@ -107,7 +113,20 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             App.ApplyTheme(originalDark, persist: false);
             dictionaries.Remove(hcSkin);
             dictionaries.Remove(hcTheme);
+            if (switchedLanguage) App.ApplyLanguage(originalLanguage, persist: false);
         }
+    }
+
+    private static string DetectSnapshotLanguage(IEnumerable<ResourceDictionary> dictionaries)
+    {
+        foreach (var dictionary in dictionaries)
+        {
+            string source = dictionary.Source?.OriginalString ?? string.Empty;
+            if (source.Contains("Strings.en-US", StringComparison.OrdinalIgnoreCase)) return "en-US";
+            if (source.Contains("Strings.de-DE", StringComparison.OrdinalIgnoreCase)) return "de-DE";
+            if (source.Contains("Strings.zh-CN", StringComparison.OrdinalIgnoreCase)) return "zh-CN";
+        }
+        return "zh-CN";
     }
 
     private static async Task CaptureAsync(string outDir)
@@ -191,6 +210,12 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             await vm.LoadAsync();
             var page = new ModelSettingsPageView { DataContext = vm };
             Render(page, Path.Combine(outDir, "03-models-default.png"), measureHeight: 1600);
+
+            // 展开高级参数：电池产品 / 环境与启动判据 / 仅测量模式开关等低频字段的排版走查
+            vm.IsBasicAdvancedExpanded = true;
+            page.UpdateLayout();
+            Render(page, Path.Combine(outDir, "03-models-advanced.png"), measureHeight: 1700);
+            vm.IsBasicAdvancedExpanded = false;
 
             vm.LegacyDivideMaxHBy3 = false;
             page.UpdateLayout();

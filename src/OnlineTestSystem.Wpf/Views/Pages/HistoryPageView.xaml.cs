@@ -90,6 +90,11 @@ public partial class HistoryPageView : UserControl
                     column.Width = new DataGridLength(state.Width);
             }
 
+            // 旧版本偏好里保存过更窄的列宽（RecId 145 / Sn 125）：本机 1920×1080@125% + 110% 界面缩放下
+            // 18 位编号会被截成省略号。关键追溯列加载后统一抬到最小可读宽度；用户之后仍可继续拉宽。
+            EnsureMinimumColumnWidth("RecId");
+            EnsureMinimumColumnWidth("Sn");
+
             foreach (var state in _savedLayout.Columns.OrderBy(x => x.DisplayIndex))
             {
                 var column = FindColumn(state.Key);
@@ -169,6 +174,23 @@ public partial class HistoryPageView : UserControl
     private DataGridColumn? FindColumn(string key)
         => HistoryDataGrid.Columns.FirstOrDefault(column =>
             string.Equals(GetColumnKey(column), key, StringComparison.Ordinal));
+
+    /// <summary>旧版列宽偏好迁移用：关键追溯列在 110% 字号下不被截断的最小宽度（DIP）。</summary>
+    internal static double MinimumReadableColumnWidth(string key) => key switch
+    {
+        "RecId" => 175,
+        "Sn" => 160,
+        _ => 0
+    };
+
+    private void EnsureMinimumColumnWidth(string key)
+    {
+        double minimum = MinimumReadableColumnWidth(key);
+        if (minimum <= 0) return;
+        var column = FindColumn(key);
+        if (column != null && column.Width.Value < minimum)
+            column.Width = new DataGridLength(minimum);
+    }
 
     private static string? GetColumnKey(DataGridColumn column)
     {

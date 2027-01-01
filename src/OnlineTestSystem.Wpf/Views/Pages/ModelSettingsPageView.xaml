@@ -865,11 +865,17 @@
                                         <ComboBoxItem Content="{DynamicResource EnvReqRequireMeasured}" />
                                         <ComboBoxItem Content="{DynamicResource EnvReqRequireInRange}" />
                                     </ComboBox>
-                                    <CheckBox Content="{DynamicResource ChkMeasurementOnly}"
-                                              IsChecked="{Binding MeasurementOnlyMode}"
-                                              Margin="0,8,0,0" VerticalContentAlignment="Center"
-                                              controls:ToolTipAssistant.Title="{DynamicResource ChkMeasurementOnly}"
-                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelMeasurementOnly}" />
+                                    <!-- 与左侧「电池产品」等开关一致：触屏可直接点按的 32 高开关，不再用 13px 原生复选框 -->
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <ToggleButton Style="{StaticResource ModernSwitchStyle}"
+                                                      IsChecked="{Binding MeasurementOnlyMode}"
+                                                      Margin="0,0,10,0" VerticalAlignment="Center"
+                                                      controls:ToolTipAssistant.Title="{DynamicResource ChkMeasurementOnly}"
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipModelMeasurementOnly}" />
+                                        <TextBlock Text="{DynamicResource ChkMeasurementOnly}" VerticalAlignment="Center"
+                                                   controls:ToolTipAssistant.Title="{DynamicResource ChkMeasurementOnly}"
+                                                   controls:ToolTipAssistant.Detail="{DynamicResource TipModelMeasurementOnly}" />
+                                    </StackPanel>
                                 </StackPanel>
                                 <StackPanel Grid.Row="9" Grid.Column="1" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblEnvTempRange}" Style="{StaticResource FormRowLabel}" />

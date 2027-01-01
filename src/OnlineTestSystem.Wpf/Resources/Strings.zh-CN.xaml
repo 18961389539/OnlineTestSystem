@@ -2804,7 +2804,7 @@
     <sys:String x:Key="MsgIncompleteTestsFound">发现 {0} 条上次运行遗留的未完成测试。最近一条：条码 {1}，机型 {2}，开始于 {3:yyyy-MM-dd HH:mm}。开新测试前请先确认测试台状态。</sys:String>
     <sys:String x:Key="MsgDiskSpaceLowBody">磁盘空间不足：{1} 仅剩 {0:0.00} GB。释放空间前生产已被阻止。</sys:String>
     <sys:String x:Key="MsgDiskSpaceBlocked">无法开始测试：磁盘空间低于安全阈值（{0}）。请释放空间或联系维护人员。</sys:String>
-    <sys:String x:Key="MsgMaintenanceFreeSpace">剩余 {0:0.0} GB / 共 {1:0.0} GB</sys:String>
+    <sys:String x:Key="MsgMaintenanceFreeSpace">{0:0.0} GB 可用 / 共 {1:0.0} GB</sys:String>
     <sys:String x:Key="MsgMaintenanceRefreshedAt">更新于 {0:HH:mm:ss}</sys:String>
     <sys:String x:Key="MsgMaintenanceRefreshFailed">刷新失败：{0}</sys:String>
     <sys:String x:Key="MsgMaintenanceEstimatedDays">约 {0:0} 天</sys:String>
