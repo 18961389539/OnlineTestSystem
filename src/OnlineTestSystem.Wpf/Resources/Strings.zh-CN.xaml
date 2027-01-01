@@ -1652,6 +1652,7 @@
     <sys:String x:Key="QaKpiNg">不合格</sys:String>
     <sys:String x:Key="QaKpiYield">良率</sys:String>
     <sys:String x:Key="QaKpiTakt">平均节拍</sys:String>
+    <sys:String x:Key="QaCompareTaktHeader">平均节拍</sys:String>
     <sys:String x:Key="QaKpiUph">每小时产量</sys:String>
     <sys:String x:Key="QaYieldNote">区间内合格台数 / 总台数</sys:String>
     <sys:String x:Key="QaDataHealthTitle">数据质量健康度</sys:String>

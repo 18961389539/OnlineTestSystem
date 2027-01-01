@@ -496,7 +496,8 @@
                                               HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
                                               ColumnHeaderHeight="40" RowHeight="40">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="{DynamicResource LblLastBackup}" Width="240"
+                                            <!-- 备份文件名 Auto + MinWidth：与数据库维护页一致，真机 110% 下完整显示 OnlineTest_20270101_154454_561.db -->
+                                            <DataGridTextColumn Header="{DynamicResource LblLastBackup}" Width="Auto" MinWidth="240"
                                                                 Binding="{Binding Name}" ElementStyle="{StaticResource OpsCellMuted}" />
                                             <DataGridTextColumn Header="{DynamicResource ColEventTime}" Width="150"
                                                                 Binding="{Binding TimeText}" ElementStyle="{StaticResource OpsCellMuted}" />

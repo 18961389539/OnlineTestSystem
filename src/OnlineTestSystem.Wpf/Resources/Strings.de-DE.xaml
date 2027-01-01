@@ -1644,6 +1644,7 @@
     <sys:String x:Key="QaKpiNg">NG</sys:String>
     <sys:String x:Key="QaKpiYield">OK-Rate</sys:String>
     <sys:String x:Key="QaKpiTakt">Durchschnittliche Taktzeit</sys:String>
+    <sys:String x:Key="QaCompareTaktHeader">Ø Taktzeit</sys:String>
     <sys:String x:Key="QaKpiUph">Stück pro Stunde</sys:String>
     <sys:String x:Key="QaYieldNote">OK-Stück / Gesamtstück im Zeitraum</sys:String>
     <sys:String x:Key="QaDataHealthTitle">Datenqualitätsstatus</sys:String>
@@ -1676,7 +1677,7 @@
     <sys:String x:Key="QaCompareDimension">Vergleich</sys:String>
     <sys:String x:Key="QaCompareTotal">Stück</sys:String>
     <sys:String x:Key="QaCompareYieldDelta">Δ Ausbeute</sys:String>
-    <sys:String x:Key="QaCompareWorstCpk">Niedrigster Cpk</sys:String>
+    <sys:String x:Key="QaCompareWorstCpk">Min. Cpk</sys:String>
     <sys:String x:Key="QaCompareCpkDelta">Δ Cpk</sys:String>
     <sys:String x:Key="QaCompareTaktDelta">Δ Takt</sys:String>
     <sys:String x:Key="TipQaTargetCpkDetail">Sollwert für den Prozessfähigkeitsvergleich.</sys:String>

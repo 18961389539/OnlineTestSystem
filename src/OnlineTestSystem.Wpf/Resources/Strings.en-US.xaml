@@ -1650,6 +1650,7 @@ Open file now?</sys:String>
     <sys:String x:Key="QaKpiNg">NG</sys:String>
     <sys:String x:Key="QaKpiYield">Yield</sys:String>
     <sys:String x:Key="QaKpiTakt">Average takt</sys:String>
+    <sys:String x:Key="QaCompareTaktHeader">Average takt</sys:String>
     <sys:String x:Key="QaKpiUph">Units per hour</sys:String>
     <sys:String x:Key="QaYieldNote">OK units / total units in range</sys:String>
     <sys:String x:Key="QaDataHealthTitle">Data quality health</sys:String>

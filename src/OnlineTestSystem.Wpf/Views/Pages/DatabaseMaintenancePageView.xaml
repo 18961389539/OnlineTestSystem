@@ -181,7 +181,8 @@
                                               HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
                                               ColumnHeaderHeight="40" RowHeight="40">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="{DynamicResource LblBackupFile}" Width="260" Binding="{Binding Name}" />
+                                            <!-- 备份文件名列 Auto + MinWidth：真机 110% 缩放下 OnlineTest_20270101_154454_5880.db 不再被截成省略号 -->
+                                <DataGridTextColumn Header="{DynamicResource LblBackupFile}" Width="Auto" MinWidth="260" Binding="{Binding Name}" />
                                             <DataGridTextColumn Header="{DynamicResource LblBackupTime}" Width="150" Binding="{Binding TimeText}" />
                                             <DataGridTextColumn Header="{DynamicResource LblDbSize}" Width="90" Binding="{Binding SizeText}" />
                                         </DataGrid.Columns>
@@ -263,7 +264,7 @@
                                               HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
                                               ColumnHeaderHeight="40" RowHeight="40">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="{DynamicResource LblBackupFile}" Width="300" Binding="{Binding FileName}" />
+                                            <DataGridTextColumn Header="{DynamicResource LblBackupFile}" Width="Auto" MinWidth="300" Binding="{Binding FileName}" />
                                             <DataGridTextColumn Header="{DynamicResource LblBackupTime}" Width="150" Binding="{Binding LastWriteTime}" />
                                             <DataGridTextColumn Header="{DynamicResource LblDbSize}" Width="90" Binding="{Binding SizeText}" />
                                         </DataGrid.Columns>
@@ -331,7 +332,7 @@
                                             <DataGridTextColumn Header="{DynamicResource LblArchiveMonth}" Width="110" Binding="{Binding Month}" />
                                             <DataGridTextColumn Header="{DynamicResource LblTotalRecords}" Width="130" Binding="{Binding RecordCountText}" />
                                             <DataGridTextColumn Header="{DynamicResource LblDbSize}" Width="100" Binding="{Binding SizeText}" />
-                                            <DataGridTextColumn Header="{DynamicResource LblArchiveFile}" Width="300" Binding="{Binding FilePath}" />
+                                            <DataGridTextColumn Header="{DynamicResource LblArchiveFile}" Width="Auto" MinWidth="300" Binding="{Binding FilePath}" />
                                         </DataGrid.Columns>
                                     </DataGrid>
                                     <TextBlock Text="{DynamicResource DbMaintNoArchives}" HorizontalAlignment="Center" VerticalAlignment="Center"

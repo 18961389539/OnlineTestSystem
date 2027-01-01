@@ -355,7 +355,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareWorstCpk]}" Width="78"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareWorstCpk]}" Width="88"
                                                 Binding="{Binding CpkText}" ElementStyle="{StaticResource QaCellNum}" />
                             <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareCpkDelta]}" Width="78">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -379,7 +379,8 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaKpiTakt]}" Width="90"
+                            <!-- 表头用短标签（德文 Ø Taktzeit），列宽 108：德文「6 Min. 30 s」不再被截断 -->
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareTaktHeader]}" Width="108"
                                                 Binding="{Binding TaktText}" ElementStyle="{StaticResource QaCellNum}" />
                             <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareTaktDelta]}" Width="90">
                                 <DataGridTemplateColumn.CellTemplate>
