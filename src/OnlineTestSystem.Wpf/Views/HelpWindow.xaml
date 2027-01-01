@@ -86,7 +86,7 @@
                                Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" />
                     <TextBlock x:Name="SearchStatus" Margin="0,4,0,0"
                                FontSize="{DynamicResource FontSize.CaptionSmall}"
-                               Foreground="{DynamicResource Brush.Info}" TextWrapping="Wrap" />
+                               Foreground="{DynamicResource Brush.InfoDeep}" TextWrapping="Wrap" />
                     <TextBlock Text="{DynamicResource HelpKeyboardHint}" Margin="0,4,0,0"
                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" />

@@ -12,7 +12,7 @@
                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
                     <Setter Property="Background" Value="{DynamicResource Brush.SuccessSurface}" />
                     <Setter Property="BorderBrush" Value="{DynamicResource Brush.SuccessOutline}" />
-                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Success}" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.PassText}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -593,7 +593,7 @@
                     </StackPanel>
                 </Border>
 
-                <TextBlock x:Name="DebugNoticeText" Text="{Binding DebugNotice}" Foreground="{DynamicResource Brush.Info}"
+                <TextBlock x:Name="DebugNoticeText" Text="{Binding DebugNotice}" Foreground="{DynamicResource Brush.InfoDeep}"
                            FontSize="{DynamicResource FontSize.Caption}" Margin="4,8,0,0" TextWrapping="Wrap" />
             </StackPanel>
         </ScrollViewer>

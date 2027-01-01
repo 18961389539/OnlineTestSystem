@@ -195,7 +195,7 @@ public partial class PageGuideView : UserControl
             FontSize = _bodyFontSize * FontScale,
             VerticalAlignment = VerticalAlignment.Top
         };
-        bullet.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Info");
+        bullet.SetResourceReference(TextBlock.ForegroundProperty, "Brush.InfoDeep");
         Grid.SetColumn(bullet, 0);
 
         var content = CreateBodyText();

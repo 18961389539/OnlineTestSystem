@@ -26,7 +26,7 @@ public sealed class ChannelStateBrushConverter : IValueConverter
 {
     private static Brush UnknownBrush => ThemeBrush.Get("Brush.TextMuted", 0xFF6B7280);
     private static Brush OnBrush => ThemeBrush.Get("Brush.Danger", 0xFFDC2626);
-    private static Brush OffBrush => ThemeBrush.Get("Brush.SuccessOutline", 0xFF16A34A);
+    private static Brush OffBrush => ThemeBrush.Get("Brush.PassText", 0xFF007A5A);
 
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         => value is DebugChannelState state

@@ -354,7 +354,7 @@
                    FontSize="{DynamicResource FontSize.Caption}" TextTrimming="CharacterEllipsis">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding HasStatusError}" Value="True">
                             <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />

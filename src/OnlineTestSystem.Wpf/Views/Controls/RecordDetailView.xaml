@@ -102,10 +102,10 @@
                                             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsOk}" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding IsNg}" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -210,10 +210,10 @@
                                             <Setter Property="FontWeight" Value="SemiBold" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding StatusText}" Value="OK">
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding StatusText}" Value="NG">
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -333,10 +333,10 @@
                                     <Setter Property="FontWeight" Value="SemiBold" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding Result}" Value="OK">
-                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Result}" Value="NG">
-                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>

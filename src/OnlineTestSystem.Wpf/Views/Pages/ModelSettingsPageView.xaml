@@ -535,7 +535,7 @@
                         <StackPanel>
                             <TextBlock Text="{Binding ValidationIssuesSummary}" FontWeight="SemiBold"
                                        FontSize="{DynamicResource FontSize.Caption}"
-                                       Foreground="{DynamicResource Brush.Danger}" />
+                                       Foreground="{DynamicResource Brush.DangerText}" />
                             <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="110" Margin="0,4,0,0">
                                 <ItemsControl ItemsSource="{Binding ValidationIssues}">
                                     <ItemsControl.ItemTemplate>
@@ -549,7 +549,7 @@
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
                                                             <Style.Triggers>
                                                                 <!-- 0/0 等“待确认”项只提示，不阻断保存，用琥珀色区分。 -->
                                                                 <DataTrigger Binding="{Binding IsBlocking}" Value="False">
@@ -609,7 +609,7 @@
                                                     <DockPanel>
                                                         <TextBlock DockPanel.Dock="Bottom"
                                                                    FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                                   Foreground="{DynamicResource Brush.Danger}"
+                                                                   Foreground="{DynamicResource Brush.DangerText}"
                                                                    Text="{Binding AdornedElement.(Validation.Errors)[0].ErrorContent, ElementName=Adorned}" />
                                                         <Border BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1.5" CornerRadius="3">
                                                             <AdornedElementPlaceholder x:Name="Adorned" />
@@ -1664,7 +1664,7 @@
                                                                                     <Condition Binding="{Binding IsRowEditable}" Value="True" />
                                                                                     <Condition Binding="{Binding JudgeCount}" Value="0" />
                                                                                 </MultiDataTrigger.Conditions>
-                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
                                                                                 <Setter Property="FontWeight" Value="SemiBold" />
                                                                             </MultiDataTrigger>
                                                                         </Style.Triggers>
@@ -2391,8 +2391,11 @@
                                             <StackPanel>
                                                 <Viewbox Stretch="Uniform" MaxHeight="72" HorizontalAlignment="Left">
                                                     <StackPanel>
+                                                        <!-- 标签样张永远代表白纸打印效果：纸面内的文字固定用墨色，
+                                                             不能继承深色主题的浅色前景，否则白底白字看不见。 -->
                                                         <Border Width="{Binding LabelWidthMm}" Height="{Binding LabelHeightMm}"
                                                                 MinWidth="20" MinHeight="15" Background="White"
+                                                                TextElement.Foreground="#FF111827"
                                                                 BorderBrush="#FFCBD5E1" BorderThickness="1" Padding="3"
                                                                 ClipToBounds="True">
                                                             <DockPanel>

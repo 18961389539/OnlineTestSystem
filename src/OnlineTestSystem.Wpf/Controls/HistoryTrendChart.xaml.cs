@@ -71,8 +71,8 @@ public partial class HistoryTrendChart : UserControl, IThemeAware
         double rate = ok * 100.0 / total;
         TxtRate.Text = $"{rate:0.0}%";
         TxtRate.Foreground = ThemeBrush.Get(
-            rate >= 95 ? "Brush.Pass" : rate >= 80 ? "Brush.WarningStrong" : "Brush.Fail",
-            0xFF009E73);
+            rate >= 95 ? "Brush.PassText" : rate >= 80 ? "Brush.WarningStrong" : "Brush.FailText",
+            0xFF007A5A);
         TxtRate.ToolTip = Loc.T("TipHistoryStats", "OK / NG share of the visible records");
     }
 }

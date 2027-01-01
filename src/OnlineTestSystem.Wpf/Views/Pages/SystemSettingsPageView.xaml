@@ -642,7 +642,7 @@
                                         <Path Data="{DynamicResource Icon.Check}" Width="16" Height="16" Stretch="Uniform"
                                               Fill="{DynamicResource Brush.Pass}" Margin="0,0,8,0" />
                                         <TextBlock Text="{DynamicResource SettingsMockPortsTitle}" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource Brush.Pass}" />
+                                                   Foreground="{DynamicResource Brush.PassText}" />
                                     </StackPanel>
                                     <TextBlock Text="{DynamicResource SettingsMockPortsBody}" TextWrapping="Wrap"
                                                FontSize="{DynamicResource FontSize.Caption}"
@@ -1132,7 +1132,7 @@
                             <TextBlock Text="{Binding OverviewBadgeText}" FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding PortOverviewState}" Value="Warning">
                                                 <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
@@ -1170,7 +1170,7 @@
                                                         <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding PortOverviewState}" Value="Error">
-                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding PortOverviewState}" Value="Mock">
                                                         <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />

@@ -107,7 +107,7 @@ public partial class MeasurementRow : UserControl, IThemeAware
         MarkerDot.Fill = field.Status == JudgementStatus.Ng
             ? ThemeBrush.Get("Brush.Fail", 0xFFD55E00)
             : IsNearLimit
-                ? ThemeBrush.Get("Brush.WarningStrong", 0xFFBA7517)
+                ? ThemeBrush.Get("Brush.WarningStrong", 0xFF9A5B0B)
                 : ThemeBrush.Get("Brush.Pass", 0xFF0072B2);
 
         double width = GaugeHost.ActualWidth;

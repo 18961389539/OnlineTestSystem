@@ -2524,7 +2524,7 @@ public class ModelSettingsPageTests : IDisposable
             var subLabel = VisualDescendants(tableView).OfType<TextBlock>()
                 .Single(t => ReferenceEquals(t.DataContext, open) && t.Text == open.SubLabel);
             Assert.Equal(
-                (Brush)Application.Current.FindResource("Brush.Danger"),
+                (Brush)Application.Current.FindResource("Brush.DangerText"),
                 subLabel.Foreground);
         });
 

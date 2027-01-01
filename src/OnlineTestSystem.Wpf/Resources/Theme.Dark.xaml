@@ -49,11 +49,13 @@
 
     <!-- ===== 合格（Okabe-Ito 蓝绿高对比版） ===== -->
     <SolidColorBrush x:Key="Brush.Pass" Color="#FF34D399" />
+    <SolidColorBrush x:Key="Brush.PassText" Color="#FF34D399" />
     <SolidColorBrush x:Key="Brush.PassSurface" Color="#FF0F2E24" />
     <SolidColorBrush x:Key="Brush.PassOutline" Color="#FF0B5F49" />
 
     <!-- ===== 超差（Okabe-Ito 朱红高对比版） ===== -->
     <SolidColorBrush x:Key="Brush.Fail" Color="#FFFB923C" />
+    <SolidColorBrush x:Key="Brush.FailText" Color="#FFFB923C" />
     <SolidColorBrush x:Key="Brush.FailSurface" Color="#FF3B2017" />
     <SolidColorBrush x:Key="Brush.FailOutline" Color="#FFEA580C" />
 
@@ -65,13 +67,19 @@
 
     <!-- ===== 成功/告警 ===== -->
     <SolidColorBrush x:Key="Brush.Success" Color="#FF34D399" />
-    <SolidColorBrush x:Key="Brush.SuccessOutline" Color="#FF10B981" />
-    <SolidColorBrush x:Key="Brush.SuccessSurface" Color="#FF13332B" />
+    <SolidColorBrush x:Key="Brush.SuccessOutline" Color="#FF0B5F49" />
+    <SolidColorBrush x:Key="Brush.SuccessSurface" Color="#FF0F2E24" />
     <SolidColorBrush x:Key="Brush.Warning" Color="#FFFBBF24" />
     <SolidColorBrush x:Key="Brush.WarningText" Color="#FFFDE68A" />
     <SolidColorBrush x:Key="Brush.WarningStrong" Color="#FFF59E0B" />
     <SolidColorBrush x:Key="Brush.WarningSurface" Color="#FF3A2812" />
     <SolidColorBrush x:Key="Brush.WarningOutline" Color="#FFD97706" />
+
+    <!-- ===== 主操作按钮（深色主题用深一档的蓝，保证白字对比度 ≥ 5:1） ===== -->
+    <SolidColorBrush x:Key="Brush.PrimaryButton" Color="#FF2563EB" />
+    <SolidColorBrush x:Key="Brush.PrimaryButtonHover" Color="#FF1D4ED8" />
+    <SolidColorBrush x:Key="Brush.PrimaryButtonPressed" Color="#FF1E40AF" />
+    <SolidColorBrush x:Key="Brush.TextOnAccent" Color="#FF0B1220" />
 
     <!-- ===== 管理员权限 ===== -->
     <SolidColorBrush x:Key="Brush.AdminAccent" Color="#FFA78BFA" />
@@ -87,13 +95,13 @@
     <Color x:Key="PrimaryTextColor">#FFF1F5F9</Color>
     <Color x:Key="SecondaryTextColor">#FFE2E8F0</Color>
     <Color x:Key="ThirdlyTextColor">#FFCBD5E1</Color>
-    <Color x:Key="ReverseTextColor">#FF0F172A</Color>
+    <Color x:Key="ReverseTextColor">#FF0B1220</Color>
     <Color x:Key="TextIconColor">#FFF1F5F9</Color>
     <Color x:Key="TitleColor">#FFF1F5F9</Color>
     <Color x:Key="SecondaryTitleColor">#FFE2E8F0</Color>
 
-    <Color x:Key="BorderColor">#FF334155</Color>
-    <Color x:Key="SecondaryBorderColor">#FF475569</Color>
+    <Color x:Key="BorderColor">#FF475569</Color>
+    <Color x:Key="SecondaryBorderColor">#FF64748B</Color>
     <Color x:Key="BackgroundColor">#FF0F172A</Color>
     <Color x:Key="RegionColor">#FF1E293B</Color>
     <Color x:Key="SecondaryRegionColor">#FF263348</Color>
@@ -107,11 +115,44 @@
     <Color x:Key="WarningColor">#FFFBBF24</Color>
     <Color x:Key="DarkWarningColor">#FFD97706</Color>
     <Color x:Key="LightWarningColor">#FF3A2812</Color>
-    <Color x:Key="InfoColor">#FF38BDF8</Color>
-    <Color x:Key="DarkInfoColor">#FF0284C7</Color>
+    <Color x:Key="InfoColor">#FF3B82F6</Color>
+    <Color x:Key="DarkInfoColor">#FF2563EB</Color>
     <Color x:Key="LightInfoColor">#FF14314A</Color>
     <Color x:Key="SuccessColor">#FF34D399</Color>
     <Color x:Key="DarkSuccessColor">#FF059669</Color>
-    <Color x:Key="LightSuccessColor">#FF13332B</Color>
+    <Color x:Key="LightSuccessColor">#FF0F2E24</Color>
+
+    <!-- ===== HandyControl 画刷桥接（深色）：与 Theme.xaml 成对定义，换肤时随主题字典整体替换 ===== -->
+    <SolidColorBrush x:Key="RegionBrush" Color="#FF1E293B" /><!-- Brush.Surface -->
+    <SolidColorBrush x:Key="SecondaryRegionBrush" Color="#FF263348" /><!-- Brush.SurfaceMuted -->
+    <SolidColorBrush x:Key="ThirdlyRegionBrush" Color="#FF1E293B" /><!-- Brush.Surface -->
+    <SolidColorBrush x:Key="BackgroundBrush" Color="#FF0F172A" /><!-- Brush.WindowBackground -->
+    <SolidColorBrush x:Key="BorderBrush" Color="#FF475569" /><!-- Brush.Outline -->
+    <SolidColorBrush x:Key="SecondaryBorderBrush" Color="#FF64748B" /><!-- Brush.OutlineStrong -->
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FFF1F5F9" /><!-- Brush.TextPrimary -->
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#FFE2E8F0" /><!-- Brush.TextSecondary -->
+    <SolidColorBrush x:Key="ThirdlyTextBrush" Color="#FFCBD5E1" /><!-- Brush.TextMuted -->
+    <SolidColorBrush x:Key="ReverseTextBrush" Color="#FF0B1220" /><!-- Brush.TextOnAccent -->
+    <SolidColorBrush x:Key="TitleBrush" Color="#FFF1F5F9" /><!-- Brush.TextPrimary -->
+    <SolidColorBrush x:Key="TextIconBrush" Color="#FFFFFFFF" /><!-- Brush.TextOnDark -->
+    <SolidColorBrush x:Key="DefaultBrush" Color="#FF1E293B" /><!-- Brush.Surface -->
+    <SolidColorBrush x:Key="DarkDefaultBrush" Color="#FF263854" /><!-- Brush.ControlHover -->
+    <SolidColorBrush x:Key="LightPrimaryBrush" Color="#FF172A46" /><!-- Brush.InfoSurface -->
+    <SolidColorBrush x:Key="PrimaryBrush" Color="#FF2563EB" /><!-- Brush.PrimaryButton -->
+    <SolidColorBrush x:Key="DarkPrimaryBrush" Color="#FF1D4ED8" /><!-- Brush.PrimaryButtonHover -->
+    <SolidColorBrush x:Key="LightDangerBrush" Color="#FF3F1D24" /><!-- Brush.DangerSurface -->
+    <SolidColorBrush x:Key="DangerBrush" Color="#FFEF4444" /><!-- Brush.Danger -->
+    <SolidColorBrush x:Key="DarkDangerBrush" Color="#FFFCA5A5" /><!-- Brush.DangerText -->
+    <SolidColorBrush x:Key="LightWarningBrush" Color="#FF3A2812" /><!-- Brush.WarningSurface -->
+    <SolidColorBrush x:Key="WarningBrush" Color="#FFFBBF24" /><!-- Brush.Warning -->
+    <SolidColorBrush x:Key="DarkWarningBrush" Color="#FFFDE68A" /><!-- Brush.WarningText -->
+    <SolidColorBrush x:Key="LightInfoBrush" Color="#FF14314A" /><!-- Brush.InfoSurfaceAlt -->
+    <SolidColorBrush x:Key="InfoBrush" Color="#FF3B82F6" /><!-- Brush.Info -->
+    <SolidColorBrush x:Key="DarkInfoBrush" Color="#FF38BDF8" /><!-- Brush.InfoTextAlt -->
+    <SolidColorBrush x:Key="LightSuccessBrush" Color="#FF0F2E24" /><!-- Brush.SuccessSurface -->
+    <SolidColorBrush x:Key="SuccessBrush" Color="#FF34D399" /><!-- Brush.Success -->
+    <SolidColorBrush x:Key="DarkSuccessBrush" Color="#FF34D399" /><!-- Brush.PassText -->
+    <SolidColorBrush x:Key="AccentBrush" Color="#FFFB923C" /><!-- Brush.Fail -->
+    <SolidColorBrush x:Key="DarkAccentBrush" Color="#FFFB923C" /><!-- Brush.Fail -->
 
 </ResourceDictionary>

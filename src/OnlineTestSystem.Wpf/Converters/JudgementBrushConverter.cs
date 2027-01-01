@@ -7,15 +7,16 @@ using OnlineTestSystem.Core.Models;
 namespace OnlineTestSystem.Wpf.Converters;
 
 /// <summary>
-/// 判定前景色。采用 Okabe-Ito 色盲友好色板：合格=蓝、超差=朱红、未测=中性灰。
-/// 蓝/橙红在红绿色盲（protanopia / deuteranopia）下仍可区分，避免原纯绿/纯红冲突。
+/// 判定前景色。采用 Okabe-Ito 色盲友好色板：合格=蓝绿、超差=朱红、未测=中性灰。
+/// 蓝绿/朱红在红绿色盲（protanopia / deuteranopia）下仍可区分，避免原纯绿/纯红冲突。
+/// 这里取的是文字专用色阶（PassText / FailText），在白底与浅色判定底上都有 ≥ 4.5:1 对比度。
 /// 颜色之外仍有符号（JudgementSymbolConverter）与文字（OverallDisplay / NgReasonText）冗余。
 /// </summary>
 public sealed class JudgementBrushConverter : IValueConverter
 {
     private static Brush NotTestedBrush => ThemeBrush.Get("Brush.TextDisabled", 0xFF6B7280);
-    private static Brush OkBrush => ThemeBrush.Get("Brush.Pass", 0xFF0072B2);
-    private static Brush NgBrush => ThemeBrush.Get("Brush.Fail", 0xFFD55E00);
+    private static Brush OkBrush => ThemeBrush.Get("Brush.PassText", 0xFF007A5A);
+    private static Brush NgBrush => ThemeBrush.Get("Brush.FailText", 0xFFB54A00);
 
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
@@ -76,12 +77,12 @@ public sealed class JudgementSymbolConverter : IValueConverter
         => throw new NotSupportedException();
 }
 
-/// <summary>良率颜色：≥95% 蓝、80~95% 琥珀、&lt;80% 朱红。输入形如 "96.5%"。</summary>
+/// <summary>良率颜色：≥95% 蓝绿、80~95% 琥珀、&lt;80% 朱红。输入形如 "96.5%"。</summary>
 public sealed class PassRateBrushConverter : IValueConverter
 {
-    private static Brush HighBrush => ThemeBrush.Get("Brush.Pass", 0xFF0072B2);
-    private static Brush MidBrush => ThemeBrush.Get("Brush.WarningStrong", 0xFFBA7517);
-    private static Brush LowBrush => ThemeBrush.Get("Brush.Fail", 0xFFD55E00);
+    private static Brush HighBrush => ThemeBrush.Get("Brush.PassText", 0xFF007A5A);
+    private static Brush MidBrush => ThemeBrush.Get("Brush.WarningStrong", 0xFF9A5B0B);
+    private static Brush LowBrush => ThemeBrush.Get("Brush.FailText", 0xFFB54A00);
     private static Brush NeutralBrush => ThemeBrush.Get("Brush.TextMuted", 0xFF374151);
 
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

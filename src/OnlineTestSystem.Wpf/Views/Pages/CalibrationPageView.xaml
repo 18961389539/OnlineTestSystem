@@ -628,7 +628,7 @@
                         </StackPanel>
                     </Border>
 
-                    <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource Brush.Success}"
+                    <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource Brush.PassText}"
                                FontSize="{DynamicResource FontSize.Caption}" Margin="0,8,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </ScrollViewer>

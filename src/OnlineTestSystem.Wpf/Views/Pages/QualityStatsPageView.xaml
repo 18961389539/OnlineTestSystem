@@ -41,8 +41,9 @@
             <Setter Property="CornerRadius" Value="3" />
             <Setter Property="Background" Value="{DynamicResource Brush.Pass}" />
             <Style.Triggers>
+                <!-- 低于目标属于超差语义：与良率文字、NG 判定同用 Fail 朱红，避免同页同时出现两种红 -->
                 <DataTrigger Binding="{Binding BelowTarget}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource Brush.Danger}" />
+                    <Setter Property="Background" Value="{DynamicResource Brush.Fail}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -313,7 +314,7 @@
                     <StackPanel>
                         <TextBlock Text="{DynamicResource QaKpiNg}" Style="{StaticResource QaKpiLabel}" />
                         <TextBlock Text="{Binding NgText}" Style="{StaticResource QaKpiValue}"
-                                   Foreground="{DynamicResource Brush.Danger}" />
+                                   Foreground="{DynamicResource Brush.Fail}" />
                         <TextBlock Text="{Binding NgSummaryText}" Margin="0,4,0,0"
                                    FontSize="{DynamicResource FontSize.CaptionSmall}"
                                    Foreground="{DynamicResource Brush.TextSecondary}"
@@ -386,10 +387,10 @@
                                         <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding DataHealthHealthy}" Value="True">
-                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding DataHealthCritical}" Value="True">
-                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -417,7 +418,7 @@
                                             <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding DataHealthHealthy}" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding DataHealthCritical}" Value="True">
                                                     <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
@@ -554,11 +555,11 @@
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource QaCellNum}">
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding YieldImproved}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                                             <Setter Property="FontWeight" Value="SemiBold" />
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding YieldDeclined}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
                                                             <Setter Property="FontWeight" Value="SemiBold" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
@@ -578,11 +579,11 @@
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource QaCellNum}">
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding CpkImproved}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                                             <Setter Property="FontWeight" Value="SemiBold" />
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding CpkDeclined}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
                                                             <Setter Property="FontWeight" Value="SemiBold" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
@@ -602,11 +603,11 @@
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource QaCellNum}">
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding TaktImproved}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                                             <Setter Property="FontWeight" Value="SemiBold" />
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding TaktDeclined}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
                                                             <Setter Property="FontWeight" Value="SemiBold" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
@@ -811,7 +812,7 @@
                                                     <ColumnDefinition Width="{Binding RestWidth}" />
                                                 </Grid.ColumnDefinitions>
                                                 <Border Grid.Column="0" CornerRadius="3"
-                                                        Background="{DynamicResource Brush.Danger}" />
+                                                        Background="{DynamicResource Brush.Fail}" />
                                                 <Border Grid.Column="1" CornerRadius="3"
                                                         Background="{DynamicResource Brush.SurfaceMuted}" />
                                             </Grid>
@@ -1011,7 +1012,7 @@
                                                                 <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding IsResolved}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -1266,7 +1267,7 @@
                                                             <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding IsCapable}" Value="True">
-                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                                                 </DataTrigger>
                                                                 <DataTrigger Binding="{Binding IsMarginal}" Value="True">
                                                                     <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />

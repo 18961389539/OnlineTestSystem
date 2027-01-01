@@ -68,11 +68,15 @@
 
     <!-- ===== 合格（Okabe-Ito 蓝绿，红绿色盲下仍可与朱红区分） ===== -->
     <SolidColorBrush x:Key="Brush.Pass" Color="#FF009E73" />
+    <!-- 小字号合格文字用深一档的蓝绿：在白色/PassSurface 上对比度 ≥ 4.5:1 -->
+    <SolidColorBrush x:Key="Brush.PassText" Color="#FF007A5A" />
     <SolidColorBrush x:Key="Brush.PassSurface" Color="#FFE7F6F0" />
     <SolidColorBrush x:Key="Brush.PassOutline" Color="#FFA7E0CB" />
 
     <!-- ===== 超差（Okabe-Ito 朱红） ===== -->
     <SolidColorBrush x:Key="Brush.Fail" Color="#FFD55E00" />
+    <!-- 小字号超差文字用深一档的朱红：在白色/FailSurface 上对比度 ≥ 4.5:1 -->
+    <SolidColorBrush x:Key="Brush.FailText" Color="#FFB54A00" />
     <SolidColorBrush x:Key="Brush.FailSurface" Color="#FFFAECE7" />
     <SolidColorBrush x:Key="Brush.FailOutline" Color="#FFF5C4B3" />
 
@@ -82,15 +86,25 @@
     <SolidColorBrush x:Key="Brush.DangerText" Color="#FFB91C1C" />
     <SolidColorBrush x:Key="Brush.DangerSurface" Color="#FFFEE2E2" />
 
-    <!-- ===== 成功/告警 ===== -->
+    <!-- ===== 成功/告警 =====
+         「成功/就绪」与「判定合格」同属正向语义：色值与 Pass 系列保持一致，避免界面出现两种绿。 -->
     <SolidColorBrush x:Key="Brush.Success" Color="#FF009E73" />
-    <SolidColorBrush x:Key="Brush.SuccessOutline" Color="#FF16A34A" />
-    <SolidColorBrush x:Key="Brush.SuccessSurface" Color="#FFDCFCE7" />
+    <SolidColorBrush x:Key="Brush.SuccessOutline" Color="#FFA7E0CB" />
+    <SolidColorBrush x:Key="Brush.SuccessSurface" Color="#FFE7F6F0" />
     <SolidColorBrush x:Key="Brush.Warning" Color="#FFB45309" />
     <SolidColorBrush x:Key="Brush.WarningText" Color="#FF92400E" />
-    <SolidColorBrush x:Key="Brush.WarningStrong" Color="#FFBA7517" />
+    <SolidColorBrush x:Key="Brush.WarningStrong" Color="#FF9A5B0B" />
     <SolidColorBrush x:Key="Brush.WarningSurface" Color="#FFFFF7ED" />
     <SolidColorBrush x:Key="Brush.WarningOutline" Color="#FFF59E0B" />
+
+    <!-- ===== 主操作按钮（实心主色，白字） =====
+         单独建令牌而不是复用 Info/InfoDeep/AccentDeep：深色主题里 InfoDeep/AccentDeep 是亮蓝文字色，
+         拿去做按钮悬停/按下底色会让白字对比度跌到 2:1 左右。 -->
+    <SolidColorBrush x:Key="Brush.PrimaryButton" Color="#FF1D4ED8" />
+    <SolidColorBrush x:Key="Brush.PrimaryButtonHover" Color="#FF1E40AF" />
+    <SolidColorBrush x:Key="Brush.PrimaryButtonPressed" Color="#FF000080" />
+    <!-- 亮色/主色填充面上的反白文字：浅色主题用白，深色主题用深墨（亮蓝/亮橙底上更易读） -->
+    <SolidColorBrush x:Key="Brush.TextOnAccent" Color="#FFFFFFFF" />
 
     <!-- ===== 管理员权限 ===== -->
     <SolidColorBrush x:Key="Brush.AdminAccent" Color="#FF6D28D9" />
@@ -106,9 +120,9 @@
     <Color x:Key="DarkAccentColor">#FFD55E00</Color>
 
     <Color x:Key="PrimaryTextColor">#FF111827</Color>
-    <Color x:Key="SecondaryTextColor">#FF374151</Color>
+    <Color x:Key="SecondaryTextColor">#FF1F2937</Color>
     <!-- HandyControl 第三级文字原为 #9CA3AF，浅底上对比度不足 -->
-    <Color x:Key="ThirdlyTextColor">#FF6B7280</Color>
+    <Color x:Key="ThirdlyTextColor">#FF374151</Color>
     <Color x:Key="ReverseTextColor">#FFFFFFFF</Color>
     <Color x:Key="TextIconColor">#FFFFFFFF</Color>
     <Color x:Key="TitleColor">#FF111827</Color>
@@ -116,7 +130,7 @@
 
     <Color x:Key="BorderColor">#FFCBD5E1</Color>
     <Color x:Key="SecondaryBorderColor">#FF94A3B8</Color>
-    <Color x:Key="BackgroundColor">#FFF4F6F9</Color>
+    <Color x:Key="BackgroundColor">#FFF1F5F9</Color>
     <Color x:Key="RegionColor">#FFFFFFFF</Color>
     <Color x:Key="SecondaryRegionColor">#FFF1F5F9</Color>
     <Color x:Key="ThirdlyRegionColor">#FFFFFFFF</Color>
@@ -129,12 +143,49 @@
     <Color x:Key="WarningColor">#FFB45309</Color>
     <Color x:Key="DarkWarningColor">#FF92400E</Color>
     <Color x:Key="LightWarningColor">#FFFFF7ED</Color>
-    <Color x:Key="InfoColor">#FF0284C7</Color>
-    <Color x:Key="DarkInfoColor">#FF0369A1</Color>
+    <Color x:Key="InfoColor">#FF1D4ED8</Color>
+    <Color x:Key="DarkInfoColor">#FF1E40AF</Color>
     <Color x:Key="LightInfoColor">#FFE0F2FE</Color>
-    <Color x:Key="SuccessColor">#FF047857</Color>
-    <Color x:Key="DarkSuccessColor">#FF065F46</Color>
-    <Color x:Key="LightSuccessColor">#FFDCFCE7</Color>
+    <Color x:Key="SuccessColor">#FF009E73</Color>
+    <Color x:Key="DarkSuccessColor">#FF007A5A</Color>
+    <Color x:Key="LightSuccessColor">#FFE7F6F0</Color>
+
+    <!-- ===== HandyControl 画刷桥接（浅色） =====
+         HandyControl 的 Brushes.xaml 把画刷标了 Freeze 并绑定到上面的 *Color：首次解析后颜色就固定，
+         运行时切换深/浅主题时按钮、下拉框、日期选择器等模板不会跟着变。
+         这里按相同键名重定义一套未冻结画刷，把它的模板接管到本应用的语义色板（本字典排在 HandyControl 之后，优先命中）；
+         深色主题在 Theme.Dark.xaml 里有同名的完整一份，换肤时随主题字典整体替换。 -->
+    <SolidColorBrush x:Key="RegionBrush" Color="#FFFFFFFF" /><!-- Brush.Surface -->
+    <SolidColorBrush x:Key="SecondaryRegionBrush" Color="#FFF1F5F9" /><!-- Brush.WindowBackground -->
+    <SolidColorBrush x:Key="ThirdlyRegionBrush" Color="#FFFFFFFF" /><!-- Brush.Surface -->
+    <SolidColorBrush x:Key="BackgroundBrush" Color="#FFF1F5F9" /><!-- Brush.WindowBackground -->
+    <SolidColorBrush x:Key="BorderBrush" Color="#FFCBD5E1" /><!-- Brush.Outline -->
+    <SolidColorBrush x:Key="SecondaryBorderBrush" Color="#FF94A3B8" /><!-- Brush.OutlineStrong -->
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FF111827" /><!-- Brush.TextPrimary -->
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#FF1F2937" /><!-- Brush.TextSecondary -->
+    <SolidColorBrush x:Key="ThirdlyTextBrush" Color="#FF374151" /><!-- Brush.TextMuted -->
+    <SolidColorBrush x:Key="ReverseTextBrush" Color="#FFFFFFFF" /><!-- Brush.TextOnAccent -->
+    <SolidColorBrush x:Key="TitleBrush" Color="#FF111827" /><!-- Brush.TextPrimary -->
+    <SolidColorBrush x:Key="TextIconBrush" Color="#FFFFFFFF" /><!-- Brush.TextOnDark -->
+    <SolidColorBrush x:Key="DefaultBrush" Color="#FFFFFFFF" /><!-- Brush.Surface -->
+    <SolidColorBrush x:Key="DarkDefaultBrush" Color="#FFF1F5F9" /><!-- Brush.WindowBackground -->
+    <SolidColorBrush x:Key="LightPrimaryBrush" Color="#FFEFF6FF" /><!-- Brush.InfoSurface -->
+    <SolidColorBrush x:Key="PrimaryBrush" Color="#FF1D4ED8" /><!-- Brush.PrimaryButton -->
+    <SolidColorBrush x:Key="DarkPrimaryBrush" Color="#FF1E40AF" /><!-- Brush.PrimaryButtonHover -->
+    <SolidColorBrush x:Key="LightDangerBrush" Color="#FFFEE2E2" /><!-- Brush.DangerSurface -->
+    <SolidColorBrush x:Key="DangerBrush" Color="#FFDC2626" /><!-- Brush.Danger -->
+    <SolidColorBrush x:Key="DarkDangerBrush" Color="#FFB91C1C" /><!-- Brush.DangerText -->
+    <SolidColorBrush x:Key="LightWarningBrush" Color="#FFFFF7ED" /><!-- Brush.WarningSurface -->
+    <SolidColorBrush x:Key="WarningBrush" Color="#FFB45309" /><!-- Brush.Warning -->
+    <SolidColorBrush x:Key="DarkWarningBrush" Color="#FF92400E" /><!-- Brush.WarningText -->
+    <SolidColorBrush x:Key="LightInfoBrush" Color="#FFE0F2FE" /><!-- Brush.InfoSurfaceAlt -->
+    <SolidColorBrush x:Key="InfoBrush" Color="#FF1D4ED8" /><!-- Brush.Info -->
+    <SolidColorBrush x:Key="DarkInfoBrush" Color="#FF0369A1" /><!-- Brush.InfoTextAlt -->
+    <SolidColorBrush x:Key="LightSuccessBrush" Color="#FFE7F6F0" /><!-- Brush.SuccessSurface -->
+    <SolidColorBrush x:Key="SuccessBrush" Color="#FF009E73" /><!-- Brush.Success -->
+    <SolidColorBrush x:Key="DarkSuccessBrush" Color="#FF007A5A" /><!-- Brush.PassText -->
+    <SolidColorBrush x:Key="AccentBrush" Color="#FFD55E00" /><!-- Brush.Fail -->
+    <SolidColorBrush x:Key="DarkAccentBrush" Color="#FFD55E00" /><!-- Brush.Fail -->
 
     <!-- ===== 字体 ===== -->
     <!-- UI 用微软雅黑（英文 Segoe UI 兜底），数值用等宽便于对齐与远距读取 -->
@@ -217,8 +268,8 @@
     <!-- 弹窗主操作按钮（确认/保存）：实心主色，悬停加深 -->
     <Style x:Key="DialogPrimaryButton" TargetType="{x:Type Button}">
         <Setter Property="Foreground" Value="White" />
-        <Setter Property="Background" Value="{DynamicResource Brush.Info}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Info}" />
+        <Setter Property="Background" Value="{DynamicResource Brush.PrimaryButton}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.PrimaryButton}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="18,0" />
         <Setter Property="MinWidth" Value="96" />
@@ -240,12 +291,12 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.InfoDeep}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.InfoDeep}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.PrimaryButtonHover}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.PrimaryButtonHover}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.AccentDeep}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.AccentDeep}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.PrimaryButtonPressed}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.PrimaryButtonPressed}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
@@ -379,7 +430,7 @@
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.ControlHover}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />
                             <Setter Property="FontWeight" Value="SemiBold" />
                             <Setter TargetName="Underline" Property="Background" Value="{DynamicResource Brush.Info}" />
                         </Trigger>
@@ -649,11 +700,13 @@
         <Setter Property="Validation.ErrorTemplate" Value="{StaticResource ModernErrorTemplate}" />
     </Style>
 
-    <!-- 触摸屏：复选框方框本身较小，但整块可点区域至少 36 DIP 高，手指更容易命中 -->
+    <!-- 触摸屏：复选框方框本身较小，但整块可点区域至少 36 DIP 高，手指更容易命中。
+         未勾选方框用主题表面色：HandyControl 模板默认写死 White，深色主题下会变成刺眼白块。 -->
     <Style TargetType="{x:Type CheckBox}" BasedOn="{StaticResource {x:Type CheckBox}}">
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="Padding" Value="4,0,8,0" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
         <Setter Property="Cursor" Value="Hand" />
     </Style>
 

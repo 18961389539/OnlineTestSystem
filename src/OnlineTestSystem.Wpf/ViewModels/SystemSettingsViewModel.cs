@@ -484,9 +484,9 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         }
     }
 
-    private static Brush OkBrush => ThemeBrush.Get("Brush.Pass", 0xFF0072B2);
+    private static Brush OkBrush => ThemeBrush.Get("Brush.PassText", 0xFF007A5A);
     private static Brush WarnBrush => ThemeBrush.Get("Brush.Warning", 0xFFB45309);
-    private static Brush ErrorBrush => ThemeBrush.Get("Brush.Fail", 0xFFD55E00);
+    private static Brush ErrorBrush => ThemeBrush.Get("Brush.FailText", 0xFFB54A00);
     private static Brush IdleBrush => ThemeBrush.Get("Brush.TextDisabled", 0xFF6B7280);
 
     private static Brush ToneBrush(StatusTone tone) => tone switch

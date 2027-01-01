@@ -190,11 +190,11 @@
                                                                         <Setter Property="Visibility" Value="Collapsed" />
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding IsImproved}" Value="True">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                                                         <Setter Property="FontWeight" Value="SemiBold" />
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding IsDeclined}" Value="True">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
                                                                         <Setter Property="FontWeight" Value="SemiBold" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
@@ -266,11 +266,11 @@
                                                         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsImproved}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                                                 <Setter Property="FontWeight" Value="SemiBold" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding IsDeclined}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
                                                                 <Setter Property="FontWeight" Value="SemiBold" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
@@ -432,7 +432,7 @@
                                                 <TextBlock Text="{Binding RiskText}" FontSize="{DynamicResource FontSize.CaptionSmall}">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding IsWatch}" Value="True">
                                                                     <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
@@ -497,7 +497,7 @@
                                                             <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding IsCritical}" Value="True">
-                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
                                                                     <Setter Property="FontWeight" Value="SemiBold" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>

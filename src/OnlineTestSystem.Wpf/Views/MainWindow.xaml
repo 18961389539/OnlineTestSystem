@@ -57,7 +57,7 @@
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.ControlHover}" />
-                                <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />
                             </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
@@ -319,7 +319,7 @@
                                     <Setter Property="Content" Value="{DynamicResource BtnMockPowerOn}" />
                                     <Setter Property="Background" Value="{DynamicResource Brush.SuccessSurface}" />
                                     <Setter Property="BorderBrush" Value="{DynamicResource Brush.SuccessOutline}" />
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsMockPoweredOn}" Value="True">
                                             <Setter Property="Content" Value="{DynamicResource BtnMockPowerOff}" />
@@ -1077,7 +1077,7 @@
                                                                                         </Style>
                                                                                     </Border.Style>
                                                                                     <TextBlock Text="{DynamicResource ModelActiveBadge}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                                                               Foreground="{DynamicResource Brush.Pass}" FontWeight="SemiBold" />
+                                                                                               Foreground="{DynamicResource Brush.PassText}" FontWeight="SemiBold" />
                                                                                 </Border>
                                                                             </Grid>
                                                                         </Button>
@@ -1305,10 +1305,10 @@
                                                         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding HasBarcode}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding IsTesting}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -1493,12 +1493,12 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{Binding ProgressText}" FontSize="{DynamicResource FontSize.Caption}"
-                                                   FontWeight="SemiBold" Foreground="{DynamicResource Brush.Info}"
+                                                   FontWeight="SemiBold" Foreground="{DynamicResource Brush.InfoDeep}"
                                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Grid.Column="1" Text="{Binding ProgressPercentText}"
                                                    FontFamily="{DynamicResource FontFamily.Numeric}"
                                                    FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
-                                                   Foreground="{DynamicResource Brush.Info}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                   Foreground="{DynamicResource Brush.InfoDeep}" VerticalAlignment="Center" Margin="8,0,0,0" />
                                     </Grid>
                                     <ProgressBar Minimum="0" Maximum="1" Value="{Binding OverallProgress}"
                                                  Height="8" Foreground="{DynamicResource Brush.Info}"
@@ -1730,8 +1730,8 @@
                                                                 <Setter Property="BorderBrush" Value="{DynamicResource Brush.Pass}" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding OverallStatus}" Value="Ng">
-                                                                <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
-                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.FailSurface}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Fail}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>

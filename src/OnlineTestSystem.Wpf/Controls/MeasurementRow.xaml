@@ -68,10 +68,10 @@
                                     <Setter Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -86,10 +86,10 @@
                             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ok">
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Value.Status, ElementName=Root}" Value="Ng">
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>

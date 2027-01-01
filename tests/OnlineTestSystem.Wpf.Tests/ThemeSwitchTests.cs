@@ -77,13 +77,13 @@ public class ThemeSwitchTests(WpfDispatcherFixture ui)
 
                 // 转换器绑定：换肤后必须重新求值到深色主题的语义色。
                 Assert.True(App.IsDarkTheme);
-                Assert.Equal(ColorOf(Application.Current.TryFindResource("Brush.SuccessOutline")), ColorOf(stateText.Foreground));
+                Assert.Equal(ColorOf(Application.Current.TryFindResource("Brush.PassText")), ColorOf(stateText.Foreground));
                 Assert.NotEqual(lightText, ColorOf(stateText.Foreground));
 
                 // 自绘/代码取色控件：标尺圆点与良率文字不得停留在旧主题画刷。
                 Assert.Equal(ColorOf(Application.Current.TryFindResource("Brush.Pass")), ColorOf(marker.Fill));
                 Assert.NotEqual(lightMarker, ColorOf(marker.Fill));
-                Assert.Equal(ColorOf(Application.Current.TryFindResource("Brush.Pass")), ColorOf(rateText.Foreground));
+                Assert.Equal(ColorOf(Application.Current.TryFindResource("Brush.PassText")), ColorOf(rateText.Foreground));
                 Assert.NotEqual(lightRate, ColorOf(rateText.Foreground));
             }
             finally
@@ -120,8 +120,8 @@ public class ThemeSwitchTests(WpfDispatcherFixture ui)
                 App.ApplyTheme(true, persist: false);
                 vm.OnThemeChanged();
 
-                var pass = ColorOf(Application.Current!.TryFindResource("Brush.Pass"));
-                var fail = ColorOf(Application.Current.TryFindResource("Brush.Fail"));
+                var pass = ColorOf(Application.Current!.TryFindResource("Brush.PassText"));
+                var fail = ColorOf(Application.Current.TryFindResource("Brush.FailText"));
                 Assert.Equal(pass, ColorOf(vm.PortValidationBrush));
                 Assert.Equal(pass, ColorOf(vm.ConnectionSummaryBrush));
                 Assert.Equal(fail, ColorOf(vm.StatusNoticeBrush));
@@ -176,6 +176,42 @@ public class ThemeSwitchTests(WpfDispatcherFixture ui)
             finally
             {
                 window.Close();
+                App.ApplyTheme(originalDark, persist: false);
+            }
+        });
+
+    /// <summary>
+    /// HandyControl 控件模板引用的画刷（RegionBrush / PrimaryTextBrush / BorderBrush…）必须随深/浅主题即时切换：
+    /// 它们由 Theme.xaml / Theme.Dark.xaml 的桥接画刷提供，运行时换肤后要解析到新主题的语义色，
+    /// 否则按钮、下拉框、复选框会停在旧主题配色（深底黑字 / 浅底白字）。
+    /// </summary>
+    [Fact]
+    public Task ApplyTheme_SwitchesHandyControlBridgeBrushes_AtRuntime()
+        => ui.RunAsync(async () =>
+        {
+            bool originalDark = App.IsDarkTheme;
+            try
+            {
+                App.ApplyTheme(false, persist: false);
+                Color lightRegion = ColorOf(Application.Current!.TryFindResource("RegionBrush"));
+                Color lightText = ColorOf(Application.Current.TryFindResource("PrimaryTextBrush"));
+                Color lightBorder = ColorOf(Application.Current.TryFindResource("BorderBrush"));
+                Color lightPrimary = ColorOf(Application.Current.TryFindResource("PrimaryBrush"));
+
+                App.ApplyTheme(true, persist: false);
+                await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+
+                Assert.Equal(ColorOf(Application.Current.TryFindResource("Brush.Surface")), ColorOf(Application.Current.TryFindResource("RegionBrush")));
+                Assert.Equal(ColorOf(Application.Current.TryFindResource("Brush.TextPrimary")), ColorOf(Application.Current.TryFindResource("PrimaryTextBrush")));
+                Assert.Equal(ColorOf(Application.Current.TryFindResource("Brush.Outline")), ColorOf(Application.Current.TryFindResource("BorderBrush")));
+                Assert.Equal(ColorOf(Application.Current.TryFindResource("Brush.PrimaryButton")), ColorOf(Application.Current.TryFindResource("PrimaryBrush")));
+                Assert.NotEqual(lightRegion, ColorOf(Application.Current.TryFindResource("RegionBrush")));
+                Assert.NotEqual(lightText, ColorOf(Application.Current.TryFindResource("PrimaryTextBrush")));
+                Assert.NotEqual(lightBorder, ColorOf(Application.Current.TryFindResource("BorderBrush")));
+                Assert.NotEqual(lightPrimary, ColorOf(Application.Current.TryFindResource("PrimaryBrush")));
+            }
+            finally
+            {
                 App.ApplyTheme(originalDark, persist: false);
             }
         });

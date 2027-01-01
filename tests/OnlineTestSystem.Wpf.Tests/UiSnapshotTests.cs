@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -45,8 +46,9 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
         : Task.CompletedTask;
 
     /// <summary>
-    /// 可选 <c>OTS_UI_SCALE</c>（如 1.1）按指定界面缩放渲染，<c>OTS_UI_SNAPSHOT_DIR</c> 指定输出目录；
-    /// 用来走查 110% 字号下固定宽度/高度的控件会不会把文案裁掉。
+    /// 可选 <c>OTS_UI_SCALE</c>（如 1.1）按指定界面缩放渲染，<c>OTS_UI_THEME</c>（dark）按深色主题渲染，
+    /// <c>OTS_UI_SNAPSHOT_DIR</c> 指定输出目录；
+    /// 用来走查 110% 字号下固定宽度/高度的控件会不会把文案裁掉，以及深/浅主题的配色对比度。
     /// </summary>
     private static async Task CaptureWithScaleAsync()
     {
@@ -60,12 +62,30 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             scale = parsed;
         }
 
+        bool dark = string.Equals(Environment.GetEnvironmentVariable("OTS_UI_THEME"), "dark",
+            StringComparison.OrdinalIgnoreCase);
+
         string outDir = Environment.GetEnvironmentVariable("OTS_UI_SNAPSHOT_DIR") is { Length: > 0 } customDir
             ? customDir
             : Path.Combine(Path.GetTempPath(), "ots-ui-snapshot");
 
         double originalScale = App.UiScale;
+        bool originalDark = App.IsDarkTheme;
+        // 走查与真实 App.xaml 保持同一资源顺序：HandyControl 皮肤 + 控件模板先合并，应用主题与文案随后覆盖。
+        // 否则截图里的 Button/ComboBox/DatePicker 会退回经典 Aero 外观，看不出深色主题下真实控件的配色。
+        var dictionaries = Application.Current!.Resources.MergedDictionaries;
+        var hcSkin = new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/HandyControl;component/Themes/SkinDefault.xaml", UriKind.Absolute)
+        };
+        var hcTheme = new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/HandyControl;component/Themes/Theme.xaml", UriKind.Absolute)
+        };
+        dictionaries.Insert(0, hcSkin);
+        dictionaries.Insert(1, hcTheme);
         App.ApplyUiScale(scale, persist: false);
+        App.ApplyTheme(dark, persist: false);
         try
         {
             await CaptureAsync(outDir);
@@ -73,6 +93,9 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
         finally
         {
             App.ApplyUiScale(originalScale, persist: false);
+            App.ApplyTheme(originalDark, persist: false);
+            dictionaries.Remove(hcSkin);
+            dictionaries.Remove(hcTheme);
         }
     }
 
@@ -271,6 +294,7 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
     /// </summary>
     private static void RenderZoom(FrameworkElement element, string path, double scale = 3)
     {
+        ApplyWindowInheritedDefaults(element);
         // 独立构造的控件还没进可视化树，需要先量一次，否则 ActualWidth/Height 都是 0。
         if (element.ActualWidth <= 0 || element.ActualHeight <= 0)
         {
@@ -292,8 +316,23 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
         encoder.Save(stream);
     }
 
+    /// <summary>
+    /// 离屏渲染拿到的只是窗口内容/页面，不在真实 Window 树里，App.xaml 的隐式 Window 样式
+    /// （前景色 = Brush.TextPrimary）不会生效，未显式写 Foreground 的文字会退回黑色——
+    /// 浅色主题看不出差别，深色主题下就成了深底黑字。渲染前把这份继承色补在根元素上。
+    /// </summary>
+    private static void ApplyWindowInheritedDefaults(FrameworkElement element)
+    {
+        if (Application.Current?.TryFindResource("Brush.TextPrimary") is Brush foreground
+            && element.ReadLocalValue(TextElement.ForegroundProperty) == DependencyProperty.UnsetValue)
+        {
+            element.SetValue(TextElement.ForegroundProperty, foreground);
+        }
+    }
+
     private static void Render(FrameworkElement element, string path, double measureHeight = Height)
     {
+        ApplyWindowInheritedDefaults(element);
         element.Measure(new Size(Width, measureHeight));
         element.Arrange(new Rect(0, 0, Width, measureHeight));
         element.UpdateLayout();
