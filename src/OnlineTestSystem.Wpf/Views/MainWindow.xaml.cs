@@ -53,6 +53,8 @@ public partial class MainWindow : Window
     private bool _monitoringPausedByNav;
     private bool _navResumeBlockedBySafety;
     private bool _switchingPage;
+    private readonly DispatcherTimer _navBusyTimer;
+    private WorkbenchPage _navBusyTarget;
 
     private HistoryQueryViewModel? _historyVm;
     private ModelSettingsViewModel? _modelSettingsVm;
@@ -105,6 +107,17 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = vm;
         _lastObservedWindowState = WindowState;
+
+        // 切页慢于 160ms 才显示等待遮罩：快速切页不闪，慢切页（首次构页/暂停监控/重连硬件）有明确反馈。
+        _navBusyTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(160)
+        };
+        _navBusyTimer.Tick += (_, _) =>
+        {
+            _navBusyTimer.Stop();
+            if (_switchingPage) ShowNavigationBusy(_navBusyTarget);
+        };
 
         PreviewTextInput += OnPreviewTextInput;
         PreviewKeyDown += OnPreviewKeyDown;
@@ -634,15 +647,48 @@ public partial class MainWindow : Window
         if (!_vm.CanSwitchPage && target != WorkbenchPage.TestBench) return;
 
         _switchingPage = true;
+        _navBusyTarget = target;
+        _navBusyTimer.Stop();
+        _navBusyTimer.Start();
         try
         {
             await SwitchPageCoreAsync(target);
         }
         finally
         {
+            _navBusyTimer.Stop();
+            HideNavigationBusy();
             _switchingPage = false;
         }
     }
+
+    /// <summary>切页较慢时显示等待遮罩（触摸屏唯一的过程反馈），内容带目标页面名称。</summary>
+    internal void ShowNavigationBusy(WorkbenchPage target)
+    {
+        NavBusyTitle.Text = Loc.F("MsgNavigatingTo", "正在进入：{0}", NavigationPageName(target));
+        NavBusyDetail.Text = Loc.T("MsgNavigatingHint", "正在准备页面与设备，请稍候…");
+        NavBusyOverlay.Visibility = Visibility.Visible;
+    }
+
+    internal void HideNavigationBusy()
+    {
+        if (NavBusyOverlay.Visibility != Visibility.Collapsed)
+            NavBusyOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private static string NavigationPageName(WorkbenchPage page) => page switch
+    {
+        WorkbenchPage.TestBench => Loc.T("NavTestBench", "在线测试"),
+        WorkbenchPage.History => Loc.T("NavHistory", "历史记录"),
+        WorkbenchPage.ModelSettings => Loc.T("NavModels", "机种配方"),
+        WorkbenchPage.Calibration => Loc.T("NavCalibration", "校准"),
+        WorkbenchPage.DeviceDebug => Loc.T("NavDeviceDebug", "调试"),
+        WorkbenchPage.SystemSettings => Loc.T("NavSystemShort", "系统设置"),
+        WorkbenchPage.DeviceOps => Loc.T("NavDeviceOps", "设备运维"),
+        WorkbenchPage.DatabaseMaintenance => Loc.T("NavDatabaseMaintenance", "数据库维护"),
+        WorkbenchPage.Quality => Loc.T("NavQuality", "质量统计"),
+        _ => string.Empty
+    };
 
     /// <summary>
     /// 导航的唯一出口：同步挡并发 + 异常兜底。

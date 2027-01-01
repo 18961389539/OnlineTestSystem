@@ -19,13 +19,13 @@
                    TextTrimming="CharacterEllipsis" ToolTip="{Binding Label, ElementName=Root}" />
         <TextBox x:Name="LowerBox" Grid.Row="0" Grid.Column="1"
                  Text="{Binding LowerText, ElementName=Root, UpdateSourceTrigger=PropertyChanged}"
-                 Height="30" VerticalContentAlignment="Center" TextAlignment="Center"
+                 Height="36" VerticalContentAlignment="Center" TextAlignment="Center"
                  FontFamily="{DynamicResource FontFamily.Numeric}" />
         <TextBlock Grid.Row="0" Grid.Column="2" Text="~" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Foreground="{DynamicResource Brush.TextMuted}" />
         <TextBox x:Name="UpperBox" Grid.Row="0" Grid.Column="3"
                  Text="{Binding UpperText, ElementName=Root, UpdateSourceTrigger=PropertyChanged}"
-                 Height="30" VerticalContentAlignment="Center" TextAlignment="Center"
+                 Height="36" VerticalContentAlignment="Center" TextAlignment="Center"
                  FontFamily="{DynamicResource FontFamily.Numeric}" />
         <TextBlock Grid.Row="0" Grid.Column="4" Text="{Binding Unit, ElementName=Root}"
                    Style="{StaticResource FieldLabel}" Foreground="{DynamicResource Brush.TextMuted}"

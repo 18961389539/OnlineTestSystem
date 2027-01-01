@@ -51,6 +51,8 @@ public class LazyPageInstantiationTests(WpfDispatcherFixture ui)
                 Assert.NotNull(window.FindName("VerdictBar"));
                 Assert.NotNull(window.FindName("MeasurementScrollViewer"));
                 Assert.NotNull(window.FindName("OperatorActionCard"));
+                // 触摸屏切页等待遮罩默认隐藏，不参与首屏布局。
+                Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(window.FindName("NavBusyOverlay")).Visibility);
                 await Task.CompletedTask;
             }
             finally
@@ -95,6 +97,39 @@ public class LazyPageInstantiationTests(WpfDispatcherFixture ui)
                 await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
 
                 Assert.Same(page, Assert.Single(historyHost.Children));
+                // 切页完成后等待遮罩必须收起，不能停留挡住触摸操作。
+                Assert.Equal(Visibility.Collapsed, Assert.IsType<Border>(window.FindName("NavBusyOverlay")).Visibility);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+    [Fact]
+    public Task NavBusyOverlay_ShowsTargetPageNameAndHides()
+        => ui.RunAsync(async () =>
+        {
+            var (window, _, _, _) = CreateWindow();
+            try
+            {
+                var content = (FrameworkElement)window.Content;
+                content.Measure(new Size(1536, 824));
+                content.Arrange(new Rect(0, 0, 1536, 824));
+                content.UpdateLayout();
+
+                var overlay = Assert.IsType<Border>(window.FindName("NavBusyOverlay"));
+                Assert.Equal(Visibility.Collapsed, overlay.Visibility);
+
+                window.ShowNavigationBusy(WorkbenchPage.DeviceDebug);
+                Assert.Equal(Visibility.Visible, overlay.Visibility);
+                var title = Assert.IsType<TextBlock>(window.FindName("NavBusyTitle"));
+                Assert.Contains(Loc.T("NavDeviceDebug", "调试"), title.Text);
+                Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<TextBlock>(window.FindName("NavBusyDetail")).Text));
+
+                window.HideNavigationBusy();
+                Assert.Equal(Visibility.Collapsed, overlay.Visibility);
+                await Task.CompletedTask;
             }
             finally
             {

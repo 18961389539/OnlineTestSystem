@@ -2771,5 +2771,7 @@
     <sys:String x:Key="MsgCurveDataNone">0 B · 暂无原始曲线归档</sys:String>
     <sys:String x:Key="LocalOperatorName">本机操作员</sys:String>
     <sys:String x:Key="LocalOperatorShort">本机</sys:String>
+    <sys:String x:Key="MsgNavigatingTo">正在进入：{0}</sys:String>
+    <sys:String x:Key="MsgNavigatingHint">正在准备页面与设备，请稍候…</sys:String>
 
 </ResourceDictionary>

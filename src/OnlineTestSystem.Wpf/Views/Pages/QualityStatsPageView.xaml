@@ -444,7 +444,7 @@
                         <TextBlock Text="{Binding DataHealthSummaryText}" Margin="0,5,0,0"
                                    FontSize="{DynamicResource FontSize.CaptionSmall}" TextWrapping="Wrap"
                                    Foreground="{DynamicResource Brush.TextMuted}" />
-                        <Button Height="34" Padding="10,0" Margin="0,8,0,0" HorizontalAlignment="Left"
+                        <Button Height="40" Padding="12,0" Margin="0,8,0,0" HorizontalAlignment="Left"
                                 Style="{StaticResource DialogButton}"
                                 Content="{DynamicResource QaDataHealthOpenInsights}"
                                 controls:ToolTipAssistant.Title="{DynamicResource QaDataHealthOpenInsights}"
@@ -1303,7 +1303,7 @@
                             <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaViewRecords]}" Width="96">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Button Height="34" Padding="8,0"
+                                        <Button Height="40" Padding="10,0"
                                                 HorizontalAlignment="Center"
                                                 Style="{StaticResource DialogButton}"
                                                 Content="{DynamicResource QaViewRecords}"

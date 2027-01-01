@@ -36,8 +36,7 @@
                                FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
                                Foreground="{DynamicResource Brush.TextPrimary}" />
                     <Button HorizontalAlignment="Right" VerticalAlignment="Center"
-                            Style="{StaticResource TitleBarCloseButton}"
-                            Width="32" Height="28"
+                            Style="{StaticResource TitleBarCloseButton}" Width="44" Height="38"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True"
                             Click="OnCloseClick">
                         <Path Data="{DynamicResource Icon.Close}" Width="11" Height="11" Stretch="Uniform"

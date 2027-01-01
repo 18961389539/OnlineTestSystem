@@ -10,7 +10,7 @@ namespace OnlineTestSystem.Wpf.Tests;
 public class PageGuideButtonTests(WpfDispatcherFixture ui)
 {
     /// <summary>
-    /// 页头「i」说明按钮必须保持紧凑图标按钮（32×32）。
+    /// 页头「i」说明按钮必须是紧凑圆形图标按钮（触摸屏放大到 40×40，未被 DialogButton 的 MinWidth=96 拉成长条）。
     /// 回归背景：曾套用 DialogButton（MinWidth=96），实际渲染成 96×30 的长条空框，
     /// 在每页页头都像输入框/占位符。
     /// </summary>
@@ -25,15 +25,15 @@ public class PageGuideButtonTests(WpfDispatcherFixture ui)
             host.Arrange(new Rect(host.DesiredSize));
             host.UpdateLayout();
 
-            Assert.Equal(32, guide.ActualWidth);
-            Assert.Equal(32, guide.ActualHeight);
+            Assert.Equal(40, guide.ActualWidth);
+            Assert.Equal(40, guide.ActualHeight);
 
             var inner = FindVisualChild<Button>(guide);
             Assert.NotNull(inner);
-            Assert.Equal(32, inner!.ActualWidth);
-            Assert.Equal(32, inner.ActualHeight);
-            Assert.Equal(32, inner.Width);
-            Assert.Equal(32, inner.Height);
+            Assert.Equal(40, inner!.ActualWidth);
+            Assert.Equal(40, inner.ActualHeight);
+            Assert.Equal(40, inner.Width);
+            Assert.Equal(40, inner.Height);
             Assert.Equal(0, inner.MinWidth);
             Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(inner)));
             Assert.NotNull(inner.ToolTip);

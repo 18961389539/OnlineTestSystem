@@ -35,7 +35,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{DynamicResource LblStandardVoltage}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Column="1" Text="{Binding StandardVoltage}" Height="32" VerticalContentAlignment="Center" />
+                        <TextBox Grid.Column="1" Text="{Binding StandardVoltage}" Height="36" VerticalContentAlignment="Center" />
                         <TextBlock Grid.Column="2" Text="V" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" />
                     </Grid>
 
@@ -59,25 +59,25 @@
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblVacuum}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding KShutH}" Height="30" VerticalContentAlignment="Center" />
+                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding KShutH}" Height="34" VerticalContentAlignment="Center" />
 
                         <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenFlow}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding KOpenQ}" Height="30" VerticalContentAlignment="Center" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding KOpenQ}" Height="34" VerticalContentAlignment="Center" />
 
                         <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenPower}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding KOpenPow}" Height="30" VerticalContentAlignment="Center" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding KOpenPow}" Height="34" VerticalContentAlignment="Center" />
 
                         <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenCurrent}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding KOpenCur}" Height="30" VerticalContentAlignment="Center" />
+                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding KOpenCur}" Height="34" VerticalContentAlignment="Center" />
 
                         <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource LblInletPower}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding KP2}" Height="30" VerticalContentAlignment="Center" />
+                        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding KP2}" Height="34" VerticalContentAlignment="Center" />
 
                         <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource LblCoeffEfficiency}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding KEta}" Height="30" VerticalContentAlignment="Center" />
+                        <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding KEta}" Height="34" VerticalContentAlignment="Center" />
 
                         <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource LblCoeffRpm}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding KRpm}" Height="30" VerticalContentAlignment="Center" />
+                        <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding KRpm}" Height="34" VerticalContentAlignment="Center" />
                     </Grid>
 
                     <TextBlock Text="{DynamicResource LblCoeffHint}" TextWrapping="Wrap"

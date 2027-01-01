@@ -37,8 +37,7 @@
                                FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
                                Foreground="{DynamicResource Brush.TextPrimary}" />
                     <Button HorizontalAlignment="Right" VerticalAlignment="Center"
-                            Style="{StaticResource TitleBarCloseButton}"
-                            Width="32" Height="28"
+                            Style="{StaticResource TitleBarCloseButton}" Width="44" Height="38"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True"
                             Click="OnCloseClick">
                         <Path Data="{DynamicResource Icon.Close}" Width="11" Height="11" Stretch="Uniform"
@@ -58,14 +57,14 @@
                 <TextBlock Text="{DynamicResource LblCompareLeft}" VerticalAlignment="Center"
                            Margin="0,0,8,0" FontSize="{DynamicResource FontSize.Caption}"
                            Foreground="{DynamicResource Brush.TextSecondary}" />
-                <ComboBox x:Name="LeftBox" Grid.Column="1" Height="28" VerticalContentAlignment="Center"
+                <ComboBox x:Name="LeftBox" Grid.Column="1" Height="38" VerticalContentAlignment="Center"
                           DisplayMemberPath="ModelName" SelectionChanged="OnSelectionChanged" />
                 <TextBlock Grid.Column="2" Text="⇄" HorizontalAlignment="Center" VerticalAlignment="Center"
                            Foreground="{DynamicResource Brush.TextMuted}" />
                 <TextBlock Grid.Column="3" Text="{DynamicResource LblCompareRight}" VerticalAlignment="Center"
                            Margin="8,0" FontSize="{DynamicResource FontSize.Caption}"
                            Foreground="{DynamicResource Brush.TextSecondary}" />
-                <ComboBox x:Name="RightBox" Grid.Column="4" Height="28" VerticalContentAlignment="Center"
+                <ComboBox x:Name="RightBox" Grid.Column="4" Height="38" VerticalContentAlignment="Center"
                           DisplayMemberPath="ModelName" SelectionChanged="OnSelectionChanged" />
             </Grid>
 

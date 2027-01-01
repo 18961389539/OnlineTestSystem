@@ -2770,5 +2770,7 @@ Open file now?</sys:String>
     <sys:String x:Key="MsgCurveDataNone">0 B · no raw curve archives yet</sys:String>
     <sys:String x:Key="LocalOperatorName">Local operator</sys:String>
     <sys:String x:Key="LocalOperatorShort">Local</sys:String>
+    <sys:String x:Key="MsgNavigatingTo">Opening {0}…</sys:String>
+    <sys:String x:Key="MsgNavigatingHint">Preparing the page and hardware, please wait…</sys:String>
 
 </ResourceDictionary>

@@ -128,7 +128,7 @@
                                            Foreground="{DynamicResource Brush.TextPrimary}" />
                             </StackPanel>
                             <Button Grid.Column="1" Content="{DynamicResource QaSpcExportButton}"
-                                    Height="26" Padding="10,0" VerticalAlignment="Center"
+                                    Height="36" Padding="12,0" VerticalAlignment="Center"
                                     Style="{StaticResource DialogButton}"
                                     Command="{Binding ExportCsvCommand}" />
                         </Grid>
@@ -171,11 +171,11 @@
                                                 <TextBlock Text="{Binding ScopeText}" Style="{StaticResource QaSpcHint}" Margin="0,2,0,0" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                                                <Button Content="{DynamicResource QaSpcWarnOpenChart}" Height="26" Padding="10,0"
+                                                <Button Content="{DynamicResource QaSpcWarnOpenChart}" Height="36" Padding="12,0"
                                                         Style="{StaticResource DialogButton}" Margin="0,0,6,0"
                                                         Command="{Binding DataContext.OpenWarningCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}" />
-                                                <Button Content="{DynamicResource QaSpcWarnDrill}" Height="26" Padding="10,0"
+                                                <Button Content="{DynamicResource QaSpcWarnDrill}" Height="36" Padding="12,0"
                                                         Style="{StaticResource DialogButton}"
                                                         Command="{Binding DataContext.DrillDownWarningCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}" />
@@ -198,11 +198,11 @@
                             <TextBlock Text="{DynamicResource QaSpcGroupFilterLabel}" VerticalAlignment="Center"
                                        Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
                             <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}"
-                                      DisplayMemberPath="DisplayText" MinWidth="320" MaxWidth="460" Height="30" />
+                                      DisplayMemberPath="DisplayText" MinWidth="320" MaxWidth="460" Height="36" />
                             <TextBlock Text="{DynamicResource QaSpcItemFilterLabel}" VerticalAlignment="Center"
                                        Foreground="{DynamicResource Brush.TextSecondary}" Margin="18,0,8,0" />
                             <ComboBox ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}"
-                                      DisplayMemberPath="DisplayText" MinWidth="200" MaxWidth="300" Height="30" />
+                                      DisplayMemberPath="DisplayText" MinWidth="200" MaxWidth="300" Height="36" />
                         </StackPanel>
                         <TextBlock Text="{Binding GroupSummaryText}" Style="{StaticResource QaSpcHint}" Margin="0,8,0,0" />
                     </StackPanel>
@@ -365,7 +365,7 @@
                                                             Width="120">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <Button Height="26" Padding="8,0" HorizontalAlignment="Center"
+                                                <Button Height="36" Padding="10,0" HorizontalAlignment="Center"
                                                         Style="{StaticResource DialogButton}"
                                                         Content="{DynamicResource QaSpcViewRecord}"
                                                         Command="{Binding DataContext.DrillDownViolationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"

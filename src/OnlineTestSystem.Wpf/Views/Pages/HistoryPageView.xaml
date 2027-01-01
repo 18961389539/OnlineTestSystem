@@ -141,7 +141,7 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <Button HorizontalAlignment="Right" Width="32" Height="32" Margin="0,0,4,0"
+                        <Button HorizontalAlignment="Right" Width="36" Height="36" Margin="0,0,2,0"
                                 Background="Transparent" BorderThickness="0" Cursor="Hand"
                                 Command="{Binding ClearKeywordCommand}"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnClear}"
@@ -271,7 +271,7 @@
                                        FontSize="{DynamicResource FontSize.Caption}"
                                        Foreground="{DynamicResource Brush.InfoDeep}" VerticalAlignment="Center" />
                         </StackPanel>
-                        <Button Grid.Column="1" Height="34" Padding="9,0" Margin="10,0,0,0"
+                        <Button Grid.Column="1" Height="40" Padding="12,0" Margin="10,0,0,0"
                                 Style="{StaticResource DialogButton}"
                                 Content="{DynamicResource BtnClearQualityDrilldown}"
                                 Command="{Binding ClearQualityDrilldownCommand}" />
@@ -350,7 +350,7 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <Button HorizontalAlignment="Right" Width="32" Height="32" Margin="0,0,3,0"
+                        <Button HorizontalAlignment="Right" Width="36" Height="36" Margin="0,0,1,0"
                                 Background="Transparent" BorderThickness="0" Cursor="Hand"
                                 Command="{Binding ClearRecordFilterCommand}"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnClear}"

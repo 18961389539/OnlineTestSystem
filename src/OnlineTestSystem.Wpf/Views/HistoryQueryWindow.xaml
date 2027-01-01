@@ -124,7 +124,7 @@
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Text="{DynamicResource LblQueryField}" Style="{StaticResource FieldLabel}" Margin="0,0,10,0" />
-                    <ComboBox Grid.Column="1" Height="34" VerticalContentAlignment="Center"
+                    <ComboBox Grid.Column="1" Height="40" VerticalContentAlignment="Center"
                               SelectedIndex="{Binding QueryFieldIndex}">
                         <ComboBoxItem Content="{DynamicResource OptAllRecords}" />
                         <ComboBoxItem Content="{DynamicResource OptRecordNumber}" />
@@ -136,7 +136,7 @@
                                Margin="20,0,10,0" />
                     <Grid Grid.Column="3">
                         <TextBox Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}"
-                                 Height="34" VerticalContentAlignment="Center" Padding="12,0" />
+                                 Height="40" VerticalContentAlignment="Center" Padding="12,0" />
                         <TextBlock Text="{DynamicResource WatermarkHistoryKeyword}" IsHitTestVisible="False"
                                    Foreground="{DynamicResource Brush.TextDisabled}" VerticalAlignment="Center"
                                    Margin="14,0,10,0" TextTrimming="CharacterEllipsis">
@@ -153,7 +153,7 @@
                         </TextBlock>
                     </Grid>
 
-                    <Button Grid.Column="4" Content="{DynamicResource BtnResetConditions}" Height="34" MinWidth="88"
+                    <Button Grid.Column="4" Content="{DynamicResource BtnResetConditions}" Height="40" MinWidth="88"
                             Margin="12,0,0,0" Padding="14,0" Style="{StaticResource DialogButton}"
                             Command="{Binding ResetConditionsCommand}" />
                 </Grid>
@@ -213,7 +213,7 @@
 
                     <Grid Grid.Column="3">
                         <TextBox Text="{Binding RecordFilter, UpdateSourceTrigger=PropertyChanged, Delay=180}"
-                                 Height="32" VerticalContentAlignment="Center" Padding="30,0,10,0"
+                                 Height="36" VerticalContentAlignment="Center" Padding="30,0,10,0"
                                  IsEnabled="{Binding QueryCommand.IsRunning, Converter={StaticResource InverseBoolConverter}}" />
                         <Path Data="{StaticResource Icon.Search}" Fill="{DynamicResource Brush.TextDisabled}"
                               Width="14" Height="14" Stretch="Uniform"

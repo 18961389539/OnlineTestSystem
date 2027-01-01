@@ -2764,5 +2764,7 @@
     <sys:String x:Key="MsgCurveDataNone">0 B · noch keine Rohkurvenarchive</sys:String>
     <sys:String x:Key="LocalOperatorName">Lokaler Bediener</sys:String>
     <sys:String x:Key="LocalOperatorShort">Lokal</sys:String>
+    <sys:String x:Key="MsgNavigatingTo">Öffne {0}…</sys:String>
+    <sys:String x:Key="MsgNavigatingHint">Seite und Geräte werden vorbereitet, bitte warten…</sys:String>
 
 </ResourceDictionary>

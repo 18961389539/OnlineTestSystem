@@ -79,6 +79,43 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- 切页等待遮罩里的滑动条：只在遮罩可见时播放来回滑动动画（隐藏态零开销） -->
+        <Style x:Key="BusyProgressBarStyle" TargetType="ProgressBar">
+            <Setter Property="Height" Value="6" />
+            <Setter Property="Background" Value="{DynamicResource Brush.Divider}" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="3" ClipToBounds="True">
+                            <Border x:Name="Bar" Width="84" HorizontalAlignment="Left" CornerRadius="3"
+                                    Background="{TemplateBinding Foreground}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="BarShift" X="-84" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsVisible" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard x:Name="BusyStory">
+                                        <Storyboard RepeatBehavior="Forever">
+                                            <DoubleAnimation Storyboard.TargetName="Bar"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
+                                                             From="-84" To="300" Duration="0:0:0.9" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <StopStoryboard BeginStoryboardName="BusyStory" />
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid x:Name="RootContainer">
@@ -100,7 +137,7 @@
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <!-- 侧边栏收起/展开：常驻标题栏，收起后导航区不占宽度，仍可一键恢复 -->
-                    <Button x:Name="SidebarToggleButton" Width="36" Margin="0,0,4,0"
+                    <Button x:Name="SidebarToggleButton" Width="44" Margin="0,0,4,0"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True"
                             Click="OnSidebarToggleClick">
                         <Button.Style>
@@ -144,7 +181,7 @@
                                        FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center"
                                        Text="{DynamicResource TxtMockBanner}" />
                         </Border>
-                        <Button Command="{Binding ToggleMockPowerCommand}" Height="28" Padding="12,0"
+                        <Button Command="{Binding ToggleMockPowerCommand}" Height="36" Padding="14,0"
                                 controls:ToolTipAssistant.Title="{DynamicResource TxtMockBanner}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipMockPowerDetail}"
                                 FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold" Cursor="Hand">
@@ -188,8 +225,9 @@
                     <Popup x:Name="AppearancePopup" PlacementTarget="{Binding ElementName=AppearanceButton}"
                            Placement="Bottom" HorizontalOffset="-180" StaysOpen="False" AllowsTransparency="True"
                            PopupAnimation="Fade">
+                        <!-- 触摸屏：弹层内按钮统一放大到 40~42 DIP 高，手指更好点按 -->
                         <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Divider}"
-                                BorderThickness="1" CornerRadius="{StaticResource Radius.Lg}" Padding="14" Width="260"
+                                BorderThickness="1" CornerRadius="{StaticResource Radius.Lg}" Padding="14" Width="288"
                                 Margin="0,6,0,0">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource AppearanceTitle}" Style="{StaticResource CardTitle}"
@@ -197,18 +235,18 @@
                                 <TextBlock Text="{DynamicResource AppearanceLanguage}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                            Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
                                 <UniformGrid Columns="3" Margin="0,0,0,2">
-                                    <Button Content="中文" Height="30" Margin="0,0,4,0" Style="{StaticResource DialogButton}"
+                                    <Button Content="中文" Height="40" MinWidth="0" Padding="4,0" Margin="0,0,4,0" Style="{StaticResource DialogButton}"
                                             Command="{Binding SetLanguageCommand}" CommandParameter="zh-CN"
                                             Click="OnAppearanceOptionClick" />
-                                    <Button Content="English" Height="30" Margin="0,0,4,0" Style="{StaticResource DialogButton}"
+                                    <Button Content="English" Height="40" MinWidth="0" Padding="4,0" Margin="0,0,4,0" Style="{StaticResource DialogButton}"
                                             Command="{Binding SetLanguageCommand}" CommandParameter="en-US"
                                             Click="OnAppearanceOptionClick" />
-                                    <Button Content="Deutsch" Height="30" Style="{StaticResource DialogButton}"
+                                    <Button Content="Deutsch" Height="40" MinWidth="0" Padding="4,0" Style="{StaticResource DialogButton}"
                                             Command="{Binding SetLanguageCommand}" CommandParameter="de-DE"
                                             Click="OnAppearanceOptionClick" />
                                 </UniformGrid>
                                 <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,12,0,10" />
-                                <Button Content="{DynamicResource AppearanceToggleTheme}" Height="32"
+                                <Button Content="{DynamicResource AppearanceToggleTheme}" Height="42"
                                         Style="{StaticResource DialogButton}" HorizontalAlignment="Stretch"
                                         IsEnabled="{Binding CanSwitchPage}"
                                         controls:ToolTipAssistant.Title="{DynamicResource AppearanceToggleTheme}"
@@ -220,17 +258,17 @@
                                 <TextBlock Text="{DynamicResource AppearanceUiScale}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                            Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
                                 <UniformGrid Columns="3">
-                                    <Button Content="80%" Tag="0.8" Height="28" Margin="0,0,4,4"
+                                    <Button Content="80%" Tag="0.8" Height="40" MinWidth="0" Padding="4,0" Margin="0,0,4,4"
                                             Style="{StaticResource DialogButton}" Click="OnUiScaleClick" />
-                                    <Button Content="90%" Tag="0.9" Height="28" Margin="0,0,4,4"
+                                    <Button Content="90%" Tag="0.9" Height="40" MinWidth="0" Padding="4,0" Margin="0,0,4,4"
                                             Style="{StaticResource DialogButton}" Click="OnUiScaleClick" />
-                                    <Button Content="100%" Tag="1" Height="28" Margin="0,0,0,4"
+                                    <Button Content="100%" Tag="1" Height="40" MinWidth="0" Padding="4,0" Margin="0,0,0,4"
                                             Style="{StaticResource DialogButton}" Click="OnUiScaleClick" />
-                                    <Button Content="110%" Tag="1.1" Height="28" Margin="0,0,4,0"
+                                    <Button Content="110%" Tag="1.1" Height="40" MinWidth="0" Padding="4,0" Margin="0,0,4,0"
                                             Style="{StaticResource DialogButton}" Click="OnUiScaleClick" />
-                                    <Button Content="125%" Tag="1.25" Height="28" Margin="0,0,4,0"
+                                    <Button Content="125%" Tag="1.25" Height="40" MinWidth="0" Padding="4,0" Margin="0,0,4,0"
                                             Style="{StaticResource DialogButton}" Click="OnUiScaleClick" />
-                                    <Button Content="150%" Tag="1.5" Height="28"
+                                    <Button Content="150%" Tag="1.5" Height="40" MinWidth="0" Padding="4,0"
                                             Style="{StaticResource DialogButton}" Click="OnUiScaleClick" />
                                 </UniformGrid>
                                 <TextBlock Text="{DynamicResource AppearanceUiScaleHint}" FontSize="{DynamicResource FontSize.CaptionSmall}"
@@ -255,23 +293,23 @@
                            Placement="Bottom" HorizontalOffset="-170" StaysOpen="False" AllowsTransparency="True"
                            PopupAnimation="Fade">
                         <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Divider}"
-                                BorderThickness="1" CornerRadius="{StaticResource Radius.Lg}" Padding="12" Width="250"
+                                BorderThickness="1" CornerRadius="{StaticResource Radius.Lg}" Padding="12" Width="276"
                                 Margin="0,6,0,0">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource HelpMenuTitle}" Style="{StaticResource CardTitle}"
                                            Margin="0,0,0,8" />
-                                <Button Content="{DynamicResource HelpOpenCurrentPage}" Height="32" Margin="0,0,0,6"
-                                        HorizontalContentAlignment="Left" Padding="10,0"
+                                <Button Content="{DynamicResource HelpOpenCurrentPage}" Height="42" Margin="0,0,0,6"
+                                        HorizontalContentAlignment="Left" Padding="12,0"
                                         Style="{StaticResource DialogButton}" Click="OnOpenCurrentPageManualClick" />
-                                <Button Content="{DynamicResource HelpOpenShortcuts}" Height="32" Margin="0,0,0,6"
-                                        HorizontalContentAlignment="Left" Padding="10,0"
+                                <Button Content="{DynamicResource HelpOpenShortcuts}" Height="42" Margin="0,0,0,6"
+                                        HorizontalContentAlignment="Left" Padding="12,0"
                                         Style="{StaticResource DialogButton}" Click="OnOpenShortcutsClick" />
-                                <Button Content="{DynamicResource HelpShowOnboarding}" Height="32"
-                                        HorizontalContentAlignment="Left" Padding="10,0"
+                                <Button Content="{DynamicResource HelpShowOnboarding}" Height="42"
+                                        HorizontalContentAlignment="Left" Padding="12,0"
                                         Style="{StaticResource DialogButton}" Click="OnShowOnboardingClick" />
                                 <!-- 演练入口：会让界面看起来"在正常测试"却不产生任何真实记录，测试中/演练中隐藏。 -->
-                                <Button Content="{DynamicResource HelpStartTraining}" Height="32" Margin="0,6,0,0"
-                                        HorizontalContentAlignment="Left" Padding="10,0"
+                                <Button Content="{DynamicResource HelpStartTraining}" Height="42" Margin="0,6,0,0"
+                                        HorizontalContentAlignment="Left" Padding="12,0"
                                         Style="{StaticResource DialogButton}"
                                         Visibility="{Binding CanStartTraining, Converter={StaticResource BoolToVisibilityConverter}}"
                                         controls:ToolTipAssistant.Title="{DynamicResource HelpStartTraining}"
@@ -331,12 +369,12 @@
                 <StackPanel>
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="{DynamicResource BtnShowTrainingScripts}" Height="28" Padding="10,0"
+                            <Button Content="{DynamicResource BtnShowTrainingScripts}" Height="36" Padding="12,0"
                                     Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                     Command="{Binding Training.ToggleScriptExpandedCommand}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnShowTrainingScripts}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipTrainingScriptsDetail}" />
-                            <Button Content="{DynamicResource BtnExitTraining}" Height="28" Padding="12,0"
+                            <Button Content="{DynamicResource BtnExitTraining}" Height="36" Padding="14,0"
                                     Style="{StaticResource DialogPrimaryButton}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnExitTraining}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipExitTrainingDetail}"
@@ -544,7 +582,7 @@
                             <DockPanel>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                                     <Button x:Name="BtnDismissOnboarding" Content="{DynamicResource BtnDismissOnboarding}"
-                                            Height="28" Padding="10,0" Style="{StaticResource DialogPrimaryButton}"
+                                            Height="36" Padding="14,0" Style="{StaticResource DialogPrimaryButton}"
                                             Click="OnDismissOnboardingClick" />
                                 </StackPanel>
                                 <StackPanel VerticalAlignment="Center">
@@ -567,7 +605,7 @@
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                                     <!-- 配置错误才出现：一键跳到出错页面并高亮对应分区，省掉"记住页面路径再自己找" -->
                                     <Button x:Name="BtnGoFix" Content="{DynamicResource BtnGoFix}"
-                                            Height="28" Padding="12,0" Margin="0,0,6,0"
+                                            Height="36" Padding="14,0" Margin="0,0,6,0"
                                             Style="{StaticResource DialogPrimaryButton}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnGoFix}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipGoFixDetail}"
@@ -575,13 +613,13 @@
                                             Visibility="{Binding HasConfigFixTarget, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Click="OnGoFixClick" />
                                     <Button x:Name="BtnTroubleshootHardware" Content="{DynamicResource BtnTroubleshoot}"
-                                            Height="28" Padding="12,0" Margin="0,0,6,0"
+                                            Height="36" Padding="14,0" Margin="0,0,6,0"
                                             Style="{StaticResource DialogButton}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnTroubleshoot}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipTroubleshootDetail}"
                                             Click="OnTroubleshootHardwareClick" />
                                     <Button x:Name="BtnGoDebug" Content="{DynamicResource BtnGoDebug}"
-                                            Height="28" Padding="12,0"
+                                            Height="36" Padding="14,0"
                                             Style="{StaticResource DialogButton}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnGoDebug}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipNavCalibrationDetail}"
@@ -606,7 +644,7 @@
                             <DockPanel>
                                 <Button x:Name="BtnRetryPendingSave" DockPanel.Dock="Right"
                                         Content="{DynamicResource BtnRetrySave}"
-                                        Height="28" Padding="10,0" Margin="12,0,0,0"
+                                        Height="36" Padding="14,0" Margin="12,0,0,0"
                                         Style="{StaticResource DialogButton}"
                                         Command="{Binding RetryPendingSaveCommand}" />
                                 <Border Background="Transparent">
@@ -627,7 +665,7 @@
                                 Visibility="{Binding HasIncompleteTests, Converter={StaticResource BoolToVisibilityConverter}}">
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="{DynamicResource BtnDismissNotice}"
-                                        Height="28" Padding="10,0" Margin="12,0,0,0"
+                                        Height="36" Padding="14,0" Margin="12,0,0,0"
                                         Style="{StaticResource DialogButton}"
                                         Click="OnDismissIncompleteTestsClick" />
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -823,7 +861,7 @@
                                                 </TextBlock.Style>
                                             </TextBlock>
                                             <Button x:Name="BtnSwitchModel" Content="{DynamicResource BtnSwitchModel}"
-                                                    Height="24" Padding="10,0" Margin="0,4,0,0"
+                                                    Height="36" Padding="14,0" Margin="0,6,0,0"
                                                     HorizontalAlignment="Left"
                                                     FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                     Style="{StaticResource DialogButton}"
@@ -846,7 +884,7 @@
                                                             <ItemsControl ItemsSource="{Binding QuickSwitchModels}">
                                                                 <ItemsControl.ItemTemplate>
                                                                     <DataTemplate>
-                                                                        <Button Style="{StaticResource DialogButton}" Height="30" Padding="10,0"
+                                                                        <Button Style="{StaticResource DialogButton}" Height="40" Padding="10,0"
                                                                                 Margin="0,0,0,4" HorizontalContentAlignment="Stretch"
                                                                                 Tag="{Binding}" Click="OnQuickModelItemClick">
                                                                             <Grid>
@@ -1071,7 +1109,7 @@
                                     <TextBlock Text="{DynamicResource LblSerialNumber}"
                                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
-                                    <TextBox x:Name="TxtSerialNumber" Height="32"
+                                    <TextBox x:Name="TxtSerialNumber" Height="40"
                                              Text="{Binding SerialNumber, UpdateSourceTrigger=PropertyChanged}"
                                              IsReadOnly="{Binding IsTesting}"
                                              controls:ToolTipAssistant.Title="{DynamicResource LblSerialNumber}"
@@ -1126,7 +1164,7 @@
                                             </TextBlock>
                                         </StackPanel>
                                     </Grid>
-                                    <TextBox x:Name="TxtSn" Height="38"
+                                    <TextBox x:Name="TxtSn" Height="42"
                                              Text="{Binding BarcodeInput, UpdateSourceTrigger=PropertyChanged}"
                                              IsReadOnly="{Binding IsTesting}"
                                              PreviewKeyDown="OnBarcodePreviewKeyDown"
@@ -1148,10 +1186,10 @@
                                                                     CornerRadius="{StaticResource Radius.Sm}"
                                                                     SnapsToDevicePixels="True">
                                                                 <Grid>
-                                                                    <ScrollViewer x:Name="PART_ContentHost" Margin="26,0,26,0"
+                                                                    <ScrollViewer x:Name="PART_ContentHost" Margin="32,0,32,0"
                                                                                   VerticalAlignment="Center" />
                                                                     <Button x:Name="BtnClearBarcode" HorizontalAlignment="Right"
-                                                                            Width="24" Height="24" Margin="0,0,5,0"
+                                                                            Width="36" Height="36" Margin="0,0,2,0"
                                                                             Background="Transparent" BorderThickness="0"
                                                                             Cursor="Hand" Focusable="False"
                                                                             Click="OnClearBarcodeClick"
@@ -1199,7 +1237,7 @@
                                                TextWrapping="Wrap" Margin="0,4,0,0" />
                                     <TextBlock Text="{DynamicResource LblLastBarcode}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.TextMuted}" Margin="0,6,0,3" />
-                                    <TextBox Height="28" IsReadOnly="True" Text="{Binding LastBarcode}"
+                                    <TextBox Height="36" IsReadOnly="True" Text="{Binding LastBarcode}"
                                              controls:ToolTipAssistant.Title="{DynamicResource LblLastBarcode}"
                                              controls:ToolTipAssistant.Detail="{DynamicResource TipTestBenchLastSnDetail}"
                                              Background="{DynamicResource Brush.SurfaceMuted}"
@@ -1742,7 +1780,7 @@
                                             <StackPanel Orientation="Horizontal" Margin="0,7,0,0"
                                                         Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}">
                                                 <Button x:Name="BtnReprintLastLabel" Content="{DynamicResource BtnReprintLabel}"
-                                                        Height="24" Padding="8,0" Margin="0,0,6,0"
+                                                        Height="36" Padding="10,0" Margin="0,0,6,0"
                                                         FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                         Style="{StaticResource DialogButton}"
                                                         IsEnabled="{Binding CanPrintLastLabel}"
@@ -1751,7 +1789,7 @@
                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipReprintLastLabel}"
                                                         Click="OnReprintLastLabelClick" />
                                                 <Button x:Name="BtnViewLastDetail" Content="{DynamicResource BtnViewLastDetail}"
-                                                        Height="24" Padding="8,0"
+                                                        Height="36" Padding="10,0"
                                                         FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                         Style="{StaticResource DialogButton}"
                                                         IsEnabled="{Binding CanViewLastDetail}"
@@ -1769,7 +1807,7 @@
                                     <Grid Margin="0,10,0,0">
                                         <TextBlock Text="{DynamicResource GrpProductStats}" Style="{StaticResource CardTitle}" Margin="0" />
                                         <Button x:Name="BtnResetStats" HorizontalAlignment="Right" Content="{DynamicResource BtnReset}"
-                                                Style="{StaticResource DialogButton}" Height="26" Padding="10,0"
+                                                Style="{StaticResource DialogButton}" Height="36" Padding="12,0"
                                                 IsEnabled="{Binding CanResetStats}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource BtnReset}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipTestBenchResetDetail}"
@@ -1892,6 +1930,28 @@
                         <StackPanel hc:Growl.GrowlParent="True" hc:Growl.Token="MainGrowl" VerticalAlignment="Bottom" />
                     </ScrollViewer>
             </Grid>
+
+            <!-- 触摸屏切页等待遮罩：没有鼠标时，点完导航到慢页面（首次构页/暂停监控/重连硬件）的 0.3~1s 里
+                 既没有悬停提示也没有按压态；由 code-behind 在切页超过 ~160ms 时显示，
+                 给出「正在进入哪个页面」的明确反馈，同时挡住重复点按。快速切页不会闪现。 -->
+            <Border x:Name="NavBusyOverlay" Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" Grid.ColumnSpan="2"
+                    Panel.ZIndex="50" Visibility="Collapsed" Background="{DynamicResource Brush.Scrim}"
+                    AutomationProperties.LiveSetting="Polite">
+                <Border Width="340" Padding="24,20" CornerRadius="{StaticResource Radius.Lg}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="{DynamicResource Brush.Surface}"
+                        BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock x:Name="NavBusyTitle" FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Bold"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" TextAlignment="Center"
+                                   TextWrapping="Wrap" />
+                        <TextBlock x:Name="NavBusyDetail" Margin="0,8,0,0" FontSize="{DynamicResource FontSize.Caption}"
+                                   Foreground="{DynamicResource Brush.TextSecondary}" TextAlignment="Center"
+                                   TextWrapping="Wrap" />
+                        <ProgressBar Style="{StaticResource BusyProgressBarStyle}" Margin="0,16,0,0" />
+                    </StackPanel>
+                </Border>
+            </Border>
         </Grid>
     </Grid>
 </Window>

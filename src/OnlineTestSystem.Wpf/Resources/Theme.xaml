@@ -358,7 +358,9 @@
     <Style TargetType="{x:Type TabItem}">
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
         <Setter Property="FontSize" Value="{DynamicResource FontSize.Body}" />
-        <Setter Property="Padding" Value="16,9" />
+        <!-- 触摸屏：标签页至少 40 DIP 高，手指点选更稳 -->
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="Padding" Value="18,10" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusVisual}" />
         <Setter Property="Template">
             <Setter.Value>
@@ -393,9 +395,10 @@
     <!-- ============================================================
          现代化增强样式：标题栏按钮 / 胶囊筛选 / 开关 / 校验模板 / 表格
          ============================================================ -->
+    <!-- 触摸屏：没有鼠标，标题栏按钮（含关闭）放大到 46×40，避免点不中或误触 -->
     <Style x:Key="TitleBarIconButton" TargetType="{x:Type Button}">
-        <Setter Property="Width" Value="42" />
-        <Setter Property="Height" Value="34" />
+        <Setter Property="Width" Value="46" />
+        <Setter Property="Height" Value="40" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
         <Setter Property="BorderThickness" Value="0" />
@@ -443,11 +446,11 @@
         </Setter>
     </Style>
 
-    <!-- 小号圆形图标按钮：页头「本页说明」等只放一个图标的入口（32×32）。
+    <!-- 页头「本页说明」等只放一个图标的圆形入口。触摸屏放大到 40×40，手指好点中。
          不能套用 DialogButton：它的 MinWidth=96 会把图标按钮撑成 96×30 的长条空框。 -->
     <Style x:Key="IconButtonSm" TargetType="{x:Type Button}">
-        <Setter Property="Width" Value="32" />
-        <Setter Property="Height" Value="32" />
+        <Setter Property="Width" Value="40" />
+        <Setter Property="Height" Value="40" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
@@ -462,7 +465,7 @@
                     <Border x:Name="Bd" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="16" SnapsToDevicePixels="True">
+                            CornerRadius="20" SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
                                           Margin="{TemplateBinding Padding}" />
                     </Border>
@@ -485,8 +488,9 @@
     </Style>
 
     <Style x:Key="HeaderPillButton" TargetType="{x:Type Button}">
-        <Setter Property="Height" Value="30" />
-        <Setter Property="Padding" Value="10,0" />
+        <!-- 触摸屏：顶栏/页签胶囊按钮至少 38 DIP 高 -->
+        <Setter Property="Height" Value="38" />
+        <Setter Property="Padding" Value="12,0" />
         <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
@@ -500,7 +504,7 @@
                     <Border x:Name="Bd" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="15" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            CornerRadius="19" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -520,9 +524,10 @@
         </Setter>
     </Style>
 
+    <!-- 触摸屏：筛选/快捷日期胶囊按钮放大到 40 DIP 高 -->
     <Style x:Key="ChipButtonStyle" TargetType="{x:Type Button}">
-        <Setter Property="Height" Value="32" />
-        <Setter Property="Padding" Value="13,0" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="14,0" />
         <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
@@ -535,7 +540,7 @@
                     <Border x:Name="Bd" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="16" Padding="{TemplateBinding Padding}">
+                            CornerRadius="20" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -554,8 +559,8 @@
     </Style>
 
     <Style x:Key="ChipToggleStyle" TargetType="{x:Type ToggleButton}">
-        <Setter Property="Height" Value="32" />
-        <Setter Property="Padding" Value="13,0" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="14,0" />
         <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
@@ -568,7 +573,7 @@
                     <Border x:Name="Bd" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="16" Padding="{TemplateBinding Padding}">
+                            CornerRadius="20" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -642,6 +647,14 @@
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
         <Setter Property="CaretBrush" Value="{DynamicResource Brush.TextPrimary}" />
         <Setter Property="Validation.ErrorTemplate" Value="{StaticResource ModernErrorTemplate}" />
+    </Style>
+
+    <!-- 触摸屏：复选框方框本身较小，但整块可点区域至少 36 DIP 高，手指更容易命中 -->
+    <Style TargetType="{x:Type CheckBox}" BasedOn="{StaticResource {x:Type CheckBox}}">
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="4,0,8,0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
     </Style>
 
     <Style TargetType="{x:Type DataGrid}" BasedOn="{StaticResource {x:Type DataGrid}}">

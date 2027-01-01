@@ -32,7 +32,7 @@
                 <StackPanel>
                     <TextBlock Text="{DynamicResource LblReportTemplate}" Style="{StaticResource FieldLabel}"
                                FontWeight="SemiBold" Margin="0,0,0,6" />
-                    <ComboBox x:Name="TemplateCombo" Height="32" DisplayMemberPath="Name"
+                    <ComboBox x:Name="TemplateCombo" Height="38" DisplayMemberPath="Name"
                               SelectionChanged="OnTemplateSelectionChanged" />
                     <TextBlock x:Name="TemplateHintText" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,6,0,0" />
@@ -61,27 +61,27 @@
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblReportFrom}" Style="{StaticResource FieldLabel}" />
-                            <DatePicker x:Name="FromDatePicker" Grid.Row="0" Grid.Column="1" Height="30" Margin="0,0,0,8" />
+                            <DatePicker x:Name="FromDatePicker" Grid.Row="0" Grid.Column="1" Height="38" Margin="0,0,0,8" />
                             <TextBlock Grid.Row="0" Grid.Column="3" Text="{DynamicResource LblReportTo}" Style="{StaticResource FieldLabel}" />
-                            <DatePicker x:Name="ToDatePicker" Grid.Row="0" Grid.Column="4" Height="30" Margin="0,0,0,8" />
+                            <DatePicker x:Name="ToDatePicker" Grid.Row="0" Grid.Column="4" Height="38" Margin="0,0,0,8" />
 
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblReportSn}" Style="{StaticResource FieldLabel}" />
-                            <TextBox x:Name="SnBox" Grid.Row="1" Grid.Column="1" Height="30" Margin="0,0,0,8" />
+                            <TextBox x:Name="SnBox" Grid.Row="1" Grid.Column="1" Height="38" Margin="0,0,0,8" />
                             <TextBlock Grid.Row="1" Grid.Column="3" Text="{DynamicResource LblReportModel}" Style="{StaticResource FieldLabel}" />
-                            <TextBox x:Name="ModelBox" Grid.Row="1" Grid.Column="4" Height="30" Margin="0,0,0,8" />
+                            <TextBox x:Name="ModelBox" Grid.Row="1" Grid.Column="4" Height="38" Margin="0,0,0,8" />
 
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblReportBatchNo}" Style="{StaticResource FieldLabel}" />
-                            <TextBox x:Name="BatchBox" Grid.Row="2" Grid.Column="1" Height="30" Margin="0,0,0,8" />
+                            <TextBox x:Name="BatchBox" Grid.Row="2" Grid.Column="1" Height="38" Margin="0,0,0,8" />
                             <TextBlock Grid.Row="2" Grid.Column="3" Text="{DynamicResource LblReportMaxRecords}" Style="{StaticResource FieldLabel}" />
-                            <TextBox x:Name="MaxRecordsBox" Grid.Row="2" Grid.Column="4" Height="30" Margin="0,0,0,8" Text="50" />
+                            <TextBox x:Name="MaxRecordsBox" Grid.Row="2" Grid.Column="4" Height="38" Margin="0,0,0,8" Text="50" />
 
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource LblReportCustomer}" Style="{StaticResource FieldLabel}" />
-                            <TextBox x:Name="CustomerBox" Grid.Row="3" Grid.Column="1" Height="30" Margin="0,0,0,8" />
+                            <TextBox x:Name="CustomerBox" Grid.Row="3" Grid.Column="1" Height="38" Margin="0,0,0,8" />
                             <TextBlock Grid.Row="3" Grid.Column="3" Text="{DynamicResource LblReportProject}" Style="{StaticResource FieldLabel}" />
-                            <TextBox x:Name="ProjectBox" Grid.Row="3" Grid.Column="4" Height="30" Margin="0,0,0,8" />
+                            <TextBox x:Name="ProjectBox" Grid.Row="3" Grid.Column="4" Height="38" Margin="0,0,0,8" />
 
                             <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource LblReportReviewer}" Style="{StaticResource FieldLabel}" />
-                            <TextBox x:Name="ReviewerBox" Grid.Row="4" Grid.Column="1" Height="30" Margin="0,0,0,8" />
+                            <TextBox x:Name="ReviewerBox" Grid.Row="4" Grid.Column="1" Height="38" Margin="0,0,0,8" />
                             <TextBlock Grid.Row="4" Grid.Column="3" Text="{DynamicResource LblReportRemarks}" Style="{StaticResource FieldLabel}" />
                             <TextBox x:Name="RemarksBox" Grid.Row="4" Grid.Column="4" Height="52" Margin="0,0,0,8"
                                      TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" />
@@ -108,9 +108,9 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <Button Content="{DynamicResource BtnReportAddAcceptance}" Height="30" Padding="12,0"
+                                <Button Content="{DynamicResource BtnReportAddAcceptance}" Height="38" Padding="12,0"
                                         Style="{StaticResource DialogButton}" Click="OnAddAcceptanceClick" Margin="0,0,8,0" />
-                                <Button Content="{DynamicResource BtnReportRemoveAcceptance}" Height="30" Padding="12,0"
+                                <Button Content="{DynamicResource BtnReportRemoveAcceptance}" Height="38" Padding="12,0"
                                         Style="{StaticResource DialogButton}" Click="OnRemoveAcceptanceClick" />
                             </StackPanel>
                         </StackPanel>
@@ -122,9 +122,9 @@
                 <TextBlock x:Name="StatusText" VerticalAlignment="Center" FontSize="{DynamicResource FontSize.Caption}"
                            Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,0,220,0" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Content="{DynamicResource BtnClose}" Height="38" MinWidth="96" Padding="16,0" Margin="0,0,10,0"
+                    <Button Content="{DynamicResource BtnClose}" Height="42" MinWidth="96" Padding="16,0" Margin="0,0,10,0"
                             Style="{StaticResource DialogButton}" Click="OnCloseClick" IsCancel="True" />
-                    <Button x:Name="GenerateButton" Height="38" MinWidth="140" Padding="18,0"
+                    <Button x:Name="GenerateButton" Height="42" MinWidth="140" Padding="18,0"
                             Style="{StaticResource DialogPrimaryButton}" Click="OnGenerateClick" IsDefault="True">
                         <StackPanel Orientation="Horizontal">
                             <!-- 生成期间按钮会禁用：图标跟着禁用文字一起变灰，不在灰底上留一个白图标 -->

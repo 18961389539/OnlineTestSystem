@@ -27,7 +27,7 @@
                     <Button x:Name="ManualButton" Grid.Column="1" Content="{DynamicResource HelpOpenFull}"
                             Click="OnOpenManualClick" Background="Transparent" BorderThickness="0"
                             Foreground="{DynamicResource Brush.Info}" Cursor="Hand"
-                            Padding="6,0" Height="24" Visibility="Collapsed" />
+                            Padding="10,0" Height="36" Visibility="Collapsed" />
                 </Grid>
 
                 <ScrollViewer MaxHeight="{Binding BodyMaxHeight, ElementName=Root}" VerticalScrollBarVisibility="Auto"

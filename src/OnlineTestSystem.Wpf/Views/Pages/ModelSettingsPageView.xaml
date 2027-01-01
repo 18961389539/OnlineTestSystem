@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="OnlineTestSystem.Wpf.Views.Pages.ModelSettingsPageView"
+<UserControl x:Class="OnlineTestSystem.Wpf.Views.Pages.ModelSettingsPageView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:OnlineTestSystem.Wpf"
@@ -232,7 +232,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                        <Button DockPanel.Dock="Right" Content="«" Width="22" Height="22" Padding="0"
+                        <Button DockPanel.Dock="Right" Content="«" Width="30" Height="30" Padding="0"
                                 Command="{Binding ToggleRecipeListCommand}"
                                 Background="Transparent" BorderThickness="0" Cursor="Hand"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnCollapseRecipeList}"
@@ -273,7 +273,7 @@
                                 Command="{Binding ClearModelFilterCommand}"
                                 Visibility="{Binding HasModelFilter, Converter={StaticResource BoolToVisibilityConverter}}"
                                 HorizontalAlignment="Right" VerticalAlignment="Center"
-                                Width="24" Height="24" Margin="0,0,2,0" Padding="0"
+                                Width="30" Height="30" Margin="0,0,2,0" Padding="0"
                                 Background="Transparent" BorderThickness="0" Cursor="Hand" Focusable="False"
                                 controls:ToolTipAssistant.Title="{DynamicResource MsClearFilter}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipClearModelFilter}">
@@ -292,14 +292,14 @@
                         <ComboBox Grid.Column="0" ItemsSource="{Binding RecipeSortOptions}"
                                   DisplayMemberPath="Label" SelectedValuePath="Mode"
                                   SelectedValue="{Binding RecipeSortMode}"
-                                  Height="32" VerticalContentAlignment="Center"
+                                  Height="36" VerticalContentAlignment="Center"
                                   FontSize="{DynamicResource FontSize.Caption}"
                                   controls:ToolTipAssistant.Title="{DynamicResource LblSortRecipes}"
                                   controls:ToolTipAssistant.Detail="{DynamicResource TipSortRecipes}" />
                         <ComboBox Grid.Column="2" ItemsSource="{Binding RecipeFilterOptions}"
                                   DisplayMemberPath="Label" SelectedValuePath="Mode"
                                   SelectedValue="{Binding RecipeListFilter}"
-                                  Height="32" VerticalContentAlignment="Center"
+                                  Height="36" VerticalContentAlignment="Center"
                                   FontSize="{DynamicResource FontSize.Caption}"
                                   controls:ToolTipAssistant.Title="{DynamicResource LblRecipeFilter}"
                                   controls:ToolTipAssistant.Detail="{DynamicResource TipRecipeFilter}" />
@@ -442,14 +442,14 @@
                                 <ColumnDefinition Width="6" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Button Grid.Column="0" Height="32" Style="{StaticResource DialogButton}"
+                            <Button Grid.Column="0" Height="40" Style="{StaticResource DialogButton}"
                                     Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Click="OnCopyClick"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnCopyRecipe}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipModelCopyDetail}">
                                 <TextBlock Text="{DynamicResource BtnCopyRecipe}" VerticalAlignment="Center" />
                             </Button>
-                            <Button Grid.Column="2" Height="32" Style="{StaticResource DialogButton}"
+                            <Button Grid.Column="2" Height="40" Style="{StaticResource DialogButton}"
                                     Visibility="{Binding CanEditModels, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Click="OnNewRecipeMenuClick"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnNewRecipe}"
@@ -463,7 +463,7 @@
                     <!-- 收起态：40px 窄栏只保留展开按钮与当前编辑机种名。 -->
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top"
                                 Visibility="{Binding IsRecipeListCollapsed, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <Button Content="»" Width="22" Height="22" Padding="0" Margin="0,2,0,10"
+                        <Button Content="»" Width="30" Height="30" Padding="0" Margin="0,2,0,10"
                                 Command="{Binding ToggleRecipeListCommand}"
                                 Background="Transparent" BorderThickness="0" Cursor="Hand"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnExpandRecipeList}"
@@ -583,7 +583,7 @@
                         <StackPanel>
                             <DockPanel Margin="0,0,0,8">
                                 <Button DockPanel.Dock="Right" Content="{Binding BasicAdvancedToggleText}"
-                                        Style="{StaticResource HeaderPillButton}" Height="32" Padding="10,0"
+                                        Style="{StaticResource HeaderPillButton}" Height="36" Padding="10,0"
                                         Margin="0,0,8,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                         Command="{Binding ToggleBasicAdvancedCommand}" />
                                 <Border DockPanel.Dock="Right" Style="{StaticResource HeaderBadge}" Margin="0,0,8,0">
@@ -1143,7 +1143,7 @@
                                     <Button Tag="StepToolsToggle"
                                             Content="{Binding StepToolsToggleText}"
                                             Style="{StaticResource HeaderPillButton}"
-                                            Height="24" Padding="10,0" Margin="0,0,10,0"
+                                            Height="36" Padding="10,0" Margin="0,0,10,0"
                                             VerticalAlignment="Center"
                                             FontSize="{DynamicResource FontSize.CaptionSmall}"
                                             Command="{Binding ToggleStepToolsCommand}"
@@ -1159,13 +1159,13 @@
                                 <WrapPanel VerticalAlignment="Center">
                                     <Button Content="{Binding PlanToggleText}"
                                             Style="{StaticResource HeaderPillButton}"
-                                            Height="24" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                            Height="36" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                             Command="{Binding TogglePlanPreviewCommand}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewPlan}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewPlan}" />
                                     <Button Content="{DynamicResource BtnRecipeHistory}"
                                             Style="{StaticResource HeaderPillButton}"
-                                            Height="24" Padding="10,0" Margin="8,0,0,0"
+                                            Height="36" Padding="10,0" Margin="8,0,0,0"
                                             FontSize="{DynamicResource FontSize.CaptionSmall}"
                                             Visibility="{Binding CanViewRecipeHistory, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Click="OnOpenHistoryClick"
@@ -1173,7 +1173,7 @@
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipRecipeHistory}" />
                                     <Button Content="{DynamicResource BtnReferenceData}"
                                             Style="{StaticResource HeaderPillButton}"
-                                            Height="24" Padding="10,0" Margin="8,0,0,0"
+                                            Height="36" Padding="10,0" Margin="8,0,0,0"
                                             FontSize="{DynamicResource FontSize.CaptionSmall}"
                                             Visibility="{Binding CanUseReferenceData, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Click="OnOpenReferenceClick"
@@ -1181,7 +1181,7 @@
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipReferenceData}" />
                                     <Button Content="{DynamicResource BtnCompareRecipes}"
                                             Style="{StaticResource HeaderPillButton}"
-                                            Height="24" Padding="10,0" Margin="8,0,0,0"
+                                            Height="36" Padding="10,0" Margin="8,0,0,0"
                                             FontSize="{DynamicResource FontSize.CaptionSmall}"
                                             Visibility="{Binding CanCompareRecipes, Converter={StaticResource BoolToVisibilityConverter}}"
                                             Click="OnCompareRecipesClick"
@@ -1309,7 +1309,7 @@
                                                    VerticalAlignment="Center" Margin="0,0,10,0" />
                                         <Button DockPanel.Dock="Right" Content="{DynamicResource BtnResetStepOrder}"
                                                 Style="{StaticResource HeaderPillButton}"
-                                                Height="24" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                Height="36" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                 VerticalAlignment="Center" Margin="10,0,0,0"
                                                 IsEnabled="{Binding CanEditModels}"
                                                 Command="{Binding ResetStepOrderCommand}"
@@ -1370,7 +1370,7 @@
                                     </DockPanel>
                                 </Border>
 
-                                <Button Content="✕" Width="24" Height="24" Padding="0" Margin="0,0,0,6"
+                                <Button Content="✕" Width="30" Height="30" Padding="0" Margin="0,0,0,6"
                                         Background="Transparent" BorderThickness="0" Cursor="Hand"
                                         Command="{Binding ToggleStepToolsCommand}"
                                         HorizontalAlignment="Right"
@@ -1387,7 +1387,7 @@
                                                VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <Button DockPanel.Dock="Right" Content="{DynamicResource BtnCopyLimits}"
                                             Style="{StaticResource HeaderPillButton}"
-                                            Height="24" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                            Height="36" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                             VerticalAlignment="Center" Margin="8,0,0,0"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnCopyLimits}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelCopyLimitsDetail}"
@@ -1395,7 +1395,7 @@
                                             IsEnabled="{Binding CanCopyLimits}" />
                                     <ComboBox ItemsSource="{Binding StepRows}" DisplayMemberPath="Label"
                                               SelectedItem="{Binding LimitCopySource}"
-                                              Width="132" Height="32" HorizontalAlignment="Left"
+                                              Width="132" Height="36" HorizontalAlignment="Left"
                                               VerticalContentAlignment="Center"
                                               FontSize="{DynamicResource FontSize.Caption}" />
                                     <TextBlock Text="&#x2192;" Margin="8,0" VerticalAlignment="Center"
@@ -1403,7 +1403,7 @@
                                                Foreground="{DynamicResource Brush.TextMuted}" />
                                     <ComboBox ItemsSource="{Binding StepRows}" DisplayMemberPath="Label"
                                               SelectedItem="{Binding LimitCopyTarget}"
-                                              Width="132" Height="32" HorizontalAlignment="Left"
+                                              Width="132" Height="36" HorizontalAlignment="Left"
                                               VerticalContentAlignment="Center"
                                               FontSize="{DynamicResource FontSize.Caption}" />
                                 </DockPanel>
@@ -2183,12 +2183,12 @@
                                                 <Button Content="{DynamicResource BtnConvertFlowLimits}"
                                                         Command="{Binding ConvertFlowLimitsCommand}"
                                                         Style="{StaticResource HeaderPillButton}"
-                                                        Height="24" Padding="10,0" Margin="0,0,8,0"
+                                                        Height="36" Padding="10,0" Margin="0,0,8,0"
                                                         FontSize="{DynamicResource FontSize.CaptionSmall}" />
                                                 <Button Content="{DynamicResource BtnKeepFlowLimits}"
                                                         Command="{Binding KeepFlowLimitsCommand}"
                                                         Style="{StaticResource HeaderPillButton}"
-                                                        Height="24" Padding="10,0"
+                                                        Height="36" Padding="10,0"
                                                         FontSize="{DynamicResource FontSize.CaptionSmall}" />
                                             </StackPanel>
                                         </StackPanel>
@@ -2233,7 +2233,7 @@
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
-                                                <Button Grid.Column="0" Style="{StaticResource HeaderPillButton}" Height="32" Padding="9,0"
+                                                <Button Grid.Column="0" Style="{StaticResource HeaderPillButton}" Height="36" Padding="9,0"
                                                         Command="{Binding ToggleCaliberCommand}"
                                                         controls:ToolTipAssistant.Title="{DynamicResource BtnToggleCaliber}"
                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipToggleCaliberDetail}">
@@ -2439,7 +2439,7 @@
                                                 </Viewbox>
                                                 <Button Content="{DynamicResource BtnPreviewLabel}"
                                                         Style="{StaticResource HeaderPillButton}"
-                                                        Height="24" Padding="10,0" Margin="0,6,0,0"
+                                                        Height="36" Padding="10,0" Margin="0,6,0,0"
                                                         HorizontalAlignment="Left"
                                                         FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                         Click="OnPreviewLabelClick"
@@ -2458,7 +2458,7 @@
                 <!-- 滚动较深时才出现的回到顶部按钮 -->
                 <Button Grid.Row="2" Panel.ZIndex="6" Content="↑"
                         Style="{StaticResource HeaderPillButton}"
-                        Width="34" Height="34" Padding="0" FontSize="16"
+                        Width="40" Height="40" Padding="0" FontSize="16"
                         HorizontalAlignment="Right" VerticalAlignment="Bottom"
                         Margin="0,0,22,18" Click="OnScrollToTopClick"
                         Visibility="{Binding ShowScrollToTop, Converter={StaticResource BoolToVisibilityConverter}}"
@@ -2476,10 +2476,10 @@
                     Visibility="{Binding ShowPostSaveActivateHint, Converter={StaticResource BoolToVisibilityConverter}}">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="{DynamicResource BtnClose}"
-                            Style="{StaticResource DialogButton}" Height="32" Padding="10,0" Margin="8,0,0,0"
+                            Style="{StaticResource DialogButton}" Height="40" Padding="10,0" Margin="8,0,0,0"
                             Command="{Binding DismissPostSaveActivateHintCommand}" />
                     <Button DockPanel.Dock="Right" Content="{DynamicResource BtnActivateNow}"
-                            Style="{StaticResource DialogPrimaryButton}" Height="32" Padding="10,0"
+                            Style="{StaticResource DialogPrimaryButton}" Height="40" Padding="10,0"
                             Click="OnPostSaveActivateClick" />
                     <TextBlock Text="{Binding PostSaveActivateHintText}" TextWrapping="Wrap"
                                FontSize="{DynamicResource FontSize.CaptionSmall}"
