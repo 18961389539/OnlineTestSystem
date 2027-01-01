@@ -704,6 +704,12 @@ public class AppRuntimeSettings
     public bool EnableAcPowerSource { get; set; } = true;
 
     /// <summary>
+    /// 待机产品接入检测自动开测：待机时按配方有效供电类型闭合对应供电继电器并保持程控电源输出开启，
+    /// 检测到产品接入电流（连续达到复位阈值与稳定时间）后自动启动完整测试流程。默认关闭。
+    /// </summary>
+    public bool EnableStandbyProductDetection { get; set; }
+
+    /// <summary>
     /// 是否启用转速采集（老程序 ConditionSet.ini [RPM] VALUE：0 关闭、非 0 启用）。
     /// 启用后后台按老程序约 2s 周期读 SDD4040 脉冲计数，采样时记录最后一拍转速。
     /// </summary>

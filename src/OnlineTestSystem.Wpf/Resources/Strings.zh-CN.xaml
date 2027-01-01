@@ -317,6 +317,9 @@
     <sys:String x:Key="ChkEnableTempHumi">启用温湿度气压传感器</sys:String>
     <sys:String x:Key="ChkEnablePowerSupply">启用数控直流电源</sys:String>
     <sys:String x:Key="ChkEnableAcPowerSource">启用变频电源</sys:String>
+    <sys:String x:Key="ChkEnableStandbyProductDetection">待机产品接入检测自动开测</sys:String>
+    <sys:String x:Key="ActionDetailStandbyDetection">请插入产品，检测到产品接入后将自动开始测试；也可点击「开始测试」。</sys:String>
+    <sys:String x:Key="ActionDetailStandbyDetectionBarcode">条码 {0} 已确认。请插入产品，检测到产品接入后将自动开始测试。</sys:String>
     <sys:String x:Key="ChkLegacyVacDiv3">老程序真空口径（5 次去极值平均）</sys:String>
     <sys:String x:Key="LblLanguageColon">界面语言:</sys:String>
 
@@ -1075,6 +1078,7 @@
     <sys:String x:Key="SysTempHumiHint">环境数据参与当前测试</sys:String>
     <sys:String x:Key="SysPowerSupplyHint">按设定值供电并回读电压电流</sys:String>
     <sys:String x:Key="SysAcPowerSourceHint">设定频率电压并读取测量值</sys:String>
+    <sys:String x:Key="SysStandbyProductDetectionHint">待机保持配方对应供电，检测到产品接入即自动开测（默认关闭）</sys:String>
     <sys:String x:Key="SysPortSectionTitle">串口配置</sys:String>
     <sys:String x:Key="SysDetectedPortsCount">已检测到 {0} 个可用端口</sys:String>
     <sys:String x:Key="SysOverviewTitle">连接概览</sys:String>
@@ -1991,6 +1995,7 @@
     <sys:String x:Key="PowerSupplyProtocolScpi">SCPI</sys:String>
     <sys:String x:Key="TipSysPortAcPowerSourceTitle">变频电源端口</sys:String>
     <sys:String x:Key="TipSysAcPowerSourceDetail">启用后连接 HEC-1110 系列变频电源，参与设备监控与自检。</sys:String>
+    <sys:String x:Key="TipSysStandbyProductDetectionDetail">启用后：待机按配方有效供电类型闭合对应供电继电器并保持程控电源输出开启；ZWD415 检测到电压 &gt; 1V 且电流超过复位阈值并持续稳定时间后自动启动完整测试流程；测试结束保持待机供电，必须等电流降到阈值以下（产品拔出）复位后再次检测到电流上升才开下一台；手动测试模式与急停期间不生效；关闭开关立即断源输出并断开两路继电器。</sys:String>
     <!-- ===== Tooltip：设备运维 ===== -->
     <sys:String x:Key="TipOpsSelfTestDetail">对全部设备执行一次通信自检，结果显示在设备卡与事件表。</sys:String>
     <sys:String x:Key="TipOpsReconnectDetail">重新连接该设备；测试进行中不可重连。</sys:String>

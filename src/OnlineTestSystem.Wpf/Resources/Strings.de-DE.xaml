@@ -317,6 +317,9 @@
     <sys:String x:Key="ChkEnableTempHumi">Temperatur-/Feuchtesensor aktivieren</sys:String>
     <sys:String x:Key="ChkEnablePowerSupply">DC-Netzteil aktivieren</sys:String>
     <sys:String x:Key="ChkEnableAcPowerSource">AC-Stromquelle aktivieren</sys:String>
+    <sys:String x:Key="ChkEnableStandbyProductDetection">Automatischer Test bei Produkteinführung im Bereitschaftsbetrieb</sys:String>
+    <sys:String x:Key="ActionDetailStandbyDetection">Produkt einführen; bei Erkennung startet der Test automatisch. Alternativ „Test starten“ klicken.</sys:String>
+    <sys:String x:Key="ActionDetailStandbyDetectionBarcode">Barcode {0} bestätigt. Produkt einführen; bei Erkennung startet der Test automatisch.</sys:String>
     <sys:String x:Key="ChkLegacyVacDiv3">Alt-Vakuum (5 Messwerte, getrimmter Mittelwert)</sys:String>
     <sys:String x:Key="LblLanguageColon">Sprache:</sys:String>
 
@@ -1069,6 +1072,7 @@
     <sys:String x:Key="SysTempHumiHint">Umgebungsdaten in Tests erfassen</sys:String>
     <sys:String x:Key="SysPowerSupplyHint">Sollwerte ausgeben und U/I zurücklesen</sys:String>
     <sys:String x:Key="SysAcPowerSourceHint">U/f einstellen und Messwerte lesen</sys:String>
+    <sys:String x:Key="SysStandbyProductDetectionHint">Rezeptversorgung im Bereitschaftsbetrieb aktiv halten und bei erkanntem Produkt automatisch starten (Standard: aus)</sys:String>
     <sys:String x:Key="SysPortSectionTitle">Serielle Ports</sys:String>
     <sys:String x:Key="SysDetectedPortsCount">{0} verfügbare(r) Port(s) erkannt</sys:String>
     <sys:String x:Key="SysOverviewTitle">Verbindungsübersicht</sys:String>
@@ -1985,6 +1989,7 @@
     <sys:String x:Key="PowerSupplyProtocolScpi">SCPI</sys:String>
     <sys:String x:Key="TipSysPortAcPowerSourceTitle">Port der AC-Stromquelle</sys:String>
     <sys:String x:Key="TipSysAcPowerSourceDetail">HEC-1110-AC-Stromquelle für Überwachung und Selbsttest verbinden.</sys:String>
+    <sys:String x:Key="TipSysStandbyProductDetectionDetail">Wenn aktiviert: Im Bereitschaftsbetrieb wird das Relais für den wirksamen Versorgungstyp des Rezepts geschlossen und der programmierbare Ausgang eingeschaltet; erkennt ZWD415 Spannung &gt; 1V und Strom über dem Rücksetzschwellwert für die Haltezeit, startet der komplette Testablauf automatisch. Nach einem Test bleibt die Bereitschaftsversorgung an; das nächste Gerät startet erst, nachdem der Strom unter den Schwellwert fällt (Gerät entfernt) und erneut ansteigt. Im manuellen Testmodus und während des Not-Aus nicht aktiv; beim Ausschalten werden Ausgänge sofort abgeschaltet und beide Versorgungsrelais geöffnet.</sys:String>
     <!-- ===== Tooltip: Gerätebetrieb ===== -->
     <sys:String x:Key="TipOpsSelfTestDetail">Führt für alle Geräte einen Kommunikations-Selbsttest aus; Ergebnisse erscheinen auf den Gerätekarten und in der Ereignisliste.</sys:String>
     <sys:String x:Key="TipOpsReconnectDetail">Verbindet das Gerät neu; während eines Tests nicht möglich.</sys:String>

@@ -283,6 +283,20 @@
                                     </StackPanel>
                                 </UniformGrid>
 
+                                <!-- 待机产品接入检测自动开测（全局开关，默认关闭；保存后立即生效） -->
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,12,0,0">
+                                    <ToggleButton Style="{StaticResource ModernSwitchStyle}" IsChecked="{Binding EnableStandbyProductDetection}"
+                                                  Margin="0,0,10,0" VerticalAlignment="Center"
+                                                  controls:ToolTipAssistant.Title="{DynamicResource ChkEnableStandbyProductDetection}"
+                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipSysStandbyProductDetectionDetail}" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource ChkEnableStandbyProductDetection}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.TextPrimary}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{DynamicResource SysStandbyProductDetectionHint}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+
                                 <!-- 环境数据处理策略（v3.7）：严格/生产/工程；Mock 硬件自动按模拟处理 -->
                                 <StackPanel Margin="0,14,0,0">
                                     <TextBlock Text="{DynamicResource LblEnvPolicy}" Style="{StaticResource FormRowLabel}" />

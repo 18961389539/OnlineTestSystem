@@ -317,6 +317,9 @@
     <sys:String x:Key="ChkEnableTempHumi">Enable Temp/Humi Sensor</sys:String>
     <sys:String x:Key="ChkEnablePowerSupply">Enable DC Power Supply</sys:String>
     <sys:String x:Key="ChkEnableAcPowerSource">Enable AC Power Source</sys:String>
+    <sys:String x:Key="ChkEnableStandbyProductDetection">Auto-test on standby product insertion</sys:String>
+    <sys:String x:Key="ActionDetailStandbyDetection">Insert the product; the test starts automatically when it is detected. You can also click Start test.</sys:String>
+    <sys:String x:Key="ActionDetailStandbyDetectionBarcode">Barcode {0} confirmed. Insert the product; the test starts automatically when it is detected.</sys:String>
     <sys:String x:Key="ChkLegacyVacDiv3">Legacy Vacuum (5-sample trimmed mean)</sys:String>
     <sys:String x:Key="LblLanguageColon">Language:</sys:String>
 
@@ -1075,6 +1078,7 @@ Open file now?</sys:String>
     <sys:String x:Key="SysTempHumiHint">Include ambient data in tests</sys:String>
     <sys:String x:Key="SysPowerSupplyHint">Supply setpoints and read back V/I</sys:String>
     <sys:String x:Key="SysAcPowerSourceHint">Set V/f and read measurements</sys:String>
+    <sys:String x:Key="SysStandbyProductDetectionHint">Keep recipe supply active in standby and auto-start when a product is detected (default off)</sys:String>
     <sys:String x:Key="SysPortSectionTitle">Serial Port Assignment</sys:String>
     <sys:String x:Key="SysDetectedPortsCount">{0} available port(s) detected</sys:String>
     <sys:String x:Key="SysOverviewTitle">Connection Overview</sys:String>
@@ -1991,6 +1995,7 @@ Open file now?</sys:String>
     <sys:String x:Key="PowerSupplyProtocolScpi">SCPI</sys:String>
     <sys:String x:Key="TipSysPortAcPowerSourceTitle">AC power source port</sys:String>
     <sys:String x:Key="TipSysAcPowerSourceDetail">Connect the HEC-1110 series AC power source for monitoring and self-test.</sys:String>
+    <sys:String x:Key="TipSysStandbyProductDetectionDetail">When enabled: standby closes the relay for the recipe's effective supply type and keeps the programmable source output on; when ZWD415 sees voltage &gt; 1V and current above the reset threshold for the hold time, the full test flow starts automatically. After a test the standby supply stays on; the next unit only starts after current falls below the threshold (product removed) and rises again. Not active in manual test mode or during emergency stop; turning the switch off immediately cuts source outputs and opens both supply relays.</sys:String>
     <!-- ===== Tooltip: device operations ===== -->
     <sys:String x:Key="TipOpsSelfTestDetail">Run a communication self-test for all devices; results appear on device cards and the event list.</sys:String>
     <sys:String x:Key="TipOpsReconnectDetail">Reconnect this device; reconnecting is blocked during a test.</sys:String>

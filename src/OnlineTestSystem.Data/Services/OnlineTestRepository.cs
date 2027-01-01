@@ -507,6 +507,7 @@ public sealed class OnlineTestRepository
         existing.EnablePowerSupply = settings.EnablePowerSupply;
         existing.PowerSupplyProtocol = settings.PowerSupplyProtocol;
         existing.EnableAcPowerSource = settings.EnableAcPowerSource;
+        existing.EnableStandbyProductDetection = settings.EnableStandbyProductDetection;
         existing.EnableRpmSensor = settings.EnableRpmSensor;
         existing.ComRpm = settings.ComRpm ?? string.Empty;
         existing.TestVoltage = settings.TestVoltage;

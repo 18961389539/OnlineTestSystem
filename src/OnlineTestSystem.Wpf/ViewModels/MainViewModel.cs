@@ -424,6 +424,15 @@ public partial class MainViewModel : ObservableObject
                         "The scanned SN does not contain the required text configured in the recipe.")
                     : Loc.T("StartBlockedBarcodeInvalid",
                         "Scan a valid barcode before starting the test.");
+            if (RuntimeSettings.EnableStandbyProductDetection && !IsManualTestMode && (!UseBarcode || IsBarcodeConfirmed))
+            {
+                return UseBarcode
+                    ? Loc.F("ActionDetailStandbyDetectionBarcode",
+                        "Barcode {0} confirmed. Insert the product; the test starts automatically when it is detected.",
+                        BarcodeInput.Trim())
+                    : Loc.T("ActionDetailStandbyDetection",
+                        "Insert the product; the test starts automatically when it is detected. You can also click Start test.");
+            }
             if (UseBarcode)
                 return Loc.F("ActionDetailProgrammableStartBarcode",
                     "Barcode {0} is ready. Click \"Start test\"; the programmable supply will apply the rated voltage/frequency.",

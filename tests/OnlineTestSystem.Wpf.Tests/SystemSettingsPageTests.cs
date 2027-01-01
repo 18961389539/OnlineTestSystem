@@ -204,6 +204,31 @@ public class SystemSettingsPageTests : IDisposable
         });
 
     [Fact]
+    public Task StandbyProductDetectionSwitch_DefaultsOff_PersistsAndReloads()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            Assert.False(vm.EnableStandbyProductDetection);
+            Assert.False(vm.IsDirty);
+
+            vm.EnableStandbyProductDetection = true;
+            Assert.True(vm.IsDirty);
+
+            vm.UseMockHardware = true;
+            Assert.True(await vm.SaveAsync());
+
+            var saved = await repo.GetRuntimeSettingsAsync();
+            Assert.True(saved.EnableStandbyProductDetection);
+
+            var reloaded = new SystemSettingsViewModel(repo);
+            await reloaded.LoadAsync();
+            Assert.True(reloaded.EnableStandbyProductDetection);
+        });
+
+    [Fact]
     public Task VoltageSettingsSection_IsRenderedInDevicesCategory()
         => _ui.RunAsync(async () =>
         {

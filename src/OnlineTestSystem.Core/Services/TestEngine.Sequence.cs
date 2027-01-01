@@ -39,6 +39,11 @@ public sealed partial class TestEngine
             _lastSampleFailure = null;
             // 旧版手动测试：每轮测试只弹一次电参数输入框（_IsFirstReadManualElec 在 StopTest 复位）。
             _manualElectricReading = null;
+            // 一旦开始测试（无论自动触发、按钮、扫码还是 IO 启动按钮），待机接入检测先解除布防，
+            // 必须等本台结束/中止后拔出复位（电流低于阈值持续 StartCurrentHoldMs）才允许自动开下一台。
+            _standbyDetectionArmed = false;
+            _standbyDetectQualifiedAt = null;
+            _standbyClearQualifiedAt = null;
             _stepIndex = 0;
             // 步数由「顺序表 ∩ 启用开关」算出来，与下面的执行循环同源。
             // 之前这里又手写了一遍五个开关，新增/调整步骤时极易与 IsStepEnabled 分叉。
@@ -64,7 +69,11 @@ public sealed partial class TestEngine
                 return null;
             }
 
-            _supply.ResetTelemetry();
+            // 待机检测开启且待机供电已就绪时沿用当前输出/继电器，不重置遥测也不重新上电；
+            // 其余情况维持原流程：每次开测先清空遥测，由 InitCylindersAsync 重新启动电源。
+            bool keepStandbySupplyForRun = CanKeepStandbySupplyForTestStart();
+            if (!keepStandbySupplyForRun)
+                _supply.ResetTelemetry();
 
             // 环境处理策略（v3.7）：严格模式或配方要求不满足时禁止正式测试。
             // 必须在气缸动作、产品上电之前拦截——无效环境数据参与计算后仍产出
@@ -148,7 +157,7 @@ public sealed partial class TestEngine
                 return null;
             }
 
-            if (!await InitCylindersAsync(ct))
+            if (!await InitCylindersAsync(ct, keepStandbySupplyForRun))
             {
                 await AbortTestAsync(_lastSampleFailure ?? L("ErrCylinderInit", "Cylinder Init Error - Test Fail"), ct);
                 return null;
@@ -444,9 +453,26 @@ public sealed partial class TestEngine
                 _redLightTask = TurnOffRedLightAfterDelayAsync(_model.NgTime, _redLightCts.Token);
             }
 
-            // 测试结束自动切断供电并回读确认；未确认关闭时保留测量记录，但设备状态记为「输出未知」并禁止放行。
-            bool supplyOffConfirmed = await TurnOffSupplyAsync(ct);
-            var releaseDeviceStatus = greenOffConfirmed && supplyOffConfirmed
+            // 启用待机接入检测时：测试结束保持待机供电（源输出 ON + 配方对应继电器闭合），
+            // 设备状态按“待机供电已回读确认（闭合继电器、源输出 ON）”判定；确认失败则退回断电确认流程。
+            // 未启用待机检测时维持原规则：自动切断供电并回读确认，未确认关闭则记为「输出未知」并禁止放行。
+            bool supplySafeConfirmed;
+            bool keepStandbyAfterTest = _settings.EnableStandbyProductDetection
+                && !ManualTestMode
+                && !IsEmergencyStopActive
+                && await ConfirmStandbySupplyAsync(ct);
+            if (keepStandbyAfterTest)
+            {
+                supplySafeConfirmed = true;
+                _standbyDetectionArmed = false;
+                _standbyDetectQualifiedAt = null;
+                _standbyClearQualifiedAt = null;
+            }
+            else
+            {
+                supplySafeConfirmed = await TurnOffSupplyAsync(ct);
+            }
+            var releaseDeviceStatus = greenOffConfirmed && supplySafeConfirmed
                 ? ReleaseDeviceStatus.Normal
                 : ReleaseDeviceStatus.OutputUnknown;
             // 供电设定与闭环监控结果随规格快照冻结，报告可追溯试验供电条件

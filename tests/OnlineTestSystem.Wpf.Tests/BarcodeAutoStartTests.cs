@@ -147,6 +147,50 @@ public class BarcodeAutoStartTests(WpfDispatcherFixture ui)
             Assert.True(env.Vm.IsBarcodeConfirmed);
         });
 
+    [Fact]
+    public Task StandbyDetectionEnabled_ValidSnConfirm_OnlyRegistersAndWaitsForProductInsertion()
+        => ui.RunAsync(async () =>
+        {
+            await using var env = await TempEnv.CreateAsync(
+                model =>
+                {
+                    model.UseBarcode = true;
+                    model.BarcodePattern = "^SN\\d{4}$";
+                },
+                settings => settings.EnableStandbyProductDetection = true);
+            try
+            {
+                env.Engine.StartMonitor();
+                await WaitUntilAsync(() => env.Vm.CurrentPhase == TestPhase.WaitingStart,
+                    "engine monitor must enter WaitingStart");
+                await WaitUntilAsync(
+                    () => env.Hw.MockState.IsOutputOn(env.Hw.MockState.IoMap.AcSupply)
+                          && env.Hw.MockState.AcOutputOn,
+                    "standby detection must close the AC relay and turn the AC source on");
+
+                // 模拟空插座（无产品电流）：待机供电仍在，但电表电流为 0。
+                env.Hw.MockState.CleanerPoweredOn = false;
+                await Task.Delay(500);
+
+                env.Vm.BarcodeInput = "SN1234";
+                Assert.True(env.Vm.ConfirmBarcodeInput());
+                await Task.Delay(700);
+                await FlushUiAsync();
+
+                // 启用待机检测后扫码只登记并确认 SN，不立即开测；等检测到产品电流才自动开测。
+                Assert.True(env.Vm.IsBarcodeConfirmed);
+                Assert.False(env.Engine.IsTesting);
+
+                env.Hw.MockState.CleanerPoweredOn = true;
+                await WaitUntilAsync(() => env.Engine.IsTesting,
+                    "inserting a product with a confirmed valid SN must auto-start the test");
+            }
+            finally
+            {
+                await env.Engine.StopMonitorAsync();
+            }
+        });
+
     private static Task FlushUiAsync() => Application.Current.Dispatcher
         .InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle).Task;
 
@@ -179,7 +223,9 @@ public class BarcodeAutoStartTests(WpfDispatcherFixture ui)
         public TestEngine Engine { get; }
         public MainViewModel Vm { get; }
 
-        public static async Task<TempEnv> CreateAsync(Action<VacuumModelSetting> customizeModel)
+        public static async Task<TempEnv> CreateAsync(
+            Action<VacuumModelSetting> customizeModel,
+            Action<AppRuntimeSettings>? customizeSettings = null)
         {
             var connection = new SqliteConnection("Data Source=:memory:");
             await connection.OpenAsync();
@@ -195,6 +241,7 @@ public class BarcodeAutoStartTests(WpfDispatcherFixture ui)
 
             var settings = await repo.GetRuntimeSettingsAsync();
             settings.UseMockHardware = true;
+            customizeSettings?.Invoke(settings);
             await repo.SaveRuntimeSettingsAsync(settings);
 
             var hw = new HardwareManager();

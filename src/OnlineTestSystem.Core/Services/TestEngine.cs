@@ -368,6 +368,12 @@ public sealed partial class TestEngine : IAsyncDisposable
         _supply = new SupplyController(_powerSupply, _acPowerSource, settings);
         _supply.ResetTelemetry();
         _supplyPlan = _supply.ResolvePlan(model);
+        // 待机供电需按新配置重新建立（供电类型/电压/频率/限流或开关变化），由监控循环立即执行。
+        _standbyConfigDirty = true;
+        _standbyDetectQualifiedAt = null;
+        _standbyClearQualifiedAt = null;
+        if (_loopTask != null && !_loopTask.IsCompleted)
+            WakeMonitor();
         _environmentQualityMonitor = CreateEnvironmentQualityMonitor();
     }
 
@@ -558,6 +564,19 @@ public sealed partial class TestEngine : IAsyncDisposable
         }
         await StopIoInputWatcherAsync().ConfigureAwait(false);
 
+        // 停止监控后不允许待机供电继续带电；关闭源输出并断开两路供电继电器。
+        if (_standbySupplyActive && !IsTesting)
+        {
+            try
+            {
+                await DeactivateStandbySupplyAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                LogMessage?.Invoke($"[Standby] Failed to cut standby supply while stopping monitor: {ex.Message}");
+            }
+        }
+
         _redLightCts?.Cancel();
         if (_redLightTask != null)
         {
@@ -579,6 +598,8 @@ public sealed partial class TestEngine : IAsyncDisposable
         await _sequenceGate.WaitAsync(ct);
         try
         {
+            MarkStandbySupplyInactive();
+            _standbyConfigDirty = true;
             _redLightCts?.Cancel();
             bool safe = false;
             try
@@ -796,6 +817,10 @@ public sealed partial class TestEngine : IAsyncDisposable
                 MonitorPollingOptions options = MonitorPolling;
                 try
                 {
+                    // 先让待机供电与当前配方/全局开关/急停状态保持一致，再读电表做接入检测，
+                    // 避免上一轮测试刚断电/切配方后读到旧供电状态下的 0A 误判。
+                    await ReconcileStandbySupplyAsync(ct).ConfigureAwait(false);
+
                     DateTimeOffset now = DateTimeOffset.UtcNow;
                     int envRefreshMs = ResolveStandbyEnvironmentRefreshMs(options);
                     bool envDue = envFetchedAt == DateTimeOffset.MinValue
@@ -899,6 +924,10 @@ public sealed partial class TestEngine : IAsyncDisposable
                             {
                                 _waitingPowerOffAfterTest = false;
                                 _resetCurrentQualifiedAt = null;
+                                // 上一台已确认断电/拔出：重新布防待机接入检测，等待下一台插入。
+                                _standbyDetectionArmed = true;
+                                _standbyDetectQualifiedAt = null;
+                                _standbyClearQualifiedAt = null;
                                 if (DateTime.UtcNow >= _holdMessageUntilUtc)
                                 {
                                     Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0, IsWaitingPowerOff = false });
@@ -929,6 +958,9 @@ public sealed partial class TestEngine : IAsyncDisposable
                     {
                         Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0 });
                     }
+
+                    // 待机接入检测：检测到产品接入时置 _startRequested，由下方统一启动入口走守卫并执行完整流程。
+                    EvaluateStandbyProductDetection(liveElec, now);
 
                     // 手动启动：请求标志只消费一次，执行前再通过统一守卫复核（防止排队期间状态变化）
                     if (Interlocked.Exchange(ref _startRequested, 0) == 1)

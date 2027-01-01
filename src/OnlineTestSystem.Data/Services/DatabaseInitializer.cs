@@ -578,7 +578,10 @@ public static class DatabaseInitializer
         // 转速采集设置（老程序 [RPM] 开关 / SDD4040 串口）
         ("AddRpmSettings", async (conn, ct) =>
             await ColumnExistsAsync(conn, "runtime_settings", "EnableRpmSensor", ct)
-            && await ColumnExistsAsync(conn, "runtime_settings", "ComRpm", ct))
+            && await ColumnExistsAsync(conn, "runtime_settings", "ComRpm", ct)),
+        // 待机产品接入检测自动开测全局开关：默认关闭
+        ("AddStandbyProductDetection", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "runtime_settings", "EnableStandbyProductDetection", ct))
     };
 
     private static async Task<bool> NoEmptyBoxHoleFactorsAsync(

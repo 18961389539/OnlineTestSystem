@@ -117,6 +117,9 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<bool>("EnableRpmSensor")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("EnableStandbyProductDetection")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("EnableTempHumiSensor")
                         .HasColumnType("INTEGER");
 

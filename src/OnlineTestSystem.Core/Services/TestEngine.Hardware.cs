@@ -45,15 +45,19 @@ public sealed partial class TestEngine
     /// 所有孔同时通气泄压，不指向任何测试步骤；真正的步骤气路由各步骤开始时自行下发。
     /// </para>
     /// </summary>
-    private async Task<bool> ResetCylindersAndLightsAsync(CancellationToken ct)
+    private async Task<bool> ResetCylindersAndLightsAsync(CancellationToken ct, bool includeSupplyRelays = true)
     {
         _redLightCts?.Cancel();
         await DeassertReleaseAsync(CancellationToken.None);
         bool ok = await TrySetChannelAsync(_ioMap.RedLight, false, ct);
         ok &= await TrySetChannelAsync(_ioMap.GreenLight, false, ct);
-        // 任何上电前先确认两路供电继电器断开（上电时按供电类型再合对应一路，先断后合）。
-        ok &= await TrySetChannelAsync(_ioMap.AcSupply, false, ct);
-        ok &= await TrySetChannelAsync(_ioMap.DcSupply, false, ct);
+        if (includeSupplyRelays)
+        {
+            // 任何上电前先确认两路供电继电器断开（上电时按供电类型再合对应一路，先断后合）。
+            ok &= await TrySetChannelAsync(_ioMap.AcSupply, false, ct);
+            ok &= await TrySetChannelAsync(_ioMap.DcSupply, false, ct);
+            MarkStandbySupplyInactive();
+        }
         ok &= await TrySetChannelAsync(_ioMap.OpenCylinder, false, ct);
         ok &= await TrySetChannelAsync(_ioMap.EtaCylinder, false, ct);
         ok &= await TrySetChannelAsync(_ioMap.EtaCylinder2, false, ct);
@@ -63,16 +67,27 @@ public sealed partial class TestEngine
 
     /// <summary>
     /// 开测初始化：气缸与红绿灯复位后，按配方供电类型启动对应程控电源。
+    /// 启用待机检测且待机供电已经就绪时沿用当前输出与闭合继电器，不切断再重启电源。
     /// </summary>
-    private async Task<bool> InitCylindersAsync(CancellationToken ct)
+    private async Task<bool> InitCylindersAsync(CancellationToken ct, bool keepStandbySupply = false)
     {
-        if (!await ResetCylindersAndLightsAsync(ct)) return false;
+        bool keepStandby = keepStandbySupply && CanKeepStandbySupplyForTestStart();
+        if (!await ResetCylindersAndLightsAsync(ct, includeSupplyRelays: !keepStandby)) return false;
         if (ManualTestMode)
         {
             // 旧版手动测试模式：不自动上电（不启动程控电源，也不闭合交流/直流供电继电器）。
             _supplyPlan = _supply.ResolvePlan(_model);
             LogMessage?.Invoke("[Supply] Manual test mode: automatic power-on skipped");
             RecordTestEvent("Supply", "Start", "Manual test mode: automatic power-on skipped", success: true);
+            return true;
+        }
+        if (keepStandby)
+        {
+            _supplyPlan = _supply.ResolvePlan(_model);
+            LogMessage?.Invoke("[Supply] Standby supply kept on for test start");
+            RecordTestEvent("Supply", "Start",
+                $"{_supply.DeviceName} {_supply.SetVoltage:0.##}V {_supply.SetFrequencyHz:0.##}Hz (standby kept)",
+                success: true);
             return true;
         }
         if (!await SelectRecipeSupplyAsync(ct)) return false;
@@ -356,6 +371,7 @@ public sealed partial class TestEngine
     /// </summary>
     private async Task<bool> TurnOffSupplyAsync(CancellationToken ct)
     {
+        MarkStandbySupplyInactive();
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);

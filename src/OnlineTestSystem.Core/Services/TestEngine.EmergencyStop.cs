@@ -142,6 +142,9 @@ public sealed partial class TestEngine
                 (testing ? "stopping the running test" : "no test is running") +
                 "; cutting all outputs.");
 
+            // 急停期间待机供电必须失效；解除布防，急停复位后恢复待机供电但需拔出/重新插入或人工开测。
+            MarkStandbySupplyInactive();
+            _standbyDetectionArmed = false;
             CancelActiveTestForEmergencyStop();
             RepublishEmergencyStopState();
             RaiseEmergencyStopChanged(true);
@@ -171,6 +174,8 @@ public sealed partial class TestEngine
                 });
             }
             RaiseEmergencyStopChanged(false);
+            // 急停复位后按配置自动恢复待机供电（启用待机检测且满足条件时）。
+            WakeMonitor();
         }
     }
 
@@ -195,6 +200,7 @@ public sealed partial class TestEngine
     /// </summary>
     private async Task<bool> CutAllOutputsForEmergencyStopAsync()
     {
+        MarkStandbySupplyInactive();
         try
         {
             using var timeout = new CancellationTokenSource(OutputShutdownTimeout);

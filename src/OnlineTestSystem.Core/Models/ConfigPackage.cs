@@ -58,6 +58,7 @@ public sealed class ConfigSettings
     public bool EnablePowerSupply { get; set; } = true;
     public PowerSupplyProtocol PowerSupplyProtocol { get; set; } = PowerSupplyProtocol.ModbusRtu;
     public bool EnableAcPowerSource { get; set; } = true;
+    public bool EnableStandbyProductDetection { get; set; }
     public bool EnableRpmSensor { get; set; }
     public string ComRpm { get; set; } = string.Empty;
 
@@ -98,6 +99,7 @@ public sealed class ConfigSettings
         EnablePowerSupply = s.EnablePowerSupply,
         PowerSupplyProtocol = s.PowerSupplyProtocol,
         EnableAcPowerSource = s.EnableAcPowerSource,
+        EnableStandbyProductDetection = s.EnableStandbyProductDetection,
         EnableRpmSensor = s.EnableRpmSensor,
         ComRpm = s.ComRpm,
         TestVoltage = s.TestVoltage,
@@ -127,6 +129,7 @@ public sealed class ConfigSettings
         target.EnablePowerSupply = EnablePowerSupply;
         target.PowerSupplyProtocol = PowerSupplyProtocol;
         target.EnableAcPowerSource = EnableAcPowerSource;
+        target.EnableStandbyProductDetection = EnableStandbyProductDetection;
         target.EnableRpmSensor = EnableRpmSensor;
         target.ComRpm = ComRpm ?? string.Empty;
         target.TestVoltage = TestVoltage;

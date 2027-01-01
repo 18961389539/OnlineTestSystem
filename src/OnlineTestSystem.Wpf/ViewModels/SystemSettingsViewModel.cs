@@ -43,6 +43,8 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     [ObservableProperty] private bool _enableTempHumiSensor;
     [ObservableProperty] private bool _enablePowerSupply = true;
     [ObservableProperty] private bool _enableAcPowerSource = true;
+    /// <summary>待机产品接入检测自动开测全局开关（默认关闭；保存后由引擎按新配置立即生效）。</summary>
+    [ObservableProperty] private bool _enableStandbyProductDetection;
     /// <summary>转速采集开关与串口（老程序 [RPM]/SDD4040；暂未在设置页显式展示，保存时原样保留）。</summary>
     public bool EnableRpmSensor { get; set; }
     public string ComRpm { get; set; } = string.Empty;
@@ -203,6 +205,7 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             EnableTempHumiSensor = runtime.EnableTempHumiSensor;
             EnablePowerSupply = runtime.EnablePowerSupply;
             EnableAcPowerSource = runtime.EnableAcPowerSource;
+            EnableStandbyProductDetection = runtime.EnableStandbyProductDetection;
             EnableRpmSensor = runtime.EnableRpmSensor;
             ComRpm = runtime.ComRpm ?? string.Empty;
             TestVoltage = runtime.TestVoltage;
@@ -448,6 +451,7 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         settings.EnableTempHumiSensor = EnableTempHumiSensor;
         settings.EnablePowerSupply = EnablePowerSupply;
         settings.EnableAcPowerSource = EnableAcPowerSource;
+        settings.EnableStandbyProductDetection = EnableStandbyProductDetection;
         settings.EnableRpmSensor = EnableRpmSensor;
         settings.ComRpm = ComRpm?.Trim() ?? string.Empty;
         settings.TestVoltage = TestVoltage;

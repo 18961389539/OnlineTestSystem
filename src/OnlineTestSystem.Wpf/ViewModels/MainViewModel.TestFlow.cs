@@ -374,8 +374,10 @@ public partial class MainViewModel
         IsBarcodeConfirmed = true;
 
         // 扫码/录入的 SN 合格且工位处于可启动状态时，自动走统一启动入口开测（与「开始测试」按钮/F9 同一路径）；
+        // 但启用“待机产品接入检测自动开测”后，扫码只登记并确认 SN，需等检测到产品插入（ZWD415 电流）再自动开测。
         // SN 不合格时不尝试启动，由条码状态与动作卡提示重新扫码。
-        if (UseBarcode && CanStartTest)
+        bool waitForProductInsertion = RuntimeSettings.EnableStandbyProductDetection && !IsManualTestMode;
+        if (UseBarcode && CanStartTest && !waitForProductInsertion)
             RequestStart();
 
         return true;
