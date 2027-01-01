@@ -22,6 +22,45 @@ public static class BarcodeMatchRule
     }
 }
 
+/// <summary>
+/// 条码/SN 合法性判定的唯一口径：启动守卫与界面扫码确认/状态提示共用，
+/// 避免「界面认为合格可以自动开测、守卫却拒绝」或反过来的规则漂移。
+/// </summary>
+public static class BarcodeValidation
+{
+    /// <summary>完整 SN 合格判定：SN 比对规则与条码格式/正则同时满足。</summary>
+    public static bool IsValid(VacuumModelSetting model, string? barcode)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return BarcodeMatchRule.IsSatisfied(model, barcode)
+            && IsFormatValid(barcode, model.BarcodePattern);
+    }
+
+    /// <summary>条码格式判定：非空、≤64 字符、无控制字符；配置了正则时必须匹配。</summary>
+    public static bool IsFormatValid(string? barcode, string? pattern)
+    {
+        var value = barcode?.Trim() ?? string.Empty;
+        if (value.Length == 0 || value.Length > 64 || value.Any(char.IsControl))
+            return false;
+
+        if (string.IsNullOrWhiteSpace(pattern))
+            return true;
+
+        try
+        {
+            return Regex.IsMatch(value, pattern, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
+}
+
 /// <summary>禁止启动原因码；与界面资源键一一对应，便于日志与本地化。</summary>
 public static class StartBlockCodes
 {
@@ -40,6 +79,7 @@ public static class StartBlockCodes
     public const string PreviousUnitNotCleared = "StartBlockedPreviousUnitNotCleared";
     public const string BarcodeInvalid = "StartBlockedBarcodeInvalid";
     public const string BarcodeMatchInvalid = "StartBlockedBarcodeMatchInvalid";
+    public const string DiskSpaceBlocked = "StartBlockedDiskSpace";
 }
 
 public sealed record StartCheckResult(bool Allowed, string ReasonCode = StartBlockCodes.None, string Message = "")
@@ -60,6 +100,8 @@ public sealed record TestStartContext
     /// <summary>急停输入当前处于有效（按下）状态；此时任何启动入口都必须拒绝。</summary>
     public bool EmergencyStopActive { get; init; }
     public bool ConfigurationBlocked { get; init; }
+    /// <summary>磁盘可用空间低于安全阈值；此时任何启动入口都必须拒绝。</summary>
+    public bool DiskSpaceBlocked { get; init; }
     public bool DevicesConnected { get; init; }
     /// <summary>
     /// 旧版手动测试模式：不读取电参数仪、不自动上电，电参数在开测时人工输入一次。
@@ -124,6 +166,10 @@ public sealed class TestStartGuard : ITestStartGuard
             return Deny(StartBlockCodes.ConfigurationBlocked,
                 "The active recipe is invalid. Production is paused until the configuration is fixed.");
 
+        if (context.DiskSpaceBlocked)
+            return Deny(StartBlockCodes.DiskSpaceBlocked,
+                "Free disk space is below the safety threshold. Free space or contact maintenance.");
+
         // 上一件产品尚未断电复位时，即使界面还停留在 Completed/Failed 提示，
         // 也应给出比「状态不允许」更具体、可行动的原因。
         if (!context.PreviousUnitCleared)
@@ -172,7 +218,7 @@ public sealed class TestStartGuard : ITestStartGuard
             if (!BarcodeMatchRule.IsSatisfied(model, context.Barcode))
                 return Deny(StartBlockCodes.BarcodeMatchInvalid,
                     "The scanned SN does not contain the required text configured in the recipe.");
-            if (!IsBarcodeValid(context.Barcode, model.BarcodePattern))
+            if (!BarcodeValidation.IsFormatValid(context.Barcode, model.BarcodePattern))
                 return Deny(StartBlockCodes.BarcodeInvalid,
                     "Scan a valid barcode before starting the test.");
         }
@@ -203,26 +249,4 @@ public sealed class TestStartGuard : ITestStartGuard
         && double.IsFinite(p.StandardVoltage) && p.StandardVoltage > 0
         && CalibrationHoleFactors.IsValidJson(p.HoleFactorsJson);
 
-    private static bool IsBarcodeValid(string? barcode, string? pattern)
-    {
-        var value = barcode?.Trim() ?? string.Empty;
-        if (value.Length == 0 || value.Length > 64 || value.Any(char.IsControl))
-            return false;
-
-        if (string.IsNullOrWhiteSpace(pattern))
-            return true;
-
-        try
-        {
-            return Regex.IsMatch(value, pattern, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return false;
-        }
-    }
 }

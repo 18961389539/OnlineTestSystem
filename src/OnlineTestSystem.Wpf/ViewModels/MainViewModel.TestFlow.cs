@@ -372,6 +372,12 @@ public partial class MainViewModel
             BarcodeInput = trimmed;
 
         IsBarcodeConfirmed = true;
+
+        // 扫码/录入的 SN 合格且工位处于可启动状态时，自动走统一启动入口开测（与「开始测试」按钮/F9 同一路径）；
+        // SN 不合格时不尝试启动，由条码状态与动作卡提示重新扫码。
+        if (UseBarcode && CanStartTest)
+            RequestStart();
+
         return true;
     }
 

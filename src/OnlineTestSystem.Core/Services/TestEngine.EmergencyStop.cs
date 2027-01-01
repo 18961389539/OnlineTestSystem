@@ -3,19 +3,21 @@ using OnlineTestSystem.Core.Models;
 namespace OnlineTestSystem.Core.Services;
 
 /// <summary>
-/// 测试引擎的急停监视部分（partial 拆分）。
-/// 监控运行期间由独立后台循环轮询 IO 卡急停输入（通道号见 <see cref="IoChannelMapping.EmergencyStop"/>）：
-/// 输入变为 ON 视为急停按下：写日志、发布快照/通知宿主、中止正在运行的测试并切断全部输出；
+/// 测试引擎的 IO 输入监视部分（partial 拆分）：急停 + 启动按钮。
+/// 监控运行期间由独立后台循环轮询 IO 卡输入（急停通道见 <see cref="IoChannelMapping.EmergencyStop"/>，
+/// 启动按钮通道见 <see cref="IoChannelMapping.LeftStart"/> / <see cref="IoChannelMapping.RightStart"/>）：
+/// 急停输入变为 ON：写日志、发布快照/通知宿主、中止正在运行的测试并切断全部输出；
 /// 输入复位后解除锁定（不自动续测，需操作员重新启动）。
+/// 启动按钮由 <see cref="HandleIoStartInputs"/> 按上升沿触发统一启动入口。
 /// </summary>
 public sealed partial class TestEngine
 {
     private readonly object _activeTestGate = new();
     private CancellationTokenSource? _activeTestCts;
-    private CancellationTokenSource? _emergencyStopCts;
-    private Task? _emergencyStopTask;
+    private CancellationTokenSource? _ioInputCts;
+    private Task? _ioInputTask;
     private int _emergencyStopActive;
-    private DateTime _lastEmergencyStopReadErrorUtc = DateTime.MinValue;
+    private DateTime _lastIoInputReadErrorUtc = DateTime.MinValue;
 
     /// <summary>急停输入当前是否处于按下（有效）状态。</summary>
     public bool IsEmergencyStopActive => Volatile.Read(ref _emergencyStopActive) != 0;
@@ -25,51 +27,53 @@ public sealed partial class TestEngine
     /// </summary>
     public event Action<bool>? EmergencyStopChanged;
 
-    /// <summary>急停轮询周期：沿用安全相关周期（100~250ms），不允许被配置降频得更慢。</summary>
-    private int ResolveEmergencyStopPollIntervalMs()
+    /// <summary>IO 输入轮询周期：沿用安全相关周期（100~250ms），不允许被配置降频得更慢。</summary>
+    private int ResolveIoInputPollIntervalMs()
         => Math.Clamp(MonitorPolling.SafetyIntervalMs, 100, 250);
 
-    private void StartEmergencyStopWatcher()
+    private void StartIoInputWatcher()
     {
-        _emergencyStopCts = new CancellationTokenSource();
-        _emergencyStopTask = Task.Run(() => EmergencyStopLoopAsync(_emergencyStopCts.Token));
+        // 新一次监控从基线开始：启动瞬间已经按住的启动按钮不算一次新按下，避免开机自动开测。
+        ResetIoStartInputTracking();
+        _ioInputCts = new CancellationTokenSource();
+        _ioInputTask = Task.Run(() => IoInputWatchLoopAsync(_ioInputCts.Token));
     }
 
-    private void CancelEmergencyStopWatcher()
+    private void CancelIoInputWatcher()
     {
-        try { _emergencyStopCts?.Cancel(); }
+        try { _ioInputCts?.Cancel(); }
         catch (ObjectDisposedException) { }
     }
 
-    private async Task StopEmergencyStopWatcherAsync()
+    private async Task StopIoInputWatcherAsync()
     {
-        if (_emergencyStopCts == null) return;
+        if (_ioInputCts == null) return;
 
-        CancelEmergencyStopWatcher();
-        if (_emergencyStopTask != null)
+        CancelIoInputWatcher();
+        if (_ioInputTask != null)
         {
             try
             {
-                await _emergencyStopTask.WaitAsync(MonitorStopTimeout).ConfigureAwait(false);
+                await _ioInputTask.WaitAsync(MonitorStopTimeout).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
             catch (TimeoutException)
             {
-                LogMessage?.Invoke("[Safety] Emergency-stop watcher stop timed out; input polling may still be finishing.");
+                LogMessage?.Invoke("[Safety] IO input watcher stop timed out; input polling may still be finishing.");
             }
-            _emergencyStopTask = null;
+            _ioInputTask = null;
         }
-        _emergencyStopCts.Dispose();
-        _emergencyStopCts = null;
+        _ioInputCts.Dispose();
+        _ioInputCts = null;
     }
 
-    private async Task EmergencyStopLoopAsync(CancellationToken ct)
+    private async Task IoInputWatchLoopAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                await PollEmergencyStopOnceAsync(ct).ConfigureAwait(false);
+                await PollIoInputsOnceAsync(ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -79,16 +83,16 @@ public sealed partial class TestEngine
             {
                 // 读取失败按 30 秒合并日志，避免串口异常时刷屏；读不到输入时保持上一状态，不误触发。
                 DateTime now = DateTime.UtcNow;
-                if (now - _lastEmergencyStopReadErrorUtc >= TimeSpan.FromSeconds(30))
+                if (now - _lastIoInputReadErrorUtc >= TimeSpan.FromSeconds(30))
                 {
-                    _lastEmergencyStopReadErrorUtc = now;
-                    LogMessage?.Invoke($"[Safety] Emergency stop input read failed: {ex.Message}");
+                    _lastIoInputReadErrorUtc = now;
+                    LogMessage?.Invoke($"[Safety] IO input read failed: {ex.Message}");
                 }
             }
 
             try
             {
-                await Task.Delay(ResolveEmergencyStopPollIntervalMs(), ct).ConfigureAwait(false);
+                await Task.Delay(ResolveIoInputPollIntervalMs(), ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -97,19 +101,31 @@ public sealed partial class TestEngine
         }
     }
 
-    private async Task PollEmergencyStopOnceAsync(CancellationToken ct)
+    private async Task PollIoInputsOnceAsync(CancellationToken ct)
     {
-        if (!_io.IsConnected) return;
+        if (!_io.IsConnected)
+        {
+            // 断开期间按钮状态不可知：重连后的第一帧只建立基线，不把正按住的按钮当成新按下。
+            ResetIoStartInputTracking();
+            return;
+        }
 
         bool[]? inputs = await _io.ReadInputsAsync(ct).ConfigureAwait(false);
-        if (inputs == null) return;
+        if (inputs == null || ct.IsCancellationRequested) return;
 
-        int channel = _ioMap.EmergencyStop;
-        if (channel < 1 || channel > inputs.Length) return;
+        // 同一帧的急停与启动按钮共用一份通道映射，避免中途换配置造成两路判定错位。
+        IoChannelMapping map = _ioMap;
 
-        // 与设备调试页显示口径一致：输入 ON（true）视为急停按下。
-        bool active = inputs[channel - 1];
-        await HandleEmergencyStopTransitionAsync(active, channel).ConfigureAwait(false);
+        int channel = map.EmergencyStop;
+        if (channel >= 1 && channel <= inputs.Length)
+        {
+            // 与设备调试页显示口径一致：输入 ON（true）视为急停按下。
+            bool active = inputs[channel - 1];
+            await HandleEmergencyStopTransitionAsync(active, channel).ConfigureAwait(false);
+        }
+
+        if (ct.IsCancellationRequested) return;
+        HandleIoStartInputs(inputs, map);
     }
 
     private async Task HandleEmergencyStopTransitionAsync(bool active, int channel)

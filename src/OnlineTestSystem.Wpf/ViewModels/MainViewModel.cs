@@ -275,9 +275,8 @@ public partial class MainViewModel : ObservableObject
             }
         }
 
-        // 操作员随记录冻结；单机模式统一记为本机身份。
-        _engine.CurrentOperatorUserName = LocalUser.UserName;
-        _engine.CurrentOperatorDisplayName = LocalUser.DisplayName;
+        // 操作员身份与磁盘空间等宿主事实由引擎的 PrepareStartRequest / AugmentStartContext
+        // 在统一启动入口刷新，界面按钮、F9 和 IO 启动按钮都走同一套校验。
         _engine.RequestStart();
     }
 
@@ -293,12 +292,13 @@ public partial class MainViewModel : ObservableObject
         && !IsEmergencyStopActive;
 
     /// <summary>
-    /// 「开始测试」按钮是否可用：引擎尚未进入等待启动（监控未启动）或条码未就绪时禁用，
+    /// 「开始测试」按钮是否可用：引擎尚未进入等待启动（监控未启动）或条码未就绪/不合格时禁用，
     /// 由卡片说明文字给出原因；最终是否放行仍由引擎统一启动守卫裁决。
+    /// 条码合格与守卫共用 <see cref="BarcodeValidation.IsValid"/> 口径（格式正则 + SN 比对）。
     /// </summary>
     public bool CanStartTest => ShowStartTestButton
         && CurrentPhase == TestPhase.WaitingStart
-        && (!UseBarcode || (HasBarcode && BarcodeMatchRule.IsSatisfied(ActiveModel, BarcodeInput)));
+        && (!UseBarcode || (HasBarcode && BarcodeValidation.IsValid(ActiveModel, BarcodeInput)));
 
     /// <summary>
     /// 主操作卡精简模式：待机/等待启动且没有启动被拒原因时，卡内只保留一行状态 +「开始测试」按钮；
@@ -327,6 +327,8 @@ public partial class MainViewModel : ObservableObject
                     : Loc.T("ActionStateCompleteNg", "Test NG");
             if (UseBarcode && !HasBarcode)
                 return Loc.T("ActionStateScan", "Scan barcode");
+            if (UseBarcode && !BarcodeValidation.IsValid(ActiveModel, BarcodeInput))
+                return Loc.T("ActionStateBarcodeInvalid", "Invalid barcode");
             return Loc.T("ActionStateReadyStart", "Ready to start");
         }
     }
@@ -358,6 +360,8 @@ public partial class MainViewModel : ObservableObject
             }
             if (UseBarcode && !HasBarcode)
                 return Loc.T("ActionTitleScan", "Scan the product barcode");
+            if (UseBarcode && !BarcodeValidation.IsValid(ActiveModel, BarcodeInput))
+                return Loc.T("ActionTitleBarcodeInvalid", "Invalid barcode - scan again");
             return Loc.T("ActionTitleStart", "Click \"Start test\" to begin");
         }
     }
@@ -414,6 +418,12 @@ public partial class MainViewModel : ObservableObject
             if (UseBarcode && !HasBarcode)
                 return Loc.T("ActionDetailScan",
                     "Scan or type the barcode. It will be locked automatically when the test starts.");
+            if (UseBarcode && !BarcodeValidation.IsValid(ActiveModel, BarcodeInput))
+                return !BarcodeMatchRule.IsSatisfied(ActiveModel, BarcodeInput)
+                    ? Loc.T("StartBlockedBarcodeMatchInvalid",
+                        "The scanned SN does not contain the required text configured in the recipe.")
+                    : Loc.T("StartBlockedBarcodeInvalid",
+                        "Scan a valid barcode before starting the test.");
             if (UseBarcode)
                 return Loc.F("ActionDetailProgrammableStartBarcode",
                     "Barcode {0} is ready. Click \"Start test\"; the programmable supply will apply the rated voltage/frequency.",
@@ -455,6 +465,8 @@ public partial class MainViewModel : ObservableObject
                 return Loc.T("TxtBarcodeLocked", "Locked for this test");
             if (UseBarcode && HasBarcode && !BarcodeMatchRule.IsSatisfied(ActiveModel, BarcodeInput))
                 return Loc.T("TxtBarcodeMatchFailed", "SN does not contain required text");
+            if (UseBarcode && HasBarcode && !BarcodeValidation.IsFormatValid(BarcodeInput, ActiveModel.BarcodePattern))
+                return Loc.T("TxtBarcodeInvalid", "Barcode does not match the required pattern");
             if (IsBarcodeConfirmed && HasBarcode)
                 return Loc.T("TxtBarcodeConfirmed", "Confirmed · power on");
             if (HasBarcode)
@@ -611,6 +623,8 @@ public partial class MainViewModel : ObservableObject
         _engine.AugmentStartContext = ctx => ctx with
         {
             ConfigurationBlocked = _configurationBlocked,
+            // 统一启动守卫也拦磁盘不足：IO 启动按钮不经过界面按钮的前置检查，不能成为绕过口。
+            DiskSpaceBlocked = _diskGuard != null && !_diskGuard.Assess().CanStartTest,
             // 业务侧失败标记同步更新，不依赖延迟执行的 UI 刷新；其余状态保留作兜底。
             HasPendingSaveFailure = _saveFailurePending
                                     || ResultPersistenceStatus == ResultSaveState.Failed
@@ -618,6 +632,12 @@ public partial class MainViewModel : ObservableObject
                                     || (_pendingStore?.Count() ?? 0) > 0,
             BarcodeRequired = UseBarcode,
             Barcode = BarcodeInput
+        };
+        // IO 启动按钮在后台线程触发 RequestStart：操作员随记录冻结，单机模式统一记为本机身份。
+        _engine.PrepareStartRequest = () =>
+        {
+            _engine.CurrentOperatorUserName = LocalUser.UserName;
+            _engine.CurrentOperatorDisplayName = LocalUser.DisplayName;
         };
         _engine.RequestBarcodeAsync += () =>
             RequestBarcodeHandler != null ? RequestBarcodeHandler() : Task.FromResult<string?>(null);

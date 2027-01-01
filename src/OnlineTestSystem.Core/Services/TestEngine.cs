@@ -242,6 +242,12 @@ public sealed partial class TestEngine : IAsyncDisposable
     public Func<TestStartContext, TestStartContext>? AugmentStartContext { get; set; }
 
     /// <summary>
+    /// 每次启动请求通过守卫前由宿主刷新启动上下文（例如当前操作员身份）。
+    /// IO 启动按钮会在后台轮询线程触发，宿主实现必须线程安全且不得阻塞。
+    /// </summary>
+    public Action? PrepareStartRequest { get; set; }
+
+    /// <summary>
     /// 测试序列作用域；由宿主注入，用于阻止自动重连打断采样。
     /// 带 CancellationToken：同步的 Wait() 会在 UI 线程上阻塞，测试被取消时也退不回来。
     /// </summary>
@@ -389,6 +395,20 @@ public sealed partial class TestEngine : IAsyncDisposable
     {
         if (Volatile.Read(ref _startRequested) == 1) return;
 
+        // 所有入口（含后台 IO 启动按钮）都在此刷新启动上下文；宿主钩子失败不阻断启动判定。
+        var prepare = PrepareStartRequest;
+        if (prepare != null)
+        {
+            try
+            {
+                prepare();
+            }
+            catch (Exception ex)
+            {
+                LogMessage?.Invoke($"[Start] PrepareStartRequest failed: {ex.Message}");
+            }
+        }
+
         var check = EvaluateStart();
         if (!check.Allowed)
         {
@@ -478,8 +498,9 @@ public sealed partial class TestEngine : IAsyncDisposable
         if (_loopTask != null && !_loopTask.IsCompleted) return;
         _loopCts = new CancellationTokenSource();
         _loopTask = Task.Run(() => MonitorLoopAsync(_loopCts.Token));
-        // 急停轮询独立于监控循环：测试序列运行期间监控循环阻塞在序列调用里，仍需按安全周期读取急停输入。
-        StartEmergencyStopWatcher();
+        // IO 输入轮询独立于监控循环：测试序列运行期间监控循环阻塞在序列调用里，仍需按安全周期读取急停输入；
+        // 待机时同一轮询也负责左手/右手启动按钮。
+        StartIoInputWatcher();
     }
 
     /// <summary>
@@ -510,8 +531,8 @@ public sealed partial class TestEngine : IAsyncDisposable
 
     public async Task StopMonitorAsync()
     {
-        // 先同时发出取消：监控循环与急停轮询都不能在停机过程中继续动作。
-        CancelEmergencyStopWatcher();
+        // 先同时发出取消：监控循环与 IO 输入轮询都不能在停机过程中继续动作。
+        CancelIoInputWatcher();
         if (_loopCts != null)
         {
             _loopCts.Cancel();
@@ -535,7 +556,7 @@ public sealed partial class TestEngine : IAsyncDisposable
             _loopCts = null;
             _loopTask = null;
         }
-        await StopEmergencyStopWatcherAsync().ConfigureAwait(false);
+        await StopIoInputWatcherAsync().ConfigureAwait(false);
 
         _redLightCts?.Cancel();
         if (_redLightTask != null)

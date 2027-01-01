@@ -17,6 +17,9 @@ public sealed partial class TestEngine
     {
         await _sequenceGate.WaitAsync(ct);
         Interlocked.Exchange(ref _isExecuting, 1);
+        // 测试一旦真正交给序列执行，排队中的启动请求即视为已消费：
+        // 避免监控循环取标志与置执行标记之间到达的启动请求（如 IO 启动按钮）遗留到下一轮自动开测。
+        Interlocked.Exchange(ref _startRequested, 0);
         IDisposable? testScope = null;
         string? journalRecId = null;
         bool journalCompleted = false;
