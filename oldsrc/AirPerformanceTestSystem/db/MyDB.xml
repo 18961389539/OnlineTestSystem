@@ -1,0 +1,12 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<MyDB>
+  <DbConfig>
+    <ServerType>MySql</ServerType>
+    <Server>127.0.0.1</Server>
+    <Port>3306</Port>
+    <WindowsAuthentication>False</WindowsAuthentication>
+    <UserId>root</UserId>
+    <Password>45-47-D7-B1-82-95-94-B5</Password>
+    <Database>highlowerpressswitch</Database>
+  </DbConfig>
+</MyDB>

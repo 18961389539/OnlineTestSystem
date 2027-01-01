@@ -1,0 +1,18 @@
+﻿<?xml version='1.0' encoding='utf-8'?>
+<SettingsFile xmlns="http://schemas.microsoft.com/VisualStudio/2004/01/settings" CurrentProfile="(Default)" GeneratedClassNamespace="AirPerformanceTestSystem.Properties" GeneratedClassName="Settings">
+  <Profiles />
+  <Settings>
+    <Setting Name="HolesB" Type="System.String" Scope="User">
+      <Value Profile="(Default)">0, 50, 40, 30, 23, 19, 16, 13, 10, 6.5, 0</Value>
+    </Setting>
+    <Setting Name="HolesA" Type="System.String" Scope="User">
+      <Value Profile="(Default)">0,2.0, 1.5, 1.25, 0.875, 0.75, 0.625, 0.5, 0.375, 0.25, 0.0</Value>
+    </Setting>
+    <Setting Name="HKB" Type="System.String" Scope="User">
+      <Value Profile="(Default)">1,1.37,1.128,1.291,1.182,1.109,1.062,1.027,1.016,0.993,1</Value>
+    </Setting>
+    <Setting Name="HKA" Type="System.String" Scope="User">
+      <Value Profile="(Default)">1,1,1,1,1,1,1,1,1,1,1</Value>
+    </Setting>
+  </Settings>
+</SettingsFile>

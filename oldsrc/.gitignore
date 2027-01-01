@@ -1,0 +1,9 @@
+*.cache
+*.pdb
+.vs
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
