@@ -150,7 +150,12 @@ public class CalibrationPreviewTests(WpfDispatcherFixture ui) : IDisposable
             KOpenCur = 1.01,
             KP2 = 1.02,
             KEta = 1.03,
-            KRpm = 1.04
+            KRpm = 1.04,
+            HoleFactorsJson = CalibrationHoleFactors.Serialize(new[]
+            {
+                new CalibrationHoleFactor(50, 1.37),
+                new CalibrationHoleFactor(19, 1.109)
+            })
         };
 
         // AuditDiff.ToJson 的入参是可空的 object，这里显式断言非空，避免 CS8600
@@ -167,6 +172,23 @@ public class CalibrationPreviewTests(WpfDispatcherFixture ui) : IDisposable
         Assert.Equal(profile.KP2, parsed.KP2);
         Assert.Equal(profile.KEta, parsed.KEta);
         Assert.Equal(profile.KRpm, parsed.KRpm);
+        Assert.Equal(profile.HoleFactorsJson, parsed.HoleFactorsJson);
+    }
+
+    [Fact]
+    public void TryParseSnapshot_LegacySnapshotWithoutHoleFactors_IsStillUsable()
+    {
+        const string legacy = "{\"ProfileKey\":\"Amend3a\",\"StandardVoltage\":220,\"KShutH\":1,\"KOpenQ\":1,\"KOpenPow\":1,\"KOpenCur\":1,\"KP2\":1,\"KEta\":1,\"KRpm\":1}";
+        var parsed = CalibrationViewModel.TryParseSnapshot(legacy);
+        Assert.NotNull(parsed);
+        Assert.Equal(string.Empty, parsed!.HoleFactorsJson);
+    }
+
+    [Fact]
+    public void TryParseSnapshot_InvalidHoleFactors_ReturnsNull()
+    {
+        const string corrupt = "{\"ProfileKey\":\"Amend3a\",\"StandardVoltage\":220,\"KShutH\":1,\"KOpenQ\":1,\"KOpenPow\":1,\"KOpenCur\":1,\"KP2\":1,\"KEta\":1,\"KRpm\":1,\"HoleFactorsJson\":\"not json\"}";
+        Assert.Null(CalibrationViewModel.TryParseSnapshot(corrupt));
     }
 
     [Theory]

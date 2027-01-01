@@ -58,14 +58,14 @@ public class SupplyPlanConsistencyTests : IDisposable
                 enableAc: true, enableDc: true);
 
             // 统一解析服务：电池产品强制直流，配方冲突必须上报
-            var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability);
+            var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability, 220);
             Assert.Equal(PowerSupplyType.Dc, plan.SupplyType);
             Assert.Equal(SupplyDeviceKind.DcPowerSupply, plan.Device);
             Assert.True(plan.HasConfigurationConflict);
             Assert.True(plan.IsBatterySubstitute);
 
             string dcText = Loc.T("SupplyPlanDeviceDc", "PSU (DC)");
-            string acText = Loc.T("SupplyPlanDeviceAc", "PA63000 (AC)");
+            string acText = Loc.T("SupplyPlanDeviceAc", "HEC-1110 (AC)");
 
             // 配方页
             var recipePlan = ctx.Recipe.CurrentSupplyPlan();
@@ -85,28 +85,28 @@ public class SupplyPlanConsistencyTests : IDisposable
             Assert.True(ctx.Main.SupplyPlanConflict);
         });
 
-    /// <summary>非电池产品 + 交流配方：三处都必须显示交流变频电源，且无冲突。</summary>
+    /// <summary>非电池产品 + 交流配方：三处都显示 HEC-1110 程控供电，且无冲突。</summary>
     [Fact]
-    public Task NonBatteryAcRecipe_AllModulesShowAcPowerSource()
+    public Task NonBatteryAcRecipe_AllModulesShowHec1110Supply()
         => _ui.RunAsync(async () =>
         {
             await using var hw = new HardwareManager();
             var ctx = await BuildModulesAsync(hw, battery: false, configured: PowerSupplyType.Ac,
                 enableAc: true, enableDc: true);
 
-            var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability);
+            var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability, 220);
             Assert.Equal(PowerSupplyType.Ac, plan.SupplyType);
             Assert.Equal(SupplyDeviceKind.AcPowerSource, plan.Device);
+            Assert.Equal(SupplyMode.Programmable, plan.Mode);
+            Assert.True(plan.IsAvailable);
             Assert.False(plan.HasConfigurationConflict);
 
-            string acText = Loc.T("SupplyPlanDeviceAc", "PA63000 (AC)");
+            string acText = Loc.T("SupplyPlanDeviceAc", "HEC-1110 (AC)");
             string dcText = Loc.T("SupplyPlanDeviceDc", "PSU (DC)");
 
             Assert.Equal(SupplyDeviceKind.AcPowerSource, ctx.Recipe.CurrentSupplyPlan().Device);
             Assert.Contains(acText, ctx.Recipe.SupplyPlanText);
-
             Assert.Contains(acText, ctx.Debug.SupplyPlanText);
-
             Assert.Contains(acText, ctx.Main.SupplyPlanText);
             Assert.False(ctx.Main.SupplyPlanConflict);
             Assert.DoesNotContain(dcText, ctx.Main.SupplyPlanText);
@@ -121,7 +121,7 @@ public class SupplyPlanConsistencyTests : IDisposable
             var ctx = await BuildModulesAsync(hw, battery: false, configured: PowerSupplyType.Dc,
                 enableAc: true, enableDc: true);
 
-            var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability);
+            var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability, 220);
             Assert.Equal(PowerSupplyType.Dc, plan.SupplyType);
             Assert.Equal(SupplyDeviceKind.DcPowerSupply, plan.Device);
 
@@ -134,11 +134,10 @@ public class SupplyPlanConsistencyTests : IDisposable
         });
 
     /// <summary>
-    /// 继电器直供工位（两路程控电源都没启用）：三处都必须写「继电器直供」。
-    /// 配方页以前固定按程控模式解析，会在继电器工位上显示 PSU，现场照着接线就错了。
+    /// 两路程控电源都没启用：交流配方走 HEC-1110，主界面必须判为不可用并给出「交流电源未启用」原因。
     /// </summary>
     [Fact]
-    public Task RelayBench_AllModulesShowRelayDirectSupply()
+    public Task BothSuppliesDisabled_AcPlanUnavailableWithAcSourceDisabled()
         => _ui.RunAsync(async () =>
         {
             await using var hw = new HardwareManager();
@@ -147,19 +146,19 @@ public class SupplyPlanConsistencyTests : IDisposable
 
             Assert.Equal(SupplyMode.Relay, ctx.Availability.Mode);
 
-            var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability);
-            Assert.Equal(SupplyMode.Relay, plan.Mode);
-            Assert.Null(plan.Device);
-            Assert.Equal(SupplyPlanReasonCodes.RelayDirectSupply, plan.ReasonCode);
+            var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability, 220);
+            Assert.Equal(SupplyDeviceKind.AcPowerSource, plan.Device);
+            Assert.False(plan.IsAvailable);
+            Assert.Equal(SupplyPlanReasonCodes.AcSourceDisabled, plan.ReasonCode);
 
-            string relayText = Loc.T("SupplyPlanRelay", "Relay direct supply");
-
-            Assert.Equal(SupplyMode.Relay, ctx.Recipe.CurrentSupplyPlan().Mode);
-            Assert.Contains(relayText, ctx.Recipe.SupplyPlanText);
-
-            Assert.Contains(relayText, ctx.Debug.SupplyPlanText);
-
-            Assert.Contains(relayText, ctx.Main.SupplyPlanText);
+            string acText = Loc.T("SupplyPlanDeviceAc", "HEC-1110 (AC)");
+            Assert.Contains(acText, ctx.Recipe.SupplyPlanText);
+            Assert.Contains(acText, ctx.Debug.SupplyPlanText);
+            Assert.Contains(acText, ctx.Main.SupplyPlanText);
+            Assert.False(ctx.Main.SupplyPlanAvailable);
+            Assert.Contains(
+                Loc.T("ErrSupplyAcSourceDisabled", "AC power source is disabled - Test Aborted"),
+                ctx.Main.SupplyPlanDetail);
             Assert.DoesNotContain(Loc.T("SupplyPlanDeviceDc", "PSU (DC)"), ctx.Main.SupplyPlanText);
         });
 
@@ -176,7 +175,7 @@ public class SupplyPlanConsistencyTests : IDisposable
             var ctx = await BuildModulesAsync(hw, battery: false, configured: PowerSupplyType.Dc,
                 enableAc: true, enableDc: false);
 
-            var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability);
+            var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability, 220);
             Assert.False(plan.IsAvailable);
             Assert.Equal(SupplyPlanReasonCodes.DcSupplyDisabled, plan.ReasonCode);
 
@@ -197,7 +196,7 @@ public class SupplyPlanConsistencyTests : IDisposable
             var ctx = await BuildModulesAsync(hw, battery: true, configured: PowerSupplyType.Ac,
                 enableAc: true, enableDc: true);
 
-            var expected = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability);
+            var expected = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability, 220);
             var fromRecipe = ctx.Recipe.CurrentSupplyPlan();
 
             Assert.Equal(expected.Mode, fromRecipe.Mode);
@@ -245,7 +244,7 @@ public class SupplyPlanConsistencyTests : IDisposable
         settings.EnablePowerSupply = enableDc;
         await repo.SaveRuntimeSettingsAsync(settings);
 
-        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        await hw.ApplySettingsAsync(settings, settings.TestVoltage);
 
         // 配方页
         var recipe = new ModelSettingsViewModel(repo);

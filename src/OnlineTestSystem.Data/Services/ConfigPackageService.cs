@@ -53,8 +53,27 @@ public sealed class ConfigPackageService
             model.EnsureStepLimits();
         }
 
-        var calibrations = await db.CalibrationProfiles.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct);
-        foreach (var calibration in calibrations) calibration.Id = 0;
+        // 按箱型标定系数（旧程序口径）：导出 BoxB / BoxA 两套；旧库缺行时从历史 Amend/Default 行回退。
+        var allCalibrations = await db.CalibrationProfiles.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct);
+        var boxBSource = allCalibrations.FirstOrDefault(x =>
+                             string.Equals(x.ProfileKey, CalibrationProfile.BoxBProfileKey, StringComparison.OrdinalIgnoreCase))
+                         ?? allCalibrations.FirstOrDefault(x =>
+                             string.Equals(x.ProfileKey, CalibrationProfile.DefaultProfileKey, StringComparison.OrdinalIgnoreCase))
+                         ?? allCalibrations.FirstOrDefault(x =>
+                             string.Equals(x.ProfileKey, "Amend3a", StringComparison.OrdinalIgnoreCase))
+                         ?? allCalibrations.FirstOrDefault();
+        var boxASource = allCalibrations.FirstOrDefault(x =>
+                             string.Equals(x.ProfileKey, CalibrationProfile.BoxAProfileKey, StringComparison.OrdinalIgnoreCase))
+                         ?? allCalibrations.FirstOrDefault(x =>
+                             string.Equals(x.ProfileKey, "Amend3b", StringComparison.OrdinalIgnoreCase))
+                         ?? allCalibrations.FirstOrDefault(x =>
+                             string.Equals(x.ProfileKey, CalibrationProfile.DefaultProfileKey, StringComparison.OrdinalIgnoreCase))
+                         ?? boxBSource;
+        var calibrations = new List<CalibrationProfile>();
+        if (boxBSource != null)
+            calibrations.Add(CloneCalibrationForExport(boxBSource, CalibrationProfile.BoxBProfileKey));
+        if (boxASource != null)
+            calibrations.Add(CloneCalibrationForExport(boxASource, CalibrationProfile.BoxAProfileKey));
 
         var settings = await db.RuntimeSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new AppRuntimeSettings();
 
@@ -193,11 +212,7 @@ public sealed class ConfigPackageService
                 || (model.EnableEta3Test && model.PHosize3 <= 0))
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelHoles, name));
 
-            if (model.EffectiveTestVoltage <= 0
-                || !double.IsFinite(model.RatedVoltageMin) || !double.IsFinite(model.RatedVoltageMax)
-                || model.RatedVoltageMin < 0 || model.RatedVoltageMax < 0
-                || ((model.RatedVoltageMin > 0 || model.RatedVoltageMax > 0) && !model.HasRatedVoltageRange))
-                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelVoltage, name));
+            // 旧版电压口径：试验电压来自全局设置（RATEVOLTAGE），不再按配方电压拦截导入。
 
             if (model.LabelWidthMm is < 20 or > 150 || model.LabelHeightMm is < 15 or > 150)
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.LabelSize, name));
@@ -224,18 +239,22 @@ public sealed class ConfigPackageService
                     .Any(step => model.GetStepLimit(step).EffectiveItems.Count == 0))
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelVerdict, name));
 
-            if (model.CalibrationProfileKey is not ("" or "Amend3a" or "Amend3b"))
+            // 配方箱型标定档键：空串（按标准回退）或已知 BoxA/BoxB/历史键。
+            if (!string.IsNullOrWhiteSpace(model.CalibrationProfileKey)
+                && TestBoxes.NormalizeProfileKey(model.CalibrationProfileKey) is null)
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.CalibrationKey, model.CalibrationProfileKey ?? string.Empty));
         }
 
         foreach (var calibration in package.Calibrations)
         {
-            if (calibration.ProfileKey is not ("Amend3a" or "Amend3b"))
+            // 当前只接受 BoxB/BoxA；兼容旧配置包里的 Default/Amend3a/Amend3b（导入时映射到对应箱型）。
+            if (TestBoxes.NormalizeProfileKey(calibration.ProfileKey) is null)
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.CalibrationKey, calibration.ProfileKey ?? string.Empty));
 
             if (calibration.KP2 <= 0 || calibration.KEta <= 0 || calibration.KOpenQ <= 0
                 || calibration.KOpenCur <= 0 || calibration.KOpenPow <= 0
-                || calibration.KShutH <= 0 || calibration.KRpm <= 0)
+                || calibration.KShutH <= 0 || calibration.KRpm <= 0
+                || !OnlineTestSystem.Core.Services.CalibrationHoleFactors.IsValidJson(calibration.HoleFactorsJson))
             {
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.CalibrationFactor, calibration.ProfileKey ?? string.Empty));
             }
@@ -247,6 +266,15 @@ public sealed class ConfigPackageService
             || !Enum.IsDefined(s.EnvironmentProcessingPolicy))
         {
             issues.Add(new ConfigValidationIssue(ConfigErrorCodes.EnvDefaults));
+        }
+
+        // 全局电压设置（旧版 RATEVOLTAGE / VolDiffer / DCVCompensation / DCVDecimalPlaces）
+        if (!double.IsFinite(s.TestVoltage) || s.TestVoltage <= 0
+            || !double.IsFinite(s.VoltageDifferenceLimitV) || s.VoltageDifferenceLimitV < 0
+            || !double.IsFinite(s.DcVoltageCompensation)
+            || s.DcVoltageDecimalPlaces is < 0 or > 6)
+        {
+            issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelVoltage, "GlobalVoltage"));
         }
 
         return issues;
@@ -360,22 +388,39 @@ public sealed class ConfigPackageService
 
         if (scope.HasFlag(ConfigImportScope.Calibration))
         {
-            var existing = await db.CalibrationProfiles.ToListAsync(ct);
-            var byKey = existing.ToDictionary(x => x.ProfileKey, StringComparer.OrdinalIgnoreCase);
-
-            foreach (var calibration in package.Calibrations)
+            // 旧配置包只有一个 Default/Amend 行（旧的统一标定），导入时同时写入 BoxB 和 BoxA；
+            // 新配置包含 BoxB/BoxA 两行，按各自箱型分别导入。
+            var explicitBoxes = package.Calibrations
+                .Where(x => TestBoxes.FromProfileKey(x.ProfileKey).HasValue)
+                .ToList();
+            var imports = new List<(CalibrationProfile Source, string TargetKey)>();
+            if (explicitBoxes.Count > 0)
             {
-                if (byKey.TryGetValue(calibration.ProfileKey, out var target))
+                foreach (var source in explicitBoxes)
                 {
-                    CopyCalibration(calibration, target);
+                    TestBox box = TestBoxes.FromProfileKey(source.ProfileKey)!.Value;
+                    imports.Add((source, TestBoxes.ProfileKey(box)));
                 }
-                else
+            }
+            else
+            {
+                foreach (var source in package.Calibrations)
                 {
-                    var copy = new CalibrationProfile { ProfileKey = calibration.ProfileKey };
-                    CopyCalibration(calibration, copy);
-                    db.CalibrationProfiles.Add(copy);
-                    byKey[calibration.ProfileKey] = copy;
+                    imports.Add((source, CalibrationProfile.BoxBProfileKey));
+                    imports.Add((source, CalibrationProfile.BoxAProfileKey));
                 }
+            }
+
+            foreach (var (source, targetKey) in imports)
+            {
+                var target = await db.CalibrationProfiles
+                    .FirstOrDefaultAsync(x => x.ProfileKey == targetKey, ct);
+                if (target == null)
+                {
+                    target = new CalibrationProfile { ProfileKey = targetKey };
+                    db.CalibrationProfiles.Add(target);
+                }
+                CopyCalibration(source, target);
                 calibrations++;
             }
         }
@@ -427,6 +472,13 @@ public sealed class ConfigPackageService
         target.CopyValuesFrom(source, includeModelName: true);
     }
 
+    private static CalibrationProfile CloneCalibrationForExport(CalibrationProfile source, string targetKey)
+    {
+        var clone = new CalibrationProfile { Id = 0, ProfileKey = targetKey };
+        CopyCalibration(source, clone);
+        return clone;
+    }
+
     private static void CopyCalibration(CalibrationProfile source, CalibrationProfile target)
     {
         target.KP2 = source.KP2;
@@ -437,5 +489,13 @@ public sealed class ConfigPackageService
         target.KShutH = source.KShutH;
         target.KRpm = source.KRpm;
         target.StandardVoltage = source.StandardVoltage;
+        target.HoleFactorsJson = source.HoleFactorsJson ?? string.Empty;
+        target.CertificateNo = source.CertificateNo;
+        target.CalibratedAt = source.CalibratedAt;
+        target.ValidUntil = source.ValidUntil;
+        target.Laboratory = source.Laboratory;
+        target.StandardDeviceModel = source.StandardDeviceModel;
+        target.StandardDeviceSerialNumber = source.StandardDeviceSerialNumber;
+        target.UncertaintyPct = source.UncertaintyPct;
     }
 }

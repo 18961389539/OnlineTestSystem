@@ -22,10 +22,10 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                        <RadioButton Content="{DynamicResource ChkAmend3a}" IsChecked="{Binding IsAmend3a}"
-                                     FontWeight="SemiBold" Margin="0,0,24,0" />
-                        <RadioButton Content="{DynamicResource ChkAmend3b}" IsChecked="{Binding IsAmend3b}"
-                                     FontWeight="SemiBold" />
+                        <RadioButton Content="{DynamicResource BoxNameB}" IsChecked="{Binding IsBoxB}"
+                                     GroupName="CalibrationBoxWindow" FontWeight="SemiBold" Margin="0,0,24,0" />
+                        <RadioButton Content="{DynamicResource BoxNameA}" IsChecked="{Binding IsBoxA}"
+                                     GroupName="CalibrationBoxWindow" FontWeight="SemiBold" />
                     </StackPanel>
 
                     <Grid Margin="0,0,0,14">

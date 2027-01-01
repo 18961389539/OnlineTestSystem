@@ -16,11 +16,11 @@
 | 真空表 218A | `218A` | COM6 | 9600, N, 8, 2 | — | 是（必选） |
 | 温湿度/气压 BDSWL | `BDSWL` | COM4 | 9600, N, 8, 1 | — | 否（温度仪表） |
 | 直流电源 PSU | `PSU` | COM5 | 9600, N, 8, 1 | 1（Modbus RTU） | 是 |
-| 变频电源 PA63000 | `PA63000` | COM3 | 9600, N, 8, 1 | 1 | 是 |
+| 变频电源 HEC-1110 | `HEC-1110`（兼容旧键 `PA63000`） | COM3 | 9600, N, 8, 1 | 1 | 是 |
 
 说明：
 
-- **COM2 为共用总线**：4I4D（从站 1）与 ZWD415（从站 2）同为 Modbus RTU，线路参数一致、从站地址不同，允许挂在同一串口上；程序内部按物理端口共享收发通道并串行化每次请求。其它设备（218A、PA63000、SCPI 模式的电源）不支持共用端口。
+- **COM2 为共用总线**：4I4D（从站 1）与 ZWD415（从站 2）同为 Modbus RTU，线路参数一致、从站地址不同，允许挂在同一串口上；程序内部按物理端口共享收发通道并串行化每次请求。其它设备（218A、HEC-1110、SCPI 模式的电源）不支持共用端口。
 - 温湿度/气压仪表通过 `"enabled": false` 停用；此时不要求该端口在线，也不会启动温湿度监控。
 - 禁止停用 `4I4D`、`ZWD415`、`218A` 这三台必选设备。
 - 字段校验规则：`port` 为 `COMx` 或 `/dev/...`；`baudRate > 0`；`parity` 取 `None/Odd/Even/Mark/Space`；`dataBits` 5–8；`stopBits` 取 `One/Two/OnePointFive`；`slaveAddress` 1–247；`protocol` 取 `ModbusRtu/Scpi`。

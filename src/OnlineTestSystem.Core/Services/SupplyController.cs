@@ -13,19 +13,19 @@ public enum SupplyDeviceKind
 public sealed record SupplyCheckResult(bool Ok, string? ErrorKey = null);
 
 /// <summary>
-/// 测试供电控制：按配方的供电类型（交流/直流）选择 PA63000 变频电源或数控直流电源，
-/// 负责互锁、设定值下发、输出开关、闭环回读与电压容差监控。
-/// <para>
-/// 国标 / 欧标 / 美标对试验电源的要求一致：额定电压、额定频率全程保持窄容差。
-/// 电压设定与电压容差来自配方；限流按设备类型取固定的硬件安全上限，不随配方配置。
-/// </para>
+/// 测试供电控制（沿用旧版 AirPerformanceTestSystem 的电压处理逻辑）：
+/// <list type="bullet">
+/// <item>交流供电：HEC-1110（PA63000 协议）变频电源按全局试验电压、配方频率与配方限流程控输出，再经交流供电继电器送到产品；</item>
+/// <item>直流供电：PSU 设定值 = 全局试验电压 + DCVCompensation（按 DCVDecimalPlaces 截断），
+/// 并按配方限流下发电流上限后开输出，上电后的 &lt;1V 与电压偏差检查由引擎按旧版口径执行。</item>
+/// </list>
 /// </summary>
 public sealed class SupplyController
 {
-    /// <summary>交流变频电源的安全限流上限（A）。</summary>
-    public const double AcSafeCurrentLimitA = 30.0;
-    /// <summary>数控直流电源的安全限流上限（A）。</summary>
-    public const double DcSafeCurrentLimitA = 20.0;
+    /// <summary>交流变频电源的安全限流上限（A）；保留常量兼容旧调用方。</summary>
+    public const double AcSafeCurrentLimitA = SupplyTypeRules.AcCurrentLimitA;
+    /// <summary>数控直流电源的安全限流上限（A）；保留常量兼容旧调用方。</summary>
+    public const double DcSafeCurrentLimitA = SupplyTypeRules.DcCurrentLimitA;
 
     private readonly IPowerSupply? _psu;
     private readonly IAcPowerSource? _acSource;
@@ -33,7 +33,6 @@ public sealed class SupplyController
     private readonly ISupplyPlanResolver _resolver;
 
     private SupplyPlan _plan = new();
-    private double _voltageTolerancePct = 1.0;
 
     public SupplyController(
         IPowerSupply? psu,
@@ -47,13 +46,21 @@ public sealed class SupplyController
         _resolver = resolver ?? SupplyPlanResolver.Default;
     }
 
-    /// <summary>程控上电后的稳定等待；测试可调小。</summary>
-    public TimeSpan StabilizeDelay { get; set; } = TimeSpan.FromMilliseconds(200);
+    /// <summary>上电后的稳定等待；旧版由引擎统一等待 2 秒，这里保留属性兼容测试调用。</summary>
+    public TimeSpan StabilizeDelay { get; set; } = TimeSpan.Zero;
 
     public SupplyDeviceKind? ActiveDevice { get; private set; }
     public PowerSupplyType ActiveType { get; private set; } = PowerSupplyType.Ac;
+
+    /// <summary>试验电压（目标值，V）；对应旧版 VoltSpec。</summary>
     public double SetVoltage { get; private set; }
+
+    /// <summary>直流电源实际下发的设定电压（试验电压 + 静态补偿，按小数位截断）。</summary>
+    public double DcOutputSetpoint { get; private set; }
+
     public double SetFrequencyHz { get; private set; }
+    /// <summary>本次下发的程控电源限流（A），来自配方（默认设备最大电流）。</summary>
+    public double SetCurrentLimitA { get; private set; }
     public double? MeasuredVoltage { get; private set; }
     public double? MeasuredFrequencyHz { get; private set; }
     public double? MaxVoltageDeviationPct { get; private set; }
@@ -63,9 +70,9 @@ public sealed class SupplyController
 
     public string DeviceName => ActiveDevice switch
     {
-        SupplyDeviceKind.AcPowerSource => "PA63000",
+        SupplyDeviceKind.AcPowerSource => "HEC-1110",
         SupplyDeviceKind.DcPowerSupply => "PSU",
-        _ => string.Empty
+        _ => _plan.Mode == SupplyMode.Relay ? "Relay" : string.Empty
     };
 
     public bool IsProgrammable => ActiveDevice.HasValue;
@@ -79,7 +86,9 @@ public sealed class SupplyController
         MaxFrequencyDeviationPct = null;
         WithinTolerance = null;
         SerialNumber = string.Empty;
+        SetCurrentLimitA = 0;
         ActiveDevice = null;
+        DcOutputSetpoint = 0;
     }
 
     private bool PsuAvailable => _psu != null && _psu.IsConnected && _settings.EnablePowerSupply;
@@ -87,7 +96,6 @@ public sealed class SupplyController
 
     /// <summary>
     /// 工位硬件可用性（启用开关来自运行设置，在线状态来自电源实例）。
-    /// 引擎、界面与报告都以它为输入解析供电方案，避免各处各判一次「电源能不能用」。
     /// </summary>
     public HardwareAvailability Availability => new(
         SupplyPlanResolver.BenchModeOf(_settings),
@@ -96,16 +104,16 @@ public sealed class SupplyController
         _settings.EnablePowerSupply,
         _psu?.IsConnected ?? false);
 
-    /// <summary>按当前配方解析供电方案（全系统统一入口）。</summary>
+    /// <summary>按当前配方与全局试验电压解析供电方案（全系统统一入口）。</summary>
     public SupplyPlan ResolvePlan(VacuumModelSetting model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        return _resolver.ResolveSupplyPlan(model, Availability);
+        return _resolver.ResolveSupplyPlan(model, Availability, _settings.TestVoltage);
     }
 
     /// <summary>
-    /// 按供电类型解析本次应使用的程控电源。
-    /// 返回 false 表示对应电源未启用或未连接，调用方必须中止测试。
+    /// 按供电类型解析本次应使用的程控设备。
+    /// 交流需要 HEC-1110 已启用且在线；直流需要 PSU 已启用且在线。
     /// </summary>
     public bool TryResolveDevice(PowerSupplyType type, out SupplyDeviceKind device)
     {
@@ -119,17 +127,14 @@ public sealed class SupplyController
         => ResolvePlan(model).IsAvailable;
 
     /// <summary>
-    /// 按配方启动供电：先互锁断开两路程控电源输出，再下发设定值、开输出并回读确认容差。
+    /// 按配方启动供电：交流由 HEC-1110 下发频率/电压/限流并开输出；直流按
+    /// 「试验电压 + DCVCompensation」下发 PSU 电压/限流并开输出。
     /// </summary>
     public Task<SupplyCheckResult> StartAsync(
         VacuumModelSetting model,
         CancellationToken ct = default)
         => StartAsync(model, ResolvePlan(model), ct);
 
-    /// <summary>
-    /// 按已解析的供电方案启动供电。供电类型、设备与设定值全部取自同一份方案，
-    /// 引擎看到的与界面显示的、报告记录的必然一致。
-    /// </summary>
     public async Task<SupplyCheckResult> StartAsync(
         VacuumModelSetting model,
         SupplyPlan plan,
@@ -139,99 +144,95 @@ public sealed class SupplyController
         ArgumentNullException.ThrowIfNull(plan);
 
         _plan = plan;
-        _voltageTolerancePct = NormalizeTolerance(model.VoltageTolerancePct);
-
         ActiveType = plan.SupplyType;
         SetVoltage = plan.TestVoltage;
         SetFrequencyHz = plan.RatedFrequencyHz;
+        SetCurrentLimitA = plan.CurrentLimitA;
         MeasuredVoltage = null;
         MeasuredFrequencyHz = null;
         MaxVoltageDeviationPct = null;
         MaxFrequencyDeviationPct = null;
         WithinTolerance = null;
 
-        // 继电器直供（无程控设备）同样不能由本控制器上电：明确报出原因，
-        // 不能让 Device 为空时走到下面解引用出空引用异常。
-        if (!plan.RequiresProgrammableDevice || !plan.IsAvailable)
+        if (!plan.IsAvailable)
             return new SupplyCheckResult(false, plan.ReasonCode == SupplyPlanReasonCodes.None
                 ? "ErrSupplyNotReady"
                 : plan.ReasonCode);
 
-        var device = plan.Device!.Value;
-        ActiveDevice = device;
-        double safeCurrentLimit = SafeCurrentLimitA(plan.SupplyType);
-
-        // 先确保两台电源输出全部断开（先断后合），再设定并上电
+        // 先确保两台程控电源输出全部断开（先断后合），再按供电类型动作。
         if (!await EnsureAllOffAsync(ct))
             return new SupplyCheckResult(false, "ErrSupplyInterlock");
 
-        if (device == SupplyDeviceKind.AcPowerSource)
+        if (plan.SupplyType == PowerSupplyType.Ac)
         {
-            if (!await ApplyAcSetpointsAsync(SetVoltage, plan.RatedFrequencyHz, safeCurrentLimit, ct))
+            if (!AcAvailable || _acSource == null)
+            {
+                ActiveDevice = null;
+                return new SupplyCheckResult(false, SupplyPlanReasonCodes.AcSourceOffline);
+            }
+
+            ActiveDevice = SupplyDeviceKind.AcPowerSource;
+            // 过流/故障标志自锁：开输出前先 CLEAR，避免带故障输出被折叠到低电压。
+            if (!await _acSource.ClearFaultAsync(ct))
+                return new SupplyCheckResult(false, "ErrSupplyFault");
+            if (!await _acSource.SetFrequencyAsync(plan.RatedFrequencyHz, ct))
                 return new SupplyCheckResult(false, "ErrSupplySetpoint");
-            SerialNumber = await TryReadSerialNumberAsync(ct);
-            if (!await _acSource!.SetOutputAsync(true, ct))
-                return new SupplyCheckResult(false, "ErrSupplyOutputOn");
-        }
-        else
-        {
-            if (!await ApplyDcSetpointsAsync(SetVoltage, safeCurrentLimit, ct))
+            if (!await _acSource.SetVoltageAsync(plan.TestVoltage, ct))
                 return new SupplyCheckResult(false, "ErrSupplySetpoint");
-            if (!await _psu!.SetOutputAsync(true, ct))
+            if (!await _acSource.SetMaxCurrentAsync(plan.CurrentLimitA, ct))
+                return new SupplyCheckResult(false, "ErrSupplySetpoint");
+            if (!await _acSource.SetOutputAsync(true, ct))
                 return new SupplyCheckResult(false, "ErrSupplyOutputOn");
+            return new SupplyCheckResult(true);
         }
 
-        if (StabilizeDelay > TimeSpan.Zero)
-            await Task.Delay(StabilizeDelay, ct);
+        if (!PsuAvailable || _psu == null)
+        {
+            ActiveDevice = null;
+            return new SupplyCheckResult(false, SupplyPlanReasonCodes.DcSupplyOffline);
+        }
 
-        var check = await CheckToleranceAsync(ct);
-        if (!check.Ok) return check;
+        ActiveDevice = SupplyDeviceKind.DcPowerSupply;
+        DcOutputSetpoint = ComputeDcOutputVoltage(plan.TestVoltage, _settings);
+        if (!await _psu.SetVoltageAsync(DcOutputSetpoint, ct))
+            return new SupplyCheckResult(false, "ErrSupplySetpoint");
+        if (!await _psu.SetCurrentAsync(plan.CurrentLimitA, ct))
+            return new SupplyCheckResult(false, "ErrSupplySetpoint");
+        if (!await _psu.SetOutputAsync(true, ct))
+            return new SupplyCheckResult(false, "ErrSupplyOutputOn");
         return new SupplyCheckResult(true);
     }
 
-    /// <summary>按生效供电类型取固定的硬件安全限流（A），不随配方配置。</summary>
-    private static double SafeCurrentLimitA(PowerSupplyType type)
-        => type == PowerSupplyType.Dc ? DcSafeCurrentLimitA : AcSafeCurrentLimitA;
-
-    private async Task<bool> ApplyAcSetpointsAsync(double voltage, double frequency, double currentLimit, CancellationToken ct)
+    /// <summary>
+    /// 旧版直流设定电压口径：试验电压 + DCVCompensation，按 DCVDecimalPlaces 截断
+    /// （对应旧程序 (ushort)(fV * 10^小数位) 的截断行为）。
+    /// </summary>
+    public static double ComputeDcOutputVoltage(double testVoltage, AppRuntimeSettings settings)
     {
-        var ac = _acSource!;
-        if (!await ac.SetFrequencyAsync(frequency, ct)) return false;
-        if (!await ac.SetVoltageAsync(voltage, ct)) return false;
-        if (!await ac.SetMaxCurrentAsync(currentLimit, ct)) return false;
-        return true;
+        ArgumentNullException.ThrowIfNull(settings);
+        int places = Math.Clamp(settings.DcVoltageDecimalPlaces, 0, 6);
+        decimal raw = (decimal)(testVoltage + settings.DcVoltageCompensation);
+        decimal factor = (decimal)Math.Pow(10, places);
+        return (double)(Math.Truncate(raw * factor) / factor);
     }
 
-    private async Task<bool> ApplyDcSetpointsAsync(double voltage, double currentLimit, CancellationToken ct)
+    /// <summary>
+    /// 记录一次电表实测电压；仅用于快照/报告追溯，不作为失败判定依据（旧版口径）。
+    /// </summary>
+    public void RecordMeterVoltage(double voltage)
     {
-        var psu = _psu!;
-        if (!await psu.SetVoltageAsync(voltage, ct)) return false;
-        if (!await psu.SetCurrentAsync(currentLimit, ct)) return false;
-        // 保护值留出余量：OVP = 1.1×设定电压 + 2V，OCP = 1.2×限流
-        double ovp = voltage * 1.1 + 2.0;
-        double ocp = currentLimit * 1.2;
-        if (!await psu.SetProtectionAsync(ovp, ocp, ct)) return false;
-        return true;
-    }
-
-    private async Task<string> TryReadSerialNumberAsync(CancellationToken ct)
-    {
-        try
+        if (!double.IsFinite(voltage)) return;
+        MeasuredVoltage = voltage;
+        if (Math.Abs(SetVoltage) > 1e-9)
         {
-            uint? sn = await _acSource!.ReadSerialNumberAsync(ct);
-            return sn.HasValue ? sn.Value.ToString() : string.Empty;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch
-        {
-            return string.Empty;
+            double deviation = Math.Abs(voltage - SetVoltage) / Math.Abs(SetVoltage) * 100.0;
+            MaxVoltageDeviationPct = Math.Max(MaxVoltageDeviationPct ?? 0, deviation);
         }
     }
 
-    /// <summary>读取当前供电设备并校验输出状态、故障位与电压/频率偏差。</summary>
+    /// <summary>
+    /// 读回当前供电设备状态并计算偏差（保留给诊断/兼容调用；测试流程不再用它中止测试）。
+    /// </summary>
     public async Task<SupplyCheckResult> CheckToleranceAsync(CancellationToken ct = default)
     {
         if (ActiveDevice == null) return new SupplyCheckResult(true);
@@ -256,12 +257,7 @@ public sealed class SupplyController
             var r = reading.Value;
             if (!r.IsOutputOn) return Fail("ErrSupplyDropped");
             if (r.IsCurrentOverload || r.IsPowerFault) return Fail("ErrSupplyFault");
-
-            double vDev = DeviationPct(r.VoltageRms, SetVoltage);
-            double fDev = DeviationPct(r.Frequency, SetFrequencyHz);
-            UpdateTelemetry(r.VoltageRms, r.Frequency, vDev, fDev);
-
-            if (vDev > _voltageTolerancePct) return Fail("ErrSupplyVoltageTolerance");
+            RecordMeterVoltage(r.VoltageRms);
             return new SupplyCheckResult(true);
         }
 
@@ -286,11 +282,7 @@ public sealed class SupplyController
             if (!r.IsOutputOn) return Fail("ErrSupplyDropped");
             if (r.IsFault || r.IsOverVoltage || r.IsOverCurrent || r.IsOverTemperature)
                 return Fail("ErrSupplyFault");
-
-            double vDev = DeviationPct(r.OutputVoltage, SetVoltage);
-            UpdateTelemetry(r.OutputVoltage, null, vDev, null);
-
-            if (vDev > _voltageTolerancePct) return Fail("ErrSupplyVoltageTolerance");
+            RecordMeterVoltage(r.OutputVoltage);
             return new SupplyCheckResult(true);
         }
 
@@ -303,29 +295,8 @@ public sealed class SupplyController
         return new SupplyCheckResult(false, errorKey);
     }
 
-    private void UpdateTelemetry(double voltage, double? frequency, double vDev, double? fDev)
-    {
-        MeasuredVoltage = voltage;
-        MeasuredFrequencyHz = frequency;
-        MaxVoltageDeviationPct = Math.Max(MaxVoltageDeviationPct ?? 0, vDev);
-        if (fDev.HasValue)
-            MaxFrequencyDeviationPct = Math.Max(MaxFrequencyDeviationPct ?? 0, fDev.Value);
-        WithinTolerance = WithinTolerance != false;
-    }
-
-    private static double DeviationPct(double measured, double setpoint)
-    {
-        if (!double.IsFinite(measured) || !double.IsFinite(setpoint) || Math.Abs(setpoint) < 1e-9) return 0;
-        return Math.Abs(measured - setpoint) / Math.Abs(setpoint) * 100.0;
-    }
-
-    private static double NormalizeTolerance(double value)
-        => double.IsFinite(value) && value >= 0 ? value : 1.0;
-
     /// <summary>
-    /// 关断两台程控电源输出并回读确认。
-    /// 两台电源各走独立串口，并行关断/回读可以把停机等待从「两轮串口往返」压到「一轮」，
-    /// 缩短暂停监控、切页和退出时的等待。
+    /// 关断两台程控电源输出并回读确认；IO 供电继电器由引擎一并断开。
     /// </summary>
     public async Task<bool> EnsureAllOffAsync(CancellationToken ct = default)
     {
@@ -373,23 +344,23 @@ public sealed class SupplyController
 
     /// <summary>
     /// 测试结束 / 中止 / 停机时切断供电：关程控电源输出并回读确认。
-    /// 返回 false 表示至少一路未确认断开，调用方应按「输出状态未知」处理。
     /// </summary>
     public Task<bool> TurnOffAsync(CancellationToken ct = default) => EnsureAllOffAsync(ct);
 
     /// <summary>本次测试实际采用的供电方案（与界面显示、报告记录同源）。</summary>
     public SupplyPlan ActivePlan => _plan;
 
-    /// <summary>把本次供电设定与闭环监控结果冻结成快照。</summary>
+    /// <summary>把本次供电设定与电压读数冻结成快照。</summary>
     public SupplySnapshot BuildSnapshot()
     {
         return new SupplySnapshot
         {
-            Mode = "Programmable",
+            Mode = _plan.Mode.ToString(),
             SupplyType = _plan.SupplyType.ToString(),
             Device = DeviceName,
             SetVoltage = SetVoltage,
             SetFrequencyHz = SetFrequencyHz,
+            SetCurrentLimitA = SetCurrentLimitA,
             MeasuredVoltage = MeasuredVoltage,
             MeasuredFrequencyHz = MeasuredFrequencyHz,
             MaxVoltageDeviationPct = MaxVoltageDeviationPct,

@@ -666,8 +666,8 @@ public partial class ModelSettingsPageView : UserControl
             var benchMode = vm.CurrentSupplyPlan().Mode;
             await Task.Run(() =>
             {
-                if (pdf) generator.GeneratePdf(model, texts, dialog.FileName, benchMode);
-                else generator.GenerateExcel(model, texts, dialog.FileName, benchMode);
+                if (pdf) generator.GeneratePdf(model, texts, dialog.FileName, benchMode, vm.GlobalTestVoltage);
+                else generator.GenerateExcel(model, texts, dialog.FileName, benchMode, vm.GlobalTestVoltage);
             });
             await vm.LogRecipeArtifactExportAsync(Path.GetFileName(dialog.FileName));
             UiNotifier.Success(Loc.F(

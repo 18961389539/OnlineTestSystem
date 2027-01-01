@@ -98,6 +98,12 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<double>("DefaultTempC")
                         .HasColumnType("REAL");
 
+                    b.Property<double>("DcVoltageCompensation")
+                        .HasColumnType("REAL");
+
+                    b.Property<int>("DcVoltageDecimalPlaces")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("EnableAcPowerSource")
                         .HasColumnType("INTEGER");
 
@@ -128,8 +134,14 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<int>("SessionTimeoutMinutes")
                         .HasColumnType("INTEGER");
 
+                    b.Property<double>("TestVoltage")
+                        .HasColumnType("REAL");
+
                     b.Property<bool>("UseMockHardware")
                         .HasColumnType("INTEGER");
+
+                    b.Property<double>("VoltageDifferenceLimitV")
+                        .HasColumnType("REAL");
 
                     b.HasKey("Id");
 
@@ -285,6 +297,11 @@ namespace OnlineTestSystem.Data.Migrations
 
                     b.Property<double>("KShutH")
                         .HasColumnType("REAL");
+
+                    b.Property<string>("HoleFactorsJson")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Laboratory")
                         .IsRequired()
@@ -1475,6 +1492,9 @@ namespace OnlineTestSystem.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
+
+                    b.Property<double>("CurrentLimitA")
+                        .HasColumnType("REAL");
 
                     b.Property<double>("DeclaredEfficiencyPct")
                         .HasColumnType("REAL");

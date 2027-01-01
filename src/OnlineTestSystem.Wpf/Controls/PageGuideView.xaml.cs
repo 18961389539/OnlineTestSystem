@@ -1,31 +1,35 @@
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
-using OnlineTestSystem.Wpf.Views;
+using System.Windows.Threading;
 
 namespace OnlineTestSystem.Wpf.Controls;
 
+/// <summary>
+/// “本页说明”正文视图：与用户手册共用 <see cref="GuideContentParser"/>（唯一正文源为 Help*Body 资源），
+/// 负责节跳转胶囊、按字号缩放渲染正文。窗口外壳（标题、字号按钮、关闭、打开完整手册）由 PageGuideWindow 承担。
+/// </summary>
 public partial class PageGuideView : UserControl
 {
-    private static readonly Regex NumberedLine = new(@"^\d+[）)]", RegexOptions.Compiled);
+    public const double MinFontScale = 0.8;
+    public const double MaxFontScale = 1.4;
+    private const double BaseLineHeight = 20;
 
     public static readonly DependencyProperty BodyProperty = DependencyProperty.Register(
         nameof(Body), typeof(string), typeof(PageGuideView),
         new PropertyMetadata(string.Empty, OnBodyChanged));
 
-    public static readonly DependencyProperty ManualPageIndexProperty = DependencyProperty.Register(
-        nameof(ManualPageIndex), typeof(int), typeof(PageGuideView),
-        new PropertyMetadata(-1, OnManualPageIndexChanged));
+    public static readonly DependencyProperty FontScaleProperty = DependencyProperty.Register(
+        nameof(FontScale), typeof(double), typeof(PageGuideView),
+        new PropertyMetadata(1.0, OnFontScaleChanged, CoerceFontScale));
 
-    public static readonly DependencyProperty BodyMaxHeightProperty = DependencyProperty.Register(
-        nameof(BodyMaxHeight), typeof(double), typeof(PageGuideView), new PropertyMetadata(220d));
+    private double _headerFontSize = 13;
+    private double _bodyFontSize = 12;
 
     public PageGuideView()
     {
         InitializeComponent();
-        UpdateManualButton();
-        RebuildBody();
+        RebuildBody(keepScroll: false);
     }
 
     public string Body
@@ -34,97 +38,118 @@ public partial class PageGuideView : UserControl
         set => SetValue(BodyProperty, value);
     }
 
-    public int ManualPageIndex
+    public double FontScale
     {
-        get => (int)GetValue(ManualPageIndexProperty);
-        set => SetValue(ManualPageIndexProperty, value);
+        get => (double)GetValue(FontScaleProperty);
+        set => SetValue(FontScaleProperty, value);
     }
 
-    public double BodyMaxHeight
+    private static object CoerceFontScale(DependencyObject d, object baseValue)
     {
-        get => (double)GetValue(BodyMaxHeightProperty);
-        set => SetValue(BodyMaxHeightProperty, value);
+        double value = baseValue is double raw && !double.IsNaN(raw) && !double.IsInfinity(raw) ? raw : 1.0;
+        return Math.Round(Math.Clamp(value, MinFontScale, MaxFontScale), 2);
     }
-
-    private static void OnManualPageIndexChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-        => ((PageGuideView)d).UpdateManualButton();
 
     private static void OnBodyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-        => ((PageGuideView)d).RebuildBody();
+        => ((PageGuideView)d).RebuildBody(keepScroll: false);
 
-    /// <summary>
-    /// 说明正文支持两种格式：手册式【N】分节（按行渲染，节标题加粗），
-    /// 以及旧版单行“•”条目（按符号拆分）。
-    /// </summary>
-    private void RebuildBody()
+    private static void OnFontScaleChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        => ((PageGuideView)d).RebuildBody(keepScroll: true);
+
+    private void RebuildBody(bool keepScroll)
     {
         if (BodyPanel == null) return;
 
-        BodyPanel.Children.Clear();
-        string body = Body ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(body)) return;
+        double scrollOffset = keepScroll ? BodyScroll.VerticalOffset : 0;
+        _headerFontSize = ResolveFontSize("FontSize.Caption", 13);
+        _bodyFontSize = ResolveFontSize("FontSize.CaptionSmall", 12);
 
-        if (body.Contains('\n'))
+        BodyPanel.Children.Clear();
+        SectionChips.Children.Clear();
+
+        bool firstSection = true;
+        int sectionCount = 0;
+        foreach (var block in GuideContentParser.Parse(Body))
         {
-            var lines = body.Replace("\r\n", "\n")
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            bool firstSection = true;
-            foreach (var line in lines)
+            switch (block.Kind)
             {
-                if (line.StartsWith('【') && line.IndexOf('】') > 0)
-                {
-                    AddSectionHeader(line, firstSection);
+                case GuideBlockKind.Section:
+                    var header = AddSectionHeader(block.Text, firstSection);
+                    AddSectionChip(block.Text, header);
                     firstSection = false;
-                }
-                else if (line.StartsWith('·') || line.StartsWith('•'))
-                {
-                    AddEntry(line[1..].Trim());
-                }
-                else if (NumberedLine.IsMatch(line))
-                {
-                    int end = line.IndexOfAny(new[] { '）', ')' });
-                    AddParagraph(line, end >= 0 ? end + 1 : 0);
-                }
-                else
-                {
-                    AddParagraph(line);
-                }
+                    sectionCount++;
+                    break;
+                case GuideBlockKind.Bullet:
+                    AddEntry(block.Text);
+                    break;
+                case GuideBlockKind.Step:
+                    AddParagraph(block.Text, GuideContentParser.StepPrefixLength(block.Text));
+                    break;
+                default:
+                    AddParagraph(block.Text);
+                    break;
             }
-            return;
         }
 
-        var parts = body.Split('•', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        bool firstDetailSection = true;
-        foreach (var part in parts)
+        SectionChips.Visibility = sectionCount > 1 ? Visibility.Visible : Visibility.Collapsed;
+
+        if (keepScroll && scrollOffset > 0)
         {
-            if (part.StartsWith('【') && part.IndexOf('】') > 0)
-            {
-                AddSectionHeader(part, firstDetailSection);
-                firstDetailSection = false;
-            }
-            else if (NumberedLine.IsMatch(part))
-            {
-                int end = part.IndexOfAny(new[] { '）', ')' });
-                AddParagraph(part, end >= 0 ? end + 1 : 0);
-            }
-            else
-            {
-                AddEntry(part.TrimStart('·', '•').Trim());
-            }
+            // 字号变化会重建正文，布局完成后再恢复滚动位置，避免跳回顶部。
+            Dispatcher.BeginInvoke(
+                new Action(() => BodyScroll.ScrollToVerticalOffset(scrollOffset)),
+                DispatcherPriority.Loaded);
+        }
+        else
+        {
+            BodyScroll.ScrollToTop();
         }
     }
 
-    private void AddSectionHeader(string text, bool first)
+    private double ResolveFontSize(string key, double fallback)
+    {
+        if (TryFindResource(key) is double size && size > 0) return size;
+        if (Application.Current?.TryFindResource(key) is double appSize && appSize > 0) return appSize;
+        return fallback;
+    }
+
+    private TextBlock AddSectionHeader(string text, bool first)
     {
         var header = new TextBlock
         {
             Text = text,
             FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = _headerFontSize * FontScale,
             Margin = new Thickness(0, first ? 0 : 12, 0, 6)
         };
         header.SetResourceReference(TextBlock.ForegroundProperty, "Brush.TextPrimary");
-        header.SetResourceReference(TextBlock.FontSizeProperty, "FontSize.Caption");
         BodyPanel.Children.Add(header);
+        return header;
+    }
+
+    private void AddSectionChip(string heading, TextBlock header)
+    {
+        string label = GuideContentParser.SectionLabel(heading);
+        if (label.Length == 0) return;
+
+        var chip = new Button { Content = label };
+        if (TryFindResource("GuideSectionChipStyle") is Style style) chip.Style = style;
+        chip.Click += (_, _) => ScrollToHeader(header);
+        SectionChips.Children.Add(chip);
+    }
+
+    private void ScrollToHeader(TextBlock header)
+    {
+        try
+        {
+            Point position = header.TransformToAncestor(BodyPanel).Transform(new Point(0, 0));
+            BodyScroll.ScrollToVerticalOffset(Math.Max(0, position.Y - 2));
+        }
+        catch (InvalidOperationException)
+        {
+            header.BringIntoView();
+        }
     }
 
     private void AddParagraph(string text, int boldPrefixLength = 0)
@@ -147,9 +172,13 @@ public partial class PageGuideView : UserControl
 
     private TextBlock CreateBodyText()
     {
-        var content = new TextBlock { TextWrapping = TextWrapping.Wrap, LineHeight = 20 };
+        var content = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = _bodyFontSize * FontScale,
+            LineHeight = BaseLineHeight * FontScale
+        };
         content.SetResourceReference(TextBlock.ForegroundProperty, "Brush.TextSecondary");
-        content.SetResourceReference(TextBlock.FontSizeProperty, "FontSize.CaptionSmall");
         return content;
     }
 
@@ -159,7 +188,13 @@ public partial class PageGuideView : UserControl
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        var bullet = new TextBlock { Text = "•", FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Top };
+        var bullet = new TextBlock
+        {
+            Text = "•",
+            FontWeight = FontWeights.Bold,
+            FontSize = _bodyFontSize * FontScale,
+            VerticalAlignment = VerticalAlignment.Top
+        };
         bullet.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Info");
         Grid.SetColumn(bullet, 0);
 
@@ -181,18 +216,5 @@ public partial class PageGuideView : UserControl
         row.Children.Add(bullet);
         row.Children.Add(content);
         BodyPanel.Children.Add(row);
-    }
-
-    private void UpdateManualButton()
-    {
-        if (ManualButton != null)
-        {
-            ManualButton.Visibility = ManualPageIndex >= 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
-    }
-
-    private void OnOpenManualClick(object sender, RoutedEventArgs e)
-    {
-        HelpWindow.ShowOrActivate(Window.GetWindow(this), ManualPageIndex);
     }
 }

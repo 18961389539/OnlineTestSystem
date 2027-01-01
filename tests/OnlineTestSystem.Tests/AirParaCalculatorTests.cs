@@ -33,14 +33,36 @@ public class AirParaCalculatorTests
     }
 
     [Fact]
-    public void SelectCalibrationProfile_SwitchesAt150VBoundary()
+    public void ComputeIec_WithoutVoltageCorrection_IgnoresVrvVm_ForAstmBranch()
     {
-        var a = new CalibrationProfile { ProfileKey = "Amend3a", KP2 = 1.06 };
-        var b = new CalibrationProfile { ProfileKey = "Amend3b", KP2 = 1.00 };
+        IecComputeInput Input(double rated, double test, bool applyVoltage) => new(
+            HoleSizeMm: 50, TestVolt: test, TestCurrent: 3.45, TestPower: 690, TestH: 1.85,
+            RatedVoltage: rated, RoomTempC: 20, RoomHumiRh: 60, RoomPressKpa: 101.3,
+            ApplyVoltageCorrection: applyVoltage);
 
-        Assert.Equal("Amend3b", AirParaCalculator.SelectCalibrationProfile(36, a, b).ProfileKey);
-        Assert.Equal("Amend3b", AirParaCalculator.SelectCalibrationProfile(150, a, b).ProfileKey);
-        Assert.Equal("Amend3a", AirParaCalculator.SelectCalibrationProfile(220, a, b).ProfileKey);
+        var noCorrectionMismatch = AirParaCalculator.ComputeIec(Input(230, 210, applyVoltage: false));
+        var noCorrectionReference = AirParaCalculator.ComputeIec(Input(210, 210, applyVoltage: false));
+        var withCorrection = AirParaCalculator.ComputeIec(Input(230, 210, applyVoltage: true));
+
+        Assert.Equal(noCorrectionReference.CorrectH, noCorrectionMismatch.CorrectH, 9);
+        Assert.Equal(noCorrectionReference.TestQ_Ls, noCorrectionMismatch.TestQ_Ls, 9);
+        Assert.Equal(noCorrectionReference.TestP2, noCorrectionMismatch.TestP2, 9);
+        Assert.Equal(noCorrectionReference.CorrectPow, noCorrectionMismatch.CorrectPow, 9);
+        Assert.NotEqual(withCorrection.CorrectH, noCorrectionMismatch.CorrectH);
+        Assert.NotEqual(withCorrection.CorrectPow, noCorrectionMismatch.CorrectPow);
+    }
+
+    [Fact]
+    public void Resolve_UsesSingleCalibrationProfile_No150VBoundary()
+    {
+        var profile = new CalibrationProfile { KP2 = 1.06 };
+
+        foreach (double voltage in new[] { 36.0, 120.0, 150.0, 220.0, 380.0 })
+        {
+            var selection = CalibrationProfileResolver.Resolve(profile, voltage, voltage);
+            Assert.Equal(CalibrationProfile.DefaultProfileKey, selection.ProfileKey);
+            Assert.Equal(CalibrationSelectionReasons.SingleProfile, selection.SelectionReason);
+        }
     }
 
     [Fact]

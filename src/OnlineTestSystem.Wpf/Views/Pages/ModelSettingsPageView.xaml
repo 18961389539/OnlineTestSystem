@@ -402,8 +402,7 @@
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextDisabled}">
                                                 <TextBlock.Text>
-                                                    <MultiBinding StringFormat="{}{0:0.#} V · {1} · {2}">
-                                                        <Binding Path="RotateVol" />
+                                                    <MultiBinding StringFormat="{}{0} · {1}">
                                                         <Binding Converter="{StaticResource RecipeTableSummaryConverter}"
                                                                  ConverterParameter="Calibration" />
                                                         <Binding Converter="{StaticResource RecipeTableSummaryConverter}"
@@ -691,7 +690,8 @@
                                         </TextBox.Text>
                                     </TextBox>
                                 </StackPanel>
-                                <StackPanel Grid.Column="2" Margin="0,0,14,0">
+                                <!-- 旧版电压口径：试验电压为全局配置（系统设置 → 电压设置），配方级电压字段不再参与测试。 -->
+                                <StackPanel Grid.Column="2" Margin="0,0,14,0" Visibility="Collapsed">
                                     <TextBlock Text="{DynamicResource LblRatedVoltage}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -715,14 +715,34 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
+                                <StackPanel Grid.Column="2" Margin="0,0,14,0">
+                                    <TextBlock Text="{DynamicResource LblTestVoltageGlobal}" Style="{StaticResource FormRowLabel}"
+                                               controls:ToolTipAssistant.Title="{DynamicResource LblTestVoltageGlobal}"
+                                               controls:ToolTipAssistant.Detail="{DynamicResource TipModelTestVoltageGlobalDetail}" />
+                                    <Border Height="36" Background="{DynamicResource Brush.SurfaceMuted}"
+                                            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                            CornerRadius="{StaticResource Radius.Sm}">
+                                        <TextBlock Text="{Binding GlobalTestVoltage, StringFormat={}{0:0.##} V}"
+                                                   FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.TextPrimary}"
+                                                   VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0" />
+                                    </Border>
+                                    <TextBlock Text="{DynamicResource SysVoltageLegacyHint}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               TextWrapping="Wrap" Margin="0,3,0,0" />
+                                </StackPanel>
                                 <StackPanel Grid.Column="3">
-                                    <TextBlock Text="{DynamicResource LblCalibrationProfile}" Style="{StaticResource FormRowLabel}" />
-                                    <ComboBox ItemsSource="{Binding CalibrationOptions}"
-                                              SelectedValuePath="Key" DisplayMemberPath="Label"
-                                              SelectedValue="{Binding CalibrationProfileKey}"
-                                              Height="36" VerticalContentAlignment="Center"
-                                              controls:ToolTipAssistant.Title="{DynamicResource LblCalibrationProfile}"
-                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelCalibrationDetail}" />
+                                    <TextBlock Text="{DynamicResource LblTestBox}" Style="{StaticResource FormRowLabel}" />
+                                    <!-- 旧程序口径：配方选择 IEC62885-2（B 箱）或 ASTM F558（A 箱），测试使用该箱型标定档。 -->
+                                    <ComboBox Height="36" VerticalContentAlignment="Center"
+                                              SelectedIndex="{Binding BoxTypeIndex}"
+                                              controls:ToolTipAssistant.Title="{DynamicResource LblTestBox}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelTestBoxDetail}">
+                                        <ComboBoxItem Content="{DynamicResource BoxNameB}" />
+                                        <ComboBoxItem Content="{DynamicResource BoxNameA}" />
+                                    </ComboBox>
                                 </StackPanel>
                                 <!-- 供电类型（随配方）：测试开始时按此选通交流/直流供电输出，两路软件互锁 -->
                                 <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,10,14,0">
@@ -781,6 +801,31 @@
                                             </TextBox.Text>
                                         </TextBox>
                                         <TextBlock Grid.Column="1" Text="%" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,10,14,0">
+                                    <TextBlock Text="{DynamicResource LblCurrentLimit}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblCurrentLimit}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelCurrentLimitDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="CurrentLimitA" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                                                       Maximum="30"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="A" Style="{StaticResource FieldLabel}"
                                                    Foreground="{DynamicResource Brush.TextMuted}"
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
@@ -900,54 +945,7 @@
                                                    TextWrapping="Wrap" />
                                     </StackPanel>
                                 </StackPanel>
-                                <StackPanel Grid.Row="7" Grid.Column="1" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <TextBlock Text="{DynamicResource LblVoltageRangeMin}" Style="{StaticResource FormRowLabel}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource LblVoltageRangeMin}"
-                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelVoltageRangeDetail}">
-                                            <TextBox.Text>
-                                                <Binding Path="RatedVoltageMin" UpdateSourceTrigger="PropertyChanged">
-                                                    <Binding.ValidationRules>
-                                                        <controls:NumericValidationRule Minimum="0"
-                                                                                       ValidationStep="RawProposedValue" />
-                                                    </Binding.ValidationRules>
-                                                </Binding>
-                                            </TextBox.Text>
-                                        </TextBox>
-                                        <TextBlock Grid.Column="1" Text="V" Style="{StaticResource FieldLabel}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}"
-                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
-                                    </Grid>
-                                </StackPanel>
-                                <StackPanel Grid.Row="7" Grid.Column="2" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <TextBlock Text="{DynamicResource LblVoltageRangeMax}" Style="{StaticResource FormRowLabel}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource LblVoltageRangeMax}"
-                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelVoltageRangeDetail}">
-                                            <TextBox.Text>
-                                                <Binding Path="RatedVoltageMax" UpdateSourceTrigger="PropertyChanged">
-                                                    <Binding.ValidationRules>
-                                                        <controls:NumericValidationRule Minimum="0"
-                                                                                       ValidationStep="RawProposedValue" />
-                                                    </Binding.ValidationRules>
-                                                </Binding>
-                                            </TextBox.Text>
-                                        </TextBox>
-                                        <TextBlock Grid.Column="1" Text="V" Style="{StaticResource FieldLabel}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}"
-                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
-                                    </Grid>
-                                </StackPanel>
+                                <!-- 旧版电压口径：额定电压范围不再参与试验电压推导（由全局试验电压统一配置）。 -->
                                 <StackPanel Grid.Row="7" Grid.Column="3" Margin="0,12,0,0"
                                             Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}"
                                             VerticalAlignment="Center"

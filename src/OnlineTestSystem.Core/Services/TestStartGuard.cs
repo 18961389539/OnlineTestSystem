@@ -58,6 +58,11 @@ public sealed record TestStartContext
     public bool IsTesting { get; init; }
     public bool ConfigurationBlocked { get; init; }
     public bool DevicesConnected { get; init; }
+    /// <summary>
+    /// 旧版手动测试模式：不读取电参数仪、不自动上电，电参数在开测时人工输入一次。
+    /// 此模式下不要求电参数仪在线或供电设备就绪。
+    /// </summary>
+    public bool ManualTestMode { get; init; }
     public bool IsLiveElectricAvailable { get; init; } = true;
     /// <summary>
     /// 工位供电模式（见 <see cref="SupplyMode"/>）：只有继电器直供才不依赖程控电源就绪。
@@ -65,8 +70,10 @@ public sealed record TestStartContext
     public SupplyMode SupplyMode { get; init; } = SupplyMode.Programmable;
     public bool SupplyReady { get; init; }
     public VacuumModelSetting? Model { get; init; }
-    public CalibrationProfile? Amend3a { get; init; }
-    public CalibrationProfile? Amend3b { get; init; }
+    /// <summary>全局试验电压（V，旧版 RATEVOLTAGE）；0 时回退配方字段仅用于测试兼容。</summary>
+    public double TestVoltage { get; init; }
+    /// <summary>统一标定系数（不再分 Amend3a / Amend3b 两档）。</summary>
+    public CalibrationProfile? Calibration { get; init; }
     public bool PreviousUnitCleared { get; init; } = true;
     public bool OutputsSafe { get; init; } = true;
     public bool HasPendingSaveFailure { get; init; }
@@ -124,25 +131,30 @@ public sealed class TestStartGuard : ITestStartGuard
             return Deny(StartBlockCodes.DevicesDisconnected,
                 "A required device is disconnected. Check the connected equipment.");
 
-        if (!context.IsLiveElectricAvailable)
-            return Deny(StartBlockCodes.ElectricUnavailable,
-                "The electric meter is unavailable. Check the meter connection.");
+        if (!context.ManualTestMode)
+        {
+            if (!context.IsLiveElectricAvailable)
+                return Deny(StartBlockCodes.ElectricUnavailable,
+                    "The electric meter is unavailable. Check the meter connection.");
 
-        // 继电器直供不占用程控电源：此时「程控电源未就绪」不是拒绝启动的理由。
-        if (context.SupplyMode != SupplyMode.Relay && !context.SupplyReady)
-            return Deny(StartBlockCodes.SupplyNotReady,
-                "The programmable supply required by the recipe is not ready or not connected.");
+            // 继电器直供不占用程控电源：此时「程控电源未就绪」不是拒绝启动的理由。
+            // 手动测试模式与旧版一致：既不读电表也不自动上电，因此也不要求供电设备就绪。
+            if (context.SupplyMode != SupplyMode.Relay && !context.SupplyReady)
+                return Deny(StartBlockCodes.SupplyNotReady,
+                    "The programmable supply required by the recipe is not ready or not connected.");
+        }
 
         var model = context.Model;
+        double testVoltage = ResolveTestVoltage(context);
         if (model == null || string.IsNullOrWhiteSpace(model.ModelName)
             || !model.EffectiveStepOrder.Any(model.IsStepEnabled)
-            || !double.IsFinite(model.EffectiveTestVoltage) || model.EffectiveTestVoltage <= 0)
+            || !double.IsFinite(testVoltage) || testVoltage <= 0)
             return Deny(StartBlockCodes.RecipeInvalid,
                 "The active recipe is invalid. Check the recipe settings.");
 
         if (!IsCalibrationValid(context))
             return Deny(StartBlockCodes.CalibrationInvalid,
-                "The calibration profile required by the recipe is missing or invalid.");
+                "The calibration coefficients are missing or invalid.");
 
         if (context.HasPendingSaveFailure)
             return Deny(StartBlockCodes.SaveFailurePending,
@@ -163,26 +175,15 @@ public sealed class TestStartGuard : ITestStartGuard
 
     private StartCheckResult Deny(string code, string fallback) => StartCheckResult.Deny(code, L(code, fallback));
 
-    private static bool IsCalibrationValid(TestStartContext c)
+    private static double ResolveTestVoltage(TestStartContext c)
     {
-        var key = c.Model?.CalibrationProfileKey?.Trim() ?? string.Empty;
-        CalibrationProfile? profile;
-
-        if (!string.IsNullOrEmpty(key))
-        {
-            profile = string.Equals(c.Amend3a?.ProfileKey, key, StringComparison.OrdinalIgnoreCase)
-                ? c.Amend3a
-                : string.Equals(c.Amend3b?.ProfileKey, key, StringComparison.OrdinalIgnoreCase)
-                    ? c.Amend3b
-                    : null;
-        }
-        else
-        {
-            profile = c.Model!.EffectiveTestVoltage > 150 ? c.Amend3a : c.Amend3b;
-        }
-
-        return profile != null && HasValidCoefficients(profile);
+        if (double.IsFinite(c.TestVoltage) && c.TestVoltage > 0) return c.TestVoltage;
+        // 测试上下文未注入全局电压时回退配方字段，兼容旧调用；生产路径始终注入全局设置。
+        return c.Model?.EffectiveTestVoltage ?? 0;
     }
+
+    private static bool IsCalibrationValid(TestStartContext c)
+        => c.Calibration != null && HasValidCoefficients(c.Calibration);
 
     private static bool HasValidCoefficients(CalibrationProfile p) =>
         double.IsFinite(p.KP2) && p.KP2 > 0
@@ -192,7 +193,8 @@ public sealed class TestStartGuard : ITestStartGuard
         && double.IsFinite(p.KOpenPow) && p.KOpenPow > 0
         && double.IsFinite(p.KShutH) && p.KShutH > 0
         && double.IsFinite(p.KRpm) && p.KRpm > 0
-        && double.IsFinite(p.StandardVoltage) && p.StandardVoltage > 0;
+        && double.IsFinite(p.StandardVoltage) && p.StandardVoltage > 0
+        && CalibrationHoleFactors.IsValidJson(p.HoleFactorsJson);
 
     private static bool IsBarcodeValid(string? barcode, string? pattern)
     {

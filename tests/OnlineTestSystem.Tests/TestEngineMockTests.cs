@@ -1347,31 +1347,29 @@ public class TestEngineMockTests
     }
 
     [Fact]
-    public async Task RunSingleTestSequenceAsync_WhenRecipeBindsAmend3b_UsesItEvenAtHighVoltage()
+    public async Task RunSingleTestSequenceAsync_IgnoresLegacyAmendBinding_UsesUnifiedDefaultProfile()
     {
-        // 配方显式绑定标定档后不得再按实测电压自动切换：
-        // Amend3a/Amend3b 是两套夹具修正系数，同一机型换个电压档位就悄悄换一套，结果会整体漂移。
+        // 旧版电压口径：配方里遗留的 Amend3b 绑定不再生效，所有电压统一使用 Default 一套系数。
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true, TestVoltage = 220 };
         var model = new VacuumModelSetting
         {
             ModelName = "TEST-CAL-BIND",
             EnableOpenTest = true, EnableVacTest = false,
             CalibrationProfileKey = "Amend3b",
-            QTime = 1, OpenHosize = 50, RotateVol = 220, NgTime = 1,
+            QTime = 1, OpenHosize = 50, RotateVol = 120, NgTime = 1,
             OpenPowerLo = 100, OpenPowerHi = 1000,
             QLo = 10, QHi = 150,
             OpenCurLo = 1, OpenCurHi = 10
         };
 
-        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        await hw.ApplySettingsAsync(settings, settings.TestVoltage);
         hw.MockState.CleanerPoweredOn = true;
 
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(
             model, settings,
-            new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 },
-            new CalibrationProfile { ProfileKey = "Amend3b", StandardVoltage = 120 });
+            new CalibrationProfile { ProfileKey = CalibrationProfile.DefaultProfileKey, StandardVoltage = 220, KP2 = 1.12 });
 
         var record = await engine.RunSingleTestSequenceAsync(
             new ElectricReading(220, 3.45, 690, 50),
@@ -1381,22 +1379,20 @@ public class TestEngineMockTests
         Assert.NotNull(record);
         var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
         Assert.NotNull(snapshot);
-        // 220 V > 150 V：自动选档会落到 Amend3a，绑定后必须仍是 Amend3b
-        Assert.Equal("Amend3b", snapshot!.CalibrationProfile);
+        Assert.Equal(CalibrationProfile.DefaultProfileKey, snapshot!.CalibrationProfile);
+        Assert.Equal(CalibrationSelectionReasons.SingleProfile, snapshot.CalibrationSelection?.SelectionReason);
+        Assert.Equal(220, snapshot.TestVoltage);
     }
 
     [Fact]
-    public async Task UpdateConfiguration_WhenRecipeBindsMissingCalibration_FailsClosed()
+    public async Task UpdateConfiguration_WhenUnifiedCalibrationInvalid_FailsClosed()
     {
-        // 档位被删/改名后配方里留了个不存在的档名：不能静默按自动选档继续而不留痕，
-        // 否则现场只会看到「系数变了」，查不到是配置笔误。
         await using var hw = new HardwareManager();
         var settings = new AppRuntimeSettings { UseMockHardware = true };
         var model = new VacuumModelSetting
         {
-            ModelName = "TEST-CAL-MISSING",
+            ModelName = "TEST-CAL-INVALID",
             EnableOpenTest = true, EnableVacTest = false,
-            CalibrationProfileKey = "Amend3x",
             QTime = 1, OpenHosize = 50, RotateVol = 220, NgTime = 1,
             OpenPowerLo = 100, OpenPowerHi = 1000,
             QLo = 10, QHi = 150,
@@ -1404,16 +1400,15 @@ public class TestEngineMockTests
         };
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
-        hw.MockState.CleanerPoweredOn = true;
 
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         var ex = Assert.Throws<TestConfigurationException>(() =>
             engine.UpdateConfiguration(
                 model, settings,
-                new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 },
-                new CalibrationProfile { ProfileKey = "Amend3b", StandardVoltage = 120 }));
+                new CalibrationProfile { KP2 = 0, StandardVoltage = 220 }));
 
-        Assert.Contains("Amend3x", ex.Message);
+        Assert.Equal(ConfigErrorCodes.CalibrationCoefficient, ex.Code);
+        Assert.Contains(nameof(CalibrationProfile.KP2), ex.Message);
     }
 
     [Fact]

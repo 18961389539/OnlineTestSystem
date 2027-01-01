@@ -49,12 +49,13 @@ public sealed class RecipeCraftCardGenerator
 
     /// <param name="benchMode">工位供电模式（自动/继电器/程控）。继电器直供的工位工艺卡要写「继电器直供」，
     /// 否则现场按工艺卡去接程控电源，接线与实际不符。</param>
-    public void GeneratePdf(VacuumModelSetting model, RecipeCraftCardTexts texts, string path, SupplyMode benchMode = SupplyMode.Programmable)
+    public void GeneratePdf(VacuumModelSetting model, RecipeCraftCardTexts texts, string path, SupplyMode benchMode = SupplyMode.Programmable, double? testVoltage = null)
     {
         EnsureFont();
         QuestPDF.Settings.License = LicenseType.Community;
         model.EnsureStepLimits();
         var rows = BuildRows(model, texts);
+        double voltage = testVoltage ?? model.RotateVol;
 
         Document.Create(container =>
         {
@@ -68,9 +69,9 @@ public sealed class RecipeCraftCardGenerator
                 {
                     col.Item().Text(texts.Title).FontSize(18).Bold();
                     col.Item().PaddingTop(5).Text(
-                        $"{texts.Model}: {model.ModelName}    {texts.Line}: {model.LineNum}    {texts.Voltage}: {model.RotateVol:0.#} V    {texts.Frequency}: {model.RatedFrequencyHz:0.#} Hz");
+                        $"{texts.Model}: {model.ModelName}    {texts.Line}: {model.LineNum}    {texts.Voltage}: {voltage:0.#} V    {texts.Frequency}: {model.RatedFrequencyHz:0.#} Hz");
                     col.Item().Text(StandardLine(model, texts));
-                    col.Item().Text(SupplyLine(model, texts, benchMode));
+                    col.Item().Text(SupplyLine(model, texts, benchMode, voltage));
                     string? declared = DeclaredLine(model, texts);
                     if (declared != null) col.Item().Text(declared);
                 });
@@ -123,10 +124,11 @@ public sealed class RecipeCraftCardGenerator
         }).GeneratePdf(path);
     }
 
-    public void GenerateExcel(VacuumModelSetting model, RecipeCraftCardTexts texts, string path, SupplyMode benchMode = SupplyMode.Programmable)
+    public void GenerateExcel(VacuumModelSetting model, RecipeCraftCardTexts texts, string path, SupplyMode benchMode = SupplyMode.Programmable, double? testVoltage = null)
     {
         model.EnsureStepLimits();
         var rows = BuildRows(model, texts);
+        double voltage = testVoltage ?? model.RotateVol;
 
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("CraftCard");
@@ -141,12 +143,12 @@ public sealed class RecipeCraftCardGenerator
 
         sheet.Cell(r, 1).Value = $"{texts.Model}: {model.ModelName}";
         sheet.Cell(r, 3).Value = $"{texts.Line}: {model.LineNum}";
-        sheet.Cell(r, 5).Value = $"{texts.Voltage}: {model.RotateVol:0.#} V";
+        sheet.Cell(r, 5).Value = $"{texts.Voltage}: {voltage:0.#} V";
         r++;
 
         sheet.Cell(r, 1).Value = $"{texts.Frequency}: {model.RatedFrequencyHz:0.#} Hz";
         sheet.Cell(r, 3).Value = StandardLine(model, texts);
-        sheet.Cell(r, 5).Value = SupplyLine(model, texts, benchMode);
+        sheet.Cell(r, 5).Value = SupplyLine(model, texts, benchMode, voltage);
         r++;
 
         string? declared = DeclaredLine(model, texts);
@@ -249,13 +251,14 @@ public sealed class RecipeCraftCardGenerator
            $"{texts.FlowUnit}: {FlowUnitConverter.Label(model.FlowUnit)}";
 
     /// <summary>供电设备与电压容差。</summary>
-    private static string SupplyLine(VacuumModelSetting model, RecipeCraftCardTexts texts, SupplyMode benchMode)
+    private static string SupplyLine(VacuumModelSetting model, RecipeCraftCardTexts texts, SupplyMode benchMode, double testVoltage)
     {
         // 与主界面、引擎、报告共用同一个解析服务：电池产品即使原始字段写着交流，
         // 工艺卡也必须写清楚实际走的是直流电源。
         var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(
             model,
-            HardwareAvailability.RecipeOnly with { Mode = benchMode });
+            HardwareAvailability.RecipeOnly with { Mode = benchMode },
+            testVoltage);
 
         return $"{texts.Supply}: {plan.DeviceName}    " +
                $"{texts.VoltageTolerance}: ±{model.VoltageTolerancePct:0.##}%";

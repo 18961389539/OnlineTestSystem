@@ -191,10 +191,10 @@ public class StandardSupportTests
     // ── 程控电源接入主流程 ──────────────────────────────────────────────
 
     [Fact]
-    public async Task Engine_UsRecipe_ProgrammableAcSupply_Runs60Hz120VAndRecordsAirWatts()
+    public async Task Engine_UsRecipe_AcSupply_UsesGlobalVoltageAndRecordsAirWatts()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true, TestVoltage = 120 };
         var model = BuildWideModel(
             standard: TestStandard.US,
             voltage: 120,
@@ -203,7 +203,7 @@ public class StandardSupportTests
             supplyType: PowerSupplyType.Ac,
             enableEta1: true);
 
-        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        await hw.ApplySettingsAsync(settings, settings.TestVoltage);
         hw.MockState.CleanerPoweredOn = true;
 
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
@@ -222,10 +222,12 @@ public class StandardSupportTests
         // 真空度按美标 inH2O 记录（若仍按 kPa 存，数值会只有 1/4 左右）
         Assert.True(record.TestVacuum > 15, $"vacuum should be in inH2O, got {record.TestVacuum}");
 
-        // 程控电源设定值：120 V / 60 Hz，并在测试结束时确认关闭
+        // 交流由 HEC-1110 程控输出：试验电压取全局设置 120V、频率取配方 60Hz、限流默认设备最大 30A，测试结束输出断开。
         Assert.Equal(120, hw.MockState.AcVoltageSetpoint);
         Assert.Equal(60, hw.MockState.AcFrequencySetpoint);
+        Assert.Equal(30, hw.MockState.AcMaxCurrent);
         Assert.False(hw.MockState.AcOutputOn);
+        Assert.False(hw.MockState.IsOutputOn(hw.MockState.IoMap.AcSupply));
 
         var spec = SpecSnapshot.TryParse(record.SpecSnapshotJson);
         Assert.NotNull(spec);
@@ -233,16 +235,18 @@ public class StandardSupportTests
         Assert.Equal("CFM", spec.FlowUnit);
         Assert.NotNull(spec.Supply);
         Assert.Equal("Programmable", spec.Supply!.Mode);
-        Assert.Equal("PA63000", spec.Supply.Device);
+        Assert.Equal("HEC-1110", spec.Supply.Device);
         Assert.Equal(120, spec.Supply.SetVoltage);
         Assert.Equal(60, spec.Supply.SetFrequencyHz);
-        Assert.True(spec.Supply.WithinTolerance);
+        Assert.Equal(30, spec.Supply.SetCurrentLimitA);
+        Assert.Equal(120, spec.TestVoltage);
+        Assert.Null(spec.Supply.WithinTolerance);
 
         // 报告口径：CFM / inH2O / Air Watts
         var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
         Assert.Equal("US", report.Standard);
         Assert.Equal("ASTM F558", report.StandardMethod);
-        Assert.Contains("PA63000", report.SupplySummary);
+        Assert.Contains("HEC-1110", report.SupplySummary);
         Assert.Contains(report.Rows, r => r.Key == "Q" && r.Unit == "CFM");
         Assert.Contains(report.Rows, r => r.Key == "Vacuum" && r.Unit == "inH2O");
         Assert.Contains(report.Rows, r => r.Key == "AirWatts" && r.Unit == "AW");
@@ -252,7 +256,7 @@ public class StandardSupportTests
     public async Task Engine_DcRecipe_ProgrammablePsu_DoesNotApplyLegacySeriesMultiplier()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnablePowerSupply = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true, EnablePowerSupply = true, TestVoltage = 24 };
         var model = BuildWideModel(
             standard: TestStandard.CN,
             voltage: 24,
@@ -261,7 +265,7 @@ public class StandardSupportTests
             supplyType: PowerSupplyType.Dc,
             enableEta1: false);
 
-        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        await hw.ApplySettingsAsync(settings, settings.TestVoltage);
         hw.MockState.CleanerPoweredOn = true;
 
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
@@ -282,56 +286,114 @@ public class StandardSupportTests
         var spec = SpecSnapshot.TryParse(record.SpecSnapshotJson)!;
         Assert.Equal("PSU", spec.Supply!.Device);
         Assert.Equal(24, spec.Supply.SetVoltage);
-        Assert.True(spec.Supply.WithinTolerance);
+        Assert.InRange(spec.Supply.MeasuredVoltage!.Value, 23, 25);
+        Assert.Null(spec.Supply.WithinTolerance);
+        Assert.Equal(24, spec.TestVoltage);
     }
 
     [Fact]
-    public async Task Engine_ProgrammableMode_WithoutConnectedSupply_AbortsInsteadOfSilentFallback()
+    public async Task Engine_DcSupplyDisabled_AbortsInsteadOfSilentFallback()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = false };
+        var settings = new AppRuntimeSettings
+        {
+            UseMockHardware = true,
+            EnablePowerSupply = false,
+            TestVoltage = 24
+        };
+        // 旧版口径：交流是继电器直供不依赖程控电源；这里验证直流供电在 PSU 未启用时必须中止。
         var model = BuildWideModel(
             standard: TestStandard.EU,
-            voltage: 230,
+            voltage: 24,
             frequency: 50,
             flowUnit: FlowUnit.LiterPerSecond,
-            supplyType: PowerSupplyType.Ac);
+            supplyType: PowerSupplyType.Dc);
 
-        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        await hw.ApplySettingsAsync(settings, settings.TestVoltage);
         hw.MockState.CleanerPoweredOn = true;
 
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
-        engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b(120));
+        engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b(24));
 
         var record = await engine.RunSingleTestSequenceAsync(
-            new ElectricReading(230, 3.45, 690, 50),
+            new ElectricReading(24, 3.45, 69, 50),
             new EnvironmentReading(20, 60, 101.3),
             CancellationToken.None);
 
         Assert.Null(record);
-        Assert.False(hw.MockState.AcOutputOn);
+        Assert.False(hw.MockState.PowerSupplyOutputOn);
+        Assert.False(hw.MockState.IsOutputOn(hw.MockState.IoMap.DcSupply));
         Assert.True(engine.CurrentSnapshot.Phase is TestPhase.Failed or TestPhase.Unsafe);
     }
 
     [Fact]
-    public async Task Engine_ProgrammableAcSupply_OutOfVoltageTolerance_AbortsTest()
+    public async Task Engine_VoltageMismatch_ConfirmContinue_RecordsMeasuredVoltageAndRunsTest()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true };
+        var settings = new AppRuntimeSettings
+        {
+            UseMockHardware = true,
+            EnableAcPowerSource = true,
+            TestVoltage = 230,
+            VoltageDifferenceLimitV = 5
+        };
         var model = BuildWideModel(
             standard: TestStandard.EU,
             voltage: 230,
             frequency: 50,
             flowUnit: FlowUnit.LiterPerSecond,
             supplyType: PowerSupplyType.Ac);
-        model.VoltageTolerancePct = 1.0;
 
-        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        // 电表实测约 240V，与全局试验电压 230V 相差约 10V（>= 5V），应弹出确认。
+        await hw.ApplySettingsAsync(settings, 240);
         hw.MockState.CleanerPoweredOn = true;
 
-        // 回读电压偏离设定值 2%：超出 ±1% 容差，必须在开测阶段中止
-        var drifting = new VoltageDriftAcSource(hw.AcPowerSource, factor: 1.02);
-        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, drifting);
+        double? sawDiff = null;
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
+        engine.ConfirmVoltageMismatchAsync += diff =>
+        {
+            sawDiff = diff;
+            return Task.FromResult(true);
+        };
+        engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b(120));
+
+        var record = await engine.RunSingleTestSequenceAsync(
+            new ElectricReading(230, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+
+        Assert.NotNull(record);
+        Assert.NotNull(sawDiff);
+        Assert.InRange(sawDiff!.Value, 9, 11);
+        var spec = SpecSnapshot.TryParse(record!.SpecSnapshotJson)!;
+        Assert.Equal(230, spec.Supply.SetVoltage);
+        Assert.InRange(spec.Supply.MeasuredVoltage!.Value, 239, 241);
+        Assert.Null(spec.Supply.WithinTolerance);
+    }
+
+    [Fact]
+    public async Task Engine_VoltageMismatch_ConfirmCancel_AbortsTest()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings
+        {
+            UseMockHardware = true,
+            EnableAcPowerSource = true,
+            TestVoltage = 230,
+            VoltageDifferenceLimitV = 5
+        };
+        var model = BuildWideModel(
+            standard: TestStandard.EU,
+            voltage: 230,
+            frequency: 50,
+            flowUnit: FlowUnit.LiterPerSecond,
+            supplyType: PowerSupplyType.Ac);
+
+        await hw.ApplySettingsAsync(settings, 240);
+        hw.MockState.CleanerPoweredOn = true;
+
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
+        engine.ConfirmVoltageMismatchAsync += _ => Task.FromResult(false);
         engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b(120));
 
         var record = await engine.RunSingleTestSequenceAsync(
@@ -340,7 +402,7 @@ public class StandardSupportTests
             CancellationToken.None);
 
         Assert.Null(record);
-        Assert.False(hw.MockState.AcOutputOn);
+        Assert.False(hw.MockState.IsOutputOn(hw.MockState.IoMap.AcSupply));
         Assert.True(engine.CurrentSnapshot.Phase is TestPhase.Failed or TestPhase.Unsafe);
     }
 
@@ -348,7 +410,7 @@ public class StandardSupportTests
     public async Task Engine_ProgrammableMode_StartsOnRequestWithoutPrePowerCurrent()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true, TestVoltage = 230 };
         var model = BuildWideModel(
             standard: TestStandard.EU,
             voltage: 230,
@@ -356,8 +418,8 @@ public class StandardSupportTests
             flowUnit: FlowUnit.LiterPerSecond,
             supplyType: PowerSupplyType.Ac);
 
-        await hw.ApplySettingsAsync(settings, model.RotateVol);
-        // 程控模式下开测前产品不带电（无电流），不能靠 0.4A 自动触发
+        await hw.ApplySettingsAsync(settings, settings.TestVoltage);
+        // 开测前产品不带电（无电流），不能靠 0.4A 自动触发
         hw.MockState.CleanerPoweredOn = false;
 
         var completed = new TaskCompletionSource<TestRecord?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -380,9 +442,14 @@ public class StandardSupportTests
             Assert.NotNull(record);
             Assert.Equal("EU", record!.Standard);
             Assert.Equal(230, hw.MockState.AcVoltageSetpoint);
-            Assert.Equal(50, hw.MockState.AcFrequencySetpoint);
             Assert.False(hw.MockState.AcOutputOn);
-            Assert.True(SpecSnapshot.TryParse(record.SpecSnapshotJson)!.Supply!.WithinTolerance);
+            Assert.False(hw.MockState.IsOutputOn(hw.MockState.IoMap.AcSupply));
+            var supply = SpecSnapshot.TryParse(record.SpecSnapshotJson)!.Supply!;
+            Assert.Equal("Programmable", supply.Mode);
+            Assert.Equal("HEC-1110", supply.Device);
+            Assert.Equal(230, supply.SetVoltage);
+            Assert.Equal(30, supply.SetCurrentLimitA);
+            Assert.Null(supply.WithinTolerance);
         }
         finally
         {
@@ -391,10 +458,10 @@ public class StandardSupportTests
     }
 
     [Fact]
-    public async Task Engine_BatteryProduct_WithPsu_DerivesTestVoltageAndMarksBatterySubstitute()
+    public async Task Engine_BatteryProduct_WithPsu_UsesGlobalTestVoltageAndMarksBatterySubstitute()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnablePowerSupply = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true, EnablePowerSupply = true, TestVoltage = 24 };
         // 配方仍写交流：电池产品必须按直流口径走 PSU，而不是按配置误接交流电源
         var model = BuildWideModel(
             standard: TestStandard.CN,
@@ -404,10 +471,11 @@ public class StandardSupportTests
             supplyType: PowerSupplyType.Ac,
             enableEta1: false);
         model.IsBatteryProduct = true;
+        // 旧版口径下配方额定电压范围不再参与试验电压推导（全局试验电压 = 24 V）。
         model.RatedVoltageMin = 21.6;
-        model.RatedVoltageMax = 26.4; // 中值 24 V 作为试验电压
+        model.RatedVoltageMax = 26.4;
 
-        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        await hw.ApplySettingsAsync(settings, settings.TestVoltage);
         hw.MockState.CleanerPoweredOn = true;
 
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
@@ -424,16 +492,16 @@ public class StandardSupportTests
 
         var spec = SpecSnapshot.TryParse(record!.SpecSnapshotJson)!;
         Assert.True(spec.IsBatteryProduct);
-        Assert.Equal(21.6, spec.RatedVoltageMin);
-        Assert.Equal(26.4, spec.RatedVoltageMax);
+        Assert.Null(spec.RatedVoltageMin);
+        Assert.Null(spec.RatedVoltageMax);
         Assert.Equal(24, spec.TestVoltage);
         Assert.Equal("PSU", spec.Supply!.Device);
         Assert.True(spec.Supply.BatterySubstitute);
 
         var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
         Assert.True(report.IsBatteryProduct);
-        Assert.Equal(21.6, report.RatedVoltageMin);
-        Assert.Equal(26.4, report.RatedVoltageMax);
+        Assert.Null(report.RatedVoltageMin);
+        Assert.Null(report.RatedVoltageMax);
         Assert.Equal(24, report.TestVoltage);
         Assert.Contains("PSU battery substitute", report.SupplySummary);
     }

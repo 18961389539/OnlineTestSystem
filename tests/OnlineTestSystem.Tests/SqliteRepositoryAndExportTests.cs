@@ -344,7 +344,7 @@ public class SqliteRepositoryAndExportTests : IDisposable
             await db.CalibrationProfiles.ExecuteDeleteAsync();
         }
         await Assert.ThrowsAsync<OnlineTestSystem.Core.Services.TestConfigurationException>(
-            () => repo.GetCalibrationProfilesAsync());
+            () => repo.GetCalibrationProfileAsync());
     }
 
     [Fact]

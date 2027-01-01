@@ -112,6 +112,7 @@ public sealed class AppDbContext : DbContext
             e.Property(x => x.Laboratory).HasMaxLength(120);
             e.Property(x => x.StandardDeviceModel).HasMaxLength(80);
             e.Property(x => x.StandardDeviceSerialNumber).HasMaxLength(80);
+            e.Property(x => x.HoleFactorsJson).HasMaxLength(2000);
             e.HasIndex(x => x.ProfileKey).IsUnique();
         });
 

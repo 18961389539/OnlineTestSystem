@@ -211,7 +211,7 @@ public sealed class HardwareManager : IAsyncDisposable
         if (includePowerSupply)
             plan.Add(("PSU", DeviceKind.PowerSupply, powerSupplyPort, () => ActivePowerSupply.ConnectAsync(powerSupplyPort, ct)));
         if (includeAcPowerSource)
-            plan.Add(("PA63000", DeviceKind.AcPowerSource, acPowerSourcePort, () => ActiveAcPowerSource.ConnectAsync(acPowerSourcePort, ct)));
+            plan.Add(("HEC-1110", DeviceKind.AcPowerSource, acPowerSourcePort, () => ActiveAcPowerSource.ConnectAsync(acPowerSourcePort, ct)));
 
         var pending = new List<(string Device, DeviceKind Kind, string Port, Func<Task> Connect)>();
         if (UseMock)
@@ -646,14 +646,14 @@ public sealed class HardwareManager : IAsyncDisposable
         await SafeDisconnectAsync("ZWD415", _realElectric.DisconnectAsync);
         await SafeDisconnectAsync("BDSWL", _realTempHumi.DisconnectAsync);
         await SafeDisconnectAsync("PSU", _realPowerSupply.DisconnectAsync);
-        await SafeDisconnectAsync("PA63000", _realAcPowerSource.DisconnectAsync);
+        await SafeDisconnectAsync("HEC-1110", _realAcPowerSource.DisconnectAsync);
 
         await SafeDisconnectAsync("Mock4I4D", _mockIo.DisconnectAsync);
         await SafeDisconnectAsync("Mock218A", _mockPressure.DisconnectAsync);
         await SafeDisconnectAsync("MockZWD415", _mockElectric.DisconnectAsync);
         await SafeDisconnectAsync("MockBDSWL", _mockTempHumi.DisconnectAsync);
         await SafeDisconnectAsync("MockPSU", _mockPowerSupply.DisconnectAsync);
-        await SafeDisconnectAsync("MockPA63000", _mockAcPowerSource.DisconnectAsync);
+        await SafeDisconnectAsync("MockHEC-1110", _mockAcPowerSource.DisconnectAsync);
     }
 
     private async Task SafeDisconnectAsync(string deviceName, Func<Task> disconnectAction)

@@ -233,13 +233,24 @@ public class AcPowerSourceProtocolTests
     [Fact]
     public async Task Write_RejectsMismatchedEcho()
     {
-        // 写响应不是原样回显：不能当成成功
+        // 响应操作码与请求不一致：不能当成成功
         var channel = new FakeChannel().Enqueue(Pa63000AcPowerSource.BuildFrame(0x01, Pa63000AcPowerSource.CommandWrite, Pa63000AcPowerSource.OpAutoRangeVoltage, 1200));
 
         await using var source = new Pa63000AcPowerSource(channel);
         await source.ConnectAsync("COM6");
 
         Assert.False(await source.SetOutputAsync(true));
+    }
+
+    [Fact]
+    public async Task OutputOn_AcceptsManualSuccessResponseReturningStateOne()
+    {
+        // 手册范例：输出 ON 请求数据 0，成功响应回传输出状态 1（不是逐字节回显）
+        var channel = new FakeChannel().Enqueue(Convert.FromHexString("015735010000008E"));
+        await using var source = new Pa63000AcPowerSource(channel);
+        await source.ConnectAsync("COM3");
+
+        Assert.True(await source.SetOutputAsync(true));
     }
 
     [Fact]

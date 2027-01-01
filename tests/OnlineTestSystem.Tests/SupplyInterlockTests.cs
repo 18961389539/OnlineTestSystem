@@ -48,7 +48,11 @@ public class SupplyInterlockTests
         Assert.NotNull(record);
         Assert.Equal(220, hw.MockState.PowerSupplyVoltageSetpoint);
         Assert.False(hw.MockState.PowerSupplyOutputOn);
-        Assert.DoesNotContain(recording.Calls, c => c.Channel is 1 or 2);
+        // 旧版直流上电：PSU 输出 → 合直流供电继电器；交流继电器保持断开；测试结束两路都断开。
+        Assert.Contains(recording.Calls, c => c.Channel == hw.MockState.IoMap.DcSupply && c.On);
+        Assert.DoesNotContain(recording.Calls, c => c.Channel == hw.MockState.IoMap.AcSupply && c.On);
+        Assert.False(hw.MockState.IsOutputOn(hw.MockState.IoMap.DcSupply));
+        Assert.False(hw.MockState.IsOutputOn(hw.MockState.IoMap.AcSupply));
     }
 
     [Fact]
@@ -76,8 +80,12 @@ public class SupplyInterlockTests
             CancellationToken.None);
 
         Assert.Null(record);
+        // 交流由 HEC-1110 程控输出后再合交流供电继电器；中止后电源输出与两路供电继电器都必须断开。
         Assert.Equal(220, hw.MockState.AcVoltageSetpoint);
         Assert.False(hw.MockState.AcOutputOn);
+        Assert.Contains(failing.Calls, c => c.Channel == hw.MockState.IoMap.AcSupply && c.On);
+        Assert.False(hw.MockState.IsOutputOn(hw.MockState.IoMap.AcSupply));
+        Assert.False(hw.MockState.IsOutputOn(hw.MockState.IoMap.DcSupply));
     }
 
     private class DelegatingIoController : IIOController

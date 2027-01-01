@@ -7,15 +7,11 @@ public static class TestConfigurationValidator
     public static void Validate(
         VacuumModelSetting model,
         AppRuntimeSettings settings,
-        CalibrationProfile amend3a,
-        CalibrationProfile amend3b)
+        CalibrationProfile calibration)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(settings);
-        // 标定档缺失时，下面第 58 行的 ProfileKey 比较会直接 NRE，
-        // 现场看到的是「未将对象引用设置到对象的实例」，与真实原因（标定档没加载）完全对不上。
-        ArgumentNullException.ThrowIfNull(amend3a);
-        ArgumentNullException.ThrowIfNull(amend3b);
+        ArgumentNullException.ThrowIfNull(calibration);
 
         if (string.IsNullOrWhiteSpace(model.ModelName))
             throw new TestConfigurationException(
@@ -25,22 +21,43 @@ public static class TestConfigurationValidator
             throw new TestConfigurationException(
                 ConfigErrorCodes.NoSteps, $"Model '{model.ModelName}' has no enabled test steps.", model.ModelName);
 
-        ValidatePositive(model.EffectiveTestVoltage, nameof(model.RotateVol), model.ModelName);
-        // 频率只在交流供电时参与供电/校准；直流（含电池产品）下该字段被隐藏且解析器按 0 使用。
-        if (model.EffectivePowerSupplyType == PowerSupplyType.Ac)
-            ValidatePositive(model.RatedFrequencyHz, nameof(model.RatedFrequencyHz), model.ModelName);
-        if (!double.IsFinite(model.RatedVoltageMin) || !double.IsFinite(model.RatedVoltageMax)
-            || model.RatedVoltageMin < 0 || model.RatedVoltageMax < 0
-            || ((model.RatedVoltageMin > 0 || model.RatedVoltageMax > 0) && !model.HasRatedVoltageRange))
+        // 旧版电压口径：试验电压来自全局电压设置（RATEVOLTAGE），不再使用配方级额定电压/范围。
+        if (!double.IsFinite(settings.TestVoltage) || settings.TestVoltage <= 0)
             throw new TestConfigurationException(
                 ConfigErrorCodes.InvalidField,
-                $"Model '{model.ModelName}' has an invalid rated voltage range.",
-                model.ModelName, nameof(model.RatedVoltageMin));
+                "The global test voltage must be greater than 0.",
+                model.ModelName, nameof(settings.TestVoltage));
+        if (!double.IsFinite(settings.VoltageDifferenceLimitV) || settings.VoltageDifferenceLimitV < 0)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                "The global voltage difference limit must not be negative.",
+                model.ModelName, nameof(settings.VoltageDifferenceLimitV));
+        if (!double.IsFinite(settings.DcVoltageCompensation))
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                "The global DC voltage compensation must be finite.",
+                model.ModelName, nameof(settings.DcVoltageCompensation));
+        if (settings.DcVoltageDecimalPlaces is < 0 or > 6)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                "The global DC voltage decimal places must be between 0 and 6.",
+                model.ModelName, nameof(settings.DcVoltageDecimalPlaces));
+
+        // 频率只在交流供电时参与显示/报告；直流（含电池产品）下解析器按 0 使用。
+        if (model.EffectivePowerSupplyType == PowerSupplyType.Ac)
+            ValidatePositive(model.RatedFrequencyHz, nameof(model.RatedFrequencyHz), model.ModelName);
         if (!double.IsFinite(model.VoltageTolerancePct) || model.VoltageTolerancePct < 0)
             throw new TestConfigurationException(
                 ConfigErrorCodes.InvalidField,
                 $"Model '{model.ModelName}' has an invalid supply tolerance.",
                 model.ModelName, nameof(model.VoltageTolerancePct));
+        // 限流允许 0（旧配方未配置，按设备最大电流运行）；超过设备最大值时由 EffectiveCurrentLimitA 收敛，
+        // 避免旧数据/切换供电类型后直接阻断启动（配方页保存时仍会拦截超限输入）。
+        if (!double.IsFinite(model.CurrentLimitA) || model.CurrentLimitA < 0)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField,
+                $"Model '{model.ModelName}' has an invalid current limit.",
+                model.ModelName, nameof(model.CurrentLimitA));
 
         ValidateStartGuardParameters(model);
         ValidateAdaptiveStability(model);
@@ -76,16 +93,6 @@ public static class TestConfigurationValidator
         // 旧整机限值字段只是界面/快照的兼容镜像，只在步骤启用且指标参与判定时连带校验。
         ValidateStepLimits(model);
 
-        if (!string.IsNullOrWhiteSpace(model.CalibrationProfileKey)
-            && !string.Equals(model.CalibrationProfileKey, amend3a.ProfileKey, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(model.CalibrationProfileKey, amend3b.ProfileKey, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new TestConfigurationException(
-                ConfigErrorCodes.ModelCalibrationKey,
-                $"Model '{model.ModelName}' refers to missing calibration profile '{model.CalibrationProfileKey}'.",
-                model.ModelName, model.CalibrationProfileKey);
-        }
-
         // 环境允许范围随配方配置。范围非法时引擎无法区分传感器故障与实际超限，
         // 必须在开测前拒绝，不能静默回退到历史默认范围。
         if (!model.EnvironmentRange.IsValid
@@ -97,8 +104,7 @@ public static class TestConfigurationValidator
                 $"Model '{model.ModelName}' has an invalid environment range or requirement.",
                 model.ModelName, nameof(model.EnvTempMinC));
 
-        ValidateCalibration(amend3a);
-        ValidateCalibration(amend3b);
+        ValidateCalibration(calibration);
 
         // 环境参数不只是「有限」就够：AirParaCalculator.ComputeIec 里
         // 273 + RoomTempC 是分母、dM 要开负 0.67 次方，温压越界会把 NaN/Infinity
@@ -114,6 +120,21 @@ public static class TestConfigurationValidator
             || settings.DefaultPressureKpa > 200)
             throw new TestConfigurationException(
                 ConfigErrorCodes.DefaultEnv, "The configured default environment is outside the physically valid range.");
+    }
+
+    /// <summary>
+    /// 兼容旧调用的双档重载：统一标定系数后只使用第一套；第二套仅做合法性兜底校验，
+    /// 生产路径（引擎 / 运维加载）只调用单套标定重载。
+    /// </summary>
+    public static void Validate(
+        VacuumModelSetting model,
+        AppRuntimeSettings settings,
+        CalibrationProfile calibration,
+        CalibrationProfile legacySecondProfile)
+    {
+        Validate(model, settings, calibration);
+        if (legacySecondProfile != null && !ReferenceEquals(legacySecondProfile, calibration))
+            ValidateCalibration(legacySecondProfile);
     }
 
     /// <summary>
@@ -309,6 +330,14 @@ public static class TestConfigurationValidator
 
     private static void ValidateCalibration(CalibrationProfile profile)
     {
+        if (!CalibrationHoleFactors.TryParse(profile.HoleFactorsJson, out _, out string? holeError))
+        {
+            throw new TestConfigurationException(
+                ConfigErrorCodes.CalibrationCoefficient,
+                $"Calibration profile '{profile.ProfileKey}' has invalid hole factors: {holeError}",
+                profile.ProfileKey, nameof(profile.HoleFactorsJson));
+        }
+
         foreach (var (name, value) in new[]
                  {
                      (nameof(profile.KP2), profile.KP2),

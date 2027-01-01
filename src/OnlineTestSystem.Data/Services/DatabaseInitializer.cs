@@ -12,7 +12,15 @@ public static class DatabaseInitializer
     /// 初始化数据库：补迁移/建表、补齐种子配置与索引。
     /// 单机模式不再播种登录账号；旧库中的 app_user 表保留不删（模型已不映射）。
     /// </summary>
-    public static async Task InitializeAsync(AppDbContext db, CancellationToken ct = default)
+    public static Task InitializeAsync(AppDbContext db, CancellationToken ct = default)
+        => InitializeAsync(db, legacyHoles: null, ct);
+
+    /// <summary>
+    /// 初始化数据库；可传入旧程序 <c>holes.cfg</c> 解析结果，用于首次建立 BoxA/BoxB 标定档时
+    /// 沿用现场自定义的孔径真空度系数（未提供时使用代码内置的旧程序默认表）。
+    /// </summary>
+    public static async Task InitializeAsync(
+        AppDbContext db, LegacyHolesConfig? legacyHoles, CancellationToken ct = default)
     {
         await EnsureMigrationsHistoryBaselineIfEnsureCreatedAsync(db, ct);
 
@@ -96,6 +104,7 @@ public static class DatabaseInitializer
                     PHosize2 = 16,
                     PHosize3 = 23,
                     RotateVol = 21.6,
+                    CurrentLimitA = SupplyTypeRules.AcCurrentLimitA,
                     OpenHosize = 50,
                     FlowUnit = FlowUnit.LiterPerSecond,
                     NgTime = 2,
@@ -133,6 +142,7 @@ public static class DatabaseInitializer
                     PHosize2 = 16,
                     PHosize3 = 23,
                     RotateVol = 220,
+                    CurrentLimitA = SupplyTypeRules.AcCurrentLimitA,
                     OpenHosize = 50,
                     FlowUnit = FlowUnit.CubicMeterPerMinute,
                     NgTime = 2,
@@ -145,33 +155,25 @@ public static class DatabaseInitializer
                 });
         }
 
-        if (!await db.CalibrationProfiles.AnyAsync(ct))
+        // 按箱型的标定系数（旧程序口径）：BoxB = IEC62885-2（B 箱），BoxA = ASTM F558（A 箱）。
+        // 新库两套都播种：标量系数全部为 1（旧程序 oldsrc 没有这些系数），孔径表沿用旧程序
+        // holes.cfg 的 HKB/HKA（A 箱孔英寸值转 mm）；旧库若缺某一箱行从 Default 档补齐。
+        var existingProfiles = await db.CalibrationProfiles.ToListAsync(ct);
+        var template = existingProfiles.FirstOrDefault(x =>
+            string.Equals(x.ProfileKey, CalibrationProfile.DefaultProfileKey, StringComparison.OrdinalIgnoreCase));
+        var boxB = existingProfiles.FirstOrDefault(x =>
+            string.Equals(x.ProfileKey, CalibrationProfile.BoxBProfileKey, StringComparison.OrdinalIgnoreCase));
+        var boxA = existingProfiles.FirstOrDefault(x =>
+            string.Equals(x.ProfileKey, CalibrationProfile.BoxAProfileKey, StringComparison.OrdinalIgnoreCase));
+        if (boxB == null)
         {
-            db.CalibrationProfiles.AddRange(
-                new CalibrationProfile
-                {
-                    ProfileKey = "Amend3a",
-                    KP2 = 1.06,
-                    KEta = 1.08,
-                    KOpenQ = 1.043,
-                    KOpenCur = 1.0,
-                    KOpenPow = 1.0,
-                    KShutH = 1.03,
-                    KRpm = 1.0,
-                    StandardVoltage = 223
-                },
-                new CalibrationProfile
-                {
-                    ProfileKey = "Amend3b",
-                    KP2 = 1.0,
-                    KEta = 1.0,
-                    KOpenQ = 1.0,
-                    KOpenCur = 1.0,
-                    KOpenPow = 1.0,
-                    KShutH = 1.0,
-                    KRpm = 1.0,
-                    StandardVoltage = 222
-                });
+            boxB = CloneCalibrationProfile(CalibrationProfile.BoxBProfileKey, template, legacyHoles);
+            db.CalibrationProfiles.Add(boxB);
+        }
+        if (boxA == null)
+        {
+            boxA = CloneCalibrationProfile(CalibrationProfile.BoxAProfileKey, template, legacyHoles);
+            db.CalibrationProfiles.Add(boxA);
         }
 
         if (!await db.ShiftStatistics.AnyAsync(ct))
@@ -532,14 +534,41 @@ public static class DatabaseInitializer
         ("RenamePowerMeterPortColumn", async (conn, ct) =>
             await ColumnExistsAsync(conn, "runtime_settings", "ComZWD415", ct)
             && !await ColumnExistsAsync(conn, "runtime_settings", "Com871XC", ct)),
-        // 移除配方频率容差与限流：两列都不再存在
+        // 移除配方频率容差与限流（CurrentLimitA 已由后续 AddRecipeCurrentLimit 恢复，指纹只看频率容差列已删）
         ("RemoveRecipeFrequencyToleranceAndCurrentLimit", async (conn, ct) =>
-            !await ColumnExistsAsync(conn, "vacuumset", "FrequencyTolerancePct", ct)
-            && !await ColumnExistsAsync(conn, "vacuumset", "CurrentLimitA", ct)),
+            !await ColumnExistsAsync(conn, "vacuumset", "FrequencyTolerancePct", ct)),
         // SN 子串比对：开关与判定字符串两列一起加，探测开关列即可
         ("AddBarcodeMatchRule", async (conn, ct) =>
             await ColumnExistsAsync(conn, "vacuumset", "BarcodeMatchEnabled", ct)
-            && await ColumnExistsAsync(conn, "vacuumset", "BarcodeMatchText", ct))
+            && await ColumnExistsAsync(conn, "vacuumset", "BarcodeMatchText", ct)),
+        // 按孔径的真空度系数表：标定档 JSON 列
+        ("AddCalibrationHoleFactors", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "calibration_profiles", "HoleFactorsJson", ct)),
+        // 旧版全局电压设置：试验电压 / 电压差阈值 / 直流补偿 / 直流小数位
+        ("AddLegacyVoltageSettings", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "runtime_settings", "TestVoltage", ct)
+            && await ColumnExistsAsync(conn, "runtime_settings", "VoltageDifferenceLimitV", ct)
+            && await ColumnExistsAsync(conn, "runtime_settings", "DcVoltageCompensation", ct)
+            && await ColumnExistsAsync(conn, "runtime_settings", "DcVoltageDecimalPlaces", ct)),
+        // 统一标定系数（移除 Amend3a/Amend3b 两档）：新库尚无标定行视为已满足；
+        // 旧库有 Amend3a/Amend3b 但还没有 Default 行时必须真正执行数据迁移。
+        ("UnifyCalibrationProfile", async (conn, ct) =>
+            await RowExistsAsync(conn, "calibration_profiles", "ProfileKey", "Default", ct)
+            || !await RowExistsAsync(conn, "calibration_profiles", "ProfileKey", "Amend3a", ct)
+               && !await RowExistsAsync(conn, "calibration_profiles", "ProfileKey", "Amend3b", ct)),
+        // 配方程控电源限流：默认按生效供电类型取设备最大电流（交流 30 A / 直流 20 A）
+        ("AddRecipeCurrentLimit", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "vacuumset", "CurrentLimitA", ct)),
+        // 按箱型拆分标定档（BoxB/BoxA）：新库无旧标定行时视为已满足，旧库有 Default/Amend 行时必须真正执行数据迁移
+        ("SplitCalibrationByBox", async (conn, ct) =>
+            await RowExistsAsync(conn, "calibration_profiles", "ProfileKey", "BoxB", ct)
+            && await RowExistsAsync(conn, "calibration_profiles", "ProfileKey", "BoxA", ct)
+            || !await RowExistsAsync(conn, "calibration_profiles", "ProfileKey", "Default", ct)
+               && !await RowExistsAsync(conn, "calibration_profiles", "ProfileKey", "Amend3a", ct)
+               && !await RowExistsAsync(conn, "calibration_profiles", "ProfileKey", "Amend3b", ct)),
+        // 旧库升级后 BoxA/BoxB 的孔径系数表还是空串时，由迁移回填旧 holes.cfg 默认表；
+        // 新库 EnsureCreated 由播种逻辑直接写入，不依赖本迁移。
+        ("SeedLegacyHoleFactors", (conn, ct) => Task.FromResult(true))
     };
 
     private static async Task<bool> IndexExistsAsync(
@@ -591,6 +620,23 @@ public static class DatabaseInitializer
         return Convert.ToInt64(result) > 0;
     }
 
+    private static async Task<bool> RowExistsAsync(
+        System.Data.Common.DbConnection connection,
+        string table,
+        string column,
+        string value,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT COUNT(*) FROM \"{table}\" WHERE \"{column}\" = $value;";
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "$value";
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
+        object? result = await command.ExecuteScalarAsync(ct);
+        return Convert.ToInt64(result, System.Globalization.CultureInfo.InvariantCulture) > 0;
+    }
+
     private static async Task<bool> ColumnExistsAsync(
         System.Data.Common.DbConnection connection,
         string table,
@@ -606,5 +652,41 @@ public static class DatabaseInitializer
                 return true;
         }
         return false;
+    }
+
+    /// <summary>按目标箱型键复制标定系数；source 为空时使用旧程序口径默认值（标量系数全 1 + 旧孔径表）。</summary>
+    private static CalibrationProfile CloneCalibrationProfile(
+        string profileKey, CalibrationProfile? source, LegacyHolesConfig? legacyHoles = null)
+    {
+        if (source == null)
+        {
+            TestBox box = TestBoxes.FromProfileKey(profileKey) ?? TestBox.B;
+            CalibrationProfile created = LegacyCalibrationDefaults.CreateProfile(box, legacyHoles);
+            created.ProfileKey = profileKey;
+            return created;
+        }
+
+        return new CalibrationProfile
+        {
+            ProfileKey = profileKey,
+            KP2 = source.KP2,
+            KEta = source.KEta,
+            KOpenQ = source.KOpenQ,
+            KOpenCur = source.KOpenCur,
+            KOpenPow = source.KOpenPow,
+            KShutH = source.KShutH,
+            KRpm = source.KRpm,
+            StandardVoltage = source.StandardVoltage,
+            HoleFactorsJson = string.IsNullOrWhiteSpace(source.HoleFactorsJson)
+                ? LegacyCalibrationDefaults.HoleFactorsJsonFor(profileKey, legacyHoles)
+                : source.HoleFactorsJson,
+            CertificateNo = source.CertificateNo,
+            CalibratedAt = source.CalibratedAt,
+            ValidUntil = source.ValidUntil,
+            Laboratory = source.Laboratory,
+            StandardDeviceModel = source.StandardDeviceModel,
+            StandardDeviceSerialNumber = source.StandardDeviceSerialNumber,
+            UncertaintyPct = source.UncertaintyPct
+        };
     }
 }

@@ -49,9 +49,15 @@ public sealed class DemoDataService
         if (models.Count == 0)
             throw new InvalidOperationException("No model settings available for demo data.");
 
-        var calibration = await db.CalibrationProfiles.AsNoTracking()
-                              .FirstOrDefaultAsync(x => x.ProfileKey == "Amend3a", ct)
-                          ?? new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 };
+        var allProfiles = await db.CalibrationProfiles.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct);
+        CalibrationProfile CalibrationFor(VacuumModelSetting model)
+        {
+            string key = TestBoxes.ProfileKey(TestBoxes.ResolveBox(model));
+            return allProfiles.FirstOrDefault(x => string.Equals(x.ProfileKey, key, StringComparison.OrdinalIgnoreCase))
+                   ?? allProfiles.FirstOrDefault(x => x.ProfileKey == CalibrationProfile.DefaultProfileKey)
+                   ?? allProfiles.FirstOrDefault()
+                   ?? new CalibrationProfile { StandardVoltage = 220 };
+        }
 
         // 演示数据固定启用全部测试步骤，保证历史详情、能力分析与报告有完整的测量项可看。
         // 启用步骤现在来自配方本身，因此这里直接覆盖快照里的 Steps，而不去改动机型配置。
@@ -59,7 +65,7 @@ public sealed class DemoDataService
             m => m.ModelName,
             m =>
             {
-                var snapshot = SpecSnapshot.From(m, calibration);
+                var snapshot = SpecSnapshot.From(m, CalibrationFor(m));
                 snapshot.Steps = "Open,Eta1,Eta2,Eta3,Vac";
                 return snapshot.ToJson();
             },

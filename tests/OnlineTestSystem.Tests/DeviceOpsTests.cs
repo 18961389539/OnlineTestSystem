@@ -79,7 +79,8 @@ public class DeviceOpsTests : IDisposable
         Assert.True(result.Success, result.Error);
         Assert.Equal(1, result.TestRecordCount);
         Assert.True(result.ModelCount >= 2);
-        Assert.True(result.CalibrationCount >= 2);
+        // 统一标定系数后只保留 Default 一套。
+        Assert.True(result.CalibrationCount >= 1);
         Assert.Equal(1, result.AuditCount);
         Assert.True(File.Exists(result.RestoredPath));
 

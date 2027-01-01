@@ -10,12 +10,12 @@ namespace OnlineTestSystem.Wpf.Tests;
 public class PageGuideButtonTests(WpfDispatcherFixture ui)
 {
     /// <summary>
-    /// 页头「i」说明按钮必须是紧凑圆形图标按钮（触摸屏放大到 40×40，未被 DialogButton 的 MinWidth=96 拉成长条）。
-    /// 回归背景：曾套用 DialogButton（MinWidth=96），实际渲染成 96×30 的长条空框，
-    /// 在每页页头都像输入框/占位符。
+    /// 页头“说明”入口是 40 高的图标 + 文字胶囊：触摸屏好点中，也不只靠悬停 Tooltip 才看得懂。
+    /// 回归背景：曾被 DialogButton 的 MinWidth=96 撑成 96×30 的长条空框；后来改成纯图标按钮，
+    /// 触屏没有 hover，入口含义不直观。
     /// </summary>
     [Fact]
-    public Task PageGuideButton_RendersAsCompactIconButton_NotStretchedByDialogButtonMinWidth()
+    public Task PageGuideButton_RendersAsIconAndTextPill_WithReadableLabel()
         => ui.RunAsync(() =>
         {
             var guide = new PageGuideButton();
@@ -25,18 +25,21 @@ public class PageGuideButtonTests(WpfDispatcherFixture ui)
             host.Arrange(new Rect(host.DesiredSize));
             host.UpdateLayout();
 
-            Assert.Equal(40, guide.ActualWidth);
             Assert.Equal(40, guide.ActualHeight);
+            Assert.True(guide.ActualWidth > 48, $"图标+文字按钮宽度应大于纯图标尺寸，实际 {guide.ActualWidth}");
 
             var inner = FindVisualChild<Button>(guide);
             Assert.NotNull(inner);
-            Assert.Equal(40, inner!.ActualWidth);
-            Assert.Equal(40, inner.ActualHeight);
-            Assert.Equal(40, inner.Width);
+            Assert.Equal(40, inner!.ActualHeight);
             Assert.Equal(40, inner.Height);
             Assert.Equal(0, inner.MinWidth);
             Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(inner)));
             Assert.NotNull(inner.ToolTip);
+
+            var panel = Assert.IsType<StackPanel>(inner.Content);
+            var label = Assert.Single(panel.Children.OfType<TextBlock>());
+            Assert.Equal(Application.Current!.FindResource("BtnPageGuide"), label.Text);
+            Assert.False(string.IsNullOrWhiteSpace(label.Text));
             return Task.CompletedTask;
         });
 

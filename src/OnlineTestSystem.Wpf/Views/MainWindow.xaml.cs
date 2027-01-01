@@ -142,6 +142,57 @@ public partial class MainWindow : Window
                 return confirm == MessageBoxResult.Yes;
             }).Task;
 
+        // 旧版电压处理口径：启动时实测与设定偏差达到 VolDiffer 弹窗确认；上电 <1V 可重试一次。
+        vm.ConfirmVoltageMismatchHandler = diff =>
+            Dispatcher.InvokeAsync(() =>
+            {
+                var confirm = UiNotifier.ShowDialog(
+                    this,
+                    Loc.F("MsgVoltageMismatchConfirm",
+                        "实际电压和设定电压相差 {0:0.#} V，是否继续测试？", diff),
+                    Loc.T("TitleAlarm", "Alarm"),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question,
+                    MessageBoxResult.No);
+                return confirm == MessageBoxResult.Yes;
+            }).Task;
+
+        vm.ConfirmPowerOnRetryHandler = () =>
+            Dispatcher.InvokeAsync(() =>
+            {
+                var confirm = UiNotifier.ShowDialog(
+                    this,
+                    Loc.T("MsgPowerOnFailedVoltage",
+                        "电源上电失败，请检查交直流档位是否正确。确认后单击“是”重试，单击“否”停止测试。"),
+                    Loc.T("TitleAlarm", "Alarm"),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question,
+                    MessageBoxResult.No);
+                return confirm == MessageBoxResult.Yes;
+            }).Task;
+
+        // 旧版手动测试模式：每轮测试开始前弹一次 frmElecInput 等效输入框，
+        // 只保存功率因数（旧版写 ConditionSet.ini [POWER] POWERFACTOR；这里存本机 UI 偏好）。
+        vm.RequestManualElectricInputHandler = () =>
+            Dispatcher.InvokeAsync<ManualElectricInput?>(() =>
+            {
+                double initialPowerFactor = 1.0;
+                string? saved = App.LoadUiPreference("manual.pf");
+                if (double.TryParse(saved, NumberStyles.Float, CultureInfo.InvariantCulture, out double savedPf)
+                    && double.IsFinite(savedPf) && savedPf >= 0)
+                {
+                    initialPowerFactor = savedPf;
+                }
+
+                var dlg = new ManualElectricInputWindow(initialPowerFactor) { Owner = this };
+                if (dlg.ShowDialog() != true) return null;
+
+                App.SaveUiPreference(
+                    "manual.pf",
+                    dlg.Input.PowerFactor.ToString("0.####", CultureInfo.InvariantCulture));
+                return dlg.Input;
+            }).Task;
+
         Loaded += (_, _) =>
         {
             _hasLoaded = true;
@@ -381,7 +432,7 @@ public partial class MainWindow : Window
     private void OnOpenCurrentPageManualClick(object sender, RoutedEventArgs e)
     {
         HelpPopup.IsOpen = false;
-        HelpWindow.ShowOrActivate(this, (int)_vm.CurrentPage);
+        HelpWindow.ShowOrActivate(this, _vm.CurrentPage);
     }
 
     private void OnOpenShortcutsClick(object sender, RoutedEventArgs e)
@@ -613,7 +664,7 @@ public partial class MainWindow : Window
         switch (shortcut.Id)
         {
             case ShortcutIds.Help:
-                HelpWindow.ShowOrActivate(this, (int)_vm.CurrentPage);
+                HelpWindow.ShowOrActivate(this, _vm.CurrentPage);
                 break;
             case ShortcutIds.CheatSheet:
                 ShowShortcutsDialog();
@@ -830,7 +881,7 @@ public partial class MainWindow : Window
                 _calibVm ??= _views.Calibration;
                 EnsurePage(CalibrationHost, ref _calibrationPage).BindViewModel(_calibVm);
                 double.TryParse(_vm.RtVoltage, out double liveV);
-                await _calibVm.LoadAsync(liveV, _vm.ActiveModel.RotateVol);
+                await _calibVm.LoadAsync(liveV, _vm.RuntimeSettings.TestVoltage, TestBoxes.ResolveBox(_vm.ActiveModel));
                 // 试算预览用"最近一次全开步骤的原始读数"；没测过就传 null，界面会说明原因
                 _calibVm.SetRawSample(_vm.LastRawSample);
                 break;

@@ -56,7 +56,7 @@ public partial class ConfigPackageWindow : Window
             lines.Add(Loc.F("CfgUpdatedModelsLine", "Will update: {0}", string.Join(", ", preview.UpdatedModels.Take(8))));
 
         lines.Add(Loc.T("CfgScopeHintBody",
-            "Models are merged by name: existing names are updated, local-only models are kept. Calibration overwrites Amend3a/Amend3b coefficients."));
+            "Models are merged by name: existing names are updated, local-only models are kept. Calibration overwrites the unified calibration coefficients."));
 
         return string.Join(Environment.NewLine, lines);
     }

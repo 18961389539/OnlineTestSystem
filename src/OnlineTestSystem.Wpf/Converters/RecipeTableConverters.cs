@@ -18,9 +18,9 @@ public sealed class RecipeTableSummaryConverter : IValueConverter
             "Barcode" => Loc.T(
                 model.UseBarcode ? "RecipeValueEnabled" : "RecipeValueDisabled",
                 model.UseBarcode ? "Enabled" : "Disabled"),
-            "Calibration" => string.IsNullOrWhiteSpace(model.CalibrationProfileKey)
-                ? Loc.T("RecipeCalibrationAuto", "Auto")
-                : model.CalibrationProfileKey,
+            "Calibration" => TestBoxes.ResolveBox(model) == TestBox.A
+                ? Loc.T("BoxNameA", "ASTM F558 (Box A)")
+                : Loc.T("BoxNameB", "IEC62885-2 (Box B)"),
             _ => string.Empty
         };
     }

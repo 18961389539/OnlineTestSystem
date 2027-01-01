@@ -36,9 +36,9 @@ public sealed partial class CalibrationViewModel
     /// <summary>有实测样本可试算。没有时界面显示原因而不是空表格。</summary>
     [ObservableProperty] private bool _hasPreview;
 
-    /// <summary>试算下方的固定说明（含"哪两个系数不参与本试算"）。</summary>
+    /// <summary>试算下方的固定说明（含"哪些系数不参与本试算"）。</summary>
     public string PreviewNote => Loc.T("TipCalPreviewInert",
-        "Speed factor and vacuum factor are not part of this preview: KRpm is not referenced by any calculation, and KShutH only scales the vacuum sampling pressure.");
+        "Speed factor and closed-only vacuum factor are not part of this preview: KRpm is not referenced by any calculation, and KShutH only applies to the closed step. The per-hole vacuum factor is resolved from the sample's hole diameter.");
 
     /// <summary>
     /// 由宿主窗口在进入本页时喂入"最近一次全开步骤的原始读数"。
@@ -72,7 +72,7 @@ public sealed partial class CalibrationViewModel
             return;
         }
 
-        var saved = IsAmend3b ? _amend3b : _amend3a;
+        var saved = CurrentProfile;
         var edited = new CalibrationProfile
         {
             ProfileKey = saved.ProfileKey,
@@ -83,7 +83,8 @@ public sealed partial class CalibrationViewModel
             KOpenCur = KOpenCur,
             KP2 = KP2,
             KEta = KEta,
-            KRpm = KRpm
+            KRpm = KRpm,
+            HoleFactorsJson = BuildHoleFactorsJson()
         };
 
         var before = CalibrationMath.Apply(saved, _sample);
@@ -151,9 +152,16 @@ public sealed partial class CalibrationViewModel
             return null;
         }
 
+        // 旧审计快照没有 HoleFactorsJson：按空表恢复（保持原标定语义）；
+        // 有值但格式非法说明快照损坏，宁可中止恢复也不能恢复出一份错的系数表。
+        if (!CalibrationHoleFactors.TryParse(dto.HoleFactorsJson, out _, out _))
+            return null;
+
         return new CalibrationProfile
         {
-            ProfileKey = string.IsNullOrWhiteSpace(dto.ProfileKey) ? "Amend3a" : dto.ProfileKey,
+            ProfileKey = string.IsNullOrWhiteSpace(dto.ProfileKey)
+                ? CalibrationProfile.BoxBProfileKey
+                : dto.ProfileKey,
             StandardVoltage = dto.StandardVoltage.Value,
             KShutH = dto.KShutH.Value,
             KOpenQ = dto.KOpenQ.Value,
@@ -161,7 +169,10 @@ public sealed partial class CalibrationViewModel
             KOpenCur = dto.KOpenCur.Value,
             KP2 = dto.KP2.Value,
             KEta = dto.KEta.Value,
-            KRpm = dto.KRpm.Value
+            KRpm = dto.KRpm.Value,
+            HoleFactorsJson = CalibrationHoleFactors.TryParse(dto.HoleFactorsJson, out var factors, out _)
+                ? CalibrationHoleFactors.Serialize(factors)
+                : string.Empty
         };
     }
 
@@ -177,7 +188,8 @@ public sealed partial class CalibrationViewModel
         double? KOpenCur,
         double? KP2,
         double? KEta,
-        double? KRpm);
+        double? KRpm,
+        string? HoleFactorsJson = null);
 
     /// <summary>
     /// 从审计日志取该档位"上一次保存前的系数"填回表单。
@@ -192,17 +204,20 @@ public sealed partial class CalibrationViewModel
             return;
         }
 
-        string key = IsAmend3b ? "Amend3b" : "Amend3a";
+        string key = TestBoxes.ProfileKey(SelectedBox);
+        // 按箱型取最近一次保存前的快照；默认/旧 Amend 记录按旧程序语义归到对应箱型。
+        var acceptedTargets = SelectedBox == TestBox.A
+            ? new[] { CalibrationProfile.BoxAProfileKey, CalibrationProfile.DefaultProfileKey, "Amend3b" }
+            : new[] { CalibrationProfile.BoxBProfileKey, CalibrationProfile.DefaultProfileKey, "Amend3a" };
         AuditEntry? entry = null;
         try
         {
-            // AuditQuery 只支持按动作/时间过滤，档位在 Target 里，取一页再筛。
             var entries = await _auditService.QueryAsync(new AuditQuery(
                 Action: AuditActions.SaveCalibration, MaxRows: 200));
 
             entry = entries
-                .Where(e => string.Equals(e.Target, key, StringComparison.OrdinalIgnoreCase)
-                            && !string.IsNullOrWhiteSpace(e.BeforeJson))
+                .Where(e => !string.IsNullOrWhiteSpace(e.BeforeJson)
+                            && acceptedTargets.Any(t => string.Equals(e.Target, t, StringComparison.OrdinalIgnoreCase)))
                 .OrderByDescending(e => e.Timestamp)
                 .FirstOrDefault();
         }
@@ -247,6 +262,7 @@ public sealed partial class CalibrationViewModel
         KP2 = previous.KP2;
         KEta = previous.KEta;
         KRpm = previous.KRpm;
+        LoadHoleFactors(previous.HoleFactorsJson);
 
         StatusMessage = Loc.F("MsgCalibRestored",
             "Loaded the calibration saved before {0:yyyy-MM-dd HH:mm}. Confirm the calibration to apply it.",

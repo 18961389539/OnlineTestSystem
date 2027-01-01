@@ -6,7 +6,7 @@ namespace OnlineTestSystem.Wpf.Controls;
 
 /// <summary>
 /// 顶栏“本页说明”按钮：说明内容不在页面内常驻，点击后用独立窗口显示。
-/// 所有页面共用一个说明窗口；外壳顶栏按当前页切换 Body / ManualPageIndex。
+/// 所有页面共用一个说明窗口；外壳顶栏按当前页切换 Body / PageTitle / ManualPageIndex。
 /// </summary>
 public partial class PageGuideButton : UserControl
 {
@@ -15,6 +15,10 @@ public partial class PageGuideButton : UserControl
 
     public static readonly DependencyProperty BodyProperty = DependencyProperty.Register(
         nameof(Body), typeof(string), typeof(PageGuideButton),
+        new PropertyMetadata(string.Empty, OnContentChanged));
+
+    public static readonly DependencyProperty PageTitleProperty = DependencyProperty.Register(
+        nameof(PageTitle), typeof(string), typeof(PageGuideButton),
         new PropertyMetadata(string.Empty, OnContentChanged));
 
     public static readonly DependencyProperty ManualPageIndexProperty = DependencyProperty.Register(
@@ -32,6 +36,12 @@ public partial class PageGuideButton : UserControl
         set => SetValue(BodyProperty, value);
     }
 
+    public string PageTitle
+    {
+        get => (string)GetValue(PageTitleProperty);
+        set => SetValue(PageTitleProperty, value);
+    }
+
     public int ManualPageIndex
     {
         get => (int)GetValue(ManualPageIndexProperty);
@@ -44,7 +54,7 @@ public partial class PageGuideButton : UserControl
         var button = (PageGuideButton)d;
         if (ReferenceEquals(_source, button) && _window is { IsLoaded: true })
         {
-            _window.Apply(button.Body, button.ManualPageIndex);
+            _window.Apply(button.Body, button.ManualPageIndex, button.PageTitle);
         }
     }
 
@@ -54,13 +64,13 @@ public partial class PageGuideButton : UserControl
 
         if (_window is { IsLoaded: true })
         {
-            _window.Apply(Body, ManualPageIndex);
+            _window.Apply(Body, ManualPageIndex, PageTitle);
             _window.Activate();
             return;
         }
 
         _window = new PageGuideWindow { Owner = Window.GetWindow(this) };
-        _window.Apply(Body, ManualPageIndex);
+        _window.Apply(Body, ManualPageIndex, PageTitle);
         _window.Closed += (_, _) =>
         {
             _window = null;

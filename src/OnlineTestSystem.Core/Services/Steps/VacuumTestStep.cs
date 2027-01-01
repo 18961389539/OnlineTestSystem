@@ -23,17 +23,20 @@ public sealed class VacuumTestStep : ITestStep
                 cancellationToken))
             return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrPowerOff", "Power Off - Test Fail"));
 
+        // 全闭孔（孔径 0）：优先取标定档按孔径配置的 0mm 系数，未配置时回退 KShutH。
+        double holeFactor = CalibrationMath.ResolveHoleFactor(calibration, TestSteps.HoleSize(model, StepId));
         var samples = await context.CollectSamplesAsync(
-            3, calibration.KShutH, applyShutH: true, cancellationToken);
+            3, holeFactor, applyShutH: true, cancellationToken);
         if (samples == null)
             return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrSample", "Sample Error - Test Fail"));
 
         var avgElec = samples.Value.AvgElectric;
         var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, model.LegacyDivideMaxHBy3);
-        var res = AirParaCalculator.ComputeIec(new IecComputeInput(
-            0, avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
-            model.EffectiveTestVoltage, context.Environment.Temperature, context.Environment.Humidity,
-            context.Environment.AtmosphericPressure));
+        // 旧版口径：TestVolt 取本孔最后一拍原始瞬时电压，额定电压取全局试验电压。
+        var res = AirParaCalculator.Compute(new IecComputeInput(
+            0, samples.Value.LastVoltage, avgElec.Current, avgElec.Power, avgH,
+            context.TestVoltage, context.Environment.Temperature, context.Environment.Humidity,
+            context.Environment.AtmosphericPressure), model.Standard);
 
         double hVal = CalibrationMath.ApplyVacuum(res.CorrectH, model.VacuumUnit);
         double vacQ = Math.Round(FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, model.FlowUnit), 2);

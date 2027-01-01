@@ -466,7 +466,7 @@ public sealed class SerialDeviceDetector
             DeviceKind.AcPowerSource,
             p,
             $"{Crc16Helper.BytesToHex(statusResp.AsSpan(0, 8))} | {Crc16Helper.BytesToHex(freqResp.AsSpan(0, 8))}",
-            $"PA63000 out={(status >> 24) & 1} range={(status >> 16) & 1} freq={freqRaw / 10.0:0.0}Hz");
+            $"HEC-1110 out={(status >> 24) & 1} range={(status >> 16) & 1} freq={freqRaw / 10.0:0.0}Hz");
     }
 
     private static byte[] BuildModbusFrame(byte slave, byte function, ushort address, ushort count)

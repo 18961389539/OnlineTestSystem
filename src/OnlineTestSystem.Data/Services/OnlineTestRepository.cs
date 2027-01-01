@@ -313,17 +313,43 @@ public sealed class OnlineTestRepository
         return true;
     }
 
-    public async Task<(CalibrationProfile Amend3a, CalibrationProfile Amend3b)> GetCalibrationProfilesAsync(CancellationToken ct = default)
+    /// <summary>
+    /// 读取两套箱型标定系数（旧程序口径）：BoxB = IEC62885-2（B 箱），BoxA = ASTM F558（A 箱）。
+    /// 新库由迁移/种子保证两行都存在；旧库缺行时按 Amend3a→B、Amend3b→A、Default→B 做兼容回退。
+    /// </summary>
+    public async Task<(CalibrationProfile BoxB, CalibrationProfile BoxA)> GetCalibrationProfilesAsync(CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        var a = await db.CalibrationProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.ProfileKey == "Amend3a", ct);
-        var b = await db.CalibrationProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.ProfileKey == "Amend3b", ct);
-        if (a == null || b == null)
+        var all = await db.CalibrationProfiles.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct);
+        if (all.Count == 0)
             throw new OnlineTestSystem.Core.Services.TestConfigurationException(
                 ConfigErrorCodes.CalibrationProfilesMissing,
-                "Both Amend3a and Amend3b calibration profiles must be configured.");
-        return (a, b);
+                "The calibration coefficients must be configured.");
+
+        var boxB = FindProfile(all, CalibrationProfile.BoxBProfileKey)
+                   ?? FindProfile(all, CalibrationProfile.DefaultProfileKey)
+                   ?? FindProfile(all, "Amend3a")
+                   ?? all[0];
+        var boxA = FindProfile(all, CalibrationProfile.BoxAProfileKey)
+                   ?? FindProfile(all, "Amend3b")
+                   ?? FindProfile(all, CalibrationProfile.DefaultProfileKey)
+                   ?? boxB;
+        return (boxB, boxA);
     }
+
+    /// <summary>读取指定箱型的标定系数。</summary>
+    public async Task<CalibrationProfile> GetCalibrationProfileAsync(TestBox box, CancellationToken ct = default)
+    {
+        var (boxB, boxA) = await GetCalibrationProfilesAsync(ct);
+        return box == TestBox.A ? boxA : boxB;
+    }
+
+    /// <summary>兼容旧调用：默认取 B 箱（IEC62885-2）标定系数。</summary>
+    public Task<CalibrationProfile> GetCalibrationProfileAsync(CancellationToken ct = default)
+        => GetCalibrationProfileAsync(TestBox.B, ct);
+
+    private static CalibrationProfile? FindProfile(IEnumerable<CalibrationProfile> profiles, string key)
+        => profiles.FirstOrDefault(x => string.Equals(x.ProfileKey?.Trim(), key, StringComparison.OrdinalIgnoreCase));
 
     public async Task SaveCalibrationProfileAsync(CalibrationProfile profile, CancellationToken ct = default)
     {
@@ -417,13 +443,21 @@ public sealed class OnlineTestRepository
 
     private static async Task ApplyCalibrationAsync(AppDbContext db, CalibrationProfile profile, CancellationToken ct)
     {
-        var existing = await db.CalibrationProfiles.FirstOrDefaultAsync(x => x.ProfileKey == profile.ProfileKey, ct);
+        // 按箱型标定档键（BoxB/BoxA）读写；兼容旧默认/电压档键，保存时统一归一到箱型键。
+        string key = TestBoxes.NormalizeProfileKey(profile.ProfileKey)
+                     ?? (string.IsNullOrWhiteSpace(profile.ProfileKey)
+                         ? TestBoxes.BoxBProfileKey
+                         : profile.ProfileKey.Trim());
+        var existing = await db.CalibrationProfiles
+            .FirstOrDefaultAsync(x => x.ProfileKey == key, ct);
         if (existing == null)
         {
+            profile.ProfileKey = key;
             db.CalibrationProfiles.Add(profile);
             return;
         }
 
+        profile.ProfileKey = key;
         existing.KP2 = profile.KP2;
         existing.KEta = profile.KEta;
         existing.KOpenQ = profile.KOpenQ;
@@ -432,6 +466,7 @@ public sealed class OnlineTestRepository
         existing.KShutH = profile.KShutH;
         existing.KRpm = profile.KRpm;
         existing.StandardVoltage = profile.StandardVoltage;
+        existing.HoleFactorsJson = profile.HoleFactorsJson ?? string.Empty;
     }
 
     private static async Task ApplyRuntimeSettingsAsync(AppDbContext db, AppRuntimeSettings settings, CancellationToken ct)
@@ -458,6 +493,10 @@ public sealed class OnlineTestRepository
         existing.EnablePowerSupply = settings.EnablePowerSupply;
         existing.PowerSupplyProtocol = settings.PowerSupplyProtocol;
         existing.EnableAcPowerSource = settings.EnableAcPowerSource;
+        existing.TestVoltage = settings.TestVoltage;
+        existing.VoltageDifferenceLimitV = settings.VoltageDifferenceLimitV;
+        existing.DcVoltageCompensation = settings.DcVoltageCompensation;
+        existing.DcVoltageDecimalPlaces = settings.DcVoltageDecimalPlaces;
         existing.IoChannelMapJson = settings.IoChannelMapJson;
         existing.UseMockHardware = settings.UseMockHardware;
         existing.EnableTempHumiSensor = settings.EnableTempHumiSensor;

@@ -74,7 +74,8 @@ public sealed partial class Zwd415ElectricMeter : IElectricMeter, IZwd415Communi
         if (resp == null) return null;
 
         // 帧长按响应自描述的字节数推导，不再写死 25。
-        // 解析需要偏移 3/7/11/19 的四个 4 字节浮点 → 至少 20 个数据字节。
+        // 基本数据寄存器（0x1000 起）：电压 0x1000、电流 0x1002、有功功率 0x1004、功率因数 0x1006、频率 0x1008；
+        // ElectricReading 需要电压/电流/功率/频率，对应帧内偏移 3/7/11/19 的 4 字节大端浮点 → 至少 20 个数据字节。
         if (!Crc16Helper.TryGetReadResponseFrameLength(resp, 20, out int frameLen, expectedSlaveAddress: expectedSlaveAddress))
             return null;
 
@@ -84,20 +85,21 @@ public sealed partial class Zwd415ElectricMeter : IElectricMeter, IZwd415Communi
         float vRaw = Crc16Helper.ParseBigEndianFloat(resp.AsSpan(3, 4));
         float cRaw = Crc16Helper.ParseBigEndianFloat(resp.AsSpan(7, 4));
         float pRaw = Crc16Helper.ParseBigEndianFloat(resp.AsSpan(11, 4));
-        float pfRaw = Crc16Helper.ParseBigEndianFloat(resp.AsSpan(19, 4));
+        float freqRaw = Crc16Helper.ParseBigEndianFloat(resp.AsSpan(19, 4));
 
-        if (!float.IsFinite(vRaw) || !float.IsFinite(cRaw) || !float.IsFinite(pRaw) || !float.IsFinite(pfRaw))
+        if (!float.IsFinite(vRaw) || !float.IsFinite(cRaw) || !float.IsFinite(pRaw) || !float.IsFinite(freqRaw))
             return null;
 
-        if (MathF.Abs(vRaw) > 1e6f || MathF.Abs(cRaw) > 1e6f || MathF.Abs(pRaw) > 1e7f || MathF.Abs(pfRaw) > 1e6f)
+        if (MathF.Abs(vRaw) > 1e6f || MathF.Abs(cRaw) > 1e6f || MathF.Abs(pRaw) > 1e7f || MathF.Abs(freqRaw) > 1e6f)
             return null;
 
         double vol = Math.Round(vRaw, 2);
         double cur = Math.Round(cRaw, 2);
         double pow = Math.Round(pRaw, 2);
-        double pf = Math.Round(pfRaw, 0);
+        // 频率保留 0.01 Hz 分辨率；以前按整数取整会让稳定频率变成完全相同的样本，触发 SensorFrozen 误报。
+        double freq = Math.Round(freqRaw, 2);
 
-        return new ElectricReading(vol, cur, pow, pf);
+        return new ElectricReading(vol, cur, pow, freq);
     }
 
     public ValueTask DisposeAsync() => _channel.DisposeAsync();

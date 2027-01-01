@@ -14,7 +14,12 @@ public sealed record CalibrationRawSample(
     double RawP2,
     double RawEta,
     double CorrectH,
-    FlowUnit FlowUnit = FlowUnit.LiterPerSecond);
+    FlowUnit FlowUnit = FlowUnit.LiterPerSecond,
+    double? HoleSizeMm = null,
+    double FlowCorrectionFactor = 1.0,
+    bool IsAstm = false,
+    double AstmCs = 1.0,
+    double AstmBtInHg = 0.0);
 
 /// <summary>按某个标定档换算后的结果（与测试记录里落库的口径一致，含各自的小数位）。</summary>
 public sealed record CalibrationApplied(
@@ -37,8 +42,12 @@ public sealed record CalibrationApplied(
 /// 先对原始量取整再乘系数（不是乘完再取整），这是 VB6 口径，改顺序会变数。
 /// </para>
 /// <para>
-/// 当前<b>不参与</b>换算的两个系数，写在这里以免后人以为漏了：
-/// <c>KShutH</c> 只在全闭步骤作为采集压力乘子使用（不进判定值本身）；
+/// 真空度/孔径系数不在这里再乘一次：它们在采样阶段按当前步骤孔板直径
+/// （<see cref="CalibrationHoleFactors.Resolve"/>，全闭未配置时回退 <c>KShutH</c>）
+/// 已乘进压力，再乘会重复修正。试算预览的样本带有孔径时，见
+/// <see cref="Apply(CalibrationProfile, CalibrationRawSample)"/> 会按孔径系数重算。
+/// </para>
+/// <para>
 /// <c>KRpm</c> 目前没有任何计算引用（数据库与界面有，引擎不用）。
 /// </para>
 /// </summary>
@@ -84,18 +93,69 @@ public static class CalibrationMath
     public static double ApplyVacuum(double correctHkpa, PressureUnit unit)
         => Math.Round(FlowUnitConverter.VacuumFromKpa(correctHkpa, unit), 2);
 
-    /// <summary>把一个完整样本按某个标定档换算一遍，供试算预览使用。</summary>
+    /// <summary>
+    /// 取某孔板直径在当前标定档下的真空度系数（采样阶段用）。
+    /// </summary>
+    public static double ResolveHoleFactor(CalibrationProfile profile, double holeSizeMm)
+        => CalibrationHoleFactors.Resolve(profile, holeSizeMm);
+
+    /// <summary>
+    /// 把一个完整样本按某个标定档换算一遍，供试算预览使用。
+    /// 样本带 <see cref="CalibrationRawSample.HoleSizeMm"/> 时，<see cref="CalibrationRawSample.CorrectH"/>
+    /// 等字段是未乘孔径系数的原始值，这里按目标标定档的孔径系数重算风量/吸入功率/效率/真空度；
+    /// 不带孔径的旧样本保持原换算方式（孔径系数按 1.0）。
+    /// </summary>
     public static CalibrationApplied Apply(CalibrationProfile profile, CalibrationRawSample sample)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(sample);
 
+        double flowLs = sample.Flow_Ls;
+        double flowM3Min = sample.Flow_M3Min;
+        double rawP2 = sample.RawP2;
+        double rawEta = sample.RawEta;
+        double vacuumH = sample.CorrectH;
+
+        if (sample.HoleSizeMm is double holeSizeMm)
+        {
+            double holeFactor = CalibrationHoleFactors.Resolve(profile, holeSizeMm);
+            vacuumH = sample.CorrectH * holeFactor;
+            if (holeSizeMm > 0.1)
+            {
+                if (sample.IsAstm)
+                {
+                    double correctHInH2O = vacuumH * FlowUnitConverter.KpaToInH2O;
+                    double cs = sample.AstmCs > 0 ? sample.AstmCs : 1.0;
+                    // TestH(inH2O) = CorrectH(inH2O) / Cs，K1 需要未乘 Cs 的 TestH 与大气压 Bt。
+                    double testHInH2O = correctHInH2O / cs;
+                    double k1 = AirParaCalculator.ResolveAstmK1(holeSizeMm, testHInH2O, sample.AstmBtInHg);
+                    flowLs = AirParaCalculator.ComputeAstmFlowLps(holeSizeMm, correctHInH2O, k1);
+                    rawP2 = AirParaCalculator.ComputeAstmP2W(flowLs, correctHInH2O);
+                }
+                else
+                {
+                    flowLs = AirParaCalculator.ComputeFlowLps(holeSizeMm, vacuumH) * sample.FlowCorrectionFactor;
+                    rawP2 = vacuumH * flowLs;
+                }
+                flowM3Min = flowLs * 0.06;
+                rawEta = sample.Power > 0 ? rawP2 / sample.Power * 100.0 : 0;
+            }
+            else
+            {
+                // 全闭（无孔板）风量恒为 0。
+                flowLs = 0;
+                flowM3Min = 0;
+                rawP2 = 0;
+                rawEta = 0;
+            }
+        }
+
         return new CalibrationApplied(
-            Flow: ApplyFlow(profile, sample.Flow_Ls, sample.Flow_M3Min, sample.FlowUnit),
+            Flow: ApplyFlow(profile, flowLs, flowM3Min, sample.FlowUnit),
             Power: ApplyPower(profile, sample.Power),
             Current: ApplyCurrent(profile, sample.Current),
-            InletPower: ApplyInletPower(profile, sample.RawP2),
-            Efficiency: ApplyEfficiency(profile, sample.RawEta),
-            Vacuum: ApplyVacuum(sample.CorrectH));
+            InletPower: ApplyInletPower(profile, rawP2),
+            Efficiency: ApplyEfficiency(profile, rawEta),
+            Vacuum: ApplyVacuum(vacuumH));
     }
 }

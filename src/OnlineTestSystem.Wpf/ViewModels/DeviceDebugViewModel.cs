@@ -220,7 +220,10 @@ public partial class DeviceDebugViewModel : ObservableObject
         var model = await _repo.GetActiveModelAsync();
         _settings = settings;
         _model = model;
-        var errors = await _hw.ApplySettingsAsync(settings, model.RotateVol);
+        // 调试页电源限流默认跟随当前配方（新配方/旧配方未配置时为设备最大电流），避免固定 5 A 误触过流。
+        if (model != null)
+            SupplyCurrentLimit = model.EffectiveCurrentLimitA.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        var errors = await _hw.ApplySettingsAsync(settings, settings.TestVoltage);
         RefreshStatus();
         ResetChannelStates();
         DebugNotice = errors.Count == 0
@@ -292,11 +295,11 @@ public partial class DeviceDebugViewModel : ObservableObject
             _hw.AcPowerSource.IsConnected,
             _hw.PowerSupply.IsConnected);
 
-        var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(_model, availability);
+        var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(_model, availability, _settings.TestVoltage);
 
         string device = plan.Device switch
         {
-            SupplyDeviceKind.AcPowerSource => Loc.T("SupplyPlanDeviceAc", "PA63000 (AC)"),
+            SupplyDeviceKind.AcPowerSource => Loc.T("SupplyPlanDeviceAc", "HEC-1110 (AC)"),
             SupplyDeviceKind.DcPowerSupply => Loc.T("SupplyPlanDeviceDc", "PSU (DC)"),
             // 继电器直供时本工位不用程控电源，但面板仍要写明真实供电方式，
             // 否则这里留空会让人以为「还没解析出来」。
@@ -463,10 +466,15 @@ public partial class DeviceDebugViewModel : ObservableObject
             }
             else
             {
-                ok = await _hw.AcPowerSource.SetFrequencyAsync(frequency)
+                // PA63000 的过流/故障标志是自锁的：不先 CLEAR，重新开输出会一直限流（实测 220V 被折叠到 2.5V）。
+                ok = await _hw.AcPowerSource.ClearFaultAsync()
+                     && await _hw.AcPowerSource.SetFrequencyAsync(frequency)
                      && await _hw.AcPowerSource.SetVoltageAsync(voltage)
                      && await _hw.AcPowerSource.SetMaxCurrentAsync(current)
                      && await _hw.AcPowerSource.SetOutputAsync(true);
+                // 变频电源开输出后有软启动/建立时间，立即读会读到 2.5V 左右的起始值；真机等一下再刷新读数。
+                if (ok && !_hw.UseMock)
+                    await Task.Delay(2000);
             }
 
             DebugNotice = ok

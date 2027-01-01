@@ -572,7 +572,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="PA63000" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock Text="HEC-1110" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                     <TextBlock Text="{Binding AcPowerSourceConnectionText}" Margin="6,0,0,0"
                                                FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center" />
                                 </StackPanel>

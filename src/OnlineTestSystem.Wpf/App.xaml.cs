@@ -265,10 +265,25 @@ public partial class App : Application
         try
         {
             splash.SetStatus(Loc.T("SplashInitDatabase", "Initializing database..."), 0.15);
+            // 老程序同目录若保留 holes.cfg，首次建 BoxA/BoxB 标定档时沿用现场的孔径真空度系数。
+            LegacyHolesConfig? legacyHoles = null;
+            string legacyHolesPath = Path.Combine(AppContext.BaseDirectory, "holes.cfg");
+            if (File.Exists(legacyHolesPath))
+            {
+                if (LegacyHolesConfig.TryLoad(legacyHolesPath, out LegacyHolesConfig? parsedHoles, out string? holesError))
+                {
+                    legacyHoles = parsedHoles;
+                    Log.Information("Legacy holes.cfg loaded: {Path}", legacyHolesPath);
+                }
+                else
+                {
+                    Log.Warning("Legacy holes.cfg ignored ({Path}): {Error}", legacyHolesPath, holesError);
+                }
+            }
             var factory = Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
             await using (var db = await factory.CreateDbContextAsync())
             {
-                await DatabaseInitializer.InitializeAsync(db);
+                await DatabaseInitializer.InitializeAsync(db, legacyHoles);
             }
 
             // 把仓库跟踪的通信参数同步到运行设置（数据库只保存副本，Data/ 不入库）。

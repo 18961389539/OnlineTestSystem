@@ -320,22 +320,12 @@ public sealed class ProfessionalReportService
         string key = GetCalibrationKey(record);
         await using var db = await _factory.CreateDbContextAsync(ct);
         var profiles = await db.CalibrationProfiles.AsNoTracking().ToListAsync(ct);
+        // 按记录快照里的标定档键复现：新记录为 BoxB/BoxA，历史记录为 Amend3a/Amend3b/Default；
+        // 找不到时再按 Default/首行回退，保证旧报告仍能生成。
         var profile = profiles.FirstOrDefault(x => string.Equals(x.ProfileKey, key, StringComparison.OrdinalIgnoreCase))
-                      ?? profiles.FirstOrDefault(x => x.ProfileKey == "Amend3a")
+                      ?? profiles.FirstOrDefault(x => x.ProfileKey == CalibrationProfile.DefaultProfileKey)
+                      ?? profiles.FirstOrDefault()
                       ?? new CalibrationProfile();
-
-        // 需求：标定报告允许只选择档位，不依赖历史记录。
-        if (!string.IsNullOrWhiteSpace(request.ModelName) && string.IsNullOrWhiteSpace(key))
-        {
-            var model = await db.VacuumSettings.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.ModelName == request.ModelName.Trim(), ct);
-            if (model != null && !string.IsNullOrWhiteSpace(model.CalibrationProfileKey))
-            {
-                profile = profiles.FirstOrDefault(x =>
-                              string.Equals(x.ProfileKey, model.CalibrationProfileKey, StringComparison.OrdinalIgnoreCase))
-                          ?? profile;
-            }
-        }
 
         return profile;
     }

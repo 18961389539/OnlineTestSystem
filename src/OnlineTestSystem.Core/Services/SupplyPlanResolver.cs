@@ -3,30 +3,23 @@ using OnlineTestSystem.Core.Models;
 namespace OnlineTestSystem.Core.Services;
 
 /// <summary>
-/// 工位供电模式：产品实际靠什么上电。
-/// <list type="bullet">
-/// <item><see cref="Automatic"/>（自动）：供电类型按产品属性与配方共同判定；配方字段与电池标记冲突时
-/// 以产品为准（历史配方不至于卡住生产），但冲突仍记录在方案里。</item>
-/// <item><see cref="Relay"/>（继电器）：工位继电器直供产品，不占用程控电源；
-/// 电压/频率由现场外部供电提供，标定档按稳定后的实测电压选择。</item>
-/// <item><see cref="Programmable"/>（程控）：供电类型取配方字段；电池产品仍强制直流（产品级安全约束），
-/// 配方与电池标记冲突必须上报，界面与报告都要写明。</item>
-/// </list>
+/// 工位供电模式。保留枚举与解析结果字段用于界面/报告兼容：
+/// 交流供电使用 HEC-1110（PA63000 协议）变频电源程控输出；
+/// 直流供电使用数控直流电源（PSU）并叠加静态电压补偿，经直流供电继电器送到产品。
 /// </summary>
 public enum SupplyMode
 {
-    /// <summary>自动：台架按可用设备与产品属性自动判定供电方案。</summary>
+    /// <summary>自动：保留值，旧版电压逻辑下不再参与解析。</summary>
     Automatic = 0,
-    /// <summary>继电器：继电器直供，不使用程控电源。</summary>
+    /// <summary>继电器直供（保留兼容；交流/直流均使用程控电源）。</summary>
     Relay = 1,
-    /// <summary>程控：按配方供电类型使用程控电源（交流 PA63000 / 直流 PSU）。</summary>
+    /// <summary>程控（直流供电使用 PSU）。</summary>
     Programmable = 2,
 }
 
 /// <summary>
-/// 工位硬件可用性：两路程控电源是否启用、是否在线，以及工位当前的供电模式。
-/// 主界面、测试引擎、设备诊断、配方验证、报告生成全部以它作为输入，
-/// 避免各处各自判断「这台电源到底能不能用」。
+/// 工位硬件可用性：两路电源是否启用、是否在线。
+/// 主界面、测试引擎、配方验证、报告生成全部以它作为输入。
 /// </summary>
 public readonly record struct HardwareAvailability(
     SupplyMode Mode = SupplyMode.Programmable,
@@ -35,7 +28,7 @@ public readonly record struct HardwareAvailability(
     bool DcEnabled = false,
     bool DcConnected = false)
 {
-    /// <summary>交流变频电源（PA63000）是否已启用且在线。</summary>
+    /// <summary>交流变频电源（HEC-1110）是否已启用且在线。</summary>
     public bool AcOnline => AcEnabled && AcConnected;
 
     /// <summary>数控直流电源（PSU）是否已启用且在线。</summary>
@@ -59,7 +52,6 @@ public readonly record struct HardwareAvailability(
 
     /// <summary>
     /// 仅做配方级校验时使用：忽略硬件在线状态。
-    /// 配方校验只关心供电类型、目标设备与冲突，在线与否由现场判定。
     /// </summary>
     public static HardwareAvailability RecipeOnly { get; } =
         new(SupplyMode.Programmable, true, true, true, true);
@@ -67,12 +59,11 @@ public readonly record struct HardwareAvailability(
 
 /// <summary>
 /// 供电方案解析结果：全系统唯一真源。
-/// 主界面显示、测试引擎上电、设备诊断、配方验证、报告生成都必须用这一份结果，
-/// 同一个配置在任何地方看到的供电方案都必须一致。
+/// 主界面显示、测试引擎上电、配方验证、报告生成都使用这一份结果。
 /// </summary>
 public sealed record SupplyPlan
 {
-    /// <summary>供电模式（自动 / 继电器 / 程控）。</summary>
+    /// <summary>供电模式：交流 HEC-1110 / 直流 PSU 均为程控。</summary>
     public SupplyMode Mode { get; init; } = SupplyMode.Programmable;
 
     /// <summary>生效供电类型（交流/直流）。全系统只认这一个值。</summary>
@@ -84,7 +75,7 @@ public sealed record SupplyPlan
     /// <summary>是否电池供电产品。</summary>
     public bool IsBatteryProduct { get; init; }
 
-    /// <summary>实际承担供电的设备：交流 → PA63000，直流 → PSU；继电器直供时为 null。</summary>
+    /// <summary>实际承担供电的程控设备：交流 → HEC-1110；直流 → PSU。</summary>
     public SupplyDeviceKind? Device { get; init; }
 
     /// <summary>所需程控设备是否已启用。</summary>
@@ -102,22 +93,25 @@ public sealed record SupplyPlan
     /// <summary>不可用/冲突原因码，见 <see cref="SupplyPlanReasonCodes"/>。</summary>
     public string ReasonCode { get; init; } = SupplyPlanReasonCodes.None;
 
-    /// <summary>试验电压（V）。</summary>
+    /// <summary>试验电压（V），来自全局设置（旧版 RATEVOLTAGE）。</summary>
     public double TestVoltage { get; init; }
 
     /// <summary>额定频率（Hz）；直流供电不设频率，取 0。</summary>
     public double RatedFrequencyHz { get; init; }
 
-    /// <summary>是否需要程控电源（继电器直供为 false）。</summary>
+    /// <summary>程控电源限流（A）；按配方生效供电类型取设备最大电流为默认值。</summary>
+    public double CurrentLimitA { get; init; }
+
+    /// <summary>是否需要程控电源（交/直流均使用程控电源）。</summary>
     public bool RequiresProgrammableDevice => Device.HasValue;
 
     /// <summary>生效供电类型是否为直流。</summary>
     public bool IsDc => SupplyType == PowerSupplyType.Dc;
 
-    /// <summary>设备名称：PA63000 / PSU / 继电器。</summary>
+    /// <summary>设备名称：PSU / Relay。</summary>
     public string DeviceName => Device switch
     {
-        SupplyDeviceKind.AcPowerSource => "PA63000",
+        SupplyDeviceKind.AcPowerSource => "HEC-1110",
         SupplyDeviceKind.DcPowerSupply => "PSU",
         _ => "Relay",
     };
@@ -131,9 +125,9 @@ public static class SupplyPlanReasonCodes
 {
     /// <summary>无异常。</summary>
     public const string None = "";
-    /// <summary>交流变频电源未启用。</summary>
+    /// <summary>交流变频电源未启用（保留兼容，旧版电压逻辑下不再使用）。</summary>
     public const string AcSourceDisabled = "AcSourceDisabled";
-    /// <summary>交流变频电源未连接。</summary>
+    /// <summary>交流变频电源未连接（保留兼容，旧版电压逻辑下不再使用）。</summary>
     public const string AcSourceOffline = "AcSourceOffline";
     /// <summary>数控直流电源未启用。</summary>
     public const string DcSupplyDisabled = "DcSupplyDisabled";
@@ -143,35 +137,32 @@ public static class SupplyPlanReasonCodes
     public const string RelayDirectSupply = "RelayDirectSupply";
     /// <summary>配方供电类型与电池产品标记冲突。</summary>
     public const string BatteryProductTypeConflict = "BatteryProductTypeConflict";
-    /// <summary>配方里的试验电压/频率非法。</summary>
+    /// <summary>全局试验电压非法。</summary>
     public const string InvalidConfiguration = "InvalidConfiguration";
 }
 
 /// <summary>统一供电方案解析服务：所有模块共用同一份判定。</summary>
 public interface ISupplyPlanResolver
 {
-    /// <summary>按配方与工位硬件状态解析本次的供电方案。</summary>
-    SupplyPlan ResolveSupplyPlan(VacuumModelSetting model, HardwareAvailability hardware);
+    /// <summary>按配方、工位硬件状态与全局试验电压解析本次的供电方案。</summary>
+    SupplyPlan ResolveSupplyPlan(VacuumModelSetting model, HardwareAvailability hardware, double testVoltage);
 }
 
 /// <summary>
-/// 默认供电方案解析器。纯函数式实现，不碰硬件，便于单测覆盖全部组合。
+/// 旧版电压口径解析器（纯函数，可单测覆盖全部组合）：
+/// <list type="bullet">
+/// <item>电池产品强制直流，其余取配方字段；</item>
+/// <item>交流供电：HEC-1110 变频电源程控，要求「已启用 + 在线」且试验电压有效；</item>
+/// <item>直流供电：PSU 程控，要求「已启用 + 在线」且试验电压有效；</item>
+/// <item>冲突：配方字段与电池标记冲突时必须上报。</item>
+/// </list>
 /// </summary>
 public sealed class SupplyPlanResolver : ISupplyPlanResolver
 {
     /// <summary>共享实例（本解析无状态，可安全共享）。</summary>
     public static SupplyPlanResolver Default { get; } = new();
 
-    /// <summary>
-    /// 解析供电方案：
-    /// <list type="bullet">
-    /// <item>供电类型：电池产品强制直流（产品级安全约束），其余取配方字段；</item>
-    /// <item>设备：交流 → PA63000，直流 → 数控直流电源；继电器模式不使用程控电源；</item>
-    /// <item>可用性：所需设备必须「已启用 + 在线」，否则不可用并给出原因码；</item>
-    /// <item>冲突：配方字段与电池标记冲突时必须上报。</item>
-    /// </list>
-    /// </summary>
-    public SupplyPlan ResolveSupplyPlan(VacuumModelSetting model, HardwareAvailability hardware)
+    public SupplyPlan ResolveSupplyPlan(VacuumModelSetting model, HardwareAvailability hardware, double testVoltage)
     {
         ArgumentNullException.ThrowIfNull(model);
 
@@ -179,87 +170,72 @@ public sealed class SupplyPlanResolver : ISupplyPlanResolver
         bool battery = model.IsBatteryProduct;
         PowerSupplyType effective = SupplyTypeRules.EffectiveSupplyType(battery, configured);
 
-        double voltage = model.EffectiveTestVoltage;
-        double frequency = effective == PowerSupplyType.Dc ? 0 : model.RatedFrequencyHz;
-
         bool conflict = battery && configured == PowerSupplyType.Ac;
+        bool voltageValid = double.IsFinite(testVoltage) && testVoltage > 0;
+        double frequency = effective == PowerSupplyType.Dc ? 0 : model.RatedFrequencyHz;
+        double currentLimit = model.EffectiveCurrentLimitA;
 
-        if (hardware.Mode == SupplyMode.Relay)
+        if (effective == PowerSupplyType.Ac)
         {
-            // 继电器直供：不占用程控电源，可用性由 IO 继电器状态另行判定。
+            // 交流供电：HEC-1110 变频电源程控输出，需启用且在线。
+            bool acEnabled = hardware.AcEnabled;
+            bool acConnected = hardware.AcConnected;
+            string acReason = !voltageValid
+                ? SupplyPlanReasonCodes.InvalidConfiguration
+                : !acEnabled
+                    ? SupplyPlanReasonCodes.AcSourceDisabled
+                    : !acConnected
+                        ? SupplyPlanReasonCodes.AcSourceOffline
+                        : SupplyPlanReasonCodes.None;
             return new SupplyPlan
             {
-                Mode = SupplyMode.Relay,
+                Mode = SupplyMode.Programmable,
                 SupplyType = effective,
                 ConfiguredSupplyType = configured,
                 IsBatteryProduct = battery,
-                Device = null,
-                DeviceEnabled = false,
-                DeviceOnline = false,
-                IsAvailable = true,
+                Device = SupplyDeviceKind.AcPowerSource,
+                DeviceEnabled = acEnabled,
+                DeviceOnline = acConnected,
+                IsAvailable = voltageValid && acEnabled && acConnected,
                 HasConfigurationConflict = conflict,
-                ReasonCode = SupplyPlanReasonCodes.RelayDirectSupply,
-                TestVoltage = voltage,
-                RatedFrequencyHz = frequency
+                ReasonCode = acReason,
+                TestVoltage = testVoltage,
+                RatedFrequencyHz = frequency,
+                CurrentLimitA = currentLimit
             };
         }
 
-        SupplyDeviceKind device = effective == PowerSupplyType.Dc
-            ? SupplyDeviceKind.DcPowerSupply
-            : SupplyDeviceKind.AcPowerSource;
-
-        bool enabled = effective == PowerSupplyType.Dc ? hardware.DcEnabled : hardware.AcEnabled;
-        bool connected = effective == PowerSupplyType.Dc ? hardware.DcConnected : hardware.AcConnected;
-
-        bool invalid = !double.IsFinite(voltage) || voltage <= 0
-            || (effective == PowerSupplyType.Ac && (!double.IsFinite(frequency) || frequency <= 0));
-
-        string reason;
-        if (invalid)
-        {
-            reason = SupplyPlanReasonCodes.InvalidConfiguration;
-        }
-        else if (!enabled)
-        {
-            reason = device == SupplyDeviceKind.DcPowerSupply
+        // 旧版直流供电：PSU 程控输出 + 直流继电器接通产品。
+        bool enabled = hardware.DcEnabled;
+        bool connected = hardware.DcConnected;
+        string reason = !voltageValid
+            ? SupplyPlanReasonCodes.InvalidConfiguration
+            : !enabled
                 ? SupplyPlanReasonCodes.DcSupplyDisabled
-                : SupplyPlanReasonCodes.AcSourceDisabled;
-        }
-        else if (!connected)
-        {
-            reason = device == SupplyDeviceKind.DcPowerSupply
-                ? SupplyPlanReasonCodes.DcSupplyOffline
-                : SupplyPlanReasonCodes.AcSourceOffline;
-        }
-        else
-        {
-            reason = SupplyPlanReasonCodes.None;
-        }
+                : !connected
+                    ? SupplyPlanReasonCodes.DcSupplyOffline
+                    : SupplyPlanReasonCodes.None;
 
         return new SupplyPlan
         {
-            Mode = hardware.Mode,
+            Mode = SupplyMode.Programmable,
             SupplyType = effective,
             ConfiguredSupplyType = configured,
             IsBatteryProduct = battery,
-            Device = device,
+            Device = SupplyDeviceKind.DcPowerSupply,
             DeviceEnabled = enabled,
             DeviceOnline = connected,
-            IsAvailable = enabled && connected && !invalid,
+            IsAvailable = voltageValid && enabled && connected,
             HasConfigurationConflict = conflict,
             ReasonCode = reason,
-            TestVoltage = voltage,
-            RatedFrequencyHz = frequency
+            TestVoltage = testVoltage,
+            RatedFrequencyHz = 0,
+            CurrentLimitA = currentLimit
         };
     }
 
     /// <summary>
-    /// 工位供电模式推导（唯一出处，避免各处各写一套）：
-    /// <list type="bullet">
-    /// <item>两路程控电源都启用 → 程控：严格按配方供电类型选设备；</item>
-    /// <item>只启用一路 → 自动：由台架按可用设备与产品属性判定；</item>
-    /// <item>两路都没启用 → 继电器：工位用继电器直供产品。</item>
-    /// </list>
+    /// 工位供电模式推导（保留兼容）：两路程控电源都启用 → 程控；只启用一路 → 自动；都未启用 → 继电器。
     /// </summary>
     public static SupplyMode BenchModeOf(AppRuntimeSettings settings)
     {

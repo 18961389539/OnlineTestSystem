@@ -22,14 +22,15 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <RadioButton Content="{DynamicResource ChkAmend3a}" IsChecked="{Binding IsAmend3a}"
-                                         controls:ToolTipAssistant.Title="{DynamicResource ChkAmend3a}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalModeDetail}"
-                                         FontWeight="SemiBold" Margin="0,0,24,0" />
-                            <RadioButton Content="{DynamicResource ChkAmend3b}" IsChecked="{Binding IsAmend3b}"
-                                         controls:ToolTipAssistant.Title="{DynamicResource ChkAmend3b}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalModeDetail}"
-                                         FontWeight="SemiBold" />
+                            <!-- 旧程序口径：标定系数按箱型分两套（B 箱 = IEC62885-2，A 箱 = ASTM F558）。 -->
+                            <RadioButton Content="{DynamicResource BoxNameB}" IsChecked="{Binding IsBoxB}"
+                                         GroupName="CalibrationBox" FontWeight="SemiBold" Margin="0,0,24,0"
+                                         controls:ToolTipAssistant.Title="{DynamicResource BoxNameB}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalBoxDetail}" />
+                            <RadioButton Content="{DynamicResource BoxNameA}" IsChecked="{Binding IsBoxA}"
+                                         GroupName="CalibrationBox" FontWeight="SemiBold"
+                                         controls:ToolTipAssistant.Title="{DynamicResource BoxNameA}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalBoxDetail}" />
                         </StackPanel>
                         <Button Grid.Column="1" Content="{DynamicResource BtnConfirm}" Width="140" Height="38"
                                 Style="{StaticResource DialogPrimaryButton}"
@@ -181,6 +182,81 @@
                     <TextBlock Text="{DynamicResource LblCoeffHint}" TextWrapping="Wrap"
                                FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"
                                Margin="0,12,0,0" />
+
+                    <!-- 按孔径的真空度系数（旧程序 HoleHK 的新位置）：
+                         按孔板直径逐孔配置，测试时按当前步骤孔板直径取用；未配置的孔径不做修正。 -->
+                    <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,14,0,12" />
+                    <DockPanel Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" Height="36" Padding="12,0"
+                                Style="{StaticResource DialogButton}"
+                                Content="{DynamicResource BtnAddHoleFactor}"
+                                Command="{Binding AddHoleFactorCommand}"
+                                controls:ToolTipAssistant.Title="{DynamicResource BtnAddHoleFactor}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipCalibAddHoleFactorDetail}" />
+                        <TextBlock Text="{DynamicResource GrpHoleFactors}" Style="{StaticResource CardTitle}"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
+                    <TextBlock Text="{DynamicResource LblHoleFactorsHint}" TextWrapping="Wrap"
+                               FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"
+                               Margin="0,0,0,8" />
+                    <TextBlock Text="{DynamicResource MsgHoleFactorsEmpty}" TextWrapping="Wrap"
+                               FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}"
+                               Margin="0,0,0,8"
+                               Visibility="{Binding HasHoleFactors, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                    <ItemsControl ItemsSource="{Binding HoleFactors}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="170" />
+                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="140" />
+                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource LblCalibHoleSize}"
+                                               Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+                                    <TextBox Grid.Column="1" Height="36" VerticalContentAlignment="Center"
+                                             FontFamily="{DynamicResource FontFamily.Numeric}"
+                                             controls:ToolTipAssistant.Title="{DynamicResource LblCalibHoleSize}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalibHoleSizeDetail}">
+                                        <TextBox.Text>
+                                            <Binding Path="HoleSizeMm" UpdateSourceTrigger="LostFocus">
+                                                <Binding.ValidationRules>
+                                                    <controls:NumericValidationRule Minimum="0"
+                                                        ValidationStep="RawProposedValue" />
+                                                </Binding.ValidationRules>
+                                            </Binding>
+                                        </TextBox.Text>
+                                    </TextBox>
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource LblCalibHoleFactor}"
+                                               Style="{StaticResource FieldLabel}" VerticalAlignment="Center"
+                                               Margin="14,0,0,0" />
+                                    <TextBox Grid.Column="3" Height="36" VerticalContentAlignment="Center"
+                                             FontFamily="{DynamicResource FontFamily.Numeric}"
+                                             controls:ToolTipAssistant.Title="{DynamicResource LblCalibHoleFactor}"
+                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalibHoleFactorDetail}">
+                                        <TextBox.Text>
+                                            <Binding Path="Factor" UpdateSourceTrigger="LostFocus">
+                                                <Binding.ValidationRules>
+                                                    <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                        ValidationStep="RawProposedValue" />
+                                                </Binding.ValidationRules>
+                                            </Binding>
+                                        </TextBox.Text>
+                                    </TextBox>
+                                    <Button Grid.Column="4" Height="36" Padding="10,0" Margin="12,0,0,0"
+                                            HorizontalAlignment="Left"
+                                            Style="{StaticResource DialogButton}"
+                                            Content="{DynamicResource BtnRemoveHoleFactor}"
+                                            Command="{Binding DataContext.RemoveHoleFactorCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding}"
+                                            controls:ToolTipAssistant.Title="{DynamicResource BtnRemoveHoleFactor}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipCalibRemoveHoleFactorDetail}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <!-- 试算预览：保存前先看到"同一组读数会被改成什么"。
                          填反或差一个数量级是改系数最常见的两种错，预览把它变成看得见的数。 -->
                     <Border Margin="0,12,0,0" Padding="12,10" BorderThickness="1"

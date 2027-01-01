@@ -45,6 +45,9 @@ public sealed partial class TestEngine
         await DeassertReleaseAsync(CancellationToken.None);
         bool ok = await TrySetChannelAsync(_ioMap.RedLight, false, ct);
         ok &= await TrySetChannelAsync(_ioMap.GreenLight, false, ct);
+        // 任何上电前先确认两路供电继电器断开（上电时按供电类型再合对应一路，先断后合）。
+        ok &= await TrySetChannelAsync(_ioMap.AcSupply, false, ct);
+        ok &= await TrySetChannelAsync(_ioMap.DcSupply, false, ct);
         ok &= await TrySetChannelAsync(_ioMap.OpenCylinder, true, ct);
         ok &= await TrySetChannelAsync(_ioMap.EtaCylinder, false, ct);
         ok &= await TrySetChannelAsync(_ioMap.EtaCylinder2, true, ct);
@@ -58,12 +61,20 @@ public sealed partial class TestEngine
     private async Task<bool> InitCylindersAsync(CancellationToken ct)
     {
         if (!await ResetCylindersAndLightsAsync(ct)) return false;
+        if (ManualTestMode)
+        {
+            // 旧版手动测试模式：不自动上电（不启动程控电源，也不闭合交流/直流供电继电器）。
+            _supplyPlan = _supply.ResolvePlan(_model);
+            LogMessage?.Invoke("[Supply] Manual test mode: automatic power-on skipped");
+            RecordTestEvent("Supply", "Start", "Manual test mode: automatic power-on skipped", success: true);
+            return true;
+        }
         if (!await SelectRecipeSupplyAsync(ct)) return false;
         return true;
     }
 
     /// <summary>
-    /// 按当前配方启动供电：交流走 PA63000、直流走数控直流电源（设定值 + 容差回读）。
+    /// 按当前配方启动供电：交流走 HEC-1110（PA63000 协议）变频电源、直流走数控直流电源。
     /// 失败记日志，由调用方中止测试。
     /// </summary>
     private async Task<bool> SelectRecipeSupplyAsync(CancellationToken ct)
@@ -81,6 +92,33 @@ public sealed partial class TestEngine
                 _lastSampleFailure = SupplyFailureMessage(result.ErrorKey);
                 return false;
             }
+
+            // 上电顺序：
+            //   交流：HEC-1110 先输出，再合交流供电继电器（先断直流继电器）——柜内交流输出经该继电器到产品；
+            //   直流：PSU 先输出，再合直流继电器（先关交流继电器）。
+            if (_supplyPlan.SupplyType == PowerSupplyType.Ac)
+            {
+                bool dcClosed = await TrySetChannelAsync(_ioMap.DcSupply, false, ct);
+                bool acClosed = await TrySetChannelAsync(_ioMap.AcSupply, true, ct);
+                if (!(dcClosed && acClosed))
+                {
+                    _lastSampleFailure = L("ErrSupplyRelaySwitch", "Supply relay switch failed - Test Fail");
+                    LogMessage?.Invoke("[Supply] AC relay switch failed");
+                    return false;
+                }
+            }
+            else
+            {
+                bool acClosed = await TrySetChannelAsync(_ioMap.AcSupply, false, ct);
+                bool dcClosed = await TrySetChannelAsync(_ioMap.DcSupply, true, ct);
+                if (!(acClosed && dcClosed))
+                {
+                    _lastSampleFailure = L("ErrSupplyRelaySwitch", "Supply relay switch failed - Test Fail");
+                    LogMessage?.Invoke("[Supply] DC relay switch failed");
+                    return false;
+                }
+            }
+
             RecordTestEvent("Supply", "Start",
                 $"{_supply.DeviceName} {_supply.SetVoltage:0.##}V {_supply.SetFrequencyHz:0.##}Hz", success: true);
             return true;
@@ -96,8 +134,201 @@ public sealed partial class TestEngine
         }
     }
 
+    /// <summary>
+    /// 旧版上电后电压检查（对应旧程序 YK_PowerOnOffCleaner + SmartStart）：
+    /// <list type="number">
+    /// <item>等待 2 秒后读电表；</item>
+    /// <item>实测电压 &lt; 1V：弹窗提示检查交直流档位，可重试一次，仍失败则中止；</item>
+    /// <item>|实测 − 全局试验电压| ≥ VolDiffer（默认 5V）：弹窗确认是否继续，选否中止；</item>
+    /// <item>不做全程容差判定，也不因电压偏差直接判 NG。</item>
+    /// </list>
+    /// </summary>
+    private async Task<bool> VerifyPowerOnVoltageAsync(CancellationToken ct)
+    {
+        // 手动测试模式：电参数来自本轮开测前的人工输入，不等待/读取电表；
+        // 仍按旧版 SmartStart 口径检查输入电压与全局试验电压的偏差（≥ VolDiffer 弹窗确认）。
+        if (ManualTestMode)
+        {
+            if (!_manualElectricReading.HasValue)
+            {
+                if (!await AcquireManualElectricReadingAsync(ct))
+                {
+                    return false;
+                }
+            }
+            if (!_manualElectricReading.HasValue)
+            {
+                _lastSampleFailure = L("ErrManualElectricInputCancelled",
+                    "Manual electric parameter input cancelled - Test Aborted");
+                return false;
+            }
+
+            double manualVoltage = _manualElectricReading.Value.Voltage;
+            _supply.RecordMeterVoltage(manualVoltage);
+            RecordTestEvent("Supply", "PowerOnVoltage",
+                $"Manual input voltage {manualVoltage:0.##} V", success: true);
+            return await ConfirmVoltageMismatchIfNeededAsync(manualVoltage);
+        }
+
+        if (!_settings.UseMockHardware && PowerOnSettleDelay > TimeSpan.Zero)
+            await Task.Delay(PowerOnSettleDelay, ct);
+
+        ElectricReading? reading;
+        try
+        {
+            reading = await _electric.ReadAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            LogMessage?.Invoke($"[Supply] Power-on voltage read failed: {ex.Message}");
+            reading = null;
+        }
+
+        if (!reading.HasValue)
+        {
+            _lastSampleFailure = L("ErrElectricRead", "Electric Read Error - Test Fail");
+            return false;
+        }
+
+        double voltage = reading.Value.Voltage;
+        if (voltage < 1.0)
+        {
+            RecordTestEvent("Supply", "PowerOnVoltage",
+                $"Meter voltage {voltage:0.##} V < 1 V (power-on check failed)", success: false);
+            bool retry = ConfirmPowerOnRetryAsync != null && await ConfirmPowerOnRetryAsync();
+            if (!retry)
+            {
+                _lastSampleFailure = L("ErrPowerOnNoVoltage",
+                    "Power-on failed: no voltage detected. Check the AC/DC selection and wiring, then retest.");
+                return false;
+            }
+
+            try
+            {
+                reading = await _electric.ReadAsync(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                reading = null;
+            }
+
+            if (!reading.HasValue || reading.Value.Voltage < 1.0)
+            {
+                _lastSampleFailure = L("ErrPowerOnNoVoltageRetry",
+                    "Power-on failed. Test stopped. Check the power supply and retest.");
+                return false;
+            }
+            voltage = reading.Value.Voltage;
+        }
+
+        _supply.RecordMeterVoltage(voltage);
+        return await ConfirmVoltageMismatchIfNeededAsync(voltage);
+    }
+
+    /// <summary>
+    /// 启动电压偏差确认（旧版 VolDiffer 口径）：实测/输入电压与全局试验电压相差达到阈值时询问操作员。
+    /// </summary>
+    private async Task<bool> ConfirmVoltageMismatchIfNeededAsync(double voltage)
+    {
+        double diff = Math.Abs(voltage - _testVoltage);
+        if (diff >= _settings.VoltageDifferenceLimitV)
+        {
+            LogMessage?.Invoke(
+                $"[Supply] Voltage mismatch: measured {voltage:0.##} V, set {_testVoltage:0.##} V, diff {diff:0.##} V (limit {_settings.VoltageDifferenceLimitV:0.##} V)");
+            RecordTestEvent("Supply", "VoltageMismatch",
+                $"Measured {voltage:0.##} V, set {_testVoltage:0.##} V, diff {diff:0.##} V", success: true);
+
+            bool continueTest = ConfirmVoltageMismatchAsync != null
+                ? await ConfirmVoltageMismatchAsync(diff)
+                : true;
+            if (!continueTest)
+            {
+                _lastSampleFailure = L("ErrVoltageMismatchAborted",
+                    "Actual voltage differs from set voltage - Test Aborted");
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 手动测试模式：每轮测试开始前请求一次人工电参数输入（旧版 frmElecInput）。
+    /// 输入成功后本轮全部步骤/孔位沿用该值，不读取电参数仪；取消或非法输入则中止测试。
+    /// </summary>
+    private async Task<bool> AcquireManualElectricReadingAsync(CancellationToken ct)
+    {
+        _manualElectricReading = null;
+
+        var handler = RequestManualElectricInputAsync;
+        if (handler == null)
+        {
+            _lastSampleFailure = L("ErrManualElectricInputCancelled",
+                "Manual electric parameter input cancelled - Test Aborted");
+            return false;
+        }
+
+        ManualElectricInput? input;
+        try
+        {
+            input = await handler();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            LogMessage?.Invoke($"[ManualInput] Electric parameter input failed: {ex.Message}");
+            _lastSampleFailure = L("ErrManualElectricInputCancelled",
+                "Manual electric parameter input cancelled - Test Aborted");
+            return false;
+        }
+
+        if (!input.HasValue)
+        {
+            _lastSampleFailure = L("ErrManualElectricInputCancelled",
+                "Manual electric parameter input cancelled - Test Aborted");
+            return false;
+        }
+
+        var value = input.Value;
+        if (!double.IsFinite(value.Voltage) || value.Voltage <= 0
+            || !double.IsFinite(value.Current) || value.Current < 0
+            || !double.IsFinite(value.PowerFactor) || value.PowerFactor < 0)
+        {
+            _lastSampleFailure = L("ErrManualElectricInputInvalid",
+                "Invalid manual electric parameters - Test Aborted");
+            return false;
+        }
+
+        var reading = value.ToReading();
+        _manualElectricReading = reading;
+        _supply.RecordMeterVoltage(reading.Voltage);
+        LogMessage?.Invoke(
+            $"[ManualInput] V={reading.Voltage:0.###} A={reading.Current:0.###} PF={value.PowerFactor:0.###} P={reading.Power:0.###} W");
+        RecordTestEvent("ManualInput", "ElectricParameters",
+            $"V={reading.Voltage:0.###}V I={reading.Current:0.###}A PF={value.PowerFactor:0.###} P={reading.Power:0.###}W",
+            success: true);
+
+        // 手动输入值立即反映到界面实时区（旧版 ReadDatas 也是在输入后更新显示）。
+        Publish(CurrentSnapshot with
+        {
+            LiveElectric = reading,
+            LiveElectricUpdatedAt = DateTimeOffset.Now,
+            IsLiveElectricAvailable = true
+        });
+        PublishLive(reading, DateTimeOffset.Now, true, CurrentSnapshot.ElapsedSeconds);
+        return true;
+    }
+
     private string SupplyFailureMessage(string? errorKey) => errorKey switch
     {
+        "ErrSupplyRelaySwitch" => L("ErrSupplyRelaySwitch", "Supply relay switch failed - Test Fail"),
         "ErrSupplyNotReady" => L("ErrSupplyNotReady", "Programmable power supply not ready - Test Fail"),
         "ErrSupplySetpoint" => L("ErrSupplySetpoint", "Power supply setpoint rejected - Test Fail"),
         "ErrSupplyOutputOn" => L("ErrSupplyOutputOn", "Power supply output on failed - Test Fail"),
@@ -124,10 +355,14 @@ public sealed partial class TestEngine
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(OutputShutdownTimeout);
             bool off = await _supply.TurnOffAsync(timeout.Token).ConfigureAwait(false);
-            if (!off)
-                LogMessage?.Invoke("[Supply] Failed to cut power after test (output not confirmed off)");
-            RecordTestEvent("Supply", "Stop", off ? "Output confirmed off" : "Output not confirmed off", success: off);
-            return off;
+            // 旧版口径：交流/直流供电继电器独立于程控电源，停机时必须一并断开并确认。
+            bool acRelayOff = await TrySetChannelAsync(_ioMap.AcSupply, false, timeout.Token);
+            bool dcRelayOff = await TrySetChannelAsync(_ioMap.DcSupply, false, timeout.Token);
+            bool allOff = off && acRelayOff && dcRelayOff;
+            if (!allOff)
+                LogMessage?.Invoke("[Supply] Failed to cut power after test (output or supply relay not confirmed off)");
+            RecordTestEvent("Supply", "Stop", allOff ? "Output confirmed off" : "Output not confirmed off", success: allOff);
+            return allOff;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

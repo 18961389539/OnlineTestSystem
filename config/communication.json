@@ -46,7 +46,7 @@
       "slaveAddress": 1,
       "protocol": "ModbusRtu"
     },
-    "PA63000": {
+    "HEC-1110": {
       "enabled": true,
       "port": "COM3",
       "baudRate": 9600,

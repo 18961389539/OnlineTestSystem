@@ -44,6 +44,12 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     [ObservableProperty] private bool _enablePowerSupply = true;
     [ObservableProperty] private bool _enableAcPowerSource = true;
 
+    // ── 全局电压设置（旧版 AirPerformanceTestSystem 口径）────────────────
+    [ObservableProperty] private double _testVoltage = 220;
+    [ObservableProperty] private double _voltageDifferenceLimitV = 5;
+    [ObservableProperty] private double _dcVoltageCompensation = 0;
+    [ObservableProperty] private int _dcVoltageDecimalPlaces = 3;
+
     /// <summary>环境处理策略下拉：0 = 严格，1 = 生产，2 = 工程；Mock 自动按模拟处理。</summary>
     [ObservableProperty] private int _environmentPolicyIndex = 1;
 
@@ -194,6 +200,10 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             EnableTempHumiSensor = runtime.EnableTempHumiSensor;
             EnablePowerSupply = runtime.EnablePowerSupply;
             EnableAcPowerSource = runtime.EnableAcPowerSource;
+            TestVoltage = runtime.TestVoltage;
+            VoltageDifferenceLimitV = runtime.VoltageDifferenceLimitV;
+            DcVoltageCompensation = runtime.DcVoltageCompensation;
+            DcVoltageDecimalPlaces = runtime.DcVoltageDecimalPlaces;
             EnvironmentPolicyIndex = runtime.EnvironmentProcessingPolicy switch
             {
                 EnvironmentPolicy.Strict => 0,
@@ -294,6 +304,12 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             return false;
         }
 
+        if (!ValidateVoltageSettings(out var voltageError))
+        {
+            ShowValidationNotice(voltageError);
+            return false;
+        }
+
         if (!ValidatePortSettings(out var portError))
         {
             ShowValidationNotice(portError);
@@ -371,6 +387,33 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         RightStart = IoRightStartChannel
     };
 
+    /// <summary>旧版全局电压口径校验：试验电压 > 0、阈值非负、直流补偿有限、小数位 0~6。</summary>
+    public bool ValidateVoltageSettings(out string error)
+    {
+        if (!double.IsFinite(TestVoltage) || TestVoltage <= 0)
+        {
+            error = Loc.T("ValTestVoltage", "Test voltage must be greater than 0 V.");
+            return false;
+        }
+        if (!double.IsFinite(VoltageDifferenceLimitV) || VoltageDifferenceLimitV < 0)
+        {
+            error = Loc.T("ValVoltageDifferenceLimit", "Voltage difference limit must not be negative.");
+            return false;
+        }
+        if (!double.IsFinite(DcVoltageCompensation))
+        {
+            error = Loc.T("ValDcVoltageCompensation", "DC voltage compensation must be a valid number.");
+            return false;
+        }
+        if (DcVoltageDecimalPlaces is < 0 or > 6)
+        {
+            error = Loc.T("ValDcVoltageDecimalPlaces", "DC decimal places must be between 0 and 6.");
+            return false;
+        }
+        error = string.Empty;
+        return true;
+    }
+
     private bool ValidateIoChannelMapping(out string error)
     {
         var map = BuildIoChannelMapping();
@@ -400,6 +443,10 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         settings.EnableTempHumiSensor = EnableTempHumiSensor;
         settings.EnablePowerSupply = EnablePowerSupply;
         settings.EnableAcPowerSource = EnableAcPowerSource;
+        settings.TestVoltage = TestVoltage;
+        settings.VoltageDifferenceLimitV = VoltageDifferenceLimitV;
+        settings.DcVoltageCompensation = DcVoltageCompensation;
+        settings.DcVoltageDecimalPlaces = DcVoltageDecimalPlaces;
         settings.EnvironmentProcessingPolicy = EnvironmentPolicyIndex switch
         {
             0 => EnvironmentPolicy.Strict,
@@ -483,7 +530,7 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             ("218A", DeviceKind.Pressure, Com218A, true),
             ("BDSWL", DeviceKind.TempHumi, ComDwsp, EnableTempHumiSensor),
             ("PSU", DeviceKind.PowerSupply, ComPowerSupply, EnablePowerSupply),
-            ("PA63000", DeviceKind.AcPowerSource, ComAcPowerSource, EnableAcPowerSource)
+            ("HEC-1110", DeviceKind.AcPowerSource, ComAcPowerSource, EnableAcPowerSource)
         };
 
         foreach (var (device, kind, value, required) in defs)
@@ -803,7 +850,7 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             $"ZWD415 {Mark(_hardware.Electric.IsConnected)}",
             $"BDSWL {Mark(_hardware.TempHumi.IsConnected, EnableTempHumiSensor)}",
             $"PSU {Mark(_hardware.PowerSupply.IsConnected, EnablePowerSupply)}",
-            $"PA63000 {Mark(_hardware.AcPowerSource.IsConnected, EnableAcPowerSource)}"
+            $"HEC-1110 {Mark(_hardware.AcPowerSource.IsConnected, EnableAcPowerSource)}"
         };
         string prefix = _hardware.UseMock ? Loc.T("MockStatusPrefix", "Mock: ") : string.Empty;
         ConnectionSummary = prefix + string.Join("   ", parts);

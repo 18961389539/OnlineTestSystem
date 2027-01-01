@@ -33,17 +33,20 @@ public sealed class EfficiencyTestStep : ITestStep
                 cancellationToken))
             return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrPowerOff", "Power Off - Test Fail"));
 
+        double holeSizeMm = TestSteps.HoleSize(model, StepId);
+        double holeFactor = CalibrationMath.ResolveHoleFactor(calibration, holeSizeMm);
         var samples = await context.CollectSamplesAsync(
-            3, calibration.KShutH, applyShutH: false, cancellationToken);
+            3, holeFactor, applyShutH: true, cancellationToken);
         if (samples == null)
             return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrSample", "Sample Error - Test Fail"));
 
         var avgElec = samples.Value.AvgElectric;
         var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, model.LegacyDivideMaxHBy3);
-        var res = AirParaCalculator.ComputeIec(new IecComputeInput(
-            TestSteps.HoleSize(model, StepId), avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
-            model.RotateVol, context.Environment.Temperature, context.Environment.Humidity,
-            context.Environment.AtmosphericPressure));
+        // 旧版口径：TestVolt 取本孔最后一拍原始瞬时电压，额定电压取全局试验电压。
+        var res = AirParaCalculator.Compute(new IecComputeInput(
+            holeSizeMm, samples.Value.LastVoltage, avgElec.Current, avgElec.Power, avgH,
+            context.TestVoltage, context.Environment.Temperature, context.Environment.Humidity,
+            context.Environment.AtmosphericPressure), model.Standard);
 
         double p2 = CalibrationMath.ApplyInletPower(calibration, res.TestP2);
         // 效率分子必须用未乘 KP2 的原始 TestP2（对应 VB6 ComputeEta 读 g_AirPara.TestP2）
@@ -54,12 +57,13 @@ public sealed class EfficiencyTestStep : ITestStep
         // 效率档风量按配方单位（L/s / m³/min / CFM）换算；KOpenQ 是全开风量专属系数，不作用于效率档。
         // 真空度按标准单位（国标/欧标 kPa，美标 inH₂O）换算后记录与判定。
         double flow = Math.Round(FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, model.FlowUnit), 2);
-        double vacuum = Math.Round(FlowUnitConverter.VacuumFromKpa(avgH, model.VacuumUnit), 2);
+        // 老程序落库的真空度是密度/电压修正后的 CorrectH（美标为 inH₂O），不是原始压力。
+        double vacuum = CalibrationMath.ApplyVacuum(res.CorrectH, model.VacuumUnit);
 
         // 美标 ASTM F558 空气瓦特 = CFM × inH₂O ÷ 8.5，取各效率档最大值
         double airWatts = FlowUnitConverter.AirWatts(
             FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, FlowUnit.Cfm),
-            FlowUnitConverter.VacuumFromKpa(avgH, PressureUnit.InH2O));
+            FlowUnitConverter.VacuumFromKpa(res.CorrectH, PressureUnit.InH2O));
         context.ExportAirWatts = Math.Max(context.ExportAirWatts, airWatts);
 
         AssignEfficiencyRecord(record, StepId, p2, eta, power, current, flow, vacuum);

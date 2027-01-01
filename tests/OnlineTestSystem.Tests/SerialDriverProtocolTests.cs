@@ -124,8 +124,24 @@ public class SerialDriverProtocolTests
         Assert.Equal(220.5, reading.Value.Voltage, 2);
         Assert.Equal(3.45, reading.Value.Current, 2);
         Assert.Equal(690.2, reading.Value.Power, 2);
-        // 第 4 个字段是频率（驱动里 Round 到整数，与功率因数的两位小数对不上）
+        // 第 4 个字段是 0x1008 频率（保留两位小数），不是 0x1006 功率因数
         Assert.Equal(50.0, reading.Value.Frequency, 2);
+    }
+
+    [Fact]
+    public async Task Zwd415_ParsesFrequencyFromReg0x1008_NotPowerFactorAndKeepsHundredths()
+    {
+        var channel = new FakeSerialChannel().EnqueueBytes(
+            BuildZwd415Frame(voltage: 220.5f, current: 3.45f, power: 690.2f, frequency: 50.03f,
+                powerFactor: 0.98f));
+
+        await using var meter = new Zwd415ElectricMeter(channel);
+
+        var reading = await meter.ReadAsync();
+
+        Assert.NotNull(reading);
+        Assert.Equal(50.03, reading.Value.Frequency, 2);
+        Assert.NotEqual(0.98, reading.Value.Frequency, 2);
     }
 
     [Fact]
@@ -268,14 +284,14 @@ public class SerialDriverProtocolTests
     }
 
     private static byte[] BuildZwd415Frame(
-        float voltage, float current, float power, float frequency, byte address = 0x02)
+        float voltage, float current, float power, float frequency, byte address = 0x02, float powerFactor = 0f)
     {
         var data = new List<byte>();
-        data.AddRange(BigEndianFloat(voltage));
-        data.AddRange(BigEndianFloat(current));
-        data.AddRange(BigEndianFloat(power));
-        data.AddRange(new byte[4]); // 第 16~19 字节之前的两个寄存器未用
-        data.AddRange(BigEndianFloat(frequency));
+        data.AddRange(BigEndianFloat(voltage));     // 0x1000 电压
+        data.AddRange(BigEndianFloat(current));     // 0x1002 电流
+        data.AddRange(BigEndianFloat(power));       // 0x1004 有功功率
+        data.AddRange(BigEndianFloat(powerFactor)); // 0x1006 功率因数
+        data.AddRange(BigEndianFloat(frequency));   // 0x1008 频率
 
         var payload = new List<byte> { address, 0x03, (byte)data.Count };
         payload.AddRange(data);

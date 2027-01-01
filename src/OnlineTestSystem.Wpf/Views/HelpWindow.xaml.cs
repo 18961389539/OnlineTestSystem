@@ -2,15 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Services;
+using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.Shortcuts;
+using OnlineTestSystem.Wpf.ViewModels;
 
 namespace OnlineTestSystem.Wpf.Views;
 
@@ -40,15 +41,6 @@ public partial class HelpWindow : Window
         ("HelpTroubleTitle", "HelpTroubleBody"),
         ("HelpChecklistTitle", "HelpChecklistBody"),
         ("HelpChangelogTitle", "HelpChangelogBody")
-    };
-
-    private static readonly Regex SectionSplit = new(@"(?=【\d】)", RegexOptions.Compiled);
-
-    /// <summary>手册正文的 6 个固定章节标题；用于从单行资源文本中拆出短标题与正文。</summary>
-    private static readonly string[] SectionTitleKeys =
-    {
-        "HelpSecPurpose", "HelpSecFields", "HelpSecSteps",
-        "HelpSecLimits", "HelpSecTrouble", "HelpSecFaq"
     };
 
     private static readonly string[] AreaKeys =
@@ -146,6 +138,32 @@ public partial class HelpWindow : Window
         _instance.Show();
     }
 
+    public static void ShowOrActivate(Window? owner, WorkbenchPage page)
+        => ShowOrActivate(owner, GetManualPageIndex(page));
+
+    /// <summary>
+    /// 工作台页面 → 手册页索引。手册页顺序与 <see cref="WorkbenchPage"/> 枚举顺序不同
+    /// （手册没有单独的“设备调试”页，它与“校准与设备调试”共用第 3 页），
+    /// 禁止把枚举值直接强转成索引。
+    /// </summary>
+    public static int GetManualPageIndex(WorkbenchPage page) => page switch
+    {
+        WorkbenchPage.TestBench => 0,
+        WorkbenchPage.History => 1,
+        WorkbenchPage.ModelSettings => 2,
+        WorkbenchPage.Calibration => 3,
+        WorkbenchPage.DeviceDebug => 3,
+        WorkbenchPage.SystemSettings => 4,
+        WorkbenchPage.DeviceOps => 5,
+        WorkbenchPage.Quality => 6,
+        WorkbenchPage.DatabaseMaintenance => 7,
+        _ => 0
+    };
+
+    internal static string GetManualBodyKey(WorkbenchPage page) => PageBodyKeys[GetManualPageIndex(page)];
+
+    internal static string GetManualTitleKey(WorkbenchPage page) => PageTitleKeys[GetManualPageIndex(page)];
+
     public HelpWindow(int pageIndex = 0)
     {
         InitializeComponent();
@@ -232,44 +250,19 @@ public partial class HelpWindow : Window
                 IsExpanded = true
             };
 
+            // 页面正文与“本页说明”共用同一份 Help*Body 资源，统一由 GuideContentParser 解析。
             var text = Loc.T(PageBodyKeys[pageIndex], string.Empty);
-            var parts = SectionSplit.Split(text)
-                .Where(p => !string.IsNullOrWhiteSpace(p))
-                .ToArray();
-
-            if (parts.Length == 0)
+            var sections = GuideContentParser.ParseSections(text);
+            for (int sectionIndex = 0; sectionIndex < sections.Count; sectionIndex++)
             {
-                parts = new[] { text };
-            }
-
-            for (int sectionIndex = 0; sectionIndex < parts.Length; sectionIndex++)
-            {
-                var part = parts[sectionIndex].Trim();
-                string heading;
-                string bodyText;
-
-                // 资源中的换行会被 XAML 归一化为空格，因此优先按本地化章节标题拆分。
-                string expected = sectionIndex < SectionTitleKeys.Length
-                    ? $"【{sectionIndex + 1}】{Loc.T(SectionTitleKeys[sectionIndex], string.Empty)}"
-                    : string.Empty;
-                if (expected.Length > 3 && part.StartsWith(expected, StringComparison.Ordinal))
-                {
-                    heading = expected;
-                    bodyText = part[expected.Length..].Trim();
-                }
-                else
-                {
-                    int newline = part.IndexOf('\n');
-                    heading = newline >= 0 ? part[..newline].Trim() : part;
-                    bodyText = newline >= 0 ? part[(newline + 1)..].Trim() : string.Empty;
-                }
-
+                var section = sections[sectionIndex];
                 var sectionPanel = new StackPanel();
-                sectionPanel.Children.Add(MakeText(heading, "FontSize.Body", "Brush.TextPrimary",
+                sectionPanel.Children.Add(MakeText(section.Heading, "FontSize.Body", "Brush.TextPrimary",
                     FontWeights.SemiBold, new Thickness(0, 14, 0, 4)));
-                if (bodyText.Length > 0)
+                foreach (var block in section.Blocks)
                 {
-                    sectionPanel.Children.Add(MakeText(bodyText, "FontSize.Body", "Brush.TextSecondary",
+                    string blockText = block.Kind == GuideBlockKind.Bullet ? "• " + block.Text : block.Text;
+                    sectionPanel.Children.Add(MakeText(blockText, "FontSize.Body", "Brush.TextSecondary",
                         FontWeights.Normal, new Thickness(0, 0, 0, 2), 23));
                 }
 
@@ -277,12 +270,12 @@ public partial class HelpWindow : Window
 
                 var sectionNode = new TreeViewItem
                 {
-                    Header = MakeText(heading, "FontSize.Caption", "Brush.TextSecondary",
+                    Header = MakeText(section.Heading, "FontSize.Caption", "Brush.TextSecondary",
                         FontWeights.Normal, new Thickness(2, 3, 2, 3)),
                     Tag = null
                 };
 
-                var sectionRef = new SectionRef(pageIndex, sectionIndex, part, sectionPanel, sectionNode);
+                var sectionRef = new SectionRef(pageIndex, sectionIndex, section.SearchText, sectionPanel, sectionNode);
                 sectionNode.Tag = sectionRef;
                 _sections.Add(sectionRef);
                 pageNode.Items.Add(sectionNode);
@@ -300,8 +293,22 @@ public partial class HelpWindow : Window
                 FontWeights.Bold, new Thickness(0, 0, 0, 10)));
 
             var text = Loc.T(bodyKey, string.Empty);
-            panel.Children.Add(MakeText(text, "FontSize.Body", "Brush.TextSecondary",
-                FontWeights.Normal, new Thickness(0, 0, 0, 2), 23));
+            var sections = GuideContentParser.ParseSections(text);
+            for (int sectionIndex = 0; sectionIndex < sections.Count; sectionIndex++)
+            {
+                var section = sections[sectionIndex];
+                if (section.Heading.Length > 0)
+                {
+                    panel.Children.Add(MakeText(section.Heading, "FontSize.Body", "Brush.TextPrimary",
+                        FontWeights.SemiBold, new Thickness(0, sectionIndex == 0 ? 0 : 12, 0, 4)));
+                }
+                foreach (var block in section.Blocks)
+                {
+                    string blockText = block.Kind == GuideBlockKind.Bullet ? "• " + block.Text : block.Text;
+                    panel.Children.Add(MakeText(blockText, "FontSize.Body", "Brush.TextSecondary",
+                        FontWeights.Normal, new Thickness(0, 0, 0, 2), 23));
+                }
+            }
 
             int extraPageIndex = ManualPanels.Children.Count;
             var node = new TreeViewItem
@@ -313,7 +320,7 @@ public partial class HelpWindow : Window
 
             ManualPanels.Children.Add(panel);
             TocTree.Items.Add(node);
-            _extraNodes.Add((node, text, extraPageIndex));
+            _extraNodes.Add((node, GuideContentParser.ToSearchText(text), extraPageIndex));
         }
 
         _rebuilding = false;
@@ -534,12 +541,13 @@ public partial class HelpWindow : Window
             {
                 sections.Add(new ManualPdfSection(
                     Loc.T(titleKey, titleKey),
-                    Loc.T(bodyKey, string.Empty)));
+                    GuideContentParser.ToPlainText(Loc.T(bodyKey, string.Empty))));
             }
 
             for (int i = 0; i < PageBodyKeys.Length; i++)
             {
-                string body = $"{Loc.T(AreaKeys[i], string.Empty)}\n\n{Loc.T(PageBodyKeys[i], string.Empty)}";
+                string body = $"{Loc.T(AreaKeys[i], string.Empty)}\n\n" +
+                              GuideContentParser.ToPlainText(Loc.T(PageBodyKeys[i], string.Empty));
                 sections.Add(new ManualPdfSection(Loc.T(PageTitleKeys[i], PageTitleKeys[i]), body));
             }
 

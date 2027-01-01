@@ -154,8 +154,10 @@ public sealed partial class Pa63000AcPowerSource : IAcPowerSource, IPa63000Commu
         var request = BuildFrame(DeviceId, CommandWrite, opcode, data);
         var resp = await _channel.SendAndReceiveBytesAsync(request, 8, 20, 400, ct);
 
-        // 手册：写响应为原样回显，逐字节一致才算成功
-        return resp != null && resp.Length >= 8 && resp.AsSpan(0, 8).SequenceEqual(request);
+        // 写响应只保证设备号/命令码/操作码/校验码一致，数据域是操作后的回传值：
+        // 输出 ON 请求数据为 0，成功响应回传输出状态 1（01 57 35 01 00 00 00 8E）；
+        // 清故障请求 00 01 00 00，成功响应回传清除后的状态。逐字节回显会误判为失败。
+        return TryParseResponse(resp, DeviceId, CommandWrite, opcode, out _);
     }
 
     /// <summary>构造 8 字节帧（手册示例：01 57 33 B0 04 00 00 3F）。</summary>

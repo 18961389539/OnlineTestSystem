@@ -16,30 +16,6 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 /// </summary>
 public partial class ModelSettingsViewModel
 {
-    private void PopulateCalibrationOptions()
-    {
-        CalibrationOptions.Add(new CalibrationOption(AutoCalibrationKey, Loc.T("CalibAuto", "Auto (by measured voltage)")));
-        CalibrationOptions.Add(new CalibrationOption("Amend3a", "Amend3a (>150 V)"));
-        CalibrationOptions.Add(new CalibrationOption("Amend3b", "Amend3b (≤150 V)"));
-    }
-
-    /// <summary>
-    /// 语言切换后重算下拉文案。ComboBox 用 Label 显示，文本在构造时就固化了，
-    /// 不重建的话切到德文后下拉还是旧语言（要重开页面才更新）。
-    /// 重建会短暂清空 ItemsSource，因此要恢复选中项，并且不能把它记成用户改动。
-    /// </summary>
-    public void RefreshCalibrationOptionLabels()
-    {
-        string selected = CalibrationProfileKey;
-        bool wasDirty = IsDirty;
-
-        CalibrationOptions.Clear();
-        PopulateCalibrationOptions();
-
-        CalibrationProfileKey = selected;
-        SetDirty(wasDirty);
-    }
-
     private async Task<bool> PersistRecipeAsync()
     {
         var model = BuildModelFromFields();

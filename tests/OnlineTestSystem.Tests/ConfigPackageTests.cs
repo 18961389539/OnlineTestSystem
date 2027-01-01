@@ -64,8 +64,10 @@ public class ConfigPackageTests : IDisposable
             var b2 = await db.VacuumSettings.FirstAsync(x => x.ModelName == "C3003-B2");
             db.VacuumSettings.Remove(b2);
 
-            var cal = await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == "Amend3a");
+            var cal = await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == CalibrationProfile.BoxBProfileKey);
             cal.KP2 = 9.9;
+            var calA = await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == CalibrationProfile.BoxAProfileKey);
+            calA.KP2 = 9.8;
 
             var runtime = await db.RuntimeSettings.FirstAsync();
             runtime.Com4I4D = "COM9";
@@ -90,8 +92,10 @@ public class ConfigPackageTests : IDisposable
             Assert.Equal(100, b3.QHi);
             Assert.NotNull(await db.VacuumSettings.FirstOrDefaultAsync(x => x.ModelName == "C3003-B2"));
 
-            var cal = await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == "Amend3a");
-            Assert.Equal(1.06, cal.KP2, 3);
+            var calB = await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == CalibrationProfile.BoxBProfileKey);
+            Assert.Equal(1.0, calB.KP2, 3);
+            var calA = await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == CalibrationProfile.BoxAProfileKey);
+            Assert.Equal(1.0, calA.KP2, 3);
 
             var runtime = await db.RuntimeSettings.FirstAsync();
             Assert.Equal("COM1", runtime.Com4I4D);
@@ -135,7 +139,7 @@ public class ConfigPackageTests : IDisposable
 
         await using (var db = _factory.CreateDbContext())
         {
-            var cal = await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == "Amend3a");
+            var cal = await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == CalibrationProfile.BoxBProfileKey);
             cal.KP2 = 2.5;
             // 用「未迁移」的工位级字段做探针：标签尺寸/测试项开关已是配方字段，
             // 用它们验证不了 Models 范围内的导入行为。
@@ -150,7 +154,7 @@ public class ConfigPackageTests : IDisposable
 
         await using (var db = _factory.CreateDbContext())
         {
-            Assert.Equal(2.5, (await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == "Amend3a")).KP2, 3);
+            Assert.Equal(2.5, (await db.CalibrationProfiles.FirstAsync(x => x.ProfileKey == CalibrationProfile.BoxBProfileKey)).KP2, 3);
             var runtime = await db.RuntimeSettings.FirstAsync();
             // 只导入 Models：工位级探针必须保持现场改过的值，而不是被包里的旧值覆盖
             Assert.Equal("COM9", runtime.Com4I4D);
@@ -201,7 +205,9 @@ public class ConfigPackageTests : IDisposable
         var badPackage = new ConfigPackage
         {
             Models = new List<VacuumModelSetting> { badModel },
-            Calibrations = new List<CalibrationProfile>()
+            Calibrations = new List<CalibrationProfile>(),
+            // 旧版口径：试验电压在全局设置里校验，模型级 RotateVol 不再作为导入拦截条件。
+            Settings = new ConfigSettings { TestVoltage = 0 }
         };
         var issues = ConfigPackageService.Validate(badPackage);
         Assert.Contains(issues, x => x.Code == "CfgErrModelLimits");

@@ -285,6 +285,21 @@ public partial class ModelSettingsViewModel : ObservableObject
         BuildStepMatrix();
     }
 
+    // ── 测试箱型（旧程序口径）：IEC62885-2（B 箱）/ ASTM F558（A 箱）──────────
+    /// <summary>箱型下拉索引：0 = IEC62885-2（B 箱 / BoxB），1 = ASTM F558（A 箱 / BoxA）。</summary>
+    [ObservableProperty] private int _boxTypeIndex;
+
+    public TestBox SelectedTestBox => (TestBox)Math.Clamp(BoxTypeIndex, 0, 1);
+
+    partial void OnBoxTypeIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(SelectedTestBox));
+        if (_isLoading || _applyingModel) return;
+        // 旧程序按箱型切换标准口径：A 箱 = ASTM F558（CFM / inH2O / 60 Hz），B 箱 = IEC62885-2（L/s / kPa / 50 Hz）。
+        // 用户之后仍可手动调整适用标准；载入/应用配方时保持已保存组合不被覆盖。
+        StandardIndex = SelectedTestBox == TestBox.A ? (int)TestStandard.US : (int)TestStandard.EU;
+    }
+
     // ── 适用标准 / 试验电源参数（v3.5）────────────────────────────────
     /// <summary>适用标准下拉索引：0 = 国标 CN，1 = 欧标 EU，2 = 美标 US。</summary>
     [ObservableProperty] private int _standardIndex;
@@ -323,10 +338,17 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private double _ratedFrequencyHz = 50;
     [ObservableProperty] private double _voltageTolerancePct = 1.0;
 
+    /// <summary>配方限流（A）；默认取当前生效供电类型的设备最大电流（交流 30 A / 直流 20 A）。</summary>
+    [ObservableProperty] private double _currentLimitA = SupplyTypeRules.AcCurrentLimitA;
+
+    private PowerSupplyType _lastEffectiveSupplyType = PowerSupplyType.Ac;
+
+    /// <summary>按当前表单字段解析生效供电类型（电池产品恒为直流）。</summary>
+    private PowerSupplyType EffectiveSupplyTypeFromFields => SupplyTypeRules.EffectiveSupplyType(
+        IsBatteryProduct, PowerSupplyTypeIndex == 1 ? PowerSupplyType.Dc : PowerSupplyType.Ac);
+
     /// <summary>生效供电类型是否为交流（电池产品恒为直流）：决定频率字段是否显示。</summary>
-    public bool IsAcSupply => SupplyTypeRules.EffectiveSupplyType(
-        IsBatteryProduct,
-        PowerSupplyTypeIndex == 1 ? PowerSupplyType.Dc : PowerSupplyType.Ac) == PowerSupplyType.Ac;
+    public bool IsAcSupply => EffectiveSupplyTypeFromFields == PowerSupplyType.Ac;
 
     // ── 环境数据要求（v3.7）────────────────────────────────────────────
     /// <summary>环境要求下拉索引：0 = 允许默认值，1 = 必须实测，2 = 必须实测且在范围内。</summary>
@@ -363,13 +385,31 @@ public partial class ModelSettingsViewModel : ObservableObject
         if (_isLoading || _applyingModel) return;
         // 电池产品按直流/满电口径测试：勾选后供电类型切到直流
         if (value) PowerSupplyTypeIndex = 1;
+        SyncCurrentLimitDefaultOnSupplyTypeChange();
         RefreshSupplyPlanDisplay();
     }
 
     partial void OnPowerSupplyTypeIndexChanged(int value)
     {
         if (_isLoading || _applyingModel) return;
+        SyncCurrentLimitDefaultOnSupplyTypeChange();
         RefreshSupplyPlanDisplay();
+    }
+
+    /// <summary>
+    /// 切换交直流时，若限流仍是上一路设备的默认最大值（或空值），自动跟随新设备最大值；
+    /// 用户手工改过的限流保持不变（若超过新设备最大值由校验提示）。
+    /// </summary>
+    private void SyncCurrentLimitDefaultOnSupplyTypeChange()
+    {
+        var effective = EffectiveSupplyTypeFromFields;
+        if (effective == _lastEffectiveSupplyType) return;
+
+        double oldMax = SupplyTypeRules.DefaultCurrentLimitA(_lastEffectiveSupplyType);
+        double newMax = SupplyTypeRules.DefaultCurrentLimitA(effective);
+        if (!double.IsFinite(CurrentLimitA) || CurrentLimitA <= 0 || Math.Abs(CurrentLimitA - oldMax) < 1e-9)
+            CurrentLimitA = newMax;
+        _lastEffectiveSupplyType = effective;
     }
 
     /// <summary>
@@ -388,7 +428,7 @@ public partial class ModelSettingsViewModel : ObservableObject
     {
         var model = BuildModelFromFields();
         var availability = HardwareAvailability.RecipeOnly with { Mode = _benchMode };
-        return SupplyPlanResolver.Default.ResolveSupplyPlan(model, availability);
+        return SupplyPlanResolver.Default.ResolveSupplyPlan(model, availability, _runtimeTestVoltage);
     }
 
     /// <summary>刷新供电方案显示。</summary>
@@ -398,7 +438,7 @@ public partial class ModelSettingsViewModel : ObservableObject
 
         string device = plan.Device switch
         {
-            SupplyDeviceKind.AcPowerSource => Loc.T("SupplyPlanDeviceAc", "PA63000 (AC)"),
+            SupplyDeviceKind.AcPowerSource => Loc.T("SupplyPlanDeviceAc", "HEC-1110 (AC)"),
             SupplyDeviceKind.DcPowerSupply => Loc.T("SupplyPlanDeviceDc", "PSU (DC)"),
             _ => Loc.T("SupplyPlanRelay", "Relay direct supply")
         };
@@ -453,17 +493,7 @@ public partial class ModelSettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsAcSupply))]
     private int _powerSupplyTypeIndex;
 
-    /// <summary>
-    /// 标定档绑定的界面值。"Auto" = 按实测电压自动选档（&gt;150V → Amend3a，≤150V → Amend3b），
-    /// 与升级前行为一致；指定档名则本机型固定使用该套系数。
-    /// 落库时空串表示 Auto —— 与 <see cref="VacuumModelSetting.CalibrationProfileKey"/> 的语义一致。
-    /// </summary>
-    [ObservableProperty] private string _calibrationProfileKey = AutoCalibrationKey;
-
-    /// <summary>下拉里的 "Auto" 哨兵值；空串在 ComboBox 里会表现为「未选中」，故界面上不直接用空串。</summary>
-    public const string AutoCalibrationKey = "Auto";
-
-    public ObservableCollection<CalibrationOption> CalibrationOptions { get; } = new();
+    // 旧版电压口径：标定系数统一为一套，不再提供每机型的 Amend3a/Amend3b 选档下拉。
 
     /// <summary>
     /// 分步限值表：一行一个测试步骤，六组上下限随行独立（v3）。
@@ -520,8 +550,6 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     partial void OnShowPlanPreviewChanged(bool value) => OnPropertyChanged(nameof(PlanToggleText));
 
-    public sealed record CalibrationOption(string Key, string Label);
-
     [ObservableProperty] private bool _legacyDivideMaxHBy3 = true;
 
     // 报告与标签（随配方保存）
@@ -540,6 +568,12 @@ public partial class ModelSettingsViewModel : ObservableObject
     /// 配方页、主界面、测试引擎必须用同一个模式，否则同一个配置在三处会显示不同的供电方案。
     /// </summary>
     private SupplyMode _benchMode = SupplyMode.Programmable;
+
+    /// <summary>运行设置里的全局试验电压（旧版 RATEVOLTAGE）；配方页只读展示，实际试验用它。</summary>
+    private double _runtimeTestVoltage = 220;
+
+    /// <summary>配方页只读展示的全局试验电压（在系统设置 → 电压设置里修改）。</summary>
+    [ObservableProperty] private double _globalTestVoltage = 220;
 
     public bool IsDirty { get; private set; }
 
@@ -564,7 +598,6 @@ public partial class ModelSettingsViewModel : ObservableObject
             NotifyListCounts();
         };
 
-        PopulateCalibrationOptions();
         PopulateRecipeListOptions();
         PopulateRecipeTemplates();
         BuildStepRows();
@@ -576,13 +609,11 @@ public partial class ModelSettingsViewModel : ObservableObject
             if (!MatchesRecipeListFilter(m)) return false;
             if (string.IsNullOrWhiteSpace(ModelFilter)) return true;
 
-            // 现场定位配方时记得住的信息不止名称：产线号、额定电压、标定档都可能是线索。
+            // 现场定位配方时记得住的信息不止名称：产线号与历史电压字段也可能是线索。
             // 条码是布尔开关，不参与文本匹配，由筛选下拉单独处理。
             return m.ModelName.Contains(ModelFilter, StringComparison.OrdinalIgnoreCase)
                 || m.LineNum.ToString().Contains(ModelFilter, StringComparison.OrdinalIgnoreCase)
                 || m.RotateVol.ToString("0.##", System.Globalization.CultureInfo.CurrentCulture)
-                    .Contains(ModelFilter, StringComparison.OrdinalIgnoreCase)
-                || (m.CalibrationProfileKey ?? string.Empty)
                     .Contains(ModelFilter, StringComparison.OrdinalIgnoreCase);
         };
         InitializeRecipeList();
@@ -664,6 +695,8 @@ public partial class ModelSettingsViewModel : ObservableObject
             var active = await _repo.GetActiveModelAsync();
             var runtime = await _repo.GetRuntimeSettingsAsync();
             ActiveModelName = runtime.ActiveModelName;
+            _runtimeTestVoltage = runtime.TestVoltage;
+            GlobalTestVoltage = runtime.TestVoltage;
             _ioMap = IoChannelMapping.FromJson(runtime.IoChannelMapJson);
             // 工位供电模式先落定，再填表：填表会刷新供电方案显示。
             _benchMode = SupplyPlanResolver.BenchModeOf(runtime);
@@ -728,6 +761,9 @@ public partial class ModelSettingsViewModel : ObservableObject
         FlowUnit = m.FlowUnit;
         ShowFlowUnitConversionHint = false;
 
+        // 测试箱型（旧程序口径）：空串/历史 Amend 键按标准与旧档映射回 B/A 箱
+        BoxTypeIndex = TestBoxes.ResolveBox(m) == TestBox.A ? 1 : 0;
+
         // 适用标准与试验电源参数（v3.5）
         StandardIndex = (int)m.Standard;
         RatedFrequencyHz = NormalizeFrequency(
@@ -767,6 +803,11 @@ public partial class ModelSettingsViewModel : ObservableObject
         // 否则配方页说「直流、无冲突」，主界面/引擎/报告说「直流、有冲突」，同一个配方两种说法。
         // 实际会用哪一路由供电方案解析服务给出（配方页下方直接显示 PSU/PA63000）。
         PowerSupplyTypeIndex = m.PowerSupplyType == PowerSupplyType.Dc ? 1 : 0;
+        // 旧配方/未配置限流（0）默认按生效供电类型的设备最大电流展示。
+        CurrentLimitA = double.IsFinite(m.CurrentLimitA) && m.CurrentLimitA > 0
+            ? m.CurrentLimitA
+            : SupplyTypeRules.DefaultCurrentLimitA(m.EffectivePowerSupplyType);
+        _lastEffectiveSupplyType = m.EffectivePowerSupplyType;
         UseBarcode = m.UseBarcode;
         PowerOffResetCurrentA = double.IsFinite(m.PowerOffResetCurrentA) && m.PowerOffResetCurrentA > 0
             ? m.PowerOffResetCurrentA : 0.05;
@@ -777,9 +818,6 @@ public partial class ModelSettingsViewModel : ObservableObject
         LabelWidthMm = m.LabelWidthMm > 0 ? m.LabelWidthMm : 60;
         LabelHeightMm = m.LabelHeightMm > 0 ? m.LabelHeightMm : 40;
         AutoPrintLabel = m.AutoPrintLabel;
-        CalibrationProfileKey = string.IsNullOrWhiteSpace(m.CalibrationProfileKey)
-            ? AutoCalibrationKey
-            : m.CalibrationProfileKey;
 
         LoadStepRows(m);
 
@@ -835,6 +873,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         Standard = Standard,
         RatedFrequencyHz = RatedFrequencyHz,
         VoltageTolerancePct = VoltageTolerancePct,
+        CurrentLimitA = CurrentLimitA,
         DeclaredInputPowerW = DeclaredInputPowerW,
         DeclaredSuctionPowerW = DeclaredSuctionPowerW,
         DeclaredEfficiencyPct = DeclaredEfficiencyPct,
@@ -867,20 +906,14 @@ public partial class ModelSettingsViewModel : ObservableObject
         LabelWidthMm = LabelWidthMm,
         LabelHeightMm = LabelHeightMm,
         AutoPrintLabel = AutoPrintLabel,
-        CalibrationProfileKey = ToStoredCalibrationKey(CalibrationProfileKey),
+        // 配方选择的测试箱型标定档：BoxB = IEC62885-2（B 箱）/ BoxA = ASTM F558（A 箱）。
+        CalibrationProfileKey = TestBoxes.ProfileKey(SelectedTestBox),
         AddTime = DateTime.Now,
         // v3：六组限值随步骤独立，界面上的分步表就是唯一真源
         StepLimits = StepRows.Select(r => r.ToLimit()).ToList(),
         // v3.4：步骤执行顺序（与默认一致时存空串）
         StepOrder = BuildStepOrder()
     };
-
-    /// <summary>界面值 → 落库值：Auto/空 都归为空串（引擎按实测电压自动选档）。</summary>
-    private static string ToStoredCalibrationKey(string? uiValue)
-        => string.IsNullOrWhiteSpace(uiValue)
-           || string.Equals(uiValue, AutoCalibrationKey, StringComparison.OrdinalIgnoreCase)
-            ? string.Empty
-            : uiValue.Trim();
 
     public bool ValidateModelFields(out string error)
     {
@@ -905,7 +938,6 @@ public partial class ModelSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(PostSaveActivateHintText));
         OnPropertyChanged(nameof(StepGridHintText));
         OnPropertyChanged(nameof(StepToolsToggleText));
-        RefreshCalibrationOptionLabels();
         PopulateRecipeListOptions();
         PopulateRecipeTemplates();
         RefreshStepRowLabels();

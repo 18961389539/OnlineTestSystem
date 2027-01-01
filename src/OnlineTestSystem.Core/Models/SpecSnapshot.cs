@@ -18,8 +18,11 @@ public sealed class SpecSnapshot
 
     public string ModelName { get; set; } = string.Empty;
 
-    /// <summary>使用的标定档："Amend3a" / "Amend3b"。</summary>
+    /// <summary>使用的标定档：BoxB（IEC62885-2 B 箱）/ BoxA（ASTM F558 A 箱）；历史记录可能为 Amend3a/Amend3b/Default。</summary>
     public string CalibrationProfile { get; set; } = string.Empty;
+
+    /// <summary>测试箱型代码："B"（IEC62885-2 B 箱）或 "A"（ASTM F558 A 箱）；历史快照为空。</summary>
+    public string TestBox { get; set; } = string.Empty;
 
     /// <summary>
     /// 标定档选择依据（选择原因、参考电压、稳定后实测电压、版本指纹）。
@@ -234,7 +237,8 @@ public sealed class SpecSnapshot
         VacuumModelSetting model,
         CalibrationProfile calibration,
         string environmentSource = "",
-        CalibrationSelection? calibrationSelection = null)
+        CalibrationSelection? calibrationSelection = null,
+        double? testVoltageOverride = null)
     {
         var quality = string.IsNullOrWhiteSpace(environmentSource)
             ? string.Empty
@@ -248,7 +252,7 @@ public sealed class SpecSnapshot
                             ? nameof(EnvironmentDataQuality.Invalid)
                             : nameof(EnvironmentDataQuality.Measured);
 
-        var snapshot = From(model, calibration, new EnvironmentReading(0, 0, 0, environmentSource), calibrationSelection);
+        var snapshot = From(model, calibration, new EnvironmentReading(0, 0, 0, environmentSource), calibrationSelection, testVoltageOverride);
         snapshot.EnvironmentQuality = quality;
         return snapshot;
     }
@@ -257,7 +261,8 @@ public sealed class SpecSnapshot
         VacuumModelSetting model,
         CalibrationProfile calibration,
         EnvironmentReading environment,
-        CalibrationSelection? calibrationSelection = null)
+        CalibrationSelection? calibrationSelection = null,
+        double? testVoltageOverride = null)
     {
         var steps = new List<string>(5);
         if (model.EnableOpenTest) steps.Add("Open");
@@ -270,6 +275,7 @@ public sealed class SpecSnapshot
         {
             ModelName = model.ModelName,
             CalibrationProfile = calibrationSelection?.ProfileKey ?? calibration.ProfileKey,
+            TestBox = TestBoxes.Code(TestBoxes.ResolveBox(model)),
             CalibrationSelection = calibrationSelection,
             Steps = string.Join(',', steps),
             // 只冻结「启用步骤」的执行顺序：没跑的步骤位置没有意义，写进来反而会让
@@ -347,9 +353,15 @@ public sealed class SpecSnapshot
                 ? model.DeclaredVerificationTolerancePct
                 : null,
             IsBatteryProduct = model.IsBatteryProduct,
-            RatedVoltageMin = model.HasRatedVoltageRange ? model.RatedVoltageMin : null,
-            RatedVoltageMax = model.HasRatedVoltageRange ? model.RatedVoltageMax : null,
-            TestVoltage = model.EffectiveTestVoltage,
+            // 旧版口径：试验电压是全局单值（RATEVOLTAGE），不再使用配方额定电压范围；
+            // 只有未传入全局电压的演示/兼容路径才继续读配方字段。
+            RatedVoltageMin = testVoltageOverride.HasValue
+                ? null
+                : (model.HasRatedVoltageRange ? model.RatedVoltageMin : null),
+            RatedVoltageMax = testVoltageOverride.HasValue
+                ? null
+                : (model.HasRatedVoltageRange ? model.RatedVoltageMax : null),
+            TestVoltage = testVoltageOverride ?? model.EffectiveTestVoltage,
             DeclaredValuesParticipateInJudgement = model.DeclaredValuesParticipateInJudgement,
             AdaptiveStability = AdaptiveStabilitySnapshot.From(model)
         };
@@ -372,6 +384,8 @@ public sealed class SupplySnapshot
 
     public double SetVoltage { get; set; }
     public double SetFrequencyHz { get; set; }
+    /// <summary>本次下发的电源限流（A）；历史快照可能为 0。</summary>
+    public double SetCurrentLimitA { get; set; }
 
     public double? MeasuredVoltage { get; set; }
     public double? MeasuredFrequencyHz { get; set; }

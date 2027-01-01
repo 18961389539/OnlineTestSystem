@@ -6,10 +6,11 @@ public static class ConfigPackageConstants
 {
     public const string SchemaName = "OnlineTestSystem.ConfigPackage";
     /// <summary>
-    /// v7：当前配置包格式。新增环境处理策略（严格/生产/工程）以及配方级环境允许范围；
-    /// 旧版配置包没有这些字段，导入后按「生产模式 + 允许默认值」兼容。
+    /// v9：当前配置包格式。全局电压设置（试验电压 / 电压差阈值 / 直流补偿 / 直流小数位）
+    /// + 统一标定系数（移除 Amend3a/Amend3b 两档，固定 ProfileKey=Default）。
+    /// 旧版配置包按当前版本严格拒绝。
     /// </summary>
-    public const int CurrentSchemaVersion = 7;
+    public const int CurrentSchemaVersion = 9;
     public const string FileExtension = ".otspkg";
     public const string FileFilter = "Config package (*.otspkg)|*.otspkg|JSON (*.json)|*.json";
 }
@@ -57,6 +58,16 @@ public sealed class ConfigSettings
     public bool EnablePowerSupply { get; set; } = true;
     public PowerSupplyProtocol PowerSupplyProtocol { get; set; } = PowerSupplyProtocol.ModbusRtu;
     public bool EnableAcPowerSource { get; set; } = true;
+
+    /// <summary>全局试验电压（V）；与旧版 RATEVOLTAGE 一致，所有机型共用。</summary>
+    public double TestVoltage { get; set; } = 220.0;
+    /// <summary>启动电压差提示阈值（V）；与旧版 VolDiffer 一致。</summary>
+    public double VoltageDifferenceLimitV { get; set; } = 5.0;
+    /// <summary>直流电源设定电压静态补偿（V）；与旧版 DCVCompensation 一致。</summary>
+    public double DcVoltageCompensation { get; set; } = 0.0;
+    /// <summary>直流电源设定电压小数位数；与旧版 DCVDecimalPlaces 一致。</summary>
+    public int DcVoltageDecimalPlaces { get; set; } = 3;
+
     public string IoChannelMapJson { get; set; } = string.Empty;
 
     public bool UseMockHardware { get; set; }
@@ -85,6 +96,10 @@ public sealed class ConfigSettings
         EnablePowerSupply = s.EnablePowerSupply,
         PowerSupplyProtocol = s.PowerSupplyProtocol,
         EnableAcPowerSource = s.EnableAcPowerSource,
+        TestVoltage = s.TestVoltage,
+        VoltageDifferenceLimitV = s.VoltageDifferenceLimitV,
+        DcVoltageCompensation = s.DcVoltageCompensation,
+        DcVoltageDecimalPlaces = s.DcVoltageDecimalPlaces,
         IoChannelMapJson = s.IoChannelMapJson,
         UseMockHardware = s.UseMockHardware,
         EnableTempHumiSensor = s.EnableTempHumiSensor,
@@ -108,6 +123,10 @@ public sealed class ConfigSettings
         target.EnablePowerSupply = EnablePowerSupply;
         target.PowerSupplyProtocol = PowerSupplyProtocol;
         target.EnableAcPowerSource = EnableAcPowerSource;
+        target.TestVoltage = TestVoltage;
+        target.VoltageDifferenceLimitV = VoltageDifferenceLimitV;
+        target.DcVoltageCompensation = DcVoltageCompensation;
+        target.DcVoltageDecimalPlaces = DcVoltageDecimalPlaces;
         target.IoChannelMapJson = IoChannelMapJson;
         target.UseMockHardware = UseMockHardware;
         target.EnableTempHumiSensor = EnableTempHumiSensor;

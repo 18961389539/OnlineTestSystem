@@ -10,14 +10,11 @@ namespace OnlineTestSystem.Core.Services;
 public sealed partial class TestEngine
 {
     /// <summary>
-    /// 一拍采样的设备读数批次：程控电源容差 / 电表 / 真空计各占独立 COM 口，必须并发读。
-    /// 串行 await 会让每拍节拍 = 三次通信往返之和；并发后节拍 = 最慢一路。
-    /// 每路异常单独捕获，由调用方按既有优先级（电源 → 电表 → 真空计）判定，
-    /// 保证并发化不改变「先报哪个失败」以及异常原样上抛的语义。
+    /// 一拍采样的设备读数批次：电表 / 真空计各占独立 COM 口，必须并发读。
+    /// 旧版电压口径下采样期间不再监控程控电源电压容差，只读电表与真空计。
+    /// 每路异常单独捕获，由调用方按电表 → 真空计的优先级判定。
     /// </summary>
     private readonly record struct SampleBatch(
-        SupplyCheckResult Supply,
-        Exception? SupplyError,
         ElectricReading? Electric,
         Exception? ElectricError,
         double? Pressure,
@@ -25,23 +22,20 @@ public sealed partial class TestEngine
 
     private async Task<SampleBatch> ReadSampleBatchAsync(bool readPressure, CancellationToken ct)
     {
-        var supplyTask = CaptureDeviceReadAsync(() => _supply.CheckToleranceAsync(ct), ct);
-        var electricTask = CaptureDeviceReadAsync(() => _electric.ReadAsync(ct), ct);
+        // 手动测试模式不读电参数仪，直接取本轮人工输入值；信号源只有真空度。
+        var electricTask = ManualTestMode
+            ? Task.FromResult<(ElectricReading? Value, Exception? Error)>((_manualElectricReading, null))
+            : CaptureDeviceReadAsync(() => _electric.ReadAsync(ct), ct);
         var pressureTask = readPressure
             ? CaptureDeviceReadAsync(() => _pressure.ReadPressureAsync(ct), ct)
             : Task.FromResult<(double? Value, Exception? Error)>((null, null));
 
-        // 三路一起等：任一路慢都不会让另外两路的读数丢失，也不会留下未完成的串口读。
-        await Task.WhenAll(supplyTask, electricTask, pressureTask).ConfigureAwait(false);
+        await Task.WhenAll(electricTask, pressureTask).ConfigureAwait(false);
 
-        var (supply, supplyError) = await supplyTask.ConfigureAwait(false);
         var (electric, electricError) = await electricTask.ConfigureAwait(false);
         var (pressure, pressureError) = await pressureTask.ConfigureAwait(false);
 
-        return new SampleBatch(
-            supply ?? new SupplyCheckResult(false, "ErrSupplyRead"), supplyError,
-            electric, electricError,
-            pressure, pressureError);
+        return new SampleBatch(electric, electricError, pressure, pressureError);
     }
 
     /// <summary>
@@ -316,23 +310,16 @@ public sealed partial class TestEngine
     {
         // 只有配方显式启用自适应且当前步骤在允许范围内才使用自适应判断；
         // 标准规定固定时长的步骤保持原有固定等待，不做任何缩短。
-        if (_model.AdaptiveStabilityEnabled && _model.IsAdaptiveStabilityEnabledFor(_currentStepId))
+        // 手动测试模式与旧版一致：电参数固定为人工输入值，不做自适应稳定判定。
+        if (!ManualTestMode && _model.AdaptiveStabilityEnabled && _model.IsAdaptiveStabilityEnabledFor(_currentStepId))
             return await WaitPhaseAdaptiveAsync(label, targetSeconds, startedAt, ct);
 
         int waitSec = Math.Max(1, targetSeconds - 1);
         for (int i = 0; i < waitSec; i++)
         {
-            // 程控供电模式：稳压阶段全程监控电压容差与电源故障位，超差立即中止。
-            // 电源与电表各占独立串口，同一拍内并发读，失败判定顺序保持 电源 → 电表 → 断电。
+            // 旧版电压口径：稳压阶段不监控电压容差（电压偏差只记录，不中止），
+            // 只检查电表通讯与产品是否下电（电流低于复位阈值）。
             var batch = await ReadSampleBatchAsync(readPressure: false, ct);
-            if (batch.SupplyError != null) RethrowPreservingStack(batch.SupplyError);
-            var supplyCheck = batch.Supply;
-            if (!supplyCheck.Ok)
-            {
-                LogMessage?.Invoke($"[Supply] Supply error during voltage stabilization: {supplyCheck.ErrorKey}");
-                _lastSampleFailure = SupplyFailureMessage(supplyCheck.ErrorKey);
-                return false;
-            }
 
             // 稳压阶段的两种失败必须分开记：读不到电表是通讯问题，电流跌落才是产品下电。
             // 以前两者都直接返回 false，调用方统一报 "Power Off - Test Fail"，
@@ -347,7 +334,8 @@ public sealed partial class TestEngine
             }
 
             var elecNow = elec.Value;
-            if (elecNow.Current <= _model.PowerOffResetCurrentA)
+            // 手动测试模式没有实时电流，输入值不参与掉电判定，也不能当作实时值时序做冻结/漂移告警。
+            if (!ManualTestMode && elecNow.Current <= _model.PowerOffResetCurrentA)
             {
                 LogMessage?.Invoke("[Wait] Current dropped during voltage stabilization; treating as product power-off");
                 _lastSampleFailure = L("ErrPowerOff", "Power Off - Test Fail");
@@ -365,10 +353,13 @@ public sealed partial class TestEngine
             if (recorded != null) recorded.SampledAt = sampledAt.LocalDateTime;
 
             var qualityFlags = DataQualityIssueFlags.None;
-            qualityFlags |= ObserveStepQuality("Voltage", elecNow.Voltage, sampledAt, elapsedMs);
-            qualityFlags |= ObserveStepQuality("Current", elecNow.Current, sampledAt, elapsedMs);
-            qualityFlags |= ObserveStepQuality("Power", elecNow.Power, sampledAt, elapsedMs);
-            qualityFlags |= ObserveStepQuality("Frequency", elecNow.Frequency, sampledAt, elapsedMs);
+            if (!ManualTestMode)
+            {
+                qualityFlags |= ObserveStepQuality("Voltage", elecNow.Voltage, sampledAt, elapsedMs);
+                qualityFlags |= ObserveStepQuality("Current", elecNow.Current, sampledAt, elapsedMs);
+                qualityFlags |= ObserveStepQuality("Power", elecNow.Power, sampledAt, elapsedMs);
+                qualityFlags |= ObserveStepQuality("Frequency", elecNow.Frequency, sampledAt, elapsedMs);
+            }
             ApplyQualityFlagsToSample(recorded, qualityFlags);
 
             Publish(CurrentSnapshot with
@@ -415,7 +406,7 @@ public sealed partial class TestEngine
         int minWaitMs = Math.Min(options.MinWaitMs, maxWaitMs);
         int intervalMs = Math.Max(1, options.SamplingIntervalMs);
 
-        var stability = new AdaptiveStabilitySession(options, _model.EffectiveTestVoltage);
+        var stability = new AdaptiveStabilitySession(options, _testVoltage);
         var scheduler = new SamplingScheduler(intervalMs);
         int elapsedMs = 0;
         bool stable = false;
@@ -428,17 +419,8 @@ public sealed partial class TestEngine
             var tick = await scheduler.WaitForNextTickAsync(ct, maxDelayMs: remainingBeforeTick);
             try
             {
-                // 自适应稳定阶段同样三路并读（电源容差 / 电表 / 真空度），节拍 = 最慢一路。
+                // 旧版口径：电压偏差不在采样期间中止，稳定阶段只读电表与真空度。
                 var batch = await ReadSampleBatchAsync(readPressure: true, ct);
-                if (batch.SupplyError != null) RethrowPreservingStack(batch.SupplyError);
-                var supplyCheck = batch.Supply;
-                if (!supplyCheck.Ok)
-                {
-                    LogMessage?.Invoke($"[Supply] Supply error during voltage stabilization: {supplyCheck.ErrorKey}");
-                    _lastSampleFailure = SupplyFailureMessage(supplyCheck.ErrorKey);
-                    return false;
-                }
-
                 if (batch.ElectricError != null) RethrowPreservingStack(batch.ElectricError);
                 var elec = batch.Electric;
                 if (!elec.HasValue)
@@ -449,7 +431,7 @@ public sealed partial class TestEngine
                 }
 
                 var elecNow = elec.Value;
-                if (elecNow.Current <= _model.PowerOffResetCurrentA)
+                if (!ManualTestMode && elecNow.Current <= _model.PowerOffResetCurrentA)
                 {
                     LogMessage?.Invoke("[Wait] Current dropped during voltage stabilization; treating as product power-off");
                     _lastSampleFailure = L("ErrPowerOff", "Power Off - Test Fail");
@@ -465,18 +447,20 @@ public sealed partial class TestEngine
                     return false;
                 }
 
-                double pressureKpa = press.Value * (_currentStepId == TestSteps.Vac ? _activeCalibration.KShutH : 1.0);
+                double stepHoleFactor = CalibrationMath.ResolveHoleFactor(
+                    _activeCalibration, TestSteps.HoleSize(_model, _currentStepId));
+                double pressureKpa = press.Value * stepHoleFactor;
                 double flowLs = 0;
                 double efficiencyPct = 0;
                 double inletPowerW = 0;
                 double hole = TestSteps.HoleSize(_model, _currentStepId);
                 if (hole > 0.1)
                 {
-                    var res = AirParaCalculator.ComputeIec(new IecComputeInput(
+                    var res = AirParaCalculator.Compute(new IecComputeInput(
                         hole, elecNow.Voltage, elecNow.Current, elecNow.Power, pressureKpa,
-                        _model.EffectiveTestVoltage,
+                        _testVoltage,
                         _activeEnvironment.Temperature, _activeEnvironment.Humidity,
-                        _activeEnvironment.AtmosphericPressure));
+                        _activeEnvironment.AtmosphericPressure), _model.Standard);
                     flowLs = res.TestQ_Ls;
                     inletPowerW = res.TestP2;
                     efficiencyPct = AirParaCalculator.RecomputeEta(res.TestP2, elecNow.Power);
@@ -497,10 +481,13 @@ public sealed partial class TestEngine
                 if (adaptiveRecorded != null) adaptiveRecorded.SampledAt = sampledAtAdaptive.LocalDateTime;
 
                 var adaptiveFlags = DataQualityIssueFlags.None;
-                adaptiveFlags |= ObserveStepQuality("Voltage", elecNow.Voltage, sampledAtAdaptive, elapsedMsAdaptive);
-                adaptiveFlags |= ObserveStepQuality("Current", elecNow.Current, sampledAtAdaptive, elapsedMsAdaptive);
-                adaptiveFlags |= ObserveStepQuality("Power", elecNow.Power, sampledAtAdaptive, elapsedMsAdaptive);
-                adaptiveFlags |= ObserveStepQuality("Frequency", elecNow.Frequency, sampledAtAdaptive, elapsedMsAdaptive);
+                if (!ManualTestMode)
+                {
+                    adaptiveFlags |= ObserveStepQuality("Voltage", elecNow.Voltage, sampledAtAdaptive, elapsedMsAdaptive);
+                    adaptiveFlags |= ObserveStepQuality("Current", elecNow.Current, sampledAtAdaptive, elapsedMsAdaptive);
+                    adaptiveFlags |= ObserveStepQuality("Power", elecNow.Power, sampledAtAdaptive, elapsedMsAdaptive);
+                    adaptiveFlags |= ObserveStepQuality("Frequency", elecNow.Frequency, sampledAtAdaptive, elapsedMsAdaptive);
+                }
                 adaptiveFlags |= ObserveStepQuality("Pressure", press.Value, sampledAtAdaptive, elapsedMsAdaptive);
                 ApplyQualityFlagsToSample(adaptiveRecorded, adaptiveFlags);
 
@@ -584,13 +571,16 @@ public sealed partial class TestEngine
         return true;
     }
 
-    private async Task<(ElectricReading AvgElectric, List<double> Pressures)?> CollectSamplesAsync(
+    private async Task<CollectedSamples?> CollectSamplesAsync(
         string step,
         int count,
         double shutHFactor,
         bool applyShutH,
         CancellationToken ct)
     {
+        // 旧版手动测试模式把 ReadCount 设为 1：电参数固定为人工输入值，每孔只取一次真空度读数。
+        if (ManualTestMode) count = 1;
+
         var volts = new List<double>(count);
         var curs = new List<double>(count);
         var pows = new List<double>(count);
@@ -629,17 +619,8 @@ public sealed partial class TestEngine
             var tick = await scheduler.WaitForNextTickAsync(ct);
             try
             {
-                // 三路设备各占独立 COM 口，同一拍内并发读：节拍 = max(200ms, 最慢一路 + 计算)。
+                // 旧版口径：正式采样期间不因电压超容差中止，只读电表与真空计。
                 var batch = await ReadSampleBatchAsync(readPressure: true, ct);
-
-                if (batch.SupplyError != null) RethrowPreservingStack(batch.SupplyError);
-                var supplyCheck = batch.Supply;
-                if (!supplyCheck.Ok)
-                {
-                    LogMessage?.Invoke($"[Supply] Supply error during sampling: {supplyCheck.ErrorKey}");
-                    _lastSampleFailure = SupplyFailureMessage(supplyCheck.ErrorKey);
-                    return null;
-                }
 
                 if (batch.ElectricError != null) RethrowPreservingStack(batch.ElectricError);
                 var elec = batch.Electric;
@@ -663,7 +644,7 @@ public sealed partial class TestEngine
                 }
 
                 var elecNow = elec.Value;
-                if (elecNow.Current <= _model.PowerOffResetCurrentA)
+                if (!ManualTestMode && elecNow.Current <= _model.PowerOffResetCurrentA)
                 {
                     LogMessage?.Invoke("[Sample] Current dropped during sampling; treating as product power-off");
                     _lastSampleFailure = L("ErrPowerOff", "Power Off - Test Fail");
@@ -700,11 +681,11 @@ public sealed partial class TestEngine
                 double formalHole = TestSteps.HoleSize(_model, step);
                 if (formalHole > 0.1)
                 {
-                    var formalRes = AirParaCalculator.ComputeIec(new IecComputeInput(
+                    var formalRes = AirParaCalculator.Compute(new IecComputeInput(
                         formalHole, elecNow.Voltage, elecNow.Current, elecNow.Power, pressure,
-                        _model.EffectiveTestVoltage,
+                        _testVoltage,
                         _activeEnvironment.Temperature, _activeEnvironment.Humidity,
-                        _activeEnvironment.AtmosphericPressure));
+                        _activeEnvironment.AtmosphericPressure), _model.Standard);
                     formalFlow = formalRes.TestQ_Ls;
                     formalInletPower = formalRes.TestP2;
                     formalEta = AirParaCalculator.RecomputeEta(formalRes.TestP2, elecNow.Power);
@@ -722,10 +703,13 @@ public sealed partial class TestEngine
                 var onlineFlags = DataQualityIssueFlags.None;
                 if (DataQualityOptions.Enabled)
                 {
-                    onlineFlags |= ObserveStepQuality("Voltage", elecNow.Voltage, sampledAt, elapsedMs);
-                    onlineFlags |= ObserveStepQuality("Current", elecNow.Current, sampledAt, elapsedMs);
-                    onlineFlags |= ObserveStepQuality("Power", elecNow.Power, sampledAt, elapsedMs);
-                    onlineFlags |= ObserveStepQuality("Frequency", elecNow.Frequency, sampledAt, elapsedMs);
+                    if (!ManualTestMode)
+                    {
+                        onlineFlags |= ObserveStepQuality("Voltage", elecNow.Voltage, sampledAt, elapsedMs);
+                        onlineFlags |= ObserveStepQuality("Current", elecNow.Current, sampledAt, elapsedMs);
+                        onlineFlags |= ObserveStepQuality("Power", elecNow.Power, sampledAt, elapsedMs);
+                        onlineFlags |= ObserveStepQuality("Frequency", elecNow.Frequency, sampledAt, elapsedMs);
+                    }
                     onlineFlags |= ObserveStepQuality("Pressure", rawPressure, sampledAt, elapsedMs);
                 }
 
@@ -741,14 +725,18 @@ public sealed partial class TestEngine
         if (formalTiming.OverrunCount > 0)
             LogMessage?.Invoke($"[Sampling] Step '{step}' sampling cadence: {formalTiming.FormatSummary()}");
 
-        if (!DataQualityOptions.Enabled)
+        // 手动测试模式只有单次人工电参数（ReadCount=1），不套用多拍统计质量控制，
+        // 与旧版直接取原始读数一致；否则单样本会因 MinValidSamples=2 被误判为无效。
+        if (!DataQualityOptions.Enabled || ManualTestMode)
         {
             var legacyAvg = new ElectricReading(
                 AirParaCalculator.AggregateAverage(volts),
                 AirParaCalculator.AggregateAverage(curs),
                 AirParaCalculator.AggregateAverage(pows),
                 AirParaCalculator.AggregateAverage(freqs));
-            return (legacyAvg, pressures);
+            // 旧版计算口径：每孔 TestVolt 取最后一拍原始瞬时电压，而不是平均值。
+            double legacyLastVoltage = volts.Count > 0 ? volts[^1] : 0;
+            return new CollectedSamples(legacyAvg, pressures, legacyLastVoltage);
         }
 
         var timestamps = new DateTimeOffset[rawSamples.Count];
@@ -877,6 +865,8 @@ public sealed partial class TestEngine
                     processedPressures.Add(value * vacuumFactor);
             }
         }
-        return (avg, processedPressures);
+        // 旧版计算口径：取最后一拍原始瞬时电压作为本孔 TestVolt（不取均值、不取处理后值）。
+        double lastVoltage = rawSamples.Count > 0 ? rawSamples[^1].Elec.Voltage : 0;
+        return new CollectedSamples(avg, processedPressures, lastVoltage);
     }
 }

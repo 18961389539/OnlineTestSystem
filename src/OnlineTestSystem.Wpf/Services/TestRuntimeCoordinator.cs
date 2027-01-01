@@ -9,8 +9,7 @@ namespace OnlineTestSystem.Wpf.Services;
 public sealed record TestRuntimeConfiguration(
     AppRuntimeSettings Settings,
     VacuumModelSetting Model,
-    CalibrationProfile Amend3a,
-    CalibrationProfile Amend3b);
+    CalibrationProfile Calibration);
 
 /// <summary>
 /// 统一负责测试配置、串口会话和后台硬件监控的生命周期。
@@ -45,12 +44,12 @@ public sealed class TestRuntimeCoordinator : IAsyncDisposable
             throw new TestConfigurationException(
                 ConfigErrorCodes.NoActiveModel,
                 "No active model is configured. Add and select a model before starting production.");
-        var (amend3a, amend3b) = await _repo.GetCalibrationProfilesAsync(ct);
-        TestConfigurationValidator.Validate(model, settings, amend3a, amend3b);
+        var calibration = await _repo.GetCalibrationProfileAsync(TestBoxes.ResolveBox(model), ct);
+        TestConfigurationValidator.Validate(model, settings, calibration);
 
-        _engine.UpdateConfiguration(model, settings, amend3a, amend3b);
+        _engine.UpdateConfiguration(model, settings, calibration);
         _healthMonitor?.ApplySettings(settings);
-        return new TestRuntimeConfiguration(settings, model, amend3a, amend3b);
+        return new TestRuntimeConfiguration(settings, model, calibration);
     }
 
     /// <summary>
@@ -62,8 +61,8 @@ public sealed class TestRuntimeCoordinator : IAsyncDisposable
     {
         var settings = await _repo.GetRuntimeSettingsAsync(ct);
         var model = await _repo.GetActiveModelAsync(ct);
-        var (amend3a, amend3b) = await _repo.GetCalibrationProfilesAsync(ct);
-        return new TestRuntimeConfiguration(settings, model, amend3a, amend3b);
+        var calibration = await _repo.GetCalibrationProfileAsync(TestBoxes.ResolveBox(model), ct);
+        return new TestRuntimeConfiguration(settings, model, calibration);
     }
 
     public async Task<IReadOnlyList<string>> StartAsync(
@@ -77,7 +76,7 @@ public sealed class TestRuntimeCoordinator : IAsyncDisposable
         {
             var errors = await _hardware.ApplySettingsAsync(
                 configuration.Settings,
-                configuration.Model.RotateVol,
+                configuration.Settings.TestVoltage,
                 ct: ct);
 
             // 启动零点准备必须在 StartMonitor 之前完成：四路堵孔气缸缩回通大气 → 仪表内清零，

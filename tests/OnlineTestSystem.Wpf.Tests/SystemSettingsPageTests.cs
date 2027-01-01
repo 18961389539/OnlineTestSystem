@@ -152,6 +152,80 @@ public class SystemSettingsPageTests : IDisposable
             Assert.Contains("218A", error);
         });
 
+    [Fact]
+    public Task VoltageSettings_LoadSaveAndValidate_UsingLegacyGlobalVoltageFields()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            // 旧版默认值：RATEVOLTAGE=220V、VolDiffer=5V、DCVCompensation=0、DCVDecimalPlaces=3
+            Assert.Equal(220, vm.TestVoltage);
+            Assert.Equal(5, vm.VoltageDifferenceLimitV);
+            Assert.Equal(0, vm.DcVoltageCompensation);
+            Assert.Equal(3, vm.DcVoltageDecimalPlaces);
+            Assert.True(vm.ValidateVoltageSettings(out _));
+            Assert.False(vm.IsDirty);
+
+            // 校验：试验电压 > 0、阈值非负、补偿有限、小数位 0~6
+            vm.TestVoltage = 0;
+            Assert.False(vm.ValidateVoltageSettings(out _));
+            Assert.False(await vm.SaveAsync());
+            vm.TestVoltage = 230;
+
+            vm.VoltageDifferenceLimitV = -1;
+            Assert.False(vm.ValidateVoltageSettings(out _));
+            vm.VoltageDifferenceLimitV = 8;
+
+            vm.DcVoltageCompensation = double.NaN;
+            Assert.False(vm.ValidateVoltageSettings(out _));
+            vm.DcVoltageCompensation = -0.5;
+
+            vm.DcVoltageDecimalPlaces = 7;
+            Assert.False(vm.ValidateVoltageSettings(out _));
+            vm.DcVoltageDecimalPlaces = 2;
+
+            vm.UseMockHardware = true;
+            Assert.True(await vm.SaveAsync());
+
+            var saved = await repo.GetRuntimeSettingsAsync();
+            Assert.Equal(230, saved.TestVoltage);
+            Assert.Equal(8, saved.VoltageDifferenceLimitV);
+            Assert.Equal(-0.5, saved.DcVoltageCompensation);
+            Assert.Equal(2, saved.DcVoltageDecimalPlaces);
+
+            var reloaded = new SystemSettingsViewModel(repo);
+            await reloaded.LoadAsync();
+            Assert.Equal(230, reloaded.TestVoltage);
+            Assert.Equal(8, reloaded.VoltageDifferenceLimitV);
+            Assert.Equal(-0.5, reloaded.DcVoltageCompensation);
+            Assert.Equal(2, reloaded.DcVoltageDecimalPlaces);
+        });
+
+    [Fact]
+    public Task VoltageSettingsSection_IsRenderedInDevicesCategory()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+            var page = new SystemSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1260, 750));
+            page.Arrange(new Rect(0, 0, 1260, 750));
+            page.UpdateLayout();
+
+            var boxes = Descendants(page).OfType<TextBox>()
+                .Where(box => System.Windows.Data.BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path
+                    is nameof(SystemSettingsViewModel.TestVoltage)
+                       or nameof(SystemSettingsViewModel.VoltageDifferenceLimitV)
+                       or nameof(SystemSettingsViewModel.DcVoltageCompensation)
+                       or nameof(SystemSettingsViewModel.DcVoltageDecimalPlaces))
+                .ToList();
+            Assert.Equal(4, boxes.Count);
+            Assert.All(boxes, box => Assert.Equal(Visibility.Visible, box.Visibility));
+        });
+
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
         foreach (object child in LogicalTreeHelper.GetChildren(root))

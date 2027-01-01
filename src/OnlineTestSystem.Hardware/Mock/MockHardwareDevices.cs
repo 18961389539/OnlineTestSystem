@@ -39,16 +39,38 @@ public sealed class MockHardwareState
 
     public void SetOutput(int channel, bool on)
     {
-        if (channel >= 1 && channel <= _ioOutputs.Length) _ioOutputs[channel - 1] = on;
+        if (channel >= 1 && channel <= _ioOutputs.Length)
+        {
+            _ioOutputs[channel - 1] = on;
+            // 只有供电继电器通道变化才联动产品上电状态；气缸/灯通道不能改写手动置位的仿真状态。
+            if (channel == IoMap.AcSupply || channel == IoMap.DcSupply)
+                SyncSupplyPowerFromRelays();
+        }
     }
 
     public bool[] GetOutputs() => (bool[])_ioOutputs.Clone();
 
-    public void SetAllOutputs(bool on) => Array.Fill(_ioOutputs, on);
+    public void SetAllOutputs(bool on)
+    {
+        Array.Fill(_ioOutputs, on);
+        SyncSupplyPowerFromRelays();
+    }
 
     public void SetOutputMask(int mask)
     {
         for (int i = 0; i < _ioOutputs.Length; i++) _ioOutputs[i] = ((mask >> i) & 1) != 0;
+        SyncSupplyPowerFromRelays();
+    }
+
+    /// <summary>
+    /// 旧版供电口径的仿真联动：产品上电只由供电继电器决定——
+    /// 交流继电器闭合即接通市电；直流继电器闭合且 PSU 输出开才给产品上电。
+    /// </summary>
+    public void SyncSupplyPowerFromRelays()
+    {
+        bool acRelay = IsOutputOn(IoMap.AcSupply);
+        bool dcRelay = IsOutputOn(IoMap.DcSupply);
+        CleanerPoweredOn = acRelay || (dcRelay && PowerSupplyOutputOn);
     }
 
     public bool IsInputActive(int channel)
@@ -456,8 +478,8 @@ public sealed class MockPowerSupply : IPowerSupply
     public Task<bool> SetOutputAsync(bool on, CancellationToken ct = default)
     {
         _state.PowerSupplyOutputOn = on;
-        // 仿真联动：程控电源输出即产品供电，输出开/关对应产品上电/下电
-        _state.CleanerPoweredOn = on;
+        // 旧版口径：PSU 输出还要经直流供电继电器才到产品。
+        _state.SyncSupplyPowerFromRelays();
         return Task.FromResult(true);
     }
 

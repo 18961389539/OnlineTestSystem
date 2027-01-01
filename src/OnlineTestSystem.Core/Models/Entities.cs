@@ -95,6 +95,9 @@ public class VacuumModelSetting
     /// <summary>试验电压容差百分比（默认 ±1%）；程控电源闭环监控与判定使用。</summary>
     public double VoltageTolerancePct { get; set; } = 1.0;
 
+    /// <summary>程控电源限流（A）；0 = 未显式设置，按生效供电类型取设备最大电流（交流 30 A / 直流 20 A）。</summary>
+    public double CurrentLimitA { get; set; }
+
     // ── 欧标生态设计申报值核查（0 = 未配置）────────────────────────────
     /// <summary>申报输入功率（W）；&gt;0 时按核查容差比对全开输入功率。</summary>
     public double DeclaredInputPowerW { get; set; }
@@ -183,6 +186,22 @@ public class VacuumModelSetting
         if (HasRatedVoltageRange) RotateVol = EffectiveTestVoltage;
     }
 
+    /// <summary>
+    /// 生效的限流值（A）：配方未填或非法时按生效供电类型取设备最大电流；
+    /// 超过设备最大值时按设备最大值兜底（校验层会单独拒绝超限配方）。
+    /// </summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double EffectiveCurrentLimitA
+    {
+        get
+        {
+            double max = SupplyTypeRules.DefaultCurrentLimitA(EffectivePowerSupplyType);
+            if (!double.IsFinite(CurrentLimitA) || CurrentLimitA <= 0) return max;
+            return Math.Min(CurrentLimitA, max);
+        }
+    }
+
     /// <summary>真空度展示/记录单位：国标/欧标 kPa，美标 inH₂O。</summary>
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public PressureUnit VacuumUnit => TestStandardCatalog.VacuumUnit(Standard);
@@ -239,9 +258,10 @@ public class VacuumModelSetting
     public bool AutoPrintLabel { get; set; }
 
     /// <summary>
-    /// 标定档绑定：空串表示自动选择（程控供电按配方试验电压选档并在稳定后校验实测电压；
-    /// 外部供电按稳定后的有效实测电压选档）；非空则固定使用指定标定档，
-    /// 适合不同产品需要不同夹具修正的产线。
+    /// 配方选择的测试箱型标定档（旧程序口径）：
+    /// <see cref="TestBoxes.BoxBProfileKey"/> = IEC62885-2（B 箱），
+    /// <see cref="TestBoxes.BoxAProfileKey"/> = ASTM F558（A 箱）。
+    /// 历史列里可能残留 Amend3a/Amend3b/空串，读取时由 <see cref="TestBoxes.ResolveBox"/> 兼容映射。
     /// </summary>
     public string CalibrationProfileKey { get; set; } = string.Empty;
 
@@ -376,6 +396,10 @@ public class VacuumModelSetting
         Standard = source.Standard;
         RatedFrequencyHz = source.RatedFrequencyHz;
         VoltageTolerancePct = source.VoltageTolerancePct;
+        // 旧配置包没有限流字段（0）：按生效供电类型回填设备最大电流后再落库。
+        CurrentLimitA = double.IsFinite(source.CurrentLimitA) && source.CurrentLimitA > 0
+            ? source.CurrentLimitA
+            : source.EffectiveCurrentLimitA;
         DeclaredInputPowerW = source.DeclaredInputPowerW;
         DeclaredSuctionPowerW = source.DeclaredSuctionPowerW;
         DeclaredEfficiencyPct = source.DeclaredEfficiencyPct;
@@ -417,6 +441,7 @@ public class VacuumModelSetting
         LabelHeightMm = source.LabelHeightMm;
         AutoPrintLabel = source.AutoPrintLabel;
         CalibrationProfileKey = source.CalibrationProfileKey?.Trim() ?? string.Empty;
+        // 箱型随配方保存：历史空值/Amend 键在读取时兼容映射，新保存统一写 BoxA/BoxB。
         StepOrder = source.StepOrder?.Trim() ?? string.Empty;
 
         // 分步限值按步骤 upsert。先补齐缺失步骤（用旧共享值），再覆盖对方带来的步骤；
@@ -592,9 +617,19 @@ public class TestRecord
 
 public class CalibrationProfile
 {
+    /// <summary>
+    /// 历史统一标定档键（平行迁移期间产生），仅用于旧数据迁移/历史报告追溯。
+    /// 当前程序按箱型维护两套标定：BoxB（IEC62885-2 B 箱）与 BoxA（ASTM F558 A 箱）。
+    /// </summary>
+    public const string DefaultProfileKey = "Default";
+    public const string BoxBProfileKey = TestBoxes.BoxBProfileKey;
+    public const string BoxAProfileKey = TestBoxes.BoxAProfileKey;
+
     public int Id { get; set; }
-    /// <summary>"Amend3a" (>150V) or "Amend3b" (<=150V)</summary>
-    public string ProfileKey { get; set; } = "Amend3a";
+    /// <summary>
+    /// 标定档键：当前程序使用 BoxB / BoxA（按箱型）；Default/Amend3a/Amend3b 为历史兼容键。
+    /// </summary>
+    public string ProfileKey { get; set; } = DefaultProfileKey;
     public double KP2 { get; set; } = 1.0;
     public double KEta { get; set; } = 1.0;
     public double KOpenQ { get; set; } = 1.0;
@@ -603,6 +638,13 @@ public class CalibrationProfile
     public double KShutH { get; set; } = 1.0;
     public double KRpm { get; set; } = 1.0;
     public double StandardVoltage { get; set; } = 220;
+
+    /// <summary>
+    /// 按孔板直径(mm)配置的真空度修正系数表（JSON 数组：HoleSizeMm/Factor）。
+    /// 空串 = 未配置：全闭孔沿用 <see cref="KShutH"/>，其他孔径按 1.0。
+    /// 语义见 <c>CalibrationHoleFactors</c>。
+    /// </summary>
+    public string HoleFactorsJson { get; set; } = string.Empty;
 
     // ── 标定证书与标准器信息（专业标定报告需要）──────────────────────
     public string CertificateNo { get; set; } = string.Empty;
@@ -644,6 +686,22 @@ public class AppRuntimeSettings
 
     /// <summary>PA63000 系列变频电源是否启用。</summary>
     public bool EnableAcPowerSource { get; set; } = true;
+
+    // ── 全局电压设置（沿用旧版 AirPerformanceTestSystem 的处理口径）──────────
+    // 旧版所有机型共用 ConditionSet.ini 的 RATEVOLTAGE / VolDiffer，
+    // 直流电源另有 PowerSet.cfg 的 DCVCompensation / DCVDecimalPlaces。
+
+    /// <summary>全局试验电压（V），所有机型共用；对应旧版 ConditionSet.ini 的 RATEVOLTAGE。</summary>
+    public double TestVoltage { get; set; } = 220.0;
+
+    /// <summary>启动电压差阈值（V）；实测与试验电压相差达到该值即弹窗确认，对应旧版 VolDiffer。</summary>
+    public double VoltageDifferenceLimitV { get; set; } = 5.0;
+
+    /// <summary>直流电源设定电压静态补偿（V）；实际设定值 = 试验电压 + 补偿，对应旧版 DCVCompensation。</summary>
+    public double DcVoltageCompensation { get; set; } = 0.0;
+
+    /// <summary>直流电源设定电压小数位数，对应旧版 DCVDecimalPlaces。</summary>
+    public int DcVoltageDecimalPlaces { get; set; } = 3;
 
     /// <summary>IO 卡通道映射 JSON（功能 → Y/X 通道号）；空串表示默认映射，见 <see cref="IoChannelMapping"/>。</summary>
     public string IoChannelMapJson { get; set; } = string.Empty;

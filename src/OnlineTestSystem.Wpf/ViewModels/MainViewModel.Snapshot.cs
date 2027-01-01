@@ -460,10 +460,22 @@ public partial class MainViewModel
     partial void OnHardwareWarningChanged(string value) => NotifyOperatorStateChanged();
     partial void OnIsMockModeChanged(bool value) => NotifyOperatorStateChanged();
 
+    partial void OnIsManualTestModeChanged(bool value)
+    {
+        _engine.ManualTestMode = value;
+        // 手动模式忽略电表离线告警；切回自动时恢复显示。
+        UpdateHardwareWarning(_lastHardwareErrors);
+        RefreshReadiness();
+        NotifyOperatorStateChanged();
+        Log.Information("Test mode switched: {Mode}", value ? "Manual" : "Auto");
+    }
+
     private void NotifyOperatorStateChanged()
     {
         OnPropertyChanged(nameof(IsNgHoldPending));
         OnPropertyChanged(nameof(CanContinueAfterNgHold));
+        OnPropertyChanged(nameof(IsAutoTestMode));
+        OnPropertyChanged(nameof(CanChangeTestMode));
         OnPropertyChanged(nameof(HasBarcode));
         OnPropertyChanged(nameof(ShowBarcodeSection));
         OnPropertyChanged(nameof(ShowResultPersistenceStatus));

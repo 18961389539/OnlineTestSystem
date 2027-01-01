@@ -85,7 +85,7 @@ public sealed partial class MainViewModel
         await ReloadConfigurationAsync();
 
         var errors = await _runtime.StartAsync(
-            new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _amend3a, _amend3b));
+            new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _calibration));
 
         IsLiveElectricAvailable = null;
         LastMeterUpdateText = Loc.T("TxtMeterWaiting", "Waiting for meter data");

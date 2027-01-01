@@ -215,7 +215,7 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
                     DeviceKind.Electric => Loc.T("DevElectric", "Power meter (ZWD415)"),
                     DeviceKind.TempHumi => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),
                     DeviceKind.PowerSupply => Loc.T("DevPowerSupply", "DC power supply (PSU)"),
-                    DeviceKind.AcPowerSource => Loc.T("DevAcPowerSource", "AC power source (PA63000)"),
+                    DeviceKind.AcPowerSource => Loc.T("DevAcPowerSource", "AC power source (HEC-1110)"),
                     _ => device.ToString()
                 }
             };
@@ -359,7 +359,7 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
         DeviceKind.Electric => Loc.T("DevElectric", "Power meter (ZWD415)"),
         DeviceKind.TempHumi => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),
         DeviceKind.PowerSupply => Loc.T("DevPowerSupply", "DC power supply (PSU)"),
-        DeviceKind.AcPowerSource => Loc.T("DevAcPowerSource", "AC power source (PA63000)"),
+        DeviceKind.AcPowerSource => Loc.T("DevAcPowerSource", "AC power source (HEC-1110)"),
         _ => device.ToString()
     };
 

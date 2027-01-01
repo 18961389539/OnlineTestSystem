@@ -38,7 +38,10 @@ public partial class CalibrationPageView : UserControl
         }
 
         await calibVm.ConfirmCommand.ExecuteAsync(null);
-        UiNotifier.Success(calibVm.StatusMessage);
+        if (calibVm.LastSaveSucceeded)
+            UiNotifier.Success(calibVm.StatusMessage);
+        else
+            UiNotifier.Warning(calibVm.StatusMessage);
     }
 
     /// <summary>

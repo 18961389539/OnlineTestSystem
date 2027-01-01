@@ -76,15 +76,9 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Equal(TestSteps.All.Length, vm.StepRows.Count);
             Assert.All(vm.StepRows, r => Assert.NotNull(r.ToLimit()));
 
-            // 页面里必须真的存在「标定档」下拉，且选项覆盖 Auto / Amend3a / Amend3b
-            var combos = Descendants(page).OfType<ComboBox>().ToList();
-            var calibrationBox = combos.SingleOrDefault(c => ReferenceEquals(c.ItemsSource, vm.CalibrationOptions));
-            Assert.NotNull(calibrationBox);
-            Assert.Equal(3, calibrationBox!.Items.Count);
-
-            // 默认激活机型没绑定标定档 → 界面显示 Auto（空串在 ComboBox 里会变成"未选中"）
-            Assert.Equal(ModelSettingsViewModel.AutoCalibrationKey, vm.CalibrationProfileKey);
-            Assert.Equal(ModelSettingsViewModel.AutoCalibrationKey, calibrationBox.SelectedValue);
+            // 旧版电压口径：页面不再提供 Amend3a/Amend3b 标定档下拉，统一使用标定页的一套系数。
+            Assert.DoesNotContain(Descendants(page).OfType<RadioButton>(),
+                r => r.Content?.ToString()?.Contains("Amend3", StringComparison.OrdinalIgnoreCase) == true);
 
             // 种子机型默认启用全开与真空、口径为 ÷3、标签 60×40
             Assert.True(vm.EnableOpenTest);
@@ -95,7 +89,7 @@ public class ModelSettingsPageTests : IDisposable
         });
 
     [Fact]
-    public Task ValidateRejectsUnknownCalibrationKey_AndLabelRefreshKeepsSelection()
+    public Task Validate_StepRequirements_NoCalibrationProfileSelectionNeeded()
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
@@ -113,11 +107,6 @@ public class ModelSettingsPageTests : IDisposable
             vm.NgTime = 0;
             vm.EnableOpenTest = true;
 
-            vm.CalibrationProfileKey = "Amend9";
-            Assert.False(vm.ValidateModelFields(out string error));
-            Assert.Contains("Amend9", error);
-
-            vm.CalibrationProfileKey = "Amend3b";
             Assert.True(vm.ValidateModelFields(out _));
 
             vm.EnableEta2Test = true;
@@ -135,41 +124,53 @@ public class ModelSettingsPageTests : IDisposable
             vm.EtaTime3 = 1;
             vm.PHosize3 = 23;
             Assert.True(vm.ValidateModelFields(out _));
-
-            // 引擎 ResolveCalibrationProfile 是 OrdinalIgnoreCase 匹配的，
-            // 前端校验必须同样宽容，否则「界面存不下去、引擎却认得」。
-            vm.CalibrationProfileKey = "amend3b";
-            Assert.True(vm.ValidateModelFields(out _));
-
-            // 语言切换后重算下拉文案：必须保留选中项，也不能把表单记成「有未保存改动」
-            bool dirtyBefore = vm.IsDirty;
-            vm.RefreshCalibrationOptionLabels();
-            Assert.Equal(3, vm.CalibrationOptions.Count);
-            Assert.Equal("amend3b", vm.CalibrationProfileKey);
-            Assert.Equal(dirtyBefore, vm.IsDirty);
         });
 
     [Fact]
-    public Task RefreshLocalizedText_RebuildsCalibrationLabelsWithoutTouchingSelection()
+    public Task RefreshLocalizedText_DoesNotDirtyRecipe_WithUnifiedCalibration()
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
             var vm = new ModelSettingsViewModel(repo);
-            await Task.CompletedTask;
-
-            vm.CalibrationProfileKey = "Amend3a";
+            await vm.LoadAsync();
             bool dirtyBefore = vm.IsDirty;
-            var before = vm.CalibrationOptions.ToList();
-            Assert.Equal(3, before.Count);
 
-            // 系统设置页/顶部语言下拉切语言只走 MainWindow 的 LanguageChanged → RefreshLocalizedText，
-            // 不经过保存路径；下拉文案若只挂在保存后重算，这里就会留着旧语言。
             vm.RefreshLocalizedText();
 
-            Assert.Equal(3, vm.CalibrationOptions.Count);
-            Assert.NotSame(before[0], vm.CalibrationOptions[0]);   // 真的重建了，不是原地不动
-            Assert.Equal("Amend3a", vm.CalibrationProfileKey);
             Assert.Equal(dirtyBefore, vm.IsDirty);
+            Assert.Equal(CalibrationProfile.BoxBProfileKey, vm.BuildModelFromFields().CalibrationProfileKey);
+        });
+
+    [Fact]
+    public Task BoxSelection_BindsRecipeToIecBoxBOrAstmBoxA()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            Assert.True(vm.SelectedTestBox == TestBox.B);
+            Assert.Equal(CalibrationProfile.BoxBProfileKey, vm.BuildModelFromFields().CalibrationProfileKey);
+
+            vm.BoxTypeIndex = 1;
+            Assert.Equal(TestBox.A, vm.SelectedTestBox);
+            Assert.Equal(CalibrationProfile.BoxAProfileKey, vm.BuildModelFromFields().CalibrationProfileKey);
+
+            // 加载旧配方：空键 + 美标应回退显示 A 箱；保存后写成规范键 BoxA。
+            var oldUs = new VacuumModelSetting
+            {
+                ModelName = "OLD-US",
+                Standard = TestStandard.US,
+                CalibrationProfileKey = string.Empty,
+                EnableOpenTest = true,
+                OpenHosize = 50,
+                QTime = 5
+            };
+            await repo.SaveOrUpdateModelAsync(oldUs);
+            await vm.LoadAsync();
+            vm.ApplyModelToFields(vm.Models.Single(m => m.ModelName == "OLD-US"));
+            Assert.Equal(TestBox.A, vm.SelectedTestBox);
+            Assert.Equal(CalibrationProfile.BoxAProfileKey, vm.BuildModelFromFields().CalibrationProfileKey);
         });
 
     [Fact]
@@ -186,7 +187,6 @@ public class ModelSettingsPageTests : IDisposable
             vm.LabelHeightMm = 50;
             vm.AutoPrintLabel = true;
             vm.UseBarcode = true;
-            vm.CalibrationProfileKey = "Amend3b";
             vm.EnableEta2Test = true;
             vm.EtaTime2 = 8;
             vm.PHosize2 = 16;
@@ -203,7 +203,8 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Equal(50, model.LabelHeightMm);
             Assert.True(model.AutoPrintLabel);
             Assert.True(model.UseBarcode);
-            Assert.Equal("Amend3b", model.CalibrationProfileKey);
+            // 旧程序口径：配方按箱型绑定标定档（默认 CN 标准 → B 箱 / IEC62885-2）。
+            Assert.Equal(CalibrationProfile.BoxBProfileKey, model.CalibrationProfileKey);
             Assert.True(model.EnableEta2Test);
             Assert.Equal(8, model.EtaTime2);
             Assert.Equal(16, model.PHosize2);
@@ -218,13 +219,9 @@ public class ModelSettingsPageTests : IDisposable
             {
                 var saved = await db.VacuumSettings.AsNoTracking()
                     .FirstAsync(x => x.ModelName == model.ModelName);
-                Assert.Equal("Amend3b", saved.CalibrationProfileKey);
+                Assert.Equal(CalibrationProfile.BoxBProfileKey, saved.CalibrationProfileKey);
                 Assert.Equal(80, saved.LabelWidthMm);
             }
-
-            // Auto 在落库时必须是空串（引擎据此按实测电压自动选档）
-            vm.CalibrationProfileKey = ModelSettingsViewModel.AutoCalibrationKey;
-            Assert.Equal(string.Empty, vm.BuildModelFromFields().CalibrationProfileKey);
         });
 
     /// <summary>电池产品自动切直流；额定电压范围自动取中值作为试验电压；字段随配方落库。</summary>
@@ -243,9 +240,10 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Equal(1, vm.PowerSupplyTypeIndex);
             Assert.True(vm.ValidateModelFields(out _));
 
-            // 只填下限不合法；补上上限后自动取中值 230 V 作为试验电压
+            // 旧版电压口径下配方级电压范围仅作历史字段保留，不再拦截保存；
+            // 上下限都填后仍自动取中值回填 RotateVol（兼容历史快照/工艺卡）。
             vm.RatedVoltageMin = 220;
-            Assert.False(vm.ValidateModelFields(out _));
+            Assert.True(vm.ValidateModelFields(out _));
             vm.RatedVoltageMax = 240;
             Assert.True(vm.ValidateModelFields(out _));
             Assert.Equal(230, vm.RotateVol);
@@ -452,23 +450,25 @@ public class ModelSettingsPageTests : IDisposable
             page.Arrange(new Rect(0, 0, 1400, 900));
             page.UpdateLayout();
 
-            var rotateBox = Descendants(page).OfType<TextBox>().Single(box =>
-                BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == "RotateVol");
-            double savedVoltage = vm.RotateVol;
+            // 旧版电压口径：配方级电压输入框已隐藏（试验电压在系统设置统一配置），
+            // 这里用仍可见的整数输入框验证 NumericValidationRule 仍把非法文本拦在 ViewModel 之外。
+            var lineBox = Descendants(page).OfType<TextBox>().Single(box =>
+                BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == "LineNum");
+            int savedLine = vm.LineNum;
 
-            rotateBox.Text = "not-a-number";
-            Assert.True(Validation.GetHasError(rotateBox));
+            lineBox.Text = "not-a-number";
+            Assert.True(Validation.GetHasError(lineBox));
             Assert.True(page.HasInvalidInputs());
-            Assert.Equal(savedVoltage, vm.RotateVol);
+            Assert.Equal(savedLine, vm.LineNum);
 
-            rotateBox.Text = "0";
-            Assert.True(Validation.GetHasError(rotateBox));
-            Assert.Equal(savedVoltage, vm.RotateVol);
+            lineBox.Text = "0";
+            Assert.True(Validation.GetHasError(lineBox));
+            Assert.Equal(savedLine, vm.LineNum);
 
-            rotateBox.Text = 225.5.ToString(CultureInfo.InvariantCulture);
-            Assert.False(Validation.GetHasError(rotateBox));
+            lineBox.Text = "2";
+            Assert.False(Validation.GetHasError(lineBox));
             Assert.False(page.HasInvalidInputs());
-            Assert.Equal(225.5, vm.RotateVol);
+            Assert.Equal(2, vm.LineNum);
 
             // v3：限值输入框在 RangeCell 里（绑定的是 LowerText/UpperText），
             // 非数字必须被单元格自带的校验规则拦在 ViewModel 之外。
@@ -1062,8 +1062,8 @@ public class ModelSettingsPageTests : IDisposable
 
     /// <summary>
     /// 页面校验与运行期校验口径对齐：直流不要求频率、电压容差不再 20% 封顶、
-    /// 申报容差必须 &gt;0、气压上限 200 kPa、复位电流 &gt;0/保持时间允许 0、
-    /// 交流 300 V 上限按额定电压范围上限判。
+    /// 申报容差必须 &gt;0、气压上限 200 kPa、复位电流 &gt;0/保持时间允许 0；
+    /// 旧版电压口径下配方级电压/范围字段已隐藏且不再校验。
     /// </summary>
     [Fact]
     public Task ValidateModelFields_AlignsBoundariesWithRuntimeValidator()
@@ -1111,14 +1111,15 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.StartCurrentHoldMs));
             vm.StartCurrentHoldMs = 250;
 
-            // 交流 300 V 上限按额定电压范围上限判：200~400 拦，220~240 放行
-            vm.RotateVol = 220;
+            // 旧版电压口径：配方级电压字段不再拦截保存（试验电压在系统设置统一配置）。
+            vm.RotateVol = 0;
             vm.RatedVoltageMin = 200;
             vm.RatedVoltageMax = 400;
-            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.RatedVoltageMax));
-            vm.RatedVoltageMin = 220;
-            vm.RatedVoltageMax = 240;
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.RotateVol));
             Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.RatedVoltageMax));
+            vm.RotateVol = 220;
+            vm.RatedVoltageMin = 0;
+            vm.RatedVoltageMax = 0;
 
             await Task.CompletedTask;
         });
@@ -1769,6 +1770,8 @@ public class ModelSettingsPageTests : IDisposable
 
             vm.PowerSupplyTypeIndex = 0;
             Assert.True(vm.IsAcSupply);
+            // 限流默认取设备最大值：交流 30 A，切直流自动跟随 20 A。
+            vm.CurrentLimitA = 30;
             vm.RatedFrequencyHz = 60;
             Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.RatedFrequencyHz));
             vm.RatedFrequencyHz = 55;
@@ -1777,18 +1780,41 @@ public class ModelSettingsPageTests : IDisposable
 
             vm.PowerSupplyTypeIndex = 1;
             Assert.False(vm.IsAcSupply);
+            Assert.Equal(20, vm.CurrentLimitA);
             Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.RatedFrequencyHz));
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.CurrentLimitA));
 
-            // 电池产品强制直流：即使下拉写着交流，频率也必须隐藏
+            // 自定义限流：直流最多 20 A，超过要拦截；切回交流后 25 A 合法。
+            vm.CurrentLimitA = 25;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.CurrentLimitA));
+            vm.CurrentLimitA = 12;
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.CurrentLimitA));
+            var dcBuilt = vm.BuildModelFromFields();
+            Assert.Equal(12, dcBuilt.CurrentLimitA);
+            vm.ApplyModelToFields(dcBuilt);
+            Assert.Equal(12, vm.CurrentLimitA);
             vm.PowerSupplyTypeIndex = 0;
+            Assert.Equal(12, vm.CurrentLimitA);
+            vm.CurrentLimitA = 31;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.CurrentLimitA));
+            vm.CurrentLimitA = 30;
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.CurrentLimitA));
+
+            // 电池产品强制直流：即使下拉写着交流，频率也必须隐藏，限流默认切到直流最大值。
             vm.IsBatteryProduct = true;
             Assert.False(vm.IsAcSupply);
+            Assert.Equal(20, vm.CurrentLimitA);
 
-            // 历史配方中的非 50/60 频率在载入时收敛到下拉可选项
+            // 历史配方中的非 50/60 频率在载入时收敛到下拉可选项；未配置限流（0）默认设备最大值。
             var legacy = vm.BuildModelFromFields();
             legacy.RatedFrequencyHz = 400;
+            legacy.CurrentLimitA = 0;
+            legacy.IsBatteryProduct = false;
+            legacy.PowerSupplyType = PowerSupplyType.Dc;
             vm.ApplyModelToFields(legacy);
             Assert.Equal(60, vm.RatedFrequencyHz);
+            Assert.Equal(20, vm.CurrentLimitA);
+            Assert.Equal(20, vm.BuildModelFromFields().CurrentLimitA);
         });
 
     /// <summary>L/s → CFM 切换必须提示并可按标准换算系数 2.11888 换算限值。</summary>
@@ -1852,9 +1878,9 @@ public class ModelSettingsPageTests : IDisposable
             var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
-            double voltage = vm.RotateVol;
+            string modelName = vm.ModelName;
             int ngTime = vm.NgTime;
-            vm.RotateVol = 0;
+            vm.ModelName = string.Empty;
             vm.NgTime = -1;
 
             var issues = vm.CollectValidationIssues();
@@ -1864,7 +1890,7 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Equal(issues.Count, vm.ValidationIssues.Count);
             Assert.NotEmpty(vm.ValidationIssuesSummary);
 
-            vm.RotateVol = voltage;
+            vm.ModelName = modelName;
             vm.NgTime = ngTime;
             Assert.False(vm.HasValidationIssues);
             Assert.Empty(vm.ValidationIssues);
@@ -2240,7 +2266,8 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Contains(values, v => v.Contains("ASTM F558"));
             Assert.Contains(values, v => v.Contains("CFM"));
             Assert.Contains(values, v => v.Contains("60 Hz"));
-            Assert.Contains(values, v => v.Contains("PA63000"));
+            // 交流供电由 HEC-1110 程控输出，工艺卡写新设备名。
+            Assert.Contains(values, v => v.Contains("HEC-1110"));
             Assert.Contains(values, v => v.Contains("650 W"));
             Assert.Contains(values, v => v.Contains("30 %"));
             Assert.Contains(values, v => v.Contains("±10%"));
@@ -2773,13 +2800,13 @@ public class ModelSettingsPageTests : IDisposable
             var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
 
-            vm.RotateVol = 0;
+            vm.ModelName = string.Empty;
             vm.NgTime = -1;
             var open = vm.StepRows.Single(r => r.Step == TestSteps.Open);
             open.Time = 0;
 
             var issues = vm.CollectValidationIssues();
-            Assert.Contains(issues, i => i.SectionKey == SectionKeys.ModelBasic && i.Field == nameof(vm.RotateVol));
+            Assert.Contains(issues, i => i.SectionKey == SectionKeys.ModelBasic && i.Field == nameof(vm.ModelName));
             Assert.Contains(issues, i => i.SectionKey == SectionKeys.ModelOutput && i.Field == nameof(vm.NgTime));
             Assert.Contains(issues, i => i.Step == TestSteps.Open && i.Field == nameof(ModelStepRow.Time));
         });
@@ -2792,7 +2819,7 @@ public class ModelSettingsPageTests : IDisposable
             var repo = new OnlineTestRepository(_factory);
             var vm = new ModelSettingsViewModel(repo);
             await vm.LoadAsync();
-            vm.RotateVol = 0;
+            vm.ModelName = string.Empty;
 
             var page = new ModelSettingsPageView { DataContext = vm };
             page.Measure(new Size(1400, 900));
@@ -2801,10 +2828,10 @@ public class ModelSettingsPageTests : IDisposable
 
             var editor = VisualDescendants(page).OfType<ScrollViewer>().Single(s => s.Name == "EditorScroll");
             var issueButton = VisualDescendants(page).OfType<Button>()
-                .Single(b => b.Tag is ValidationIssue { Field: nameof(vm.RotateVol) });
+                .Single(b => b.Tag is ValidationIssue { Field: nameof(vm.ModelName) });
             Assert.False(IsDescendantOf(issueButton, editor));
             Assert.Contains(VisualDescendants(page).OfType<TextBox>(),
-                t => BindingOperations.GetBindingExpression(t, TextBox.TextProperty)?.ParentBinding.Path?.Path == nameof(vm.RotateVol));
+                t => BindingOperations.GetBindingExpression(t, TextBox.TextProperty)?.ParentBinding.Path?.Path == nameof(vm.ModelName));
 
             issueButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         });

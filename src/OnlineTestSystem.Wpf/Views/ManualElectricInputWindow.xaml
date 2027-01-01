@@ -1,0 +1,97 @@
+<Window x:Class="OnlineTestSystem.Wpf.Views.ManualElectricInputWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource WinManualElectricTitle}"
+        Width="460" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{DynamicResource Brush.WindowBackground}">
+    <Border Style="{StaticResource Card}" Margin="16" Padding="22,18">
+        <StackPanel>
+            <TextBlock Text="{DynamicResource WinManualElectricTitle}"
+                       FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Bold"
+                       Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,6" />
+            <TextBlock Text="{DynamicResource ManualElectricDialogHint}"
+                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                       Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,0,0,14" />
+
+            <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="96" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="44" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{DynamicResource LblManualVoltage}"
+                           VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
+                <TextBox Grid.Column="1" x:Name="VoltageBox" Height="38"
+                         VerticalContentAlignment="Center" Padding="10,0"
+                         Background="{DynamicResource Brush.EditableSurface}"
+                         TextChanged="OnValueChanged" />
+                <TextBlock Grid.Column="2" Text="V" Margin="8,0,0,0"
+                           VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextMuted}" />
+            </Grid>
+
+            <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="96" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="44" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{DynamicResource LblManualCurrent}"
+                           VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
+                <TextBox Grid.Column="1" x:Name="CurrentBox" Height="38"
+                         VerticalContentAlignment="Center" Padding="10,0"
+                         Background="{DynamicResource Brush.EditableSurface}"
+                         TextChanged="OnValueChanged" />
+                <TextBlock Grid.Column="2" Text="A" Margin="8,0,0,0"
+                           VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextMuted}" />
+            </Grid>
+
+            <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="96" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="44" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{DynamicResource LblManualPowerFactor}"
+                           VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
+                <TextBox Grid.Column="1" x:Name="PowerFactorBox" Height="38"
+                         VerticalContentAlignment="Center" Padding="10,0"
+                         Background="{DynamicResource Brush.EditableSurface}"
+                         TextChanged="OnValueChanged" />
+                <TextBlock Grid.Column="2" Text="" />
+            </Grid>
+
+            <Border Background="{DynamicResource Brush.SurfaceMuted}"
+                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Sm}" Padding="12,10" Margin="0,4,0,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="{DynamicResource LblManualPower}"
+                               VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock x:Name="TxtPower" Text="--"
+                                   FontFamily="{DynamicResource FontFamily.Numeric}"
+                                   FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
+                                   Foreground="{DynamicResource Brush.ValueText}" />
+                        <TextBlock Text=" W" Margin="4,0,0,0" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <TextBlock x:Name="TxtError" Visibility="Collapsed"
+                       Text="{DynamicResource MsgManualInputInvalid}"
+                       FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Brush.DangerText}" TextWrapping="Wrap" Margin="0,10,0,0" />
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button x:Name="BtnCancel" Content="{DynamicResource BtnCancel}" MinWidth="104" Height="40"
+                        Padding="14,0" Margin="0,0,10,0"
+                        Style="{StaticResource DialogButton}" IsCancel="True" Click="OnCancelClick" />
+                <Button x:Name="BtnConfirm" Content="{DynamicResource BtnConfirm}" MinWidth="136" Height="40"
+                        Padding="16,0"
+                        Style="{StaticResource DialogPrimaryButton}" IsDefault="True" Click="OnConfirmClick" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

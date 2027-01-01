@@ -263,9 +263,15 @@ public sealed class TestReportDataBuilder
             _ => string.Empty
         };
 
+        // 继电器直供没有程控限流，快照里虽有配方限流值也不写进报告供电条件。
+        bool relaySupply = string.Equals(supply.Mode, "Relay", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(supply.Device, "Relay", StringComparison.OrdinalIgnoreCase);
+        string currentText = !relaySupply && supply.SetCurrentLimitA > 0
+            ? $" / {Num(supply.SetCurrentLimitA)} A"
+            : string.Empty;
         string text = string.IsNullOrWhiteSpace(type)
-            ? $"{supply.Device} {Num(supply.SetVoltage)} V / {Num(supply.SetFrequencyHz)} Hz"
-            : $"{supply.Device} ({type}) {Num(supply.SetVoltage)} V / {Num(supply.SetFrequencyHz)} Hz";
+            ? $"{supply.Device} {Num(supply.SetVoltage)} V / {Num(supply.SetFrequencyHz)} Hz{currentText}"
+            : $"{supply.Device} ({type}) {Num(supply.SetVoltage)} V / {Num(supply.SetFrequencyHz)} Hz{currentText}";
         if (supply.MaxVoltageDeviationPct.HasValue)
             text += $", {texts.SupplyMaxVoltageDeviation} {Num(supply.MaxVoltageDeviationPct.Value)}%";
         if (supply.MaxFrequencyDeviationPct.HasValue)

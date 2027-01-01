@@ -74,7 +74,11 @@ internal sealed class SimDataGenerator
 
         var profiles = await db.CalibrationProfiles.AsNoTracking().ToListAsync(ct);
         if (profiles.Count == 0)
-            profiles = [new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 }];
+            profiles =
+            [
+                new CalibrationProfile { ProfileKey = CalibrationProfile.BoxBProfileKey, StandardVoltage = 220 },
+                new CalibrationProfile { ProfileKey = CalibrationProfile.BoxAProfileKey, StandardVoltage = 120 }
+            ];
 
         int clearedRecords = 0, clearedEvents = 0, clearedAlerts = 0;
         if (!o.KeepExisting)
@@ -336,11 +340,12 @@ internal sealed class SimDataGenerator
         SimOptions o,
         Random rng)
     {
-        var baseCal = profiles.FirstOrDefault(p => p.ProfileKey.StartsWith("Amend3a", StringComparison.OrdinalIgnoreCase))
+        var baseCal = profiles.FirstOrDefault(p => p.ProfileKey == CalibrationProfile.BoxBProfileKey)
+                      ?? profiles.FirstOrDefault(p => p.ProfileKey == CalibrationProfile.DefaultProfileKey)
                       ?? profiles[0];
 
         var keys = profiles.Select(p => p.ProfileKey).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (keys.Length == 0) keys = ["Amend3a"];
+        if (keys.Length == 0) keys = [CalibrationProfile.BoxBProfileKey, CalibrationProfile.BoxAProfileKey];
 
         var plans = new List<ModelPlan>(models.Count);
 

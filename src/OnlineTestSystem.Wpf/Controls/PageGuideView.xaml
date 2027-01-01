@@ -2,39 +2,28 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Name="Root">
-    <Border Style="{StaticResource Card}" Padding="14,10">
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+    <UserControl.Resources>
+        <!-- 节跳转胶囊：复用全局 ChipButtonStyle（40 高，触摸屏好点中），只收紧内边距。 -->
+        <Style x:Key="GuideSectionChipStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource ChipButtonStyle}">
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+        </Style>
+    </UserControl.Resources>
 
-            <Path Data="{DynamicResource Icon.Info}" Fill="{DynamicResource Brush.Info}"
-                  Width="18" Height="18" Stretch="Uniform"
-                  VerticalAlignment="Top" Margin="0,2,0,0" />
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-            <StackPanel Grid.Column="1" Margin="10,0,0,0">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+        <WrapPanel x:Name="SectionChips" Grid.Row="0" Margin="0,0,0,2" Visibility="Collapsed" />
 
-                    <TextBlock Text="{DynamicResource LblPageGuideTitle}"
-                               FontSize="{DynamicResource FontSize.Body}" FontWeight="SemiBold"
-                               Foreground="{DynamicResource Brush.TextPrimary}" VerticalAlignment="Center" />
-
-                    <Button x:Name="ManualButton" Grid.Column="1" Content="{DynamicResource HelpOpenFull}"
-                            Click="OnOpenManualClick" Background="Transparent" BorderThickness="0"
-                            Foreground="{DynamicResource Brush.Info}" Cursor="Hand"
-                            Padding="10,0" Height="36" Visibility="Collapsed" />
-                </Grid>
-
-                <ScrollViewer MaxHeight="{Binding BodyMaxHeight, ElementName=Root}" VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled" Margin="0,5,0,0">
-                    <StackPanel x:Name="BodyPanel" />
-                </ScrollViewer>
-            </StackPanel>
-        </Grid>
-    </Border>
+        <ScrollViewer x:Name="BodyScroll" Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Focusable="False">
+            <StackPanel x:Name="BodyPanel" Margin="0,0,6,0" />
+        </ScrollViewer>
+    </Grid>
 </UserControl>

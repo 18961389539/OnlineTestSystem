@@ -53,8 +53,7 @@ public partial class MainViewModel : ObservableObject
 
     public AppRuntimeSettings RuntimeSettings { get; private set; } = new();
     public VacuumModelSetting ActiveModel { get; private set; } = new();
-    private CalibrationProfile _amend3a = new();
-    private CalibrationProfile _amend3b = new();
+    private CalibrationProfile _calibration = new();
 
     [ObservableProperty] private string _temperatureText = "20.0";
     [ObservableProperty] private string _humidityText = "60.0";
@@ -525,6 +524,13 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private bool _isMockMode = true;
     [ObservableProperty] private bool _isMockPoweredOn;
+    /// <summary>
+    /// 旧版手动测试模式：开测时人工输入一次电参数，整轮沿用；不读取电参数仪、不自动上电。
+    /// 与旧版主界面 AutoTest / ManualTest 一样，属于本次运行的操作模式（默认自动）。
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAutoTestMode))]
+    private bool _isManualTestMode;
     [ObservableProperty] private string _hardwareWarning = string.Empty;
     [ObservableProperty] private string _hardwareWarningDetail = string.Empty;
     [ObservableProperty] private bool _hasHardwareWarning;
@@ -535,8 +541,18 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _hardwareConnectionDetails = string.Empty;
     [ObservableProperty] private string _lastMeterUpdateText = string.Empty;
 
+    public bool IsAutoTestMode => !IsManualTestMode;
+    /// <summary>测试进行中或等待 NG 确认时不允许切换自动/手动模式。</summary>
+    public bool CanChangeTestMode => !IsTesting && CurrentPhase != TestPhase.WaitingNgConfirm;
+
     public Func<Task<string?>>? RequestBarcodeHandler { get; set; }
+    /// <summary>手动测试模式下请求一次电参数输入（电压、电流、功率因数）；返回 null 表示取消。</summary>
+    public Func<Task<ManualElectricInput?>>? RequestManualElectricInputHandler { get; set; }
     public Func<Task<bool>>? ConfirmResetHandler { get; set; }
+    /// <summary>启动电压偏差确认（参数为实测与设定差值 V）；旧版口径下由操作员决定是否继续。</summary>
+    public Func<double, Task<bool>>? ConfirmVoltageMismatchHandler { get; set; }
+    /// <summary>上电失败（实测电压 &lt; 1V）重试确认；返回 true 重读一次，false 中止。</summary>
+    public Func<Task<bool>>? ConfirmPowerOnRetryHandler { get; set; }
 
     public MainViewModel(
         OnlineTestRepository repo,
@@ -587,6 +603,18 @@ public partial class MainViewModel : ObservableObject
         };
         _engine.RequestBarcodeAsync += () =>
             RequestBarcodeHandler != null ? RequestBarcodeHandler() : Task.FromResult<string?>(null);
+        _engine.ConfirmVoltageMismatchAsync += diff =>
+            ConfirmVoltageMismatchHandler != null
+                ? ConfirmVoltageMismatchHandler(diff)
+                : Task.FromResult(true);
+        _engine.ConfirmPowerOnRetryAsync += () =>
+            ConfirmPowerOnRetryHandler != null
+                ? ConfirmPowerOnRetryHandler()
+                : Task.FromResult(false);
+        _engine.RequestManualElectricInputAsync += () =>
+            RequestManualElectricInputHandler != null
+                ? RequestManualElectricInputHandler()
+                : Task.FromResult<ManualElectricInput?>(null);
         _engine.TestCompletedAsync += OnTestCompletedAsync;
         _engine.TestRunCompletedAsync += OnTestRunCompletedAsync;
         _engine.RawDataPersistenceFailed += OnRawDataPersistenceFailed;
@@ -630,7 +658,7 @@ public partial class MainViewModel : ObservableObject
             report?.Invoke(Loc.T("SplashConnectHardware", "Connecting hardware..."), 0.65);
             // 启动专属：硬件连上后先缩回四路堵孔气缸通大气，再执行压力表仪表内零点校准（失败不阻断启动）。
             var errors = await _runtime.StartAsync(
-                new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _amend3a, _amend3b),
+                new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _calibration),
                 runStartupZeroCalibration: true,
                 report: message => report?.Invoke(message, 0.78));
             UpdateHardwareWarning(errors);
@@ -717,8 +745,7 @@ public partial class MainViewModel : ObservableObject
             Log.Warning("Training session: UseMockHardware forced on for this process only");
         }
         ActiveModel = configuration.Model;
-        _amend3a = configuration.Amend3a;
-        _amend3b = configuration.Amend3b;
+        _calibration = configuration.Calibration;
 
         ApplyModelToUi();
 
@@ -758,7 +785,7 @@ public partial class MainViewModel : ObservableObject
         if (wasBlocked && _runtime.IsPaused)
         {
             var errors = await _runtime.StartAsync(
-                new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _amend3a, _amend3b));
+                new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _calibration));
             IsLiveElectricAvailable = null;
             LastMeterUpdateText = Loc.T("TxtMeterWaiting", "Waiting for meter data");
             UpdateHardwareWarning(errors);
@@ -780,8 +807,7 @@ public partial class MainViewModel : ObservableObject
             var display = await _runtime.LoadConfigurationForDisplayAsync();
             RuntimeSettings = display.Settings;
             ActiveModel = display.Model;
-            _amend3a = display.Amend3a;
-            _amend3b = display.Amend3b;
+            _calibration = display.Calibration;
             ApplyModelToUi();
         }
         catch (Exception displayEx)
@@ -871,11 +897,12 @@ public partial class MainViewModel : ObservableObject
             _hw.AcPowerSource.IsConnected,
             _hw.PowerSupply.IsConnected);
 
-        var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ActiveModel, availability);
+        var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(
+            ActiveModel, availability, RuntimeSettings.TestVoltage);
 
         string device = plan.Device switch
         {
-            SupplyDeviceKind.AcPowerSource => Loc.T("SupplyPlanDeviceAc", "PA63000 (AC)"),
+            SupplyDeviceKind.AcPowerSource => Loc.T("SupplyPlanDeviceAc", "HEC-1110 (AC)"),
             SupplyDeviceKind.DcPowerSupply => Loc.T("SupplyPlanDeviceDc", "PSU (DC)"),
             _ => Loc.T("SupplyPlanRelay", "Relay direct supply")
         };
@@ -884,9 +911,10 @@ public partial class MainViewModel : ObservableObject
             ? string.Empty
             : $" / {plan.RatedFrequencyHz:0.##} Hz";
 
+        // 试验电压取全局 RATEVOLTAGE；程控供电显示电压/频率，继电器直供另标注 relay。
         string setpoints = plan.RequiresProgrammableDevice
             ? $"{plan.TestVoltage:0.##} V{frequency}"
-            : Loc.T("SupplyPlanExternalVoltage", "Voltage supplied externally");
+            : $"{plan.TestVoltage:0.##} V{frequency} ({Loc.T("SupplyPlanRelayShort", "relay")})";
 
         string status = plan.IsAvailable
             ? Loc.T("SupplyPlanReady", "ready")
@@ -901,7 +929,7 @@ public partial class MainViewModel : ObservableObject
                 "SupplyPlanConflictDetail",
                 "The recipe supply type ({0}) conflicts with the battery-product flag; testing runs on the DC supply.",
                 plan.ConfiguredSupplyType == PowerSupplyType.Ac ? "AC" : "DC")
-            : plan.ReasonCode == SupplyPlanReasonCodes.None
+            : plan.ReasonCode is SupplyPlanReasonCodes.None or SupplyPlanReasonCodes.RelayDirectSupply
                 ? string.Empty
                 : Loc.F("SupplyPlanReasonDetail", "Supply unavailable: {0}", DescribeSupplyReason(plan.ReasonCode));
     }
@@ -980,7 +1008,7 @@ public partial class MainViewModel : ObservableObject
         if (!await TryReloadConfigurationAsync()) return;
 
         var errors = await _runtime.StartAsync(
-            new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _amend3a, _amend3b));
+            new TestRuntimeConfiguration(RuntimeSettings, ActiveModel, _calibration));
         IsLiveElectricAvailable = null;
         LastMeterUpdateText = Loc.T("TxtMeterWaiting", "Waiting for meter data");
         UpdateHardwareWarning(errors);
@@ -998,7 +1026,12 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        if (errors.Count == 0)
+        // 手动测试模式不读取电参数仪：ZWD415 离线/打开失败不再阻断开测（旧版手动模式允许无电表）。
+        var activeErrors = IsManualTestMode
+            ? errors.Where(e => !IsIgnoredHardwareErrorInManualMode(e)).ToArray()
+            : errors;
+
+        if (activeErrors.Count == 0)
         {
             HasHardwareWarning = false;
             HardwareWarning = string.Empty;
@@ -1011,7 +1044,7 @@ public partial class MainViewModel : ObservableObject
             // 半层的异常串（"4I4D(COM1): Access to the path 'COM1' is denied."）只适合放日志/悬浮提示，
             // 顶部告警条给操作员一句能行动的话：哪几个口、可能什么原因、下一步做什么。
             var devices = new List<string>();
-            foreach (var error in errors)
+            foreach (var error in activeErrors)
             {
                 int colon = error.IndexOf(':');
                 string name = (colon > 0 ? error[..colon] : error).Trim();
@@ -1024,10 +1057,20 @@ public partial class MainViewModel : ObservableObject
                 devices.Count,
                 string.Join(", ", devices));
 
-            HardwareWarningDetail = Loc.T("MsgHardwareOfflinePrefix", "Serial offline: ") + string.Join(" | ", errors);
+            HardwareWarningDetail = Loc.T("MsgHardwareOfflinePrefix", "Serial offline: ") + string.Join(" | ", activeErrors);
         }
 
         UpdateHardwareConnectionStatus();
+    }
+
+    private bool IsIgnoredHardwareErrorInManualMode(string error)
+    {
+        if (!IsManualTestMode) return false;
+        string trimmed = error.TrimStart();
+        // 手动模式不读电表、也不自动上电：电表与供电设备的离线不阻塞开始测试。
+        return trimmed.StartsWith("ZWD415", StringComparison.OrdinalIgnoreCase)
+               || trimmed.StartsWith("PSU", StringComparison.OrdinalIgnoreCase)
+               || trimmed.StartsWith("HEC-1110", StringComparison.OrdinalIgnoreCase);
     }
 
     private readonly record struct ConnectionFingerprint(
@@ -1080,7 +1123,7 @@ public partial class MainViewModel : ObservableObject
             (Loc.T("DevElectric", "Power meter (ZWD415)"), _hw.Electric.IsConnected, true),
             (Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"), _hw.TempHumi.IsConnected, RuntimeSettings.EnableTempHumiSensor),
             (Loc.T("DevPowerSupply", "DC power supply (PSU)"), _hw.PowerSupply.IsConnected, RuntimeSettings.EnablePowerSupply),
-            (Loc.T("DevAcPowerSource", "AC power source (PA63000)"), _hw.AcPowerSource.IsConnected, RuntimeSettings.EnableAcPowerSource)
+            (Loc.T("DevAcPowerSource", "AC power source (HEC-1110)"), _hw.AcPowerSource.IsConnected, RuntimeSettings.EnableAcPowerSource)
         };
 
         AreHardwarePortsConnected = ports

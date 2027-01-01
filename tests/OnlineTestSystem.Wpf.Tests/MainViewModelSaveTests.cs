@@ -200,7 +200,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             await vm.ConfirmCommand.ExecuteAsync(null);
 
             Assert.Contains("0", vm.StatusMessage);
-            var (amend3a, _) = await repo.GetCalibrationProfilesAsync();
+            var amend3a = await repo.GetCalibrationProfileAsync();
             Assert.Equal(originalKp2, amend3a.KP2);
         });
 

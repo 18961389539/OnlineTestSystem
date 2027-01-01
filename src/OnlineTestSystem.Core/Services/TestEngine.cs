@@ -55,13 +55,16 @@ public sealed partial class TestEngine : IAsyncDisposable
 
     private VacuumModelSetting _model = new();
     private AppRuntimeSettings _settings = new();
+    private double _testVoltage = 220;
     private SupplyPlan _supplyPlan = new();
     private IoChannelMapping _ioMap = IoChannelMapping.Default;
-    private CalibrationProfile _amend3a = new() { ProfileKey = "Amend3a", StandardVoltage = 220 };
-    private CalibrationProfile _amend3b = new() { ProfileKey = "Amend3b", StandardVoltage = 120 };
+    // 旧版电压口径：只有一套标定系数，不再按 150V 分界选 Amend3a / Amend3b。
+    private CalibrationProfile _calibration = new() { StandardVoltage = 220 };
 
     private bool _waitingPowerOffAfterTest;
     private DateTimeOffset? _resetCurrentQualifiedAt;
+    private int _manualTestMode;
+    private ElectricReading? _manualElectricReading;
     private int _startRequested;
     private MonitorPollingOptions _monitorPolling = MonitorPollingOptions.Default;
     private readonly SemaphoreSlim _monitorWake = new(0, 1);
@@ -179,6 +182,44 @@ public sealed partial class TestEngine : IAsyncDisposable
         return result;
     }
     public event Func<Task<string?>>? RequestBarcodeAsync;
+
+    /// <summary>
+    /// 旧版手动测试模式：不读电参数仪（监控与采样均使用人工输入值）、不自动上电；
+    /// 每轮测试开始前通过 <see cref="RequestManualElectricInputAsync"/> 输入一次电参数，
+    /// 整轮测试（所有步骤/孔位）沿用该组数值，下一次测试重新输入。
+    /// </summary>
+    public bool ManualTestMode
+    {
+        get => Volatile.Read(ref _manualTestMode) != 0;
+        set
+        {
+            int next = value ? 1 : 0;
+            if (Interlocked.Exchange(ref _manualTestMode, next) == next) return;
+            if (!value) _manualElectricReading = null;
+            WakeMonitor();
+        }
+    }
+
+    /// <summary>
+    /// 手动测试模式下的电参数输入请求（电压、电流、功率因数）；返回 null 表示操作员取消、测试中止。
+    /// </summary>
+    public event Func<Task<ManualElectricInput?>>? RequestManualElectricInputAsync;
+
+    /// <summary>
+    /// 旧版启动电压偏差确认：实测与设定相差达到 VolDiffer 时触发，参数为差值（V）。
+    /// 返回 true 继续测试，false 中止。未订阅时按无界面宿主处理为继续（仅记录日志）。
+    /// </summary>
+    public event Func<double, Task<bool>>? ConfirmVoltageMismatchAsync;
+
+    /// <summary>
+    /// 旧版上电失败确认：上电后实测电压 &lt; 1V 时触发，返回 true 重试读一次，false 中止。
+    /// 未订阅时按中止处理。
+    /// </summary>
+    public event Func<Task<bool>>? ConfirmPowerOnRetryAsync;
+
+    /// <summary>上电后等待电压稳定的时间；旧版为 2 秒。Mock 模式自动跳过以免拖慢测试。</summary>
+    public TimeSpan PowerOnSettleDelay { get; set; } = TimeSpan.FromSeconds(2);
+
     public event Func<TestRecord, Task>? TestCompletedAsync;
     public event Action<string>? LogMessage;
     /// <summary>启动被守卫拒绝时触发，供宿主记录审计或补做提示。</summary>
@@ -212,6 +253,15 @@ public sealed partial class TestEngine : IAsyncDisposable
     public Func<string, string?>? Localize { get; set; }
 
     private string L(string key, string fallback) => Localize?.Invoke(key) ?? fallback;
+
+    /// <summary>
+    /// 等待/正式采样期间的电表读取入口：手动测试模式绝不访问电参数仪，
+    /// 直接返回本轮测试人工输入的电参数（未输入时为 0，仅用于待机显示）。
+    /// </summary>
+    private Task<ElectricReading?> ReadElectricForSamplingAsync(CancellationToken ct)
+        => ManualTestMode
+            ? Task.FromResult<ElectricReading?>(_manualElectricReading ?? new ElectricReading(0, 0, 0, 0))
+            : _electric.ReadAsync(ct);
 
     /// <summary>
     /// 关闭全部输出的等待上限。串口无应答、驱动内部死等、BSD 锁竞争都会让
@@ -281,10 +331,9 @@ public sealed partial class TestEngine : IAsyncDisposable
     public void UpdateConfiguration(
         VacuumModelSetting model,
         AppRuntimeSettings settings,
-        CalibrationProfile amend3a,
-        CalibrationProfile amend3b)
+        CalibrationProfile calibration)
     {
-        TestConfigurationValidator.Validate(model, settings, amend3a, amend3b);
+        TestConfigurationValidator.Validate(model, settings, calibration);
 
         // 测试正在跑时拒绝换配方：这些字段是执行过程中随取随用的，
         // 中途替换会让同一台产品的前段用旧限值、后段用新限值判定，
@@ -297,9 +346,9 @@ public sealed partial class TestEngine : IAsyncDisposable
 
         _model = model;
         _settings = settings;
+        _testVoltage = settings.TestVoltage;
         _ioMap = IoChannelMapping.FromJson(settings.IoChannelMapJson);
-        _amend3a = amend3a;
-        _amend3b = amend3b;
+        _calibration = calibration;
         Interlocked.Exchange(ref _startRequested, 0);
         _resetCurrentQualifiedAt = null;
         Publish(CurrentSnapshot with
@@ -311,6 +360,22 @@ public sealed partial class TestEngine : IAsyncDisposable
         _supply.ResetTelemetry();
         _supplyPlan = _supply.ResolvePlan(model);
         _environmentQualityMonitor = CreateEnvironmentQualityMonitor();
+    }
+
+    /// <summary>
+    /// 兼容旧调用的双档重载：统一标定系数后只采用第一套（第二套仅校验合法性）。
+    /// 生产代码必须调用单套标定的 <see cref="UpdateConfiguration(VacuumModelSetting, AppRuntimeSettings, CalibrationProfile)"/>。
+    /// </summary>
+    public void UpdateConfiguration(
+        VacuumModelSetting model,
+        AppRuntimeSettings settings,
+        CalibrationProfile calibration,
+        CalibrationProfile legacySecondProfile)
+    {
+        // 兼容旧测试里的双档调用：第二套非法系数仍需报错，但生效系数只取第一套。
+        if (legacySecondProfile != null && !ReferenceEquals(legacySecondProfile, calibration))
+            TestConfigurationValidator.Validate(model, settings, calibration, legacySecondProfile);
+        UpdateConfiguration(model, settings, calibration);
     }
 
     /// <summary>
@@ -363,17 +428,20 @@ public sealed partial class TestEngine : IAsyncDisposable
         // 启动判定必须看当下的硬件状态，而不是几秒前的快照。
         _supplyPlan = _supply.ResolvePlan(_model);
 
+        bool manualMode = ManualTestMode;
         var context = new TestStartContext
         {
             Phase = CurrentSnapshot.Phase,
             IsTesting = IsTesting,
-            DevicesConnected = _io.IsConnected && _electric.IsConnected && _pressure.IsConnected,
-            IsLiveElectricAvailable = CurrentSnapshot.IsLiveElectricAvailable != false,
+            ManualTestMode = manualMode,
+            // 手动测试不读电表，也不要求电表连接（压力表与 IO 卡仍需在线）。
+            DevicesConnected = _io.IsConnected && _pressure.IsConnected && (manualMode || _electric.IsConnected),
+            IsLiveElectricAvailable = manualMode || CurrentSnapshot.IsLiveElectricAvailable != false,
             SupplyMode = _supplyPlan.Mode,
             SupplyReady = _supplyPlan.IsAvailable,
             Model = _model,
-            Amend3a = _amend3a,
-            Amend3b = _amend3b,
+            TestVoltage = _testVoltage,
+            Calibration = _calibration,
             // 上一件产品是否已通过「低于复位阈值 + 连续稳定时间」完成复位，
             // 由监控循环维护；未完成时必须拒绝。
             PreviousUnitCleared = !_waitingPowerOffAfterTest,
@@ -669,7 +737,7 @@ public sealed partial class TestEngine : IAsyncDisposable
                     bool envDue = envFetchedAt == DateTimeOffset.MinValue
                                   || (now - envFetchedAt).TotalMilliseconds >= envRefreshMs;
 
-                    var elecTask = CaptureDeviceReadAsync(() => _electric.ReadAsync(ct), ct);
+                    var elecTask = CaptureDeviceReadAsync(() => ReadElectricForSamplingAsync(ct), ct);
                     Task<(EnvironmentReading Value, Exception? Error)> envTask = envDue
                         ? CaptureDeviceReadAsync(() => ReadEnvironmentSafeAsync(ct, errorLog), ct)
                         : Task.FromResult<(EnvironmentReading Value, Exception? Error)>(((EnvironmentReading)cachedEnv!, null));
@@ -757,7 +825,9 @@ public sealed partial class TestEngine : IAsyncDisposable
                     // 这里的轮询周期钳制在 ≤250ms，保证断电检测不被降频拖慢。
                     if (_waitingPowerOffAfterTest)
                     {
-                        if (liveElec.Current <= _model.PowerOffResetCurrentA)
+                        // 手动测试模式没有实时电流可判断断电复位：测完后不等待电流下降，
+                        // 与旧版 StopTest 后立即允许下一台一致；仍保留提示停留（_holdMessageUntilUtc）。
+                        if (ManualTestMode || liveElec.Current <= _model.PowerOffResetCurrentA)
                         {
                             _resetCurrentQualifiedAt ??= now;
                             if (now - _resetCurrentQualifiedAt.Value
@@ -789,7 +859,9 @@ public sealed partial class TestEngine : IAsyncDisposable
                         continue;
                     }
 
-                    if (CurrentSnapshot.Phase == TestPhase.Failed && DateTime.UtcNow >= _holdMessageUntilUtc && liveElec.Current < _model.PowerOffResetCurrentA)
+                    if (CurrentSnapshot.Phase == TestPhase.Failed
+                        && DateTime.UtcNow >= _holdMessageUntilUtc
+                        && (ManualTestMode || liveElec.Current < _model.PowerOffResetCurrentA))
                     {
                         Publish(CurrentSnapshot with { Phase = TestPhase.WaitingStart, StepMessage = L("StepWaitingTest", "Waiting Test ……"), StepIndex = 0, TotalSteps = 0, StepProgress = 0, StepRemainingSeconds = 0 });
                     }
@@ -805,6 +877,8 @@ public sealed partial class TestEngine : IAsyncDisposable
                             continue;
                         }
 
+                        // 手动测试模式与旧版一致：不自动上电、也不依赖电表电流做断电复位等待；
+                        // 复位分支会在下一拍按「无实时电流」直接放行，测完可开始下一台。
                         _waitingPowerOffAfterTest = true;
                         Publish(CurrentSnapshot with
                         {

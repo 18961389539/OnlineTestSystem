@@ -42,19 +42,8 @@ public partial class ModelSettingsViewModel
         if (!EnableOpenTest && !EnableEta1Test && !EnableEta2Test && !EnableEta3Test && !EnableVacTest)
             Add(issues, Loc.T("ValNoTestSteps", "Enable at least one test step."), SectionKeys.ModelSteps);
 
-        if (!double.IsFinite(RotateVol) || RotateVol <= 0)
-            Add(issues, Loc.T("ValRatedVoltage", "Rated Voltage must be greater than 0."), SectionKeys.ModelBasic,
-                field: nameof(RotateVol));
-
-        // v3.6 额定电压范围：两项都填 0 表示按单值额定电压；否则必须成对有效且下限不大于上限
-        bool hasAnyVoltageRangeBound = RatedVoltageMin != 0 || RatedVoltageMax != 0;
-        if (!double.IsFinite(RatedVoltageMin) || !double.IsFinite(RatedVoltageMax)
-            || RatedVoltageMin < 0 || RatedVoltageMax < 0
-            || (hasAnyVoltageRangeBound && !(RatedVoltageMin > 0 && RatedVoltageMax >= RatedVoltageMin)))
-        {
-            Add(issues, Loc.T("ValVoltageRange", "Rated voltage range requires both bounds > 0 and min <= max."),
-                SectionKeys.ModelBasic, field: nameof(RatedVoltageMin));
-        }
+        // 旧版电压口径：试验电压来自系统设置里的全局电压（RATEVOLTAGE），
+        // 配方级 RotateVol / 额定电压范围只是历史遗留列，不再参与校验或测试。
 
         // 供电相关的判定必须按「生效」的供电类型，而不是配方里的原始字段：
         // 电池产品的原始字段仍可能是交流，按原始字段判会给出「频率/电压超范围」的错误提示。
@@ -86,12 +75,13 @@ public partial class ModelSettingsViewModel
             Add(issues, Loc.T("ValVoltageTolerance", "Voltage tolerance must not be negative."),
                 SectionKeys.ModelBasic, field: nameof(VoltageTolerancePct));
 
-        // 交流电源上限按额定电压范围的上限判；未配置范围时按单值试验电压判。
-        bool hasVoltageRange = RatedVoltageMin > 0 && RatedVoltageMax >= RatedVoltageMin;
-        double maxAcVoltage = hasVoltageRange ? RatedVoltageMax : RotateVol;
-        if (isAcSupply && maxAcVoltage > 300)
-            Add(issues, Loc.T("ValAcVoltageRange", "AC power source voltage must not exceed 300 V."),
-                SectionKeys.ModelBasic, field: hasVoltageRange ? nameof(RatedVoltageMax) : nameof(RotateVol));
+        double maxCurrentLimit = SupplyTypeRules.DefaultCurrentLimitA(supplyPlan.SupplyType);
+        if (!double.IsFinite(CurrentLimitA) || CurrentLimitA <= 0 || CurrentLimitA > maxCurrentLimit)
+        {
+            Add(issues, Loc.F("ValCurrentLimit",
+                    "Current limit must be greater than 0 and at most {0} A (device maximum).", maxCurrentLimit),
+                SectionKeys.ModelBasic, field: nameof(CurrentLimitA));
+        }
 
         if (!double.IsFinite(DeclaredInputPowerW) || DeclaredInputPowerW < 0
             || !double.IsFinite(DeclaredSuctionPowerW) || DeclaredSuctionPowerW < 0
@@ -235,16 +225,6 @@ public partial class ModelSettingsViewModel
                 SectionKeys.ModelOutput, field: nameof(LabelWidthMm));
         }
 
-        if (!string.IsNullOrWhiteSpace(CalibrationProfileKey)
-            && !string.Equals(CalibrationProfileKey, AutoCalibrationKey, StringComparison.OrdinalIgnoreCase)
-            && CalibrationOptions.All(o =>
-                !string.Equals(o.Key, CalibrationProfileKey, StringComparison.OrdinalIgnoreCase)))
-        {
-            Add(issues, Loc.F("ValCalibrationKey",
-                    "Unknown calibration profile '{0}'. Pick Auto or one of the installed profiles.",
-                    CalibrationProfileKey),
-                SectionKeys.ModelBasic, field: nameof(CalibrationProfileKey));
-        }
 
         return issues;
     }

@@ -34,6 +34,8 @@ public sealed partial class TestEngine
             _currentStabilityResults.Clear();
             _currentStepId = string.Empty;
             _lastSampleFailure = null;
+            // 旧版手动测试：每轮测试只弹一次电参数输入框（_IsFirstReadManualElec 在 StopTest 复位）。
+            _manualElectricReading = null;
             _stepIndex = 0;
             // 步数由「顺序表 ∩ 启用开关」算出来，与下面的执行循环同源。
             // 之前这里又手写了一遍五个开关，新增/调整步骤时极易与 IsStepEnabled 分叉。
@@ -59,14 +61,6 @@ public sealed partial class TestEngine
                 return null;
             }
 
-            // 标定档选择统一走 CalibrationProfileResolver：程控供电按配方试验电压选档，
-            // 不能使用上电前可能为 0V 的实测电压；显式绑定则固定使用指定档。
-            // 供电方式由统一的供电方案给出（继电器直供走实测电压选档）。
-            var calibrationMode = CalibrationProfileResolver.SupplyModeOf(_supplyPlan);
-            var calibrationSelection = CalibrationProfileResolver.Resolve(
-                _model, calibrationMode, _amend3a, _amend3b);
-            var calib = CalibrationProfileResolver.ResolveProfile(
-                _model, calibrationSelection, _amend3a, _amend3b);
             _supply.ResetTelemetry();
 
             // 环境处理策略（v3.7）：严格模式或配方要求不满足时禁止正式测试。
@@ -141,22 +135,41 @@ public sealed partial class TestEngine
             _currentReleaseReasonCode = ReleaseReasonCodes.MeasurementNotJudged;
             Publish(WithRelease(snap, _currentOutcome, ReleaseDecision.Forbidden, ReleaseReasonCodes.MeasurementNotJudged));
 
+            // 旧版手动测试模式：在动硬件/气缸之前先人工输入一次电参数；
+            // 取消或非法输入直接中止，不执行后续上电/动作。
+            if (ManualTestMode && !await AcquireManualElectricReadingAsync(ct))
+            {
+                await AbortTestAsync(_lastSampleFailure ?? L("ErrManualElectricInputCancelled",
+                    "Manual electric parameter input cancelled - Test Aborted"), ct);
+                return null;
+            }
+
             if (!await InitCylindersAsync(ct))
             {
                 await AbortTestAsync(_lastSampleFailure ?? L("ErrCylinderInit", "Cylinder Init Error - Test Fail"), ct);
                 return null;
             }
 
-            // 供电稳定后校验实测电压有效，并把实测电压补进标定档选择依据（随快照冻结）。
-            calibrationSelection = CalibrationProfileResolver.VerifyAfterStabilization(
-                calibrationSelection, _model, _supply.MeasuredVoltage);
-            calib = CalibrationProfileResolver.ResolveProfile(
-                _model, calibrationSelection, _amend3a, _amend3b);
+            // 旧版上电检查：等待 2s 读电表 → <1V 上电失败重试提示 → 电压偏差 ≥ VolDiffer 弹窗确认。
+            if (!await VerifyPowerOnVoltageAsync(ct))
+            {
+                await AbortTestAsync(_lastSampleFailure ?? L("ErrPowerOnNoVoltage",
+                    "Power-on failed: no voltage detected - Test Aborted"), ct);
+                return null;
+            }
+
+            // 旧版电压口径：不再按 150V 分界或电压选 Amend3a/Amend3b，
+            // 全程只使用一套标定系数；实测电压仅作为快照信息记录。
+            var calibrationSelection = CalibrationProfileResolver.Resolve(
+                _calibration,
+                measuredVoltage: _supply.MeasuredVoltage,
+                referenceVoltage: _testVoltage);
+            var calib = _calibration;
             _activeCalibration = calib;
             _activeEnvironment = env;
             CaptureTestDeviceSnapshot(calib, calibrationSelection);
 
-            var spec = SpecSnapshot.From(_model, calib, env, calibrationSelection);
+            var spec = SpecSnapshot.From(_model, calib, env, calibrationSelection, _testVoltage);
             var record = new TestRecord
             {
                 RecId = recId,
@@ -184,6 +197,7 @@ public sealed partial class TestEngine
                 Environment = env,
                 Record = record,
                 IoMap = _ioMap,
+                TestVoltage = _testVoltage,
                 StartedAt = startedAt,
                 TotalSteps = _totalSteps,
                 GetSnapshot = () => CurrentSnapshot,

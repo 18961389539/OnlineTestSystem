@@ -218,7 +218,8 @@ public class TestRunRawDataTests : IDisposable
         Assert.Equal("Amend3a", data.Calculation!.CalibrationProfile);
         Assert.False(string.IsNullOrWhiteSpace(data.Calculation.CalibratedResultJson));
         Assert.NotNull(data.Device);
-        Assert.Equal("PA63000", data.Device!.SupplyDevice);
+        // 交流供电由 HEC-1110（PA63000 协议）程控输出。
+        Assert.Equal("HEC-1110", data.Device!.SupplyDevice);
         Assert.False(string.IsNullOrWhiteSpace(data.Run.ArchivePath));
         Assert.True(File.Exists(Path.Combine(archiveDir, data.Run.ArchivePath)));
     }

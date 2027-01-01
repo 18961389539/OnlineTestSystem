@@ -131,7 +131,9 @@ internal static class CommunicationDeviceNames
                 kind = DeviceKind.PowerSupply;
                 return true;
             case "ACPOWERSOURCE":
-            case "PA63000":
+            case "HEC-1110":
+            case "HEC1110":
+            case "PA63000": // 兼容旧版 communication.json 的设备键
                 kind = DeviceKind.AcPowerSource;
                 return true;
             default:

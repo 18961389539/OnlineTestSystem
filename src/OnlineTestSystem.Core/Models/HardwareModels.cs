@@ -2,6 +2,16 @@ namespace OnlineTestSystem.Core.Models;
 
 public readonly record struct ElectricReading(double Voltage, double Current, double Power, double Frequency);
 
+/// <summary>
+/// 手动测试模式下手动输入的电参数（对应旧版 frmElecInput）：
+/// 只输入电压、电流、功率因数，输入功率按 V × I × PF 计算，频率不输入（固定为 0）。
+/// </summary>
+public readonly record struct ManualElectricInput(double Voltage, double Current, double PowerFactor)
+{
+    public double Power => Voltage * Current * PowerFactor;
+    public ElectricReading ToReading() => new(Voltage, Current, Power, 0);
+}
+
 /// <summary>数控型直流电源的通讯模式：Modbus RTU（寄存器）或 SCPI（文本指令）。</summary>
 public enum PowerSupplyProtocol
 {
@@ -28,6 +38,16 @@ public static class SupplyTypeRules
     /// <summary>生效供电类型：电池产品强制直流。</summary>
     public static PowerSupplyType EffectiveSupplyType(bool isBatteryProduct, PowerSupplyType configured)
         => isBatteryProduct ? PowerSupplyType.Dc : configured;
+
+    /// <summary>数控直流电源设备最大电流（A）。</summary>
+    public const double DcCurrentLimitA = 20;
+
+    /// <summary>HEC-1110（PA63000 协议）变频电源设备最大电流（A）。</summary>
+    public const double AcCurrentLimitA = 30;
+
+    /// <summary>按生效供电类型取设备最大电流（A），也是配方未填限流时的默认值。</summary>
+    public static double DefaultCurrentLimitA(PowerSupplyType effectiveType)
+        => effectiveType == PowerSupplyType.Dc ? DcCurrentLimitA : AcCurrentLimitA;
 }
 
 /// <summary>

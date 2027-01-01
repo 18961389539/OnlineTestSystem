@@ -100,6 +100,25 @@ public class CalibrationInputValidationTests(WpfDispatcherFixture ui) : IDisposa
         Assert.False(page.EnsureInputsValid(out _));
     });
 
+    [Fact]
+    public Task HoleFactorInputs_AreCoveredByTheSameScanner() => _ui.RunAsync(async () =>
+    {
+        await Task.CompletedTask;
+        var (page, vm) = BuildPage();
+        vm.AddHoleFactorCommand.Execute(null);
+        page.UpdateLayout();
+
+        var factorBox = FindCoefficientBox(page, "Factor");
+        factorBox.Text = "0";
+        Assert.False(page.EnsureInputsValid(out string message));
+        Assert.False(string.IsNullOrWhiteSpace(ToolTipAssistant.GetTitle(factorBox)));
+        Assert.Contains(ToolTipAssistant.GetTitle(factorBox)!, message, StringComparison.Ordinal);
+
+        factorBox.Text = "1.5";
+        page.UpdateLayout();
+        Assert.True(page.EnsureInputsValid(out _));
+    });
+
     private (CalibrationPageView Page, CalibrationViewModel Vm) BuildPage()
     {
         Directory.CreateDirectory(_tempDir);

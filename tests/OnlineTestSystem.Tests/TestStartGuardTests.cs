@@ -13,8 +13,7 @@ public class TestStartGuardTests
         IsLiveElectricAvailable = true,
         SupplyReady = true,
         Model = new VacuumModelSetting { ModelName = "GUARD-TEST" },
-        Amend3a = new CalibrationProfile { ProfileKey = "Amend3a" },
-        Amend3b = new CalibrationProfile { ProfileKey = "Amend3b", StandardVoltage = 120 },
+        Calibration = new CalibrationProfile(),
         PreviousUnitCleared = true,
         OutputsSafe = true
     };
@@ -58,10 +57,10 @@ public class TestStartGuardTests
                 : new VacuumModelSetting
                 {
                     ModelName = "GUARD-TEST",
-                    CalibrationProfileKey = invalidCalibration ? "MissingProfile" : string.Empty,
                     UseBarcode = invalidBarcode,
                     BarcodePattern = "^SN[0-9]{4}$"
                 },
+            Calibration = invalidCalibration ? null : new CalibrationProfile(),
             BarcodeRequired = invalidBarcode,
             Barcode = invalidBarcode ? "BAD-CODE" : string.Empty,
             HasPendingSaveFailure = pendingSaveFailure,

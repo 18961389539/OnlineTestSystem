@@ -133,7 +133,8 @@ public class DeviceDebugSupplyTests : IDisposable
             var curBox = Assert.IsType<TextBox>(page.FindName("SupplyCurrentBox"));
             Assert.Equal("24", voltageBox.Text);
             Assert.Equal("50", freqBox.Text);
-            Assert.Equal("5", curBox.Text);
+            // 调试页限流默认跟随当前配方（交流配方默认 HEC-1110 最大电流 30 A）。
+            Assert.Equal("30", curBox.Text);
 
             var psuBtn = Assert.IsType<Button>(page.FindName("BtnTogglePsu"));
             var acBtn = Assert.IsType<Button>(page.FindName("BtnToggleAc"));

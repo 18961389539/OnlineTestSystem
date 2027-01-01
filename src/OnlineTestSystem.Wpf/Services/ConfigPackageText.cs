@@ -18,7 +18,7 @@ public static class ConfigPackageText
         "CfgErrModelLimits" => Loc.F("CfgErrModelLimits", "Model '{0}': a lower limit exceeds its upper limit.", issue.Detail),
         "CfgErrModelTimes" => Loc.F("CfgErrModelTimes", "Model '{0}': test time must be at least 1s and alarm duration cannot be negative.", issue.Detail),
         "CfgErrModelHoles" => Loc.F("CfgErrModelHoles", "Model '{0}': aperture must be greater than 0.", issue.Detail),
-        "CfgErrModelVoltage" => Loc.F("CfgErrModelVoltage", "Model '{0}': rated voltage must be greater than 0.", issue.Detail),
+        "CfgErrModelVoltage" => Loc.F("CfgErrModelVoltage", "Voltage setting '{0}': test voltage must be greater than 0 and voltage parameters must be valid.", issue.Detail),
         "CfgErrCalibrationKey" => Loc.F("CfgErrCalibrationKey", "Unknown calibration profile: {0}", issue.Detail),
         "CfgErrCalibrationFactor" => Loc.F("CfgErrCalibrationFactor", "Calibration '{0}': coefficients must be greater than 0.", issue.Detail),
         "CfgErrLabelSize" => Loc.T("CfgErrLabelSize", "Label size must be 20-150 mm wide and 15-150 mm high."),

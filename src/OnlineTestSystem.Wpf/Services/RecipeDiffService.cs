@@ -49,6 +49,9 @@ public static class RecipeDiffService
             Loc.T("LblFlowUnit", "Flow unit"),
             FlowUnitConverter.Label(before.FlowUnit), FlowUnitConverter.Label(after.FlowUnit));
         AddIfChanged(changes, basic,
+            Loc.T("LblTestBox", "Test box"),
+            BoxLabel(TestBoxes.ResolveBox(before)), BoxLabel(TestBoxes.ResolveBox(after)));
+        AddIfChanged(changes, basic,
             Loc.T("LblStandard", "Standard"),
             StandardLabel(before.Standard), StandardLabel(after.Standard));
         AddIfChanged(changes, basic,
@@ -57,6 +60,10 @@ public static class RecipeDiffService
         AddIfChanged(changes, basic,
             Loc.T("LblVoltageTolerance", "Voltage tolerance"),
             $"{N(before.VoltageTolerancePct)} %", $"{N(after.VoltageTolerancePct)} %");
+        AddIfChanged(changes, basic,
+            Loc.T("LblCurrentLimit", "Current limit"),
+            before.CurrentLimitA > 0 ? $"{N(before.CurrentLimitA)} A" : $"{N(before.EffectiveCurrentLimitA)} A",
+            after.CurrentLimitA > 0 ? $"{N(after.CurrentLimitA)} A" : $"{N(after.EffectiveCurrentLimitA)} A");
         AddIfChanged(changes, basic, Loc.T("LblDeclaredInputPower", "Declared input power"),
             N(before.DeclaredInputPowerW), N(after.DeclaredInputPowerW));
         AddIfChanged(changes, basic, Loc.T("LblDeclaredSuctionPower", "Declared suction power"),
@@ -69,11 +76,6 @@ public static class RecipeDiffService
             B(before.DeclaredValuesParticipateInJudgement), B(after.DeclaredValuesParticipateInJudgement));
         AddIfChanged(changes, basic, Loc.T("LblBatteryProduct", "Battery product"),
             B(before.IsBatteryProduct), B(after.IsBatteryProduct));
-        AddIfChanged(changes, basic, Loc.T("LblVoltageRange", "Rated voltage range"),
-            VoltageRange(before), VoltageRange(after));
-        AddIfChanged(changes, basic,
-            Loc.T("LblCalibrationProfile", "Calibration profile"),
-            Calibration(before.CalibrationProfileKey), Calibration(after.CalibrationProfileKey));
 
         // ── 步骤顺序 ────────────────────────────────────────────────────
         string beforeOrder = string.Join(" → ", before.EffectiveStepOrder.Select(StepLabel));
@@ -277,10 +279,10 @@ public static class RecipeDiffService
     private static string StandardLabel(TestStandard standard)
         => $"{TestStandardCatalog.CodeOf(standard)} · {TestStandardCatalog.Get(standard).MethodName}";
 
-    private static string Calibration(string? key)
-        => string.IsNullOrWhiteSpace(key)
-            ? Loc.T("CalibAuto", "Auto (by measured voltage)")
-            : key;
+    private static string BoxLabel(TestBox box)
+        => box == TestBox.A
+            ? Loc.T("BoxNameA", "ASTM F558 (Box A)")
+            : Loc.T("BoxNameB", "IEC62885-2 (Box B)");
 
     private static string SupplyType(PowerSupplyType type)
         => type == PowerSupplyType.Dc

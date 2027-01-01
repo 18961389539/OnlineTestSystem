@@ -6,6 +6,12 @@ namespace OnlineTestSystem.Core.Services;
 /// 一次测试序列中单个步骤可访问的上下文。步骤通过这里读写共享状态、采样和硬件通道，
 /// 不再直接依赖 <see cref="TestEngine"/> 的私有字段，便于独立开发和注册新步骤。
 /// </summary>
+/// <summary>一个步骤的采样汇总：平均值 + 各点压力 + 最后一拍原始瞬时电压（旧版 TestVolt 口径）。</summary>
+public readonly record struct CollectedSamples(
+    ElectricReading AvgElectric,
+    List<double> Pressures,
+    double LastVoltage);
+
 public sealed class TestContext
 {
     public required VacuumModelSetting Model { get; init; }
@@ -15,6 +21,9 @@ public sealed class TestContext
     public required IoChannelMapping IoMap { get; init; }
     public required DateTime StartedAt { get; init; }
     public required int TotalSteps { get; init; }
+
+    /// <summary>本次测试的全局试验电压（V，旧版 RATEVOLTAGE）；计算 VrvVm 的分子。</summary>
+    public double TestVoltage { get; init; } = 220;
 
     /// <summary>当前步骤序号（1-based），由引擎在调用步骤前设置。</summary>
     public int StepIndex { get; internal set; }
@@ -47,8 +56,8 @@ public sealed class TestContext
         = (_, _, _) => Task.FromResult(false);
     internal Func<string, int, DateTime, CancellationToken, Task<bool>> WaitPhaseAsyncCore { get; init; }
         = (_, _, _, _) => Task.FromResult(false);
-    internal Func<string, int, double, bool, CancellationToken, Task<(ElectricReading AvgElectric, List<double> Pressures)?>>
-        CollectSamplesAsyncCore { get; init; } = (_, _, _, _, _) => Task.FromResult<(ElectricReading, List<double>)?>(null);
+    internal Func<string, int, double, bool, CancellationToken, Task<CollectedSamples?>>
+        CollectSamplesAsyncCore { get; init; } = (_, _, _, _, _) => Task.FromResult<CollectedSamples?>(null);
     internal Func<string, string, string> LocalizeCore { get; init; } = (_, fallback) => fallback;
     internal Action<string> LogCore { get; init; } = _ => { };
     internal Func<string?> GetLastSampleFailureCore { get; init; } = () => null;
@@ -77,7 +86,7 @@ public sealed class TestContext
     public Task<bool> WaitPhaseAsync(string label, int targetSeconds, CancellationToken ct)
         => WaitPhaseAsyncCore(label, targetSeconds, StartedAt, ct);
 
-    public Task<(ElectricReading AvgElectric, List<double> Pressures)?> CollectSamplesAsync(
+    public Task<CollectedSamples?> CollectSamplesAsync(
         int count, double shutHFactor, bool applyShutH, CancellationToken ct)
         => CollectSamplesAsyncCore(CurrentStepId, count, shutHFactor, applyShutH, ct);
 

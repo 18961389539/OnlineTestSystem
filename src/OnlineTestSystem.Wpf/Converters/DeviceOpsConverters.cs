@@ -14,7 +14,7 @@ public sealed class DeviceNameConverter : IValueConverter
             "Electric" => Loc.T("DevElectric", "Power meter (ZWD415)"),
             "TempHumi" => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),
             "PowerSupply" => Loc.T("DevPowerSupply", "DC power supply (PSU)"),
-            "AcPowerSource" => Loc.T("DevAcPowerSource", "AC power source (PA63000)"),
+            "AcPowerSource" => Loc.T("DevAcPowerSource", "AC power source (HEC-1110)"),
             var other => other ?? string.Empty
         };
 

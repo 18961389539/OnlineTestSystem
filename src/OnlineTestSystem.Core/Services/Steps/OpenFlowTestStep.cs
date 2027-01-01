@@ -23,18 +23,21 @@ public sealed class OpenFlowTestStep : ITestStep
                 cancellationToken))
             return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrPowerOff", "Power Off - Test Fail"));
 
+        double holeSizeMm = TestSteps.HoleSize(model, StepId);
+        double holeFactor = CalibrationMath.ResolveHoleFactor(calibration, holeSizeMm);
         var samples = await context.CollectSamplesAsync(
-            3, calibration.KShutH, applyShutH: false, cancellationToken);
+            3, holeFactor, applyShutH: true, cancellationToken);
         if (samples == null)
             return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrSample", "Sample Error - Test Fail"));
 
         var avgElec = samples.Value.AvgElectric;
         var avgH = AirParaCalculator.AggregateVacuumH(samples.Value.Pressures, model.LegacyDivideMaxHBy3);
-        var res = AirParaCalculator.ComputeIec(new IecComputeInput(
-            TestSteps.HoleSize(model, StepId),
-            avgElec.Voltage, avgElec.Current, avgElec.Power, avgH,
-            model.EffectiveTestVoltage, context.Environment.Temperature, context.Environment.Humidity,
-            context.Environment.AtmosphericPressure));
+        // 旧版口径：TestVolt 取本孔最后一拍原始瞬时电压，额定电压取全局试验电压。
+        var res = AirParaCalculator.Compute(new IecComputeInput(
+            holeSizeMm,
+            samples.Value.LastVoltage, avgElec.Current, avgElec.Power, avgH,
+            context.TestVoltage, context.Environment.Temperature, context.Environment.Humidity,
+            context.Environment.AtmosphericPressure), model.Standard);
 
         double rawEta = AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power);
 
@@ -49,15 +52,27 @@ public sealed class OpenFlowTestStep : ITestStep
         double openEta = CalibrationMath.ApplyEfficiency(calibration, rawEta);
 
         // 留存"系数生效前"的一组读数：标定页据此做 What-If，不改任何判定路径。
+        // 孔径系数已乘进采样压力，这里按同一公式除回去留一份未乘孔径系数的样本，
+        // 并记录孔板直径，供试算预览按新旧标定档的孔径系数重算。
+        double rawAvgH = holeFactor > 0 ? avgH / holeFactor : avgH;
+        var rawSampleRes = AirParaCalculator.Compute(new IecComputeInput(
+            holeSizeMm, samples.Value.LastVoltage, avgElec.Current, avgElec.Power, rawAvgH,
+            context.TestVoltage, context.Environment.Temperature, context.Environment.Humidity,
+            context.Environment.AtmosphericPressure), model.Standard);
         context.LastRawSample = new CalibrationRawSample(
-            Flow_Ls: res.TestQ_Ls,
-            Flow_M3Min: res.TestQ_M3Min,
+            Flow_Ls: rawSampleRes.TestQ_Ls,
+            Flow_M3Min: rawSampleRes.TestQ_M3Min,
             Power: avgElec.Power,
             Current: avgElec.Current,
-            RawP2: res.TestP2,
-            RawEta: rawEta,
-            CorrectH: res.CorrectH,
-            FlowUnit: model.FlowUnit);
+            RawP2: rawSampleRes.TestP2,
+            RawEta: AirParaCalculator.RecomputeEta(rawSampleRes.TestP2, avgElec.Power),
+            CorrectH: rawSampleRes.CorrectH,
+            FlowUnit: model.FlowUnit,
+            HoleSizeMm: holeSizeMm,
+            FlowCorrectionFactor: rawSampleRes.FlowCorrectionFactor,
+            IsAstm: rawSampleRes.IsAstm,
+            AstmCs: rawSampleRes.AstmCs,
+            AstmBtInHg: rawSampleRes.AstmBtInHg);
 
         // 先记录逐项实测值：仅测量模式下不产生判定（JudgeIf 返回 NotTested），
         // 测量区仍需要展示这些数字，不能因为没判定就显示空行。
