@@ -153,11 +153,12 @@
                 <!-- 测量项与余量 -->
                 <TextBlock Text="{DynamicResource HdMeasurements}" Style="{StaticResource HdSectionTitle}" />
 
+                <!-- 测量项列 92→124（德语 Eingangsleistung / Öffnungsstrom 完整显示），限值列 108→102 保持总宽不溢出详情抽屉 -->
                 <Grid Margin="0,0,0,4">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="92" />
+                        <ColumnDefinition Width="124" />
                         <ColumnDefinition Width="74" />
-                        <ColumnDefinition Width="108" />
+                        <ColumnDefinition Width="102" />
                         <ColumnDefinition Width="54" />
                         <ColumnDefinition Width="44" />
                     </Grid.ColumnDefinitions>
@@ -177,9 +178,9 @@
                         <DataTemplate>
                             <Grid Margin="0,3">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="92" />
+                                    <ColumnDefinition Width="124" />
                                     <ColumnDefinition Width="74" />
-                                    <ColumnDefinition Width="108" />
+                                    <ColumnDefinition Width="102" />
                                     <ColumnDefinition Width="54" />
                                     <ColumnDefinition Width="44" />
                                 </Grid.ColumnDefinitions>
