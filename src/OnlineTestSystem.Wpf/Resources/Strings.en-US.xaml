@@ -2304,7 +2304,7 @@ Open file now?</sys:String>
     <sys:String x:Key="TipModelVoltageToleranceDetail">Allowed voltage deviation percentage for programmable supply closed-loop monitoring (default ±1%); out of tolerance aborts the test.</sys:String>
     <sys:String x:Key="ValRatedFrequency">Rated frequency must be greater than 0 Hz.</sys:String>
     <sys:String x:Key="ValRatedFrequencyRange">AC supply frequency must be 50 Hz or 60 Hz.</sys:String>
-    <sys:String x:Key="ValVoltageTolerance">Voltage tolerance must be between 0 and 20 %.</sys:String>
+    <sys:String x:Key="ValVoltageTolerance">Voltage tolerance must not be negative.</sys:String>
     <sys:String x:Key="ValAcVoltageRange">AC power source voltage must not exceed 300 V.</sys:String>
     <sys:String x:Key="TemplateEu230Name">EU 230 V AC standard</sys:String>
     <sys:String x:Key="TemplateEu230Desc">Full open + efficiency 1 + full closed; 230 V / 50 Hz, flow in L/s, EN 60312-1 / EN IEC 62885-2. Confirm the limits against the process sheet.</sys:String>
@@ -2351,8 +2351,8 @@ Open file now?</sys:String>
     <sys:String x:Key="TipModelDeclaredDetail">EU ecodesign declared values (0 = not verified); the report compares measured values with declared values using the verification tolerance.</sys:String>
     <sys:String x:Key="TipModelDeclaredToleranceDetail">Allowed deviation percentage for declared value verification (default 10%); adjust to the regulation or customer requirement.</sys:String>
     <sys:String x:Key="ValDeclaredValues">Declared values must not be negative.</sys:String>
-    <sys:String x:Key="ValDeclaredTolerance">Declared verification tolerance must be between 0 and 100 %.</sys:String>
-    <sys:String x:Key="ValEnvRange">Environment range is invalid: temperature min &lt; max, humidity 0-100 % with min &lt; max, pressure &gt; 0 with min &lt; max.</sys:String>
+    <sys:String x:Key="ValDeclaredTolerance">Declared verification tolerance must be greater than 0 and at most 100 %.</sys:String>
+    <sys:String x:Key="ValEnvRange">Environment range is invalid: temperature min &lt; max, humidity 0-100 % with min &lt; max, pressure &gt; 0 and at most 200 kPa with min &lt; max.</sys:String>
     <sys:String x:Key="RptItemAirWatts">Air watts</sys:String>
     <sys:String x:Key="RptUnitInH2O">inH2O</sys:String>
     <sys:String x:Key="RptUnitAirWatt">AW</sys:String>
@@ -2482,7 +2482,7 @@ Open file now?</sys:String>
     <sys:String x:Key="LblPowerOffResetCurrentA">Power-off reset current (A)</sys:String>
     <sys:String x:Key="LblStartCurrentHoldMs">Current hold time (ms)</sys:String>
     <sys:String x:Key="LblBarcodePattern">Barcode regex</sys:String>
-    <sys:String x:Key="ValStartGuardParameters">Start current must exceed reset current, and hold time must be between 1 and 60000 ms.</sys:String>
+    <sys:String x:Key="ValStartGuardParameters">Reset current must be greater than 0, and hold time must be between 0 and 60000 ms.</sys:String>
     <sys:String x:Key="ValBarcodePattern">Barcode regex is invalid.</sys:String>
     <sys:String x:Key="NavDatabaseMaintenance">Database</sys:String>
     <sys:String x:Key="TipNavDatabaseMaintenanceDetail">Database metrics, backup verification, monthly archive and time-range restore.</sys:String>

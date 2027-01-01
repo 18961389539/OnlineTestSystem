@@ -25,13 +25,10 @@ public static class TestConfigurationValidator
             throw new TestConfigurationException(
                 ConfigErrorCodes.NoSteps, $"Model '{model.ModelName}' has no enabled test steps.", model.ModelName);
 
-        ValidatePositive(model.QTime, nameof(model.QTime), model.ModelName);
-        ValidatePositive(model.EtaTime, nameof(model.EtaTime), model.ModelName);
-        ValidatePositive(model.VacTime, nameof(model.VacTime), model.ModelName);
-        ValidatePositive(model.OpenHosize, nameof(model.OpenHosize), model.ModelName);
-        ValidatePositive(model.PHosize, nameof(model.PHosize), model.ModelName);
         ValidatePositive(model.EffectiveTestVoltage, nameof(model.RotateVol), model.ModelName);
-        ValidatePositive(model.RatedFrequencyHz, nameof(model.RatedFrequencyHz), model.ModelName);
+        // 频率只在交流供电时参与供电/校准；直流（含电池产品）下该字段被隐藏且解析器按 0 使用。
+        if (model.EffectivePowerSupplyType == PowerSupplyType.Ac)
+            ValidatePositive(model.RatedFrequencyHz, nameof(model.RatedFrequencyHz), model.ModelName);
         if (!double.IsFinite(model.RatedVoltageMin) || !double.IsFinite(model.RatedVoltageMax)
             || model.RatedVoltageMin < 0 || model.RatedVoltageMax < 0
             || ((model.RatedVoltageMin > 0 || model.RatedVoltageMax > 0) && !model.HasRatedVoltageRange))
@@ -51,6 +48,16 @@ public static class TestConfigurationValidator
 
         // 步骤专属参数只在该步骤启用时才有意义：未启用时 0 是合法占位；
         // 启用时必须由页面或配置导入提供有效值。
+        if (model.EnableOpenTest)
+        {
+            ValidatePositive(model.QTime, nameof(model.QTime), model.ModelName);
+            ValidatePositive(model.OpenHosize, nameof(model.OpenHosize), model.ModelName);
+        }
+        if (model.EnableEta1Test)
+        {
+            ValidatePositive(model.EtaTime, nameof(model.EtaTime), model.ModelName);
+            ValidatePositive(model.PHosize, nameof(model.PHosize), model.ModelName);
+        }
         if (model.EnableEta2Test)
         {
             ValidatePositive(model.EtaTime2, nameof(model.EtaTime2), model.ModelName);
@@ -61,16 +68,12 @@ public static class TestConfigurationValidator
             ValidatePositive(model.EtaTime3, nameof(model.EtaTime3), model.ModelName);
             ValidatePositive(model.PHosize3, nameof(model.PHosize3), model.ModelName);
         }
-
-        ValidateRange(model.OpenPowerLo, model.OpenPowerHi, nameof(model.OpenPowerHi), model.ModelName);
-        ValidateRange(model.QLo, model.QHi, nameof(model.QHi), model.ModelName);
-        ValidateRange(model.OpenCurLo, model.OpenCurHi, nameof(model.OpenCurHi), model.ModelName);
-        ValidateRange(model.P2Lo, model.P2Hi, nameof(model.P2Hi), model.ModelName);
-        ValidateRange(model.EfficLo, model.EfficHi, nameof(model.EfficHi), model.ModelName);
-        ValidateRange(model.VacuumLo, model.VacuumHi, nameof(model.VacuumHi), model.ModelName);
+        if (model.EnableVacTest)
+            ValidatePositive(model.VacTime, nameof(model.VacTime), model.ModelName);
 
         // 实际判定读 model.GetStepLimit(step)。不校验 StepLimits 等于对真正参与判定的
         // 那套限值完全不设防：NaN、无限大、Lo>Hi 都能静默通过。
+        // 旧整机限值字段只是界面/快照的兼容镜像，只在步骤启用且指标参与判定时连带校验。
         ValidateStepLimits(model);
 
         if (!string.IsNullOrWhiteSpace(model.CalibrationProfileKey)
@@ -118,7 +121,7 @@ public static class TestConfigurationValidator
     /// </summary>
     private static void ValidateStartGuardParameters(VacuumModelSetting model)
     {
-        if (!double.IsFinite(model.PowerOffResetCurrentA) || model.PowerOffResetCurrentA < 0
+        if (!double.IsFinite(model.PowerOffResetCurrentA) || model.PowerOffResetCurrentA <= 0
             || model.StartCurrentHoldMs < 0 || model.StartCurrentHoldMs > 60_000)
             throw new TestConfigurationException(
                 ConfigErrorCodes.InvalidField,
@@ -207,8 +210,10 @@ public static class TestConfigurationValidator
     }
 
     /// <summary>
-    /// 校验分步限值。已启用步骤做完整校验（有限 + Lo&lt;=Hi + 标识可识别），
-    /// 未启用步骤只校验有限性：0 值占位合法，但 NaN/Infinity 必须拒绝——
+    /// 校验分步限值。所有已存储行的数值必须有限、标识可识别且不重复；
+    /// 有效限值（缺失行按旧共享值兜底）只在步骤启用且该指标参与判定时要求下限 ≤ 上限，
+    /// 与页面 ModelStepRow.HasInvalidRange 同口径——只测不判/停用步骤的限值不设约束。
+    /// 未启用步骤仍校验有限性：0 值占位合法，但 NaN/Infinity 必须拒绝——
     /// 它会跟着 SpecSnapshot 一起写进 JSON 与数据库。
     /// </summary>
     private static void ValidateStepLimits(VacuumModelSetting model)
@@ -230,8 +235,6 @@ public static class TestConfigurationValidator
                     $"Model '{model.ModelName}' has duplicate step limits for step '{limit.Step}'.",
                     model.ModelName, limit.Step);
 
-            bool enabled = model.IsStepEnabled(limit.Step);
-
             foreach (var (field, lo, hi) in new[]
                      {
                          ("Power", limit.PowerLo, limit.PowerHi),
@@ -247,14 +250,61 @@ public static class TestConfigurationValidator
                         ConfigErrorCodes.InvalidField,
                         $"Model '{model.ModelName}' step '{limit.Step}' has a non-finite {field} limit.",
                         model.ModelName, $"{limit.Step}.{field}");
-
-                if (enabled && lo > hi)
-                    throw new TestConfigurationException(
-                        ConfigErrorCodes.InvalidField,
-                        $"Model '{model.ModelName}' step '{limit.Step}' has {field} lower bound greater than upper bound.",
-                        model.ModelName, $"{limit.Step}.{field}");
             }
         }
+
+        foreach (var step in TestSteps.All.Where(model.IsStepEnabled))
+        {
+            var limit = model.GetStepLimit(step);
+            foreach (var (itemKey, field, lo, hi) in new[]
+                     {
+                         (JudgeItemKeys.Power, "Power", limit.PowerLo, limit.PowerHi),
+                         (JudgeItemKeys.Current, "Current", limit.CurLo, limit.CurHi),
+                         (JudgeItemKeys.Flow, "Flow", limit.QLo, limit.QHi),
+                         (JudgeItemKeys.Vacuum, "Vacuum", limit.VacLo, limit.VacHi),
+                         (JudgeItemKeys.InletPower, "InletPower", limit.P2Lo, limit.P2Hi),
+                         (JudgeItemKeys.InletEfficiency, "Efficiency", limit.EfficLo, limit.EfficHi)
+                     })
+            {
+                if (!limit.IsJudged(itemKey)) continue;
+                if (!double.IsFinite(lo) || !double.IsFinite(hi) || lo > hi)
+                    throw new TestConfigurationException(
+                        ConfigErrorCodes.InvalidField,
+                        $"Model '{model.ModelName}' step '{step}' has an invalid {field} limit.",
+                        model.ModelName, $"{step}.{field}");
+            }
+        }
+
+        // 旧整机字段仍是界面/快照/历史回算的兼容镜像，同样要求限值有序；
+        // 但只在该步骤启用且该指标参与判定时才约束（停用步骤/只测不判不拦）。
+        var openStep = model.GetStepLimit(TestSteps.Open);
+        if (model.EnableOpenTest)
+        {
+            if (openStep.IsJudged(JudgeItemKeys.Power))
+                ValidateRange(model.OpenPowerLo, model.OpenPowerHi, nameof(model.OpenPowerHi), model.ModelName);
+            if (openStep.IsJudged(JudgeItemKeys.Current))
+                ValidateRange(model.OpenCurLo, model.OpenCurHi, nameof(model.OpenCurHi), model.ModelName);
+            if (openStep.IsJudged(JudgeItemKeys.Flow))
+                ValidateRange(model.QLo, model.QHi, nameof(model.QHi), model.ModelName);
+        }
+        var eta1Step = model.GetStepLimit(TestSteps.Eta1);
+        if (model.EnableEta1Test)
+        {
+            if (eta1Step.IsJudged(JudgeItemKeys.InletPower))
+                ValidateRange(model.P2Lo, model.P2Hi, nameof(model.P2Hi), model.ModelName);
+            if (eta1Step.IsJudged(JudgeItemKeys.InletEfficiency))
+                ValidateRange(model.EfficLo, model.EfficHi, nameof(model.EfficHi), model.ModelName);
+        }
+        var vacStep = model.GetStepLimit(TestSteps.Vac);
+        if (model.EnableVacTest && vacStep.IsJudged(JudgeItemKeys.Vacuum))
+            ValidateRange(model.VacuumLo, model.VacuumHi, nameof(model.VacuumHi), model.ModelName);
+    }
+
+    private static void ValidateRange(double lower, double upper, string field, string model)
+    {
+        if (!double.IsFinite(lower) || !double.IsFinite(upper) || lower > upper)
+            throw new TestConfigurationException(
+                ConfigErrorCodes.InvalidField, $"Model '{model}' has an invalid range for {field}.", model, field);
     }
 
     private static void ValidateCalibration(CalibrationProfile profile)
@@ -277,13 +327,6 @@ public static class TestConfigurationValidator
                     $"Calibration profile '{profile.ProfileKey}' has an invalid {name}.",
                     profile.ProfileKey, name);
         }
-    }
-
-    private static void ValidateRange(double lower, double upper, string field, string model)
-    {
-        if (!double.IsFinite(lower) || !double.IsFinite(upper) || lower > upper)
-            throw new TestConfigurationException(
-                ConfigErrorCodes.InvalidField, $"Model '{model}' has an invalid range for {field}.", model, field);
     }
 
     private static void ValidatePositive(double value, string field, string model)

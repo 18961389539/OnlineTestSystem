@@ -178,7 +178,11 @@ public sealed class OnlineTestRepository
             .Include(x => x.StepLimits)
             .OrderBy(x => x.Id)
             .ToListAsync(ct);
-        foreach (var m in models) m.EnsureStepLimits();
+        foreach (var m in models)
+        {
+            m.EnsureStepLimits();
+            NormalizeLegacyModelDefaults(m);
+        }
         return models;
     }
 
@@ -197,13 +201,26 @@ public sealed class OnlineTestRepository
                     $"The configured active model '{settings.ActiveModelName}' does not exist.",
                     settings.ActiveModelName);
             found.EnsureStepLimits();
+            NormalizeLegacyModelDefaults(found);
             return found;
         }
         var fallback = await db.VacuumSettings.AsNoTracking()
             .Include(x => x.StepLimits)
             .FirstOrDefaultAsync(ct) ?? new VacuumModelSetting();
         fallback.EnsureStepLimits();
+        NormalizeLegacyModelDefaults(fallback);
         return fallback;
+    }
+
+    /// <summary>
+    /// 旧配方读取兼容：断电复位电流阈值早期允许保存为 0，但引擎判据是
+    /// 「电流 ≤ 阈值」才确认复位，0 A 实际永远等不到复位。读取时按默认 0.05 A 解释，
+    /// 避免升级后旧配方直接被运行期校验拒绝；下次保存会把合法值写回。
+    /// </summary>
+    private static void NormalizeLegacyModelDefaults(VacuumModelSetting model)
+    {
+        if (!double.IsFinite(model.PowerOffResetCurrentA) || model.PowerOffResetCurrentA <= 0)
+            model.PowerOffResetCurrentA = 0.05;
     }
 
     /// <summary>按机型名取参数；用于历史记录报告在缺少快照时回退到同名机型限值。</summary>
@@ -215,7 +232,11 @@ public sealed class OnlineTestRepository
         var model = await db.VacuumSettings.AsNoTracking()
             .Include(x => x.StepLimits)
             .FirstOrDefaultAsync(x => x.ModelName.ToUpper() == normalized, ct);
-        model?.EnsureStepLimits();
+        if (model != null)
+        {
+            model.EnsureStepLimits();
+            NormalizeLegacyModelDefaults(model);
+        }
         return model;
     }
 

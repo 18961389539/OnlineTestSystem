@@ -194,6 +194,7 @@ public class ConfigPackageTests : IDisposable
             QLo = 100,
             QHi = 1,
             PHosize = 0,
+            OpenHosize = 0,
             RotateVol = 0,
             QTime = 0
         };

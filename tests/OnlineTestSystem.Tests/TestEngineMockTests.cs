@@ -540,6 +540,122 @@ public class TestEngineMockTests
         Assert.Contains("EtaTime3", ex.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// 校验器与配方页同口径：停用步骤的 0 时长/孔径/倒挂限值都不拦；
+    /// 启用步骤里只有参与判定的指标才要求下限 ≤ 上限（只测不判的指标不设约束）。
+    /// </summary>
+    [Fact]
+    public void Validator_IgnoresDisabledStepPlaceholdersAndNonJudgedLimits()
+    {
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            ModelName = "DISABLED-STEP-PLACEHOLDERS",
+            RotateVol = 220,
+            EnableOpenTest = false,
+            EnableEta1Test = false,
+            EnableEta2Test = false,
+            EnableEta3Test = false,
+            EnableVacTest = true,
+            QTime = 0,
+            EtaTime = 0,
+            EtaTime2 = 0,
+            EtaTime3 = 0,
+            OpenHosize = 0,
+            PHosize = 0,
+            PHosize2 = 0,
+            PHosize3 = 0,
+            VacTime = 1,
+            NgTime = 1
+        };
+        model.EnsureStepLimits();
+        foreach (var limit in model.StepLimits.Where(s => s.Step != TestSteps.Vac))
+        {
+            limit.PowerLo = 900;
+            limit.PowerHi = 100;
+            limit.VacLo = 40;
+            limit.VacHi = 2;
+        }
+        var vac = model.GetStepLimit(TestSteps.Vac);
+        vac.PowerLo = 0;
+        vac.PowerHi = 1000;
+        vac.CurLo = 0;
+        vac.CurHi = 50;
+        vac.VacLo = 2;
+        vac.VacHi = 40;
+
+        TestConfigurationValidator.Validate(model, settings, new CalibrationProfile(), new CalibrationProfile());
+
+        // 启用步骤里参与判定的指标倒挂仍必须拦住
+        vac.VacLo = 40;
+        vac.VacHi = 2;
+        var ex = Assert.Throws<TestConfigurationException>(() =>
+            TestConfigurationValidator.Validate(model, settings, new CalibrationProfile(), new CalibrationProfile()));
+        Assert.Contains("Vac", ex.Message, StringComparison.Ordinal);
+
+        // 取消该指标判定（只测不判）后不再拦截
+        vac.JudgedItems = $"{JudgeItemKeys.Power},{JudgeItemKeys.Current}";
+        TestConfigurationValidator.Validate(model, settings, new CalibrationProfile(), new CalibrationProfile());
+    }
+
+    /// <summary>直流/电池产品不要求频率&gt;0（界面隐藏该字段，解析器按 0 使用）；交流仍必须 &gt;0。</summary>
+    [Fact]
+    public void Validator_DoesNotRequireFrequencyForDcSupply()
+    {
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            ModelName = "DC-NO-FREQ",
+            PowerSupplyType = PowerSupplyType.Dc,
+            IsBatteryProduct = true,
+            RatedFrequencyHz = 0,
+            RotateVol = 24,
+            EnableOpenTest = true,
+            EnableEta1Test = false,
+            EnableEta2Test = false,
+            EnableEta3Test = false,
+            EnableVacTest = false,
+            QTime = 1,
+            OpenHosize = 50,
+            NgTime = 1
+        };
+        TestConfigurationValidator.Validate(model, settings, new CalibrationProfile(), new CalibrationProfile());
+
+        model.PowerSupplyType = PowerSupplyType.Ac;
+        model.IsBatteryProduct = false;
+        Assert.Throws<TestConfigurationException>(() =>
+            TestConfigurationValidator.Validate(model, settings, new CalibrationProfile(), new CalibrationProfile()));
+    }
+
+    /// <summary>复位电流必须 &gt;0；连续有效时间 0 ms（立即确认）合法，与引擎 Math.Max(0, ...) 一致。</summary>
+    [Fact]
+    public void Validator_StartGuard_AllowsZeroHold_AndRejectsZeroResetThreshold()
+    {
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        VacuumModelSetting Build() => new()
+        {
+            ModelName = "START-GUARD",
+            RotateVol = 220,
+            EnableOpenTest = true,
+            EnableEta1Test = false,
+            EnableEta2Test = false,
+            EnableEta3Test = false,
+            EnableVacTest = false,
+            QTime = 1,
+            OpenHosize = 50,
+            NgTime = 1
+        };
+
+        var zeroHold = Build();
+        zeroHold.StartCurrentHoldMs = 0;
+        TestConfigurationValidator.Validate(zeroHold, settings, new CalibrationProfile(), new CalibrationProfile());
+
+        var zeroReset = Build();
+        zeroReset.PowerOffResetCurrentA = 0;
+        Assert.Throws<TestConfigurationException>(() =>
+            TestConfigurationValidator.Validate(zeroReset, settings, new CalibrationProfile(), new CalibrationProfile()));
+    }
+
     private sealed class UnavailableElectricMeter : IElectricMeter
     {
         public bool IsConnected => false;

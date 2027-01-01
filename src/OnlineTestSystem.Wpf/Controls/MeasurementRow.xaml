@@ -9,11 +9,12 @@
         <conv:JudgementSymbolConverter x:Key="StatusSymbol" />
     </UserControl.Resources>
 
-    <!-- 单行测量项：名称 / 实测值（按判定着色）+ 公差区间标尺 / 上下限 -->
-    <Grid Margin="0,3">
+    <!-- 单行测量项：名称 / 实测值（按判定着色）+ 公差区间标尺 / 上下限。
+         紧凑行高（约 54px，原 68px）：常见 7 行配方在 1366×768 与 110% 缩放下也能整屏放下，尽量不出现测量区滚动条。 -->
+    <Grid Margin="0,2">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="12" />
+            <RowDefinition Height="10" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <!-- 低分辨率下三栏也能放下：名称 96 / 实测值 1.5* / 限值 112，避免测量行把主页面撑出横向滚动 -->
@@ -28,7 +29,7 @@
                    Foreground="{DynamicResource Brush.TextPrimary}"
                    VerticalAlignment="Center" TextWrapping="Wrap" />
 
-        <Border Grid.Row="0" Grid.Column="1" Height="48" CornerRadius="{StaticResource Radius.Md}"
+        <Border Grid.Row="0" Grid.Column="1" Height="40" CornerRadius="{StaticResource Radius.Md}"
                 BorderThickness="1.2">
             <Border.Style>
                 <Style TargetType="Border">
@@ -57,7 +58,7 @@
                 <TextBlock Text="{Binding Value.Status, ElementName=Root, Converter={StaticResource StatusSymbol}}"
                            Grid.Column="1"
                            Margin="0,0,8,0" VerticalAlignment="Center"
-                           FontSize="{DynamicResource FontSize.Number}" FontWeight="Bold">
+                           FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Bold">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
@@ -102,7 +103,7 @@
         </Border>
 
         <!-- 公差区间标尺（Bullet Gauge）：左 20% 低于下限 / 中 60% 合格区间 / 右 20% 超上限 -->
-        <Grid x:Name="GaugeHost" Grid.Row="1" Grid.Column="1" Margin="2,4,2,0" Height="8"
+        <Grid x:Name="GaugeHost" Grid.Row="1" Grid.Column="1" Margin="2,1,2,0" Height="8"
               SizeChanged="OnGaugeSizeChanged" ToolTip="{DynamicResource TipGaugeLegend}">
             <Grid Height="4" VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
@@ -121,27 +122,27 @@
             </Canvas>
         </Grid>
 
-        <Border Grid.Row="0" Grid.RowSpan="2" Grid.Column="3" Height="54" CornerRadius="{StaticResource Radius.Md}"
+        <Border Grid.Row="0" Grid.RowSpan="2" Grid.Column="3" Height="46" CornerRadius="{StaticResource Radius.Md}"
                 Background="{DynamicResource Brush.SurfaceMuted}"
                 BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
                 VerticalAlignment="Top">
-            <Grid Margin="12,0">
+            <Grid Margin="10,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource LblUp}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                    <TextBlock Text="{DynamicResource LblUp}" FontSize="11"
                                Foreground="{DynamicResource Brush.TextMuted}" />
                     <TextBlock Text="{Binding Upper, ElementName=Root}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                               FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Bold"
+                               FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
                                Foreground="{DynamicResource Brush.ValueText}" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource LblLo}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                    <TextBlock Text="{DynamicResource LblLo}" FontSize="11"
                                Foreground="{DynamicResource Brush.TextMuted}" TextAlignment="Right" />
                     <TextBlock Text="{Binding Lower, ElementName=Root}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                               FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Bold"
+                               FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
                                Foreground="{DynamicResource Brush.ValueText}" TextAlignment="Right" />
                 </StackPanel>
             </Grid>

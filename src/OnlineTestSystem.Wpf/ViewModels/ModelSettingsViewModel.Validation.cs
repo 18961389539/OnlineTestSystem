@@ -67,25 +67,31 @@ public partial class ModelSettingsViewModel
                 SectionKeys.ModelBasic, field: "PowerSupplyTypeIndex");
         }
 
-        // 适用标准与试验电源参数（v3.5）
-        if (!double.IsFinite(RatedFrequencyHz) || RatedFrequencyHz <= 0)
+        // 适用标准与试验电源参数（v3.5）；频率只在交流供电下有意义（直流/电池产品隐藏该字段）。
+        if (isAcSupply)
         {
-            Add(issues, Loc.T("ValRatedFrequency", "Rated frequency must be greater than 0 Hz."),
-                SectionKeys.ModelBasic, field: nameof(RatedFrequencyHz));
-        }
-        else if (isAcSupply && RatedFrequencyHz != 50 && RatedFrequencyHz != 60)
-        {
-            Add(issues, Loc.T("ValRatedFrequencyRange", "AC frequency must be 50 Hz or 60 Hz."),
-                SectionKeys.ModelBasic, field: nameof(RatedFrequencyHz));
+            if (!double.IsFinite(RatedFrequencyHz) || RatedFrequencyHz <= 0)
+            {
+                Add(issues, Loc.T("ValRatedFrequency", "Rated frequency must be greater than 0 Hz."),
+                    SectionKeys.ModelBasic, field: nameof(RatedFrequencyHz));
+            }
+            else if (RatedFrequencyHz != 50 && RatedFrequencyHz != 60)
+            {
+                Add(issues, Loc.T("ValRatedFrequencyRange", "AC frequency must be 50 Hz or 60 Hz."),
+                    SectionKeys.ModelBasic, field: nameof(RatedFrequencyHz));
+            }
         }
 
-        if (!double.IsFinite(VoltageTolerancePct) || VoltageTolerancePct < 0 || VoltageTolerancePct > 20)
-            Add(issues, Loc.T("ValVoltageTolerance", "Voltage tolerance must be between 0 and 20 %."),
+        if (!double.IsFinite(VoltageTolerancePct) || VoltageTolerancePct < 0)
+            Add(issues, Loc.T("ValVoltageTolerance", "Voltage tolerance must not be negative."),
                 SectionKeys.ModelBasic, field: nameof(VoltageTolerancePct));
 
-        if (isAcSupply && !supplyPlan.IsBatteryProduct && RotateVol > 300)
+        // 交流电源上限按额定电压范围的上限判；未配置范围时按单值试验电压判。
+        bool hasVoltageRange = RatedVoltageMin > 0 && RatedVoltageMax >= RatedVoltageMin;
+        double maxAcVoltage = hasVoltageRange ? RatedVoltageMax : RotateVol;
+        if (isAcSupply && maxAcVoltage > 300)
             Add(issues, Loc.T("ValAcVoltageRange", "AC power source voltage must not exceed 300 V."),
-                SectionKeys.ModelBasic, field: nameof(RotateVol));
+                SectionKeys.ModelBasic, field: hasVoltageRange ? nameof(RatedVoltageMax) : nameof(RotateVol));
 
         if (!double.IsFinite(DeclaredInputPowerW) || DeclaredInputPowerW < 0
             || !double.IsFinite(DeclaredSuctionPowerW) || DeclaredSuctionPowerW < 0
@@ -96,9 +102,9 @@ public partial class ModelSettingsViewModel
         }
 
         if (!double.IsFinite(DeclaredVerificationTolerancePct)
-            || DeclaredVerificationTolerancePct < 0 || DeclaredVerificationTolerancePct > 100)
+            || DeclaredVerificationTolerancePct <= 0 || DeclaredVerificationTolerancePct > 100)
         {
-            Add(issues, Loc.T("ValDeclaredTolerance", "Declared verification tolerance must be between 0 and 100 %."),
+            Add(issues, Loc.T("ValDeclaredTolerance", "Declared verification tolerance must be greater than 0 and at most 100 %."),
                 SectionKeys.ModelBasic, field: nameof(DeclaredVerificationTolerancePct));
         }
 
@@ -128,21 +134,23 @@ public partial class ModelSettingsViewModel
             || !double.IsFinite(EnvHumidityMinRh) || !double.IsFinite(EnvHumidityMaxRh)
             || EnvHumidityMinRh < 0 || EnvHumidityMaxRh > 100 || EnvHumidityMinRh >= EnvHumidityMaxRh
             || !double.IsFinite(EnvPressureMinKpa) || !double.IsFinite(EnvPressureMaxKpa)
-            || EnvPressureMinKpa <= 0 || EnvPressureMinKpa >= EnvPressureMaxKpa)
+            || EnvPressureMinKpa <= 0 || EnvPressureMaxKpa > 200 || EnvPressureMinKpa >= EnvPressureMaxKpa)
         {
             Add(issues, Loc.T("ValEnvRange",
-                    "Environment range is invalid: temperature min < max, humidity 0-100 % with min < max, pressure > 0 with min < max."),
+                    "Environment range is invalid: temperature min < max, humidity 0-100 % with min < max, pressure > 0 and at most 200 kPa with min < max."),
                 SectionKeys.ModelBasic, field: nameof(EnvTempMinC));
         }
 
-        // 复位判据：参数非法会让「上一件未断电」无法被确认。
-        if (!double.IsFinite(PowerOffResetCurrentA) || PowerOffResetCurrentA < 0
-            || StartCurrentHoldMs < 0 || StartCurrentHoldMs > 60_000
-            || StartCurrentHoldMs <= 0)
+        // 复位判据：阈值必须大于 0（0 A 永远等不到复位）；连续有效时间 0 = 立即确认。
+        if (!double.IsFinite(PowerOffResetCurrentA) || PowerOffResetCurrentA <= 0
+            || StartCurrentHoldMs < 0 || StartCurrentHoldMs > 60_000)
         {
+            string startGuardField = !double.IsFinite(PowerOffResetCurrentA) || PowerOffResetCurrentA <= 0
+                ? nameof(PowerOffResetCurrentA)
+                : nameof(StartCurrentHoldMs);
             Add(issues, Loc.T("ValStartGuardParameters",
-                    "Reset current must not be negative, and hold time must be between 1 and 60000 ms."),
-                SectionKeys.ModelBasic, field: nameof(PowerOffResetCurrentA));
+                    "Reset current must be greater than 0, and hold time must be between 0 and 60000 ms."),
+                SectionKeys.ModelBasic, field: startGuardField);
         }
 
         if (!string.IsNullOrWhiteSpace(BarcodePattern))

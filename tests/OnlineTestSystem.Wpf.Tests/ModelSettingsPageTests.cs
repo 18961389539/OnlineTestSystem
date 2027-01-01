@@ -1048,6 +1048,78 @@ public class ModelSettingsPageTests : IDisposable
             eta2Row.PowerHi = 100;
             Assert.True(vm.ValidateModelFields(out _), "停用步骤的限值倒挂不该拦住保存");
 
+            // 页面放行的组合必须同样能通过运行期校验，否则保存成功后会立刻被暂停生产
+            var built = vm.BuildModelFromFields();
+            built.EnsureStepLimits();
+            TestConfigurationValidator.Validate(
+                built,
+                new AppRuntimeSettings { UseMockHardware = true },
+                new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 },
+                new CalibrationProfile { ProfileKey = "Amend3b", StandardVoltage = 120 });
+
+            await Task.CompletedTask;
+        });
+
+    /// <summary>
+    /// 页面校验与运行期校验口径对齐：直流不要求频率、电压容差不再 20% 封顶、
+    /// 申报容差必须 &gt;0、气压上限 200 kPa、复位电流 &gt;0/保持时间允许 0、
+    /// 交流 300 V 上限按额定电压范围上限判。
+    /// </summary>
+    [Fact]
+    public Task ValidateModelFields_AlignsBoundariesWithRuntimeValidator()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            // 直流/电池配方不要求频率 > 0；交流仍要求
+            vm.PowerSupplyTypeIndex = 1;
+            vm.RatedFrequencyHz = 0;
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.RatedFrequencyHz));
+            vm.PowerSupplyTypeIndex = 0;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.RatedFrequencyHz));
+            vm.RatedFrequencyHz = 50;
+
+            // 电压容差没有 20% 上限；申报核查容差必须大于 0 且不超过 100
+            vm.VoltageTolerancePct = 25;
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.VoltageTolerancePct));
+            vm.VoltageTolerancePct = 1;
+
+            vm.DeclaredVerificationTolerancePct = 0;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.DeclaredVerificationTolerancePct));
+            vm.DeclaredVerificationTolerancePct = 100;
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.DeclaredVerificationTolerancePct));
+            vm.DeclaredVerificationTolerancePct = 10;
+
+            // 环境气压上限 200 kPa 与引擎一致
+            vm.EnvPressureMinKpa = 95;
+            vm.EnvPressureMaxKpa = 201;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.EnvTempMinC) && i.Message.Contains("200"));
+            vm.EnvPressureMaxKpa = 200;
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.EnvTempMinC));
+            vm.EnvPressureMaxKpa = 107;
+
+            // 复位电流必须 > 0；连续有效时间允许 0（引擎按立即确认处理）
+            vm.PowerOffResetCurrentA = 0;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.PowerOffResetCurrentA));
+            vm.PowerOffResetCurrentA = 0.05;
+
+            vm.StartCurrentHoldMs = 0;
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.StartCurrentHoldMs));
+            vm.StartCurrentHoldMs = 60_001;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.StartCurrentHoldMs));
+            vm.StartCurrentHoldMs = 250;
+
+            // 交流 300 V 上限按额定电压范围上限判：200~400 拦，220~240 放行
+            vm.RotateVol = 220;
+            vm.RatedVoltageMin = 200;
+            vm.RatedVoltageMax = 400;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.RatedVoltageMax));
+            vm.RatedVoltageMin = 220;
+            vm.RatedVoltageMax = 240;
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.RatedVoltageMax));
+
             await Task.CompletedTask;
         });
 
@@ -2595,7 +2667,7 @@ public class ModelSettingsPageTests : IDisposable
             var panel = (StackPanel)page.FindName("StepToolsPanel");
             var toggle = VisualDescendants(page).OfType<Button>().Single(b => Equals(b.Tag, "StepToolsToggle"));
 
-            // 默认折叠：首屏只留标题行、提示行和限值表/矩阵。
+            // 默认折叠：首屏只留标题行、工具行和限值表/矩阵。
             Assert.False(vm.ShowStepTools);
             Assert.Equal(Visibility.Collapsed, panel.Visibility);
             Assert.Equal(vm.StepToolsToggleText, toggle.Content);
@@ -2614,6 +2686,46 @@ public class ModelSettingsPageTests : IDisposable
             page.UpdateLayout();
             Assert.Equal(Visibility.Collapsed, panel.Visibility);
             Assert.False(vm.IsDirty);
+        });
+
+    /// <summary>工具行压成一行：预演 / 辅助区入口 / 密度开关同排，说明文字收进辅助区抽屉，
+    /// 表格紧跟在工具行下方，不再被独立的说明行向下挤。</summary>
+    [Fact]
+    public Task Page_StepToolbar_SingleRowAboveTable()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+            vm.IsMatrixView = false;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var preview = VisualDescendants(page).OfType<Button>()
+                .Single(b => ReferenceEquals(b.Command, vm.TogglePlanPreviewCommand));
+            var tools = VisualDescendants(page).OfType<Button>()
+                .Single(b => Equals(b.Tag, "StepToolsToggle"));
+            var density = VisualDescendants(page).OfType<CheckBox>()
+                .Single(c => Equals(c.Tag, "DensityToggle"));
+
+            double CenterY(FrameworkElement e) => e.TranslatePoint(new Point(0, e.ActualHeight / 2), page).Y;
+            Assert.InRange(CenterY(tools), CenterY(preview) - 2, CenterY(preview) + 2);
+            Assert.InRange(CenterY(density), CenterY(preview) - 2, CenterY(preview) + 2);
+
+            // 表头紧贴工具行：中间不再夹一行说明文字。
+            var tableView = VisualDescendants(page).OfType<Grid>().Single(g => g.Name == "StepTableView");
+            double gap = tableView.TranslatePoint(new Point(0, 0), page).Y
+                - (preview.TranslatePoint(new Point(0, 0), page).Y + preview.ActualHeight);
+            Assert.InRange(gap, 0, 16);
+
+            // 说明文字仍完整保留在辅助区抽屉里。
+            vm.ShowStepTools = true;
+            page.UpdateLayout();
+            var panel = (StackPanel)page.FindName("StepToolsPanel");
+            Assert.Contains(VisualDescendants(panel).OfType<TextBlock>(), t => t.Text == vm.StepGridHintText);
         });
 
     /// <summary>矩阵单元格编辑必须直接写回分步行，并触发脏状态。</summary>

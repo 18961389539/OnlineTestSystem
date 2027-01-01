@@ -160,34 +160,37 @@ public sealed class ConfigPackageService
                 continue;
             }
 
-            // 限值按步骤逐项校验。只校验该步骤实际参与判定的指标，
-            // 未判定的项（例如全闭的风量）不设约束；每个步骤都必须有独立限值。
+            // 限值按步骤逐项校验。只校验启用步骤里实际参与判定的指标，
+            // 未判定/停用步骤的项不设约束；每个步骤都必须有独立限值。
             bool allStepsPresent = TestSteps.All.All(step => model.StepLimits.Any(
                 s => string.Equals(s.Step, step, StringComparison.OrdinalIgnoreCase)));
             bool limitsOk = allStepsPresent && model.StepLimits.All(s =>
-                (!TestSteps.JudgesPower(s.Step) || s.PowerLo <= s.PowerHi)
-                && (!TestSteps.JudgesCurrent(s.Step) || s.CurLo <= s.CurHi)
-                && (!TestSteps.JudgesFlow(s.Step) || s.QLo <= s.QHi)
-                && (!TestSteps.JudgesVacuum(s.Step) || s.VacLo <= s.VacHi)
-                && (!TestSteps.JudgesInletPower(s.Step) || s.P2Lo <= s.P2Hi)
-                && (!TestSteps.JudgesEfficiency(s.Step) || s.EfficLo <= s.EfficHi));
+                !model.IsStepEnabled(s.Step)
+                || ((!s.IsJudged(JudgeItemKeys.Power) || s.PowerLo <= s.PowerHi)
+                    && (!s.IsJudged(JudgeItemKeys.Current) || s.CurLo <= s.CurHi)
+                    && (!s.IsJudged(JudgeItemKeys.Flow) || s.QLo <= s.QHi)
+                    && (!s.IsJudged(JudgeItemKeys.Vacuum) || s.VacLo <= s.VacHi)
+                    && (!s.IsJudged(JudgeItemKeys.InletPower) || s.P2Lo <= s.P2Hi)
+                    && (!s.IsJudged(JudgeItemKeys.InletEfficiency) || s.EfficLo <= s.EfficHi)));
             if (!limitsOk)
             {
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelLimits, name));
             }
 
-            if (model.QTime < 1 || model.EtaTime < 1
+            if ((model.EnableOpenTest && model.QTime < 1)
+                || (model.EnableEta1Test && model.EtaTime < 1)
                 || (model.EnableEta2Test && model.EtaTime2 < 1)
                 || (model.EnableEta3Test && model.EtaTime3 < 1)
-                || model.VacTime < 1 || model.NgTime < 0)
+                || (model.EnableVacTest && model.VacTime < 1)
+                || model.NgTime < 0)
             {
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelTimes, name));
             }
 
-            if (model.PHosize <= 0
+            if ((model.EnableOpenTest && model.OpenHosize <= 0)
+                || (model.EnableEta1Test && model.PHosize <= 0)
                 || (model.EnableEta2Test && model.PHosize2 <= 0)
-                || (model.EnableEta3Test && model.PHosize3 <= 0)
-                || model.OpenHosize <= 0)
+                || (model.EnableEta3Test && model.PHosize3 <= 0))
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelHoles, name));
 
             if (model.EffectiveTestVoltage <= 0
@@ -202,6 +205,8 @@ public sealed class ConfigPackageService
             // 环境允许范围随配方走：非法范围会让引擎无法区分「传感器故障」与「实际超限」，
             // 导入阶段就拦截，避免现场以默认范围继续生产。
             if (!model.EnvironmentRange.IsValid
+                || model.EnvHumidityMinRh < 0 || model.EnvHumidityMaxRh > 100
+                || model.EnvPressureMinKpa <= 0 || model.EnvPressureMaxKpa > 200
                 || !Enum.IsDefined(model.EnvironmentRequirementMode))
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.EnvDefaults, name));
 

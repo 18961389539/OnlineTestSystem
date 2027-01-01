@@ -2298,7 +2298,7 @@
     <sys:String x:Key="TipModelVoltageToleranceDetail">Zulässige Spannungsabweichung der programmierbaren Quelle (Standard ±1 %); Überschreitung bricht den Test ab.</sys:String>
     <sys:String x:Key="ValRatedFrequency">Nennfrequenz muss größer als 0 Hz sein.</sys:String>
     <sys:String x:Key="ValRatedFrequencyRange">Die Wechselstromfrequenz muss 50 Hz oder 60 Hz sein.</sys:String>
-    <sys:String x:Key="ValVoltageTolerance">Spannungstoleranz muss zwischen 0 und 20 % liegen.</sys:String>
+    <sys:String x:Key="ValVoltageTolerance">Spannungstoleranz darf nicht negativ sein.</sys:String>
     <sys:String x:Key="ValAcVoltageRange">Spannung der Wechselstromquelle darf 300 V nicht überschreiten.</sys:String>
     <sys:String x:Key="TemplateEu230Name">EU 230 V AC Standard</sys:String>
     <sys:String x:Key="TemplateEu230Desc">Ganz offen + Effizienz 1 + ganz geschlossen; 230 V / 50 Hz, Durchfluss in L/s, EN 60312-1 / EN IEC 62885-2. Grenzwerte laut Prozessblatt prüfen.</sys:String>
@@ -2345,8 +2345,8 @@
     <sys:String x:Key="TipModelDeclaredDetail">Angegebene Werte der EU-Ökodesign-Verordnung (0 = keine Prüfung); der Bericht vergleicht Mess- und Angabewerte mit der Prüftoleranz.</sys:String>
     <sys:String x:Key="TipModelDeclaredToleranceDetail">Zulässige Abweichung für die Angabenprüfung (Standard 10 %); nach Vorschrift oder Kundenanforderung anpassen.</sys:String>
     <sys:String x:Key="ValDeclaredValues">Angegebene Werte dürfen nicht negativ sein.</sys:String>
-    <sys:String x:Key="ValDeclaredTolerance">Prüftoleranz muss zwischen 0 und 100 % liegen.</sys:String>
-    <sys:String x:Key="ValEnvRange">Umgebungsbereich ungültig: Temperatur min &lt; max, Feuchte 0-100 % mit min &lt; max, Druck &gt; 0 mit min &lt; max.</sys:String>
+    <sys:String x:Key="ValDeclaredTolerance">Prüftoleranz muss größer als 0 und höchstens 100 % sein.</sys:String>
+    <sys:String x:Key="ValEnvRange">Umgebungsbereich ungültig: Temperatur min &lt; max, Feuchte 0-100 % mit min &lt; max, Druck &gt; 0 und höchstens 200 kPa mit min &lt; max.</sys:String>
     <sys:String x:Key="RptItemAirWatts">Air Watts</sys:String>
     <sys:String x:Key="RptUnitInH2O">inH2O</sys:String>
     <sys:String x:Key="RptUnitAirWatt">AW</sys:String>
@@ -2476,7 +2476,7 @@
     <sys:String x:Key="LblPowerOffResetCurrentA">Ausschalt-Rücksetzstrom (A)</sys:String>
     <sys:String x:Key="LblStartCurrentHoldMs">Strom-Haltezeit (ms)</sys:String>
     <sys:String x:Key="LblBarcodePattern">Barcode-Regex</sys:String>
-    <sys:String x:Key="ValStartGuardParameters">Startstrom muss über Rücksetzstrom liegen; Haltezeit 1–60000 ms.</sys:String>
+    <sys:String x:Key="ValStartGuardParameters">Rücksetzstrom muss größer als 0 sein; Haltezeit 0–60000 ms.</sys:String>
     <sys:String x:Key="ValBarcodePattern">Barcode-Regex ist ungültig.</sys:String>
     <sys:String x:Key="NavDatabaseMaintenance">Datenbank</sys:String>
     <sys:String x:Key="TipNavDatabaseMaintenanceDetail">Datenbankkennzahlen, Sicherungsprüfung, monatliche Archivierung und Wiederherstellung nach Zeitraum.</sys:String>

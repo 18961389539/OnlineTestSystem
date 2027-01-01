@@ -2304,7 +2304,7 @@
     <sys:String x:Key="TipModelVoltageToleranceDetail">程控电源闭环监控允许的电压偏差百分比（默认 ±1%），超差中止测试。</sys:String>
     <sys:String x:Key="ValRatedFrequency">额定频率必须大于 0 Hz。</sys:String>
     <sys:String x:Key="ValRatedFrequencyRange">交流供电频率仅支持 50 Hz 或 60 Hz。</sys:String>
-    <sys:String x:Key="ValVoltageTolerance">电压容差必须在 0-20% 之间。</sys:String>
+    <sys:String x:Key="ValVoltageTolerance">电压容差不能为负数。</sys:String>
     <sys:String x:Key="ValAcVoltageRange">交流变频电源电压不能超过 300 V。</sys:String>
     <sys:String x:Key="TemplateEu230Name">欧标 230V 交流机种</sys:String>
     <sys:String x:Key="TemplateEu230Desc">全开 + 效率1 + 全闭；230V / 50Hz，风量单位 L/s，适用 EN 60312-1 / EN IEC 62885-2。限值需按工艺单确认。</sys:String>
@@ -2351,8 +2351,8 @@
     <sys:String x:Key="TipModelDeclaredDetail">欧标生态设计申报值（0 表示不核查）；报告按核查容差给出实测值与申报值核查结论。</sys:String>
     <sys:String x:Key="TipModelDeclaredToleranceDetail">申报值核查允许的偏差百分比（默认 10%）；按法规或客户要求调整。</sys:String>
     <sys:String x:Key="ValDeclaredValues">申报值不能为负数。</sys:String>
-    <sys:String x:Key="ValDeclaredTolerance">申报核查容差必须在 0-100% 之间。</sys:String>
-    <sys:String x:Key="ValEnvRange">环境允许范围无效：温度下限须小于上限，湿度须在 0-100% 且下限小于上限，气压须大于 0 且下限小于上限。</sys:String>
+    <sys:String x:Key="ValDeclaredTolerance">申报核查容差必须大于 0 且不超过 100%。</sys:String>
+    <sys:String x:Key="ValEnvRange">环境允许范围无效：温度下限须小于上限，湿度须在 0-100% 且下限小于上限，气压须大于 0、不超过 200 kPa 且下限小于上限。</sys:String>
     <sys:String x:Key="RptItemAirWatts">空气瓦特</sys:String>
     <sys:String x:Key="RptUnitInH2O">inH2O</sys:String>
     <sys:String x:Key="RptUnitAirWatt">AW</sys:String>
@@ -2483,7 +2483,7 @@
     <sys:String x:Key="LblPowerOffResetCurrentA">断电复位电流 (A)</sys:String>
     <sys:String x:Key="LblStartCurrentHoldMs">电流连续有效时间 (ms)</sys:String>
     <sys:String x:Key="LblBarcodePattern">条码校验正则</sys:String>
-    <sys:String x:Key="ValStartGuardParameters">启动电流须高于复位电流，连续有效时间须在 1~60000 ms 之间</sys:String>
+    <sys:String x:Key="ValStartGuardParameters">复位电流阈值必须大于 0，连续有效时间须在 0~60000 ms 之间。</sys:String>
     <sys:String x:Key="ValBarcodePattern">条码校验正则无效</sys:String>
     <sys:String x:Key="NavDatabaseMaintenance">数据库维护</sys:String>
     <sys:String x:Key="TipNavDatabaseMaintenanceDetail">查看数据库指标、备份校验、按月归档与按时间范围恢复。</sys:String>

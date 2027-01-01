@@ -768,9 +768,9 @@ public partial class ModelSettingsViewModel : ObservableObject
         // 实际会用哪一路由供电方案解析服务给出（配方页下方直接显示 PSU/PA63000）。
         PowerSupplyTypeIndex = m.PowerSupplyType == PowerSupplyType.Dc ? 1 : 0;
         UseBarcode = m.UseBarcode;
-        PowerOffResetCurrentA = double.IsFinite(m.PowerOffResetCurrentA) && m.PowerOffResetCurrentA >= 0
+        PowerOffResetCurrentA = double.IsFinite(m.PowerOffResetCurrentA) && m.PowerOffResetCurrentA > 0
             ? m.PowerOffResetCurrentA : 0.05;
-        StartCurrentHoldMs = m.StartCurrentHoldMs > 0 ? m.StartCurrentHoldMs : 250;
+        StartCurrentHoldMs = m.StartCurrentHoldMs >= 0 ? m.StartCurrentHoldMs : 250;
         BarcodePattern = m.BarcodePattern?.Trim() ?? string.Empty;
         BarcodeMatchEnabled = m.BarcodeMatchEnabled;
         BarcodeMatchText = m.BarcodeMatchText?.Trim() ?? string.Empty;

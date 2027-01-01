@@ -1332,8 +1332,9 @@
                                 </Grid.RowDefinitions>
 
                                 <!-- 测量区行集合由当前配方决定（启用步骤 × 判定项），不再写死六行：
-                                     只检测两项就只显示两行；项数超出可用高度时只在测量区内部滚动。 -->
-                                <Grid Grid.Row="0" Margin="0,0,0,8">
+                                     只检测两项就只显示两行；项数超出可用高度时只在测量区内部滚动。
+                                     行高与分组标题均已压缩，常见 7 行配方在 1366×768 下也尽量不滚动。 -->
+                                <Grid Grid.Row="0" Margin="0,0,0,6">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource GrpMeasurements}" Style="{StaticResource CardTitle}"
                                                    Margin="0" />
@@ -1368,7 +1369,7 @@
                                                 <DataTemplate>
                                                     <StackPanel>
                                                         <Border BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1"
-                                                                Padding="0,3,0,3" Margin="0,2,0,2">
+                                                                Padding="0,0,0,2" Margin="0,0,0,2">
                                                             <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                                        FontWeight="Bold" Foreground="{DynamicResource Brush.TextMuted}" />
                                                         </Border>
@@ -1379,8 +1380,7 @@
                                                                                              Unit="{Binding Unit}"
                                                                                              Value="{Binding Value}"
                                                                                              Upper="{Binding Upper}"
-                                                                                             Lower="{Binding Lower}"
-                                                                                             Margin="0,1" />
+                                                                                             Lower="{Binding Lower}" />
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
