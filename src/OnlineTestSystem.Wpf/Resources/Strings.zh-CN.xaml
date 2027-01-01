@@ -1050,6 +1050,7 @@
     <sys:String x:Key="TipToggleLanguage">切换中 / 英 / 德文界面</sys:String>
     <sys:String x:Key="BtnGoDebug">前往调试</sys:String>
     <sys:String x:Key="LblLiveWaveform">功率 / 电流实时波形</sys:String>
+    <sys:String x:Key="TxtWaveformWaiting">测试开始后显示实时功率与电流曲线</sys:String>
     <sys:String x:Key="ChipToday">今天</sys:String>
     <sys:String x:Key="ChipYesterday">昨天</sys:String>
     <sys:String x:Key="ChipLast7Days">近 7 天</sys:String>
@@ -1402,6 +1403,7 @@
     <sys:String x:Key="OpsLogWarn">警告</sys:String>
     <sys:String x:Key="OpsLogError">错误</sys:String>
     <sys:String x:Key="OpsLogKeyword">关键字</sys:String>
+    <sys:String x:Key="WatermarkOpsEventKeyword">搜索设备 / 类型 / 事件内容</sys:String>
     <sys:String x:Key="OpsLogKeywordTip">按日志内容筛选，不区分大小写</sys:String>
     <sys:String x:Key="OpsLogAutoScroll">自动滚动</sys:String>
     <sys:String x:Key="OpsLogAutoRefresh">日志自动刷新</sys:String>
@@ -1710,6 +1712,15 @@
     <sys:String x:Key="QaItemP2">吸入功率</sys:String>
     <sys:String x:Key="QaItemEfficiency">效率</sys:String>
     <sys:String x:Key="QaItemVacuum">全闭真空度</sys:String>
+    <sys:String x:Key="HdItemOpenVacuum">全开真空度</sys:String>
+    <sys:String x:Key="HdItemOpenP2">全开吸入功率</sys:String>
+    <sys:String x:Key="HdItemOpenEta">全开吸入效率</sys:String>
+    <sys:String x:Key="HdItemVacPower">全闭功率</sys:String>
+    <sys:String x:Key="HdItemVacCurrent">全闭电流</sys:String>
+    <sys:String x:Key="HdItemVacQ">全闭风量</sys:String>
+    <sys:String x:Key="HdItemVacP2">全闭吸入功率</sys:String>
+    <sys:String x:Key="HdItemVacEta">全闭吸入效率</sys:String>
+    <sys:String x:Key="HdItemAirWatts">空气瓦特</sys:String>
     <sys:String x:Key="QaItemUnknown">无法定位</sys:String>
     <sys:String x:Key="QaItemOther">其他项目</sys:String>
     <sys:String x:Key="QaCapGood">能力充足</sys:String>
@@ -1717,6 +1728,7 @@
     <sys:String x:Key="QaCapBad">能力不足</sys:String>
     <sys:String x:Key="QaCapUnknown">—</sys:String>
     <sys:String x:Key="QaSampleWarn">仅 {0} 个样本，建议 {1} 个以上</sys:String>
+    <sys:String x:Key="QaSampleWarnShort">样本少</sys:String>
     <sys:String x:Key="QaNoData">所选区间内没有测试记录。</sys:String>
     <sys:String x:Key="QaErrRange">结束日期不能早于起始日期。</sys:String>
     <sys:String x:Key="QaErrRefresh">统计失败：{0}</sys:String>
@@ -2432,7 +2444,7 @@
     <sys:String x:Key="LblReportTempHumiModel">温湿度计型号</sys:String>
     <sys:String x:Key="LblReportTempHumiSerial">温湿度计序列号</sys:String>
     <sys:String x:Key="LblReportStandardVersion">标准版本</sys:String>
-    <sys:String x:Key="LblReportMethodNumber">方法 / 条款编号</sys:String>
+    <sys:String x:Key="LblReportMethodNumber">方法/条款编号</sys:String>
     <sys:String x:Key="RptStepOpen">全开测试</sys:String>
     <sys:String x:Key="RptStepEta1">效率1测试</sys:String>
     <sys:String x:Key="RptStepEta2">效率2测试</sys:String>

@@ -19,6 +19,9 @@
     <SolidColorBrush x:Key="Brush.OutlineStrong" Color="#FF64748B" />
     <SolidColorBrush x:Key="Brush.Divider" Color="#FF334155" />
     <SolidColorBrush x:Key="Brush.DividerStrong" Color="#FF475569" />
+    <!-- 滚动条滑块：深色底上始终可辨，悬停/拖动提亮 -->
+    <SolidColorBrush x:Key="Brush.ScrollThumb" Color="#FF64748B" />
+    <SolidColorBrush x:Key="Brush.ScrollThumbHover" Color="#FF94A3B8" />
     <!-- 浮层阴影基础色（与 Theme.xaml 成对，Tooltip 等阴影在深色主题下有明确取值） -->
     <Color x:Key="Color.Shadow">#FF000000</Color>
 

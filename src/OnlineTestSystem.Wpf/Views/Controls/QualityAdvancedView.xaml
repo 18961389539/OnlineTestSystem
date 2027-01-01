@@ -193,7 +193,7 @@
 
                         <DataGrid ItemsSource="{Binding ChangeComparisons}" Style="{StaticResource QualityGrid}">
                             <DataGrid.RowStyle>
-                                <Style TargetType="DataGridRow">
+                                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                     <Setter Property="ToolTip" Value="{Binding Tooltip}" />
                                 </Style>
                             </DataGrid.RowStyle>
@@ -243,7 +243,7 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColItemDelta]}" Width="*"
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColItemDelta]}" Width="Auto"
                                                     MinWidth="220" Binding="{Binding ItemDeltaText}" ElementStyle="{StaticResource QualityCell}" />
                             </DataGrid.Columns>
                         </DataGrid>
@@ -275,11 +275,11 @@
                                            FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,4" />
                                 <DataGrid ItemsSource="{Binding DefectPatterns}" Style="{StaticResource QualityGrid}">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvPatternCol]}" Width="*"
-                                                            Binding="{Binding PatternText}" ElementStyle="{StaticResource QualityCell}" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvPatternCol]}" Width="Auto"
+                                                            MinWidth="170" Binding="{Binding PatternText}" ElementStyle="{StaticResource QualityCell}" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCount]}" Width="60"
                                                             Binding="{Binding CountText}" ElementStyle="{StaticResource QualityCellNum}" />
-                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColShareNg]}" Width="76"
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColShareNg]}" Width="108"
                                                             Binding="{Binding PercentText}" ElementStyle="{StaticResource QualityCellNum}" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColModels]}" Width="140"
                                                             Binding="{Binding ModelsText}" ElementStyle="{StaticResource QualityCell}" />
@@ -292,11 +292,11 @@
                                            FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,4" />
                                 <DataGrid ItemsSource="{Binding DefectPairs}" Style="{StaticResource QualityGrid}">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvPairCol]}" Width="*"
-                                                            Binding="{Binding PairText}" ElementStyle="{StaticResource QualityCell}" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvPairCol]}" Width="Auto"
+                                                            MinWidth="150" Binding="{Binding PairText}" ElementStyle="{StaticResource QualityCell}" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCount]}" Width="60"
                                                             Binding="{Binding CountText}" ElementStyle="{StaticResource QualityCellNum}" />
-                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColShareNg]}" Width="76"
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColShareNg]}" Width="108"
                                                             Binding="{Binding PercentText}" ElementStyle="{StaticResource QualityCellNum}" />
                                     </DataGrid.Columns>
                                 </DataGrid>
@@ -353,7 +353,7 @@
 
                         <DataGrid ItemsSource="{Binding TrendForecasts}" Style="{StaticResource QualityGrid}">
                             <DataGrid.RowStyle>
-                                <Style TargetType="DataGridRow">
+                                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                     <Setter Property="ToolTip" Value="{Binding Tooltip}" />
                                 </Style>
                             </DataGrid.RowStyle>
@@ -442,7 +442,7 @@
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaModel]}" Width="80"
                                                         Binding="{Binding ModelName}" ElementStyle="{StaticResource QualityCell}" />
-                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColItem]}" Width="*"
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAdvColItem]}" Width="Auto"
                                                         MinWidth="108" Binding="{Binding ItemLabel}" ElementStyle="{StaticResource QualityCell}" />
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSamples]}" Width="62"
                                                         Binding="{Binding CountText}" ElementStyle="{StaticResource QualityCellNum}" />

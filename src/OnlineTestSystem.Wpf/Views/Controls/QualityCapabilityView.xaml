@@ -53,21 +53,23 @@
                               AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
                               AlternationCount="2" BorderThickness="0"
                               HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                              ColumnHeaderHeight="38" RowHeight="38" MaxHeight="320">
+                              ColumnHeaderHeight="38" RowHeight="40">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColModel]}" Width="140"
+                            <!-- 列宽按真机 110% 字号与真实数据（如 1.245 m³/min、Cpk 103.86）收敛：
+                                 均值/上下限/Cp·Cpk·Pp·Ppk 留足数字与单位宽度，11 列在 1360 宽卡片内一屏放下，不再必须横向滚动 -->
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColModel]}" Width="116"
                                                 Binding="{Binding ModelName}" ElementStyle="{StaticResource QaCell}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSpec]}" Width="140"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSpec]}" Width="130"
                                                 Binding="{Binding SpecText}" ElementStyle="{StaticResource QaCell}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColItem]}" Width="140"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColItem]}" Width="110"
                                                 Binding="{Binding ItemLabel}" ElementStyle="{StaticResource QaCell}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSamples]}" Width="80"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSamples]}" Width="62"
                                                 Binding="{Binding CountText}" ElementStyle="{StaticResource QaCellNum}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColMean]}" Width="120"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColMean]}" Width="118"
                                                 Binding="{Binding MeanText}" ElementStyle="{StaticResource QaCellNum}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColLimits]}" Width="170"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColLimits]}" Width="136"
                                                 Binding="{Binding LimitsText}" ElementStyle="{StaticResource QaCellNum}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCp]}" Width="70"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCp]}" Width="72"
                                                 Binding="{Binding CpText}" ElementStyle="{StaticResource QaCellNum}">
                                 <DataGridTextColumn.HeaderStyle>
                                     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
@@ -75,7 +77,7 @@
                                     </Style>
                                 </DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCpk]}" Width="70"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCpk]}" Width="72"
                                                 Binding="{Binding CpkText}" ElementStyle="{StaticResource QaCellNum}">
                                 <DataGridTextColumn.HeaderStyle>
                                     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
@@ -83,7 +85,7 @@
                                     </Style>
                                 </DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColPp]}" Width="70"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColPp]}" Width="72"
                                                 Binding="{Binding PpText}" ElementStyle="{StaticResource QaCellNum}">
                                 <DataGridTextColumn.HeaderStyle>
                                     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
@@ -91,7 +93,7 @@
                                     </Style>
                                 </DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColPpk]}" Width="70"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColPpk]}" Width="72"
                                                 Binding="{Binding PpkText}" ElementStyle="{StaticResource QaCellNum}">
                                 <DataGridTextColumn.HeaderStyle>
                                     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
@@ -99,7 +101,7 @@
                                     </Style>
                                 </DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColStatus]}" Width="*">
+                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColStatus]}" Width="Auto" MinWidth="130">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -140,10 +142,17 @@
                                                     </TextBlock.Style>
                                                 </TextBlock>
                                             </Border>
-                                            <TextBlock Text="{Binding SampleWarningText}" VerticalAlignment="Center"
-                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                       Foreground="{DynamicResource Brush.WarningText}"
-                                                       TextTrimming="CharacterEllipsis" />
+                                            <!-- 样本不足用短徽标 + 完整 Tooltip：原先整句「仅 6 个样本，建议 30 个以上」把结论列撑宽，
+                                                 真机 1360 宽下既截断提示文字又逼出横向滚动条 -->
+                                            <Border VerticalAlignment="Center" CornerRadius="{StaticResource Radius.Sm}"
+                                                    Background="{DynamicResource Brush.WarningSurface}"
+                                                    BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
+                                                    Padding="6,1" ToolTip="{Binding SampleWarningText}"
+                                                    Visibility="{Binding SampleWarning, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                <TextBlock Text="{DynamicResource QaSampleWarnShort}"
+                                                           FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Brush.WarningText}" />
+                                            </Border>
                                         </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
@@ -151,7 +160,7 @@
                             <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaViewRecords]}" Width="96">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Button Height="40" Padding="10,0"
+                                        <Button Height="36" Padding="10,0"
                                                 HorizontalAlignment="Center"
                                                 Style="{StaticResource DialogButton}"
                                                 Content="{DynamicResource QaViewRecords}"

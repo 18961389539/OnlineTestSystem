@@ -854,8 +854,10 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 Assert.Equal(6, rows.Length);
                 foreach (var row in rows)
                 {
+                    // 舒适行与紧凑行模板同时存在于可视化树，只有当前启用的一行参与布局（隐藏模板 ActualWidth 为 0）。
                     var value = Assert.Single(Descendants<TextBlock>(row)
-                        .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "Value.DisplayValue"));
+                        .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "Value.DisplayValue")
+                        .Where(t => t.ActualWidth > 0));
                     var cell = (FrameworkElement)VisualTreeHelper.GetParent(value);
                     var texts = Descendants<TextBlock>(cell).ToArray();
                     Assert.Equal(3, texts.Length);
@@ -877,7 +879,8 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 // 规范顺序：Power → Current → Flow → Vacuum → InletPower → InletEfficiency
                 var flowRow = rows.Single(r => (r.DataContext as MeasurementItemViewModel)?.ItemKey == JudgeItemKeys.Flow);
                 var flowText = Assert.Single(Descendants<TextBlock>(flowRow)
-                    .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "Value.DisplayValue"));
+                    .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "Value.DisplayValue")
+                    .Where(t => t.ActualWidth > 0));
                 Assert.Equal("23.45", flowText.Text);
                 var flowCell = (FrameworkElement)VisualTreeHelper.GetParent(flowText);
                 Assert.Equal(FlowUnitConverter.Label(flowUnit), Descendants<TextBlock>(flowCell).Last().Text);
@@ -935,7 +938,8 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             var flowRow = Descendants<MeasurementRow>(content)
                 .Single(r => (r.DataContext as MeasurementItemViewModel)?.ItemKey == JudgeItemKeys.Flow);
             var value = Assert.Single(Descendants<TextBlock>(flowRow)
-                .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "Value.DisplayValue"));
+                .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "Value.DisplayValue")
+                .Where(t => t.ActualWidth > 0));
             var cell = (FrameworkElement)VisualTreeHelper.GetParent(value);
             double initialCellWidth = cell.ActualWidth;
             vm.OnSnapshotUpdated(new TestSnapshot

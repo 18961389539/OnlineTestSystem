@@ -1048,6 +1048,7 @@ Open file now?</sys:String>
     <sys:String x:Key="TipToggleLanguage">Switch English / Chinese / German</sys:String>
     <sys:String x:Key="BtnGoDebug">Open Debug</sys:String>
     <sys:String x:Key="LblLiveWaveform">Live Power / Current Waveform</sys:String>
+    <sys:String x:Key="TxtWaveformWaiting">Live power and current curves appear during testing</sys:String>
     <sys:String x:Key="ChipToday">Today</sys:String>
     <sys:String x:Key="ChipYesterday">Yesterday</sys:String>
     <sys:String x:Key="ChipLast7Days">Last 7 Days</sys:String>
@@ -1400,6 +1401,7 @@ Open file now?</sys:String>
     <sys:String x:Key="OpsLogWarn">Warning</sys:String>
     <sys:String x:Key="OpsLogError">Error</sys:String>
     <sys:String x:Key="OpsLogKeyword">Keyword</sys:String>
+    <sys:String x:Key="WatermarkOpsEventKeyword">Search device / type / message</sys:String>
     <sys:String x:Key="OpsLogKeywordTip">Filter log text; case-insensitive</sys:String>
     <sys:String x:Key="OpsLogAutoScroll">Auto-scroll</sys:String>
     <sys:String x:Key="OpsLogAutoRefresh">Auto-refresh logs</sys:String>
@@ -1708,6 +1710,15 @@ Open file now?</sys:String>
     <sys:String x:Key="QaItemP2">Suction power</sys:String>
     <sys:String x:Key="QaItemEfficiency">Efficiency</sys:String>
     <sys:String x:Key="QaItemVacuum">Full Closed Vacuum</sys:String>
+    <sys:String x:Key="HdItemOpenVacuum">Open vacuum</sys:String>
+    <sys:String x:Key="HdItemOpenP2">Open suction power</sys:String>
+    <sys:String x:Key="HdItemOpenEta">Open inlet efficiency</sys:String>
+    <sys:String x:Key="HdItemVacPower">Full-closed power</sys:String>
+    <sys:String x:Key="HdItemVacCurrent">Full-closed current</sys:String>
+    <sys:String x:Key="HdItemVacQ">Full-closed air flow</sys:String>
+    <sys:String x:Key="HdItemVacP2">Full-closed suction power</sys:String>
+    <sys:String x:Key="HdItemVacEta">Full-closed inlet efficiency</sys:String>
+    <sys:String x:Key="HdItemAirWatts">Air watts</sys:String>
     <sys:String x:Key="QaItemUnknown">Unidentified</sys:String>
     <sys:String x:Key="QaItemOther">Other item</sys:String>
     <sys:String x:Key="QaCapGood">Capable</sys:String>
@@ -1715,6 +1726,7 @@ Open file now?</sys:String>
     <sys:String x:Key="QaCapBad">Insufficient</sys:String>
     <sys:String x:Key="QaCapUnknown">—</sys:String>
     <sys:String x:Key="QaSampleWarn">Only {0} samples; {1}+ recommended</sys:String>
+    <sys:String x:Key="QaSampleWarnShort">Few samples</sys:String>
     <sys:String x:Key="QaNoData">No test records in the selected range.</sys:String>
     <sys:String x:Key="QaErrRange">The end date cannot be earlier than the start date.</sys:String>
     <sys:String x:Key="QaErrRefresh">Statistics failed: {0}</sys:String>

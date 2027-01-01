@@ -80,8 +80,8 @@
             <Setter Property="Height" Value="26" />
             <Setter Property="Padding" Value="12,0" />
         </Style>
-        <!-- 步骤表格中的独立数值输入框：聚焦时强调边框 -->
-        <Style x:Key="StepCellTextBox" TargetType="TextBox">
+        <!-- 步骤表格中的独立数值输入框：聚焦时强调边框；BasedOn 隐式样式以继承浅/深主题输入框底色 -->
+        <Style x:Key="StepCellTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
             <Style.Triggers>
                 <Trigger Property="IsFocused" Value="True">
@@ -357,7 +357,10 @@
                                                            FontSize="{DynamicResource FontSize.Body}"
                                                            Foreground="{DynamicResource Brush.TextPrimary}"
                                                            TextTrimming="CharacterEllipsis" />
-                                                <Border Grid.Column="1" Background="{DynamicResource Brush.Pass}"
+                                                <!-- 当前机种徽标：与全局 OK/合格徽标同一套软底 + 文字色阶，
+                                                     不再用亮绿底白字（深色主题下对比度不足 2:1） -->
+                                                <Border Grid.Column="1" Background="{DynamicResource Brush.PassSurface}"
+                                                        BorderBrush="{DynamicResource Brush.PassOutline}" BorderThickness="1"
                                                         CornerRadius="{DynamicResource Radius.Sm}" Padding="6,2"
                                                         VerticalAlignment="Center">
                                                     <Border.Style>
@@ -377,7 +380,7 @@
                                                             </Style.Triggers>
                                                         </Style>
                                                     </Border.Style>
-                                                    <TextBlock Text="{DynamicResource ModelActiveBadge}" Foreground="White"
+                                                    <TextBlock Text="{DynamicResource ModelActiveBadge}" Foreground="{DynamicResource Brush.PassText}"
                                                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                                FontWeight="SemiBold" />
                                                 </Border>

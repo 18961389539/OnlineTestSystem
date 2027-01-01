@@ -44,6 +44,8 @@ public partial class App : Application
             new RoutedEventHandler(OnAnyWindowLoaded));
         // 触摸屏没有鼠标滚轮：给页面/表格/下拉列表的 ScrollViewer 打开手指拖动滚动。
         TouchScrolling.Register();
+        // 宽表 / 长列表的滚动条始终可见：HandyControl 默认悬停才显形，触摸屏与鼠标都难以发现还能滚动。
+        ScrollBarAssistant.Register();
 
         // `--machine-code` 只读取本机机器码用于发证，不碰数据库/硬件，也不占单实例：
         // 必须在数据目录初始化和实例锁之前处理，否则程序正在运行时执行该参数只会看到「已在运行」。

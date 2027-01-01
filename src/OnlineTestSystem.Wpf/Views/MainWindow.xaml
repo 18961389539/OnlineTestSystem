@@ -1498,7 +1498,7 @@
 
                                 <Grid Grid.Row="1">
                                     <ScrollViewer x:Name="MeasurementScrollViewer"
-                                                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                                                   CanContentScroll="False"
                                                   Visibility="{Binding HasMeasurementItems, Converter={StaticResource BoolToVisibilityConverter}}">
                                         <ItemsControl x:Name="MeasurementGroupsControl" ItemsSource="{Binding MeasurementGroups}"
@@ -1898,40 +1898,149 @@
                                 <StackPanel>
                                     <Border Background="{DynamicResource Brush.SurfaceMuted}"
                                             BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                                            CornerRadius="{StaticResource Radius.Md}" Padding="10,7"
+                                            CornerRadius="{StaticResource Radius.Md}" Padding="10,8"
                                             Visibility="{Binding ShowIdleLastTestSummary, Converter={StaticResource BoolToVisibilityConverter}}">
                                         <StackPanel>
-                                            <TextBlock Text="{DynamicResource TxtLastTestTitle}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                       Foreground="{DynamicResource Brush.TextMuted}" FontWeight="SemiBold"
-                                                       Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                            <TextBlock Text="{Binding LastTestSummaryText}" FontSize="{DynamicResource FontSize.Caption}"
-                                                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"
-                                                       Margin="0,3,0,0" TextWrapping="Wrap"
-                                                       Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                            <TextBlock Text="{Binding LastTestDetailText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                       Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,3,0,0"
-                                                       TextWrapping="Wrap" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                       Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                            <StackPanel Orientation="Horizontal" Margin="0,7,0,0"
-                                                        Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                <Button x:Name="BtnReprintLastLabel" Content="{DynamicResource BtnReprintLabel}"
-                                                        Height="36" Padding="10,0" Margin="0,0,6,0"
-                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                        Style="{StaticResource DialogButton}"
-                                                        IsEnabled="{Binding CanPrintLastLabel}"
-                                                        Visibility="{Binding CanPrintLastLabel, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                        controls:ToolTipAssistant.Title="{DynamicResource BtnReprintLabel}"
-                                                        controls:ToolTipAssistant.Detail="{DynamicResource TipReprintLastLabel}"
-                                                        Click="OnReprintLastLabelClick" />
-                                                <Button x:Name="BtnViewLastDetail" Content="{DynamicResource BtnViewLastDetail}"
-                                                        Height="36" Padding="10,0"
-                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                        Style="{StaticResource DialogButton}"
-                                                        IsEnabled="{Binding CanViewLastDetail}"
-                                                        Visibility="{Binding CanViewLastDetail, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                        controls:ToolTipAssistant.Title="{DynamicResource BtnViewLastDetail}"
-                                                        controls:ToolTipAssistant.Detail="{DynamicResource TipViewLastDetail}"
-                                                        Click="OnViewLastDetailClick" />
+                                            <!-- 上次测试：把「结论 / 条码 / 时间 / 三项关键实测值」拆成固定位置的结构化信息，
+                                                 避免长条码和三项读数挤在一段文字里折行，操作员一瞥即可确认上一台的结果。 -->
+                                            <StackPanel Visibility="{Binding HasLastTest, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                <Grid>
+                                                    <TextBlock Text="{DynamicResource TxtLastTestTitle}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" FontWeight="SemiBold"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding LastTestRecord.AddTime, StringFormat={}{0:MM-dd HH:mm}}"
+                                                               ToolTip="{Binding LastTestRecord.AddTime, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}"
+                                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                               FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" />
+                                                </Grid>
+
+                                                <Grid Margin="0,6,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0" MinWidth="40" Height="24" CornerRadius="9" Padding="8,0"
+                                                            BorderThickness="1" VerticalAlignment="Center">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding LastTestRecord.TestValue}" Value="OK">
+                                                                        <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.PassOutline}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding LastTestRecord.TestValue}" Value="NG">
+                                                                        <Setter Property="Background" Value="{DynamicResource Brush.FailSurface}" />
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.FailOutline}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding LastTestRecord.TestValue}"
+                                                                   FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding LastTestRecord.TestValue}" Value="OK">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding LastTestRecord.TestValue}" Value="NG">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding LastTestRecord.Sn}"
+                                                                   ToolTip="{Binding LastTestRecord.Sn}"
+                                                                   FontSize="{DynamicResource FontSize.Body}"
+                                                                   FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding LastTestRecord.ModelName}"
+                                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                                   TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <UniformGrid Columns="3" Margin="0,8,-4,0">
+                                                    <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Divider}"
+                                                            BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}" Padding="6,4" Margin="0,0,4,0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{DynamicResource LblItemFlow}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                       Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" />
+                                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                                <TextBlock Text="{Binding LastTestRecord.TestQ, StringFormat={}{0:0.00}}"
+                                                                           FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                                           FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
+                                                                           Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                                <TextBlock Text="{Binding LastTestRecord.Unit}" Margin="3,0,0,0"
+                                                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                           Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Divider}"
+                                                            BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}" Padding="6,4" Margin="0,0,4,0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{DynamicResource LblItemPower}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                       Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" />
+                                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                                <TextBlock Text="{Binding LastTestRecord.TestOpenPower, StringFormat={}{0:0.00}}"
+                                                                           FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                                           FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
+                                                                           Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                                <TextBlock Text="W" Margin="3,0,0,0"
+                                                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                           Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Divider}"
+                                                            BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}" Padding="6,4" Margin="0,0,4,0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{DynamicResource LblItemVacuum}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                       Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" />
+                                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                                <TextBlock Text="{Binding LastTestRecord.TestVacuum, StringFormat={}{0:0.00}}"
+                                                                           FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                                           FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
+                                                                           Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                                <TextBlock Text="kPa" Margin="3,0,0,0"
+                                                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                           Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Bottom" />
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </UniformGrid>
+
+                                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                    <Button x:Name="BtnReprintLastLabel" Content="{DynamicResource BtnReprintLabel}"
+                                                            Height="36" Padding="10,0" Margin="0,0,6,0"
+                                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                            Style="{StaticResource DialogButton}"
+                                                            IsEnabled="{Binding CanPrintLastLabel}"
+                                                            Visibility="{Binding CanPrintLastLabel, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                            controls:ToolTipAssistant.Title="{DynamicResource BtnReprintLabel}"
+                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipReprintLastLabel}"
+                                                            Click="OnReprintLastLabelClick" />
+                                                    <Button x:Name="BtnViewLastDetail" Content="{DynamicResource BtnViewLastDetail}"
+                                                            Height="36" Padding="10,0"
+                                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                            Style="{StaticResource DialogButton}"
+                                                            IsEnabled="{Binding CanViewLastDetail}"
+                                                            Visibility="{Binding CanViewLastDetail, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                            controls:ToolTipAssistant.Title="{DynamicResource BtnViewLastDetail}"
+                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipViewLastDetail}"
+                                                            Click="OnViewLastDetailClick" />
+                                                </StackPanel>
                                             </StackPanel>
                                             <TextBlock Text="{DynamicResource TxtNoLastTest}" FontSize="{DynamicResource FontSize.Caption}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"

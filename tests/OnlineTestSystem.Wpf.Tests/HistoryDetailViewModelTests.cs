@@ -102,6 +102,16 @@ public class HistoryDetailViewModelTests : IDisposable
             Assert.Equal("-350.0%", flow.MarginText);
             Assert.Equal("40 ~ 60 L/s", flow.RangeText);
 
+            // 报告构建器生成的全开/全闭派生项必须有本地化显示名，历史详情不能直接露出 OpenVacuum / VacPower 等内部键。
+            string[] derivedKeys = ["OpenVacuum", "OpenP2", "OpenEta", "VacPower", "VacCurrent", "VacQ", "VacP2", "VacEta"];
+            var derived = vm.Measurements.Where(x => derivedKeys.Contains(x.ItemKey)).ToList();
+            Assert.NotEmpty(derived);
+            Assert.All(derived, item =>
+            {
+                Assert.False(string.IsNullOrWhiteSpace(item.ItemLabel));
+                Assert.NotEqual(item.ItemKey, item.ItemLabel);
+            });
+
             Assert.True(vm.HasEnvironment);
             Assert.Contains("21.0", vm.TemperatureText);
 

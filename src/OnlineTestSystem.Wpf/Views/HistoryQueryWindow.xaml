@@ -35,7 +35,8 @@
             <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
         </Style>
-        <Style x:Key="HistoryCell" TargetType="{x:Type DataGridCell}">
+        <!-- BasedOn 应用级 DataGridCell 样式：保留选中行随主题的反色底，避免深色主题选中格退回白底 -->
+        <Style x:Key="HistoryCell" TargetType="{x:Type DataGridCell}" BasedOn="{StaticResource {x:Type DataGridCell}}">
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="10,0" />
             <Setter Property="VerticalContentAlignment" Value="Center" />

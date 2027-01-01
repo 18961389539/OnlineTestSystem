@@ -302,7 +302,7 @@
                               BorderThickness="0" HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
                               ColumnHeaderHeight="40" RowHeight="42">
                         <DataGrid.RowStyle>
-                            <Style TargetType="DataGridRow">
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding HasPeriodData}" Value="False">
                                         <Setter Property="Opacity" Value="0.68" />
@@ -311,7 +311,8 @@
                             </Style>
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareDimension]}" Width="*"
+                            <!-- 本主题下 DataGrid 星号列在重新布局时可能塌到 20px；用 Auto + MinWidth 让列宽随内容增长，始终可读。 -->
+                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareDimension]}" Width="Auto"
                                                     MinWidth="220">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -332,7 +333,7 @@
                                                 Binding="{Binding TotalText}" ElementStyle="{StaticResource QaCellNum}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaKpiYield]}" Width="76"
                                                 Binding="{Binding YieldText}" ElementStyle="{StaticResource QaCellNum}" />
-                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareYieldDelta]}" Width="88">
+                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCompareYieldDelta]}" Width="112">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding YieldDeltaText}">

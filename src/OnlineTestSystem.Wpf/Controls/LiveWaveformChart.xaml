@@ -53,6 +53,18 @@
                     <Polyline x:Name="PowerLine" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
                     <Polyline x:Name="CurrentLine" StrokeThickness="1.5" StrokeDashArray="3 2" StrokeLineJoin="Round" IsHitTestVisible="False" />
                 </Canvas>
+
+                <!-- 空态提示：待机时不再只剩网格线，明确告诉操作员曲线会在测试开始后出现 -->
+                <StackPanel x:Name="EmptyHint" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Margin="8" IsHitTestVisible="False">
+                    <Path Data="{DynamicResource Icon.Pulse}" Width="18" Height="18" Stretch="Uniform"
+                          Fill="{DynamicResource Brush.TextDisabled}" HorizontalAlignment="Center" />
+                    <TextBlock Text="{DynamicResource TxtWaveformWaiting}"
+                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                               Foreground="{DynamicResource Brush.TextMuted}"
+                               TextAlignment="Center" TextWrapping="Wrap" MaxWidth="230"
+                               Margin="0,5,0,0" />
+                </StackPanel>
             </Grid>
         </Border>
     </Grid>

@@ -295,7 +295,7 @@
                                Foreground="{DynamicResource Brush.TextSecondary}" />
                 </Border>
 
-                <TabControl Grid.Row="1">
+                <TabControl x:Name="OpsTabs" Grid.Row="1">
                     <!-- 1. 设备事件 -->
                     <TabItem Header="{DynamicResource GrpDeviceEvents}">
                         <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,8,0,0">
@@ -314,13 +314,11 @@
                                             <TextBlock Text="{Binding EventsSummary}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.InfoDeep}" />
                                         </Border>
-                                        <TextBlock Text="{DynamicResource OpsEventAutoRefresh}" VerticalAlignment="Center"
-                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="12,0,0,0" />
-                                        <CheckBox IsChecked="{Binding AutoRefreshEvents}" VerticalAlignment="Center"
-                                                  Margin="6,0,0,0"
-                                                  controls:ToolTipAssistant.Title="{DynamicResource OpsEventAutoRefresh}"
-                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipOpsEventFilterDetail}" />
+                                        <ToggleButton IsChecked="{Binding AutoRefreshEvents}" Margin="8,0,0,0"
+                                                      Style="{StaticResource ChipToggleStyle}"
+                                                      Content="{DynamicResource OpsEventAutoRefresh}"
+                                                      controls:ToolTipAssistant.Title="{DynamicResource OpsEventAutoRefresh}"
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipOpsEventFilterDetail}" />
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                         <Button Height="36" Padding="12,0" Margin="0,0,8,0"
@@ -348,10 +346,29 @@
                                               DisplayMemberPath="Display" Width="136" Height="36" Margin="8,0,0,0" VerticalContentAlignment="Center"
                                               controls:ToolTipAssistant.Title="{DynamicResource OpsFilterAllTypes}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipOpsEventFilterDetail}" />
-                                    <TextBox Text="{Binding EventKeyword, UpdateSourceTrigger=PropertyChanged}" Width="170" Height="36"
-                                             Margin="8,0,0,0" VerticalContentAlignment="Center"
-                                             controls:ToolTipAssistant.Title="{DynamicResource OpsLogKeyword}"
-                                             controls:ToolTipAssistant.Detail="{DynamicResource TipOpsEventFilterDetail}" />
+                                    <Grid Width="240" Height="36" Margin="8,0,0,0">
+                                        <TextBox Text="{Binding EventKeyword, UpdateSourceTrigger=PropertyChanged}"
+                                                 Height="36" Padding="30,0,10,0" VerticalContentAlignment="Center"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource OpsLogKeyword}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipOpsEventFilterDetail}" />
+                                        <Path Data="{DynamicResource Icon.Search}" Fill="{DynamicResource Brush.TextDisabled}"
+                                              Width="14" Height="14" Stretch="Uniform" IsHitTestVisible="False"
+                                              HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                        <TextBlock Text="{DynamicResource WatermarkOpsEventKeyword}" IsHitTestVisible="False"
+                                                   Foreground="{DynamicResource Brush.TextDisabled}" VerticalAlignment="Center"
+                                                   Margin="32,0,10,0" TextTrimming="CharacterEllipsis">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding EventKeyword}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
                                 </StackPanel>
 
                                 <DataGrid Grid.Row="2" ItemsSource="{Binding Events}" AutoGenerateColumns="False" IsReadOnly="True"
@@ -561,12 +578,14 @@
                                              controls:ToolTipAssistant.Detail="{DynamicResource OpsLogKeywordTip}"
                                              Height="36" VerticalContentAlignment="Center" />
                                     <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <CheckBox Content="{DynamicResource OpsLogAutoScroll}"
-                                                  controls:ToolTipAssistant.Title="{DynamicResource OpsLogAutoScroll}"
-                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipOpsAutoScrollDetail}"
-                                                  IsChecked="{Binding AutoScrollLog}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                        <CheckBox Content="{DynamicResource OpsLogAutoRefresh}"
-                                                  IsChecked="{Binding AutoRefreshLog}" VerticalAlignment="Center" />
+                                        <ToggleButton Content="{DynamicResource OpsLogAutoScroll}"
+                                                      Style="{StaticResource ChipToggleStyle}"
+                                                      controls:ToolTipAssistant.Title="{DynamicResource OpsLogAutoScroll}"
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipOpsAutoScrollDetail}"
+                                                      IsChecked="{Binding AutoScrollLog}" Margin="0,0,8,0" />
+                                        <ToggleButton Content="{DynamicResource OpsLogAutoRefresh}"
+                                                      Style="{StaticResource ChipToggleStyle}"
+                                                      IsChecked="{Binding AutoRefreshLog}" />
                                     </StackPanel>
                                 </Grid>
 

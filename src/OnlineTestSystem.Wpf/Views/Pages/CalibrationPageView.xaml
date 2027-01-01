@@ -10,7 +10,8 @@
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style x:Key="CalFieldBox" TargetType="TextBox">
+        <!-- 必须 BasedOn 隐式 TextBox 样式：否则显式 Style 会顶掉 HandyControl 模板，退回白底 Aero 输入框（深色主题下整片发白）。 -->
+        <Style x:Key="CalFieldBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Height" Value="36" />
             <Setter Property="Width" Value="120" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -137,287 +138,150 @@
                                            Foreground="{DynamicResource Brush.InfoDeep}" />
                             </Border>
 
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" MinWidth="180" />
-                                    <ColumnDefinition Width="120" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{DynamicResource LblStandardVoltage}" Style="{StaticResource CalFieldLabel}"
-                                           Margin="0,4,12,4" />
-                                <TextBox Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
-                                         AutomationProperties.Name="{DynamicResource LblStandardVoltage}"
-                                         controls:ToolTipAssistant.Title="{DynamicResource LblStandardVoltage}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalStandardVoltageDetail}">
-                                    <TextBox.Text>
-                                        <Binding Path="StandardVoltage" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
-                                            <Binding.ValidationRules>
-                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
-                                                    ValidationStep="RawProposedValue" />
-                                            </Binding.ValidationRules>
-                                        </Binding>
-                                    </TextBox.Text>
-                                </TextBox>
-                                <TextBlock Grid.Column="2" Text="{DynamicResource UnitVolt}" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" />
-                            </Grid>
-
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,0,0,12" />
-                            <!-- 系数区：主区标题 + 操作按钮单独一行（按钮多/文案长时自动换行，不再挤压标题） -->
-                            <TextBlock Text="{DynamicResource GrpCoeffSetting}" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
-                            <WrapPanel Margin="0,0,0,8">
-                                <Button Height="36" Padding="10,0" Margin="0,0,8,6"
-                                        Style="{StaticResource DialogButton}"
-                                        Content="{DynamicResource BtnLoadDefaultCalibration}"
-                                        Command="{Binding LoadDefaultCalibrationCommand}"
-                                        AutomationProperties.Name="{DynamicResource BtnLoadDefaultCalibration}"
-                                        controls:ToolTipAssistant.Title="{DynamicResource BtnLoadDefaultCalibration}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCalLoadDefaultDetail}" />
-                                <Button Height="36" Padding="10,0" Margin="0,0,8,6"
-                                        Style="{StaticResource DialogButton}"
-                                        Content="{DynamicResource BtnRestoreLastCalibration}"
-                                        Command="{Binding RestoreLastCalibrationCommand}"
-                                        AutomationProperties.Name="{DynamicResource BtnRestoreLastCalibration}"
-                                        controls:ToolTipAssistant.Title="{DynamicResource BtnRestoreLastCalibration}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCalRestoreLastDetail}" />
-                                <ToggleButton Height="36" Margin="0,0,0,6"
-                                              Style="{StaticResource ChipToggleStyle}"
-                                              IsChecked="{Binding ShowAdvancedCoefficients}"
-                                              Content="{DynamicResource GrpAdvancedCoeffs}"
-                                              AutomationProperties.Name="{DynamicResource GrpAdvancedCoeffs}"
-                                              controls:ToolTipAssistant.Title="{DynamicResource GrpAdvancedCoeffs}"
-                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalAdvancedCoeffsDetail}" />
-                            </WrapPanel>
-
-                            <!-- 主区只放三项最常用的全开系数；其余收进「高级系数」，减少误改。
-                                 行列高自适应：长标签可换行，行高随内容增长，不再被固定 44 高度裁切。 -->
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" MinWidth="180" />
-                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
+                                <!-- 左列：标定系数、标准值反算与试算预览 -->
+                                <StackPanel Grid.Column="0">
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" MinWidth="180" />
+                                            <ColumnDefinition Width="120" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{DynamicResource LblStandardVoltage}" Style="{StaticResource CalFieldLabel}"
+                                                   Margin="0,4,12,4" />
+                                        <TextBox Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
+                                                 AutomationProperties.Name="{DynamicResource LblStandardVoltage}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblStandardVoltage}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCalStandardVoltageDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="StandardVoltage" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                            ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="2" Text="{DynamicResource UnitVolt}" Style="{StaticResource FieldLabel}" Margin="8,0,0,0" />
+                                    </Grid>
 
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenFlow}"
-                                           Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
-                                <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
-                                         AutomationProperties.Name="{DynamicResource LblCoeffFullOpenFlow}"
-                                         controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenFlow}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
-                                    <TextBox.Text>
-                                        <Binding Path="KOpenQ" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
-                                            <Binding.ValidationRules>
-                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
-                                                    ValidationStep="RawProposedValue" />
-                                            </Binding.ValidationRules>
-                                        </Binding>
-                                    </TextBox.Text>
-                                </TextBox>
+                                    <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,0,0,12" />
+                                    <!-- 系数区：主区标题 + 操作按钮单独一行（按钮多/文案长时自动换行，不再挤压标题） -->
+                                    <TextBlock Text="{DynamicResource GrpCoeffSetting}" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <Button Height="36" Padding="10,0" Margin="0,0,8,6"
+                                                Style="{StaticResource DialogButton}"
+                                                Content="{DynamicResource BtnLoadDefaultCalibration}"
+                                                Command="{Binding LoadDefaultCalibrationCommand}"
+                                                AutomationProperties.Name="{DynamicResource BtnLoadDefaultCalibration}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnLoadDefaultCalibration}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipCalLoadDefaultDetail}" />
+                                        <Button Height="36" Padding="10,0" Margin="0,0,8,6"
+                                                Style="{StaticResource DialogButton}"
+                                                Content="{DynamicResource BtnRestoreLastCalibration}"
+                                                Command="{Binding RestoreLastCalibrationCommand}"
+                                                AutomationProperties.Name="{DynamicResource BtnRestoreLastCalibration}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnRestoreLastCalibration}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipCalRestoreLastDetail}" />
+                                        <ToggleButton Height="36" Margin="0,0,0,6"
+                                                      Style="{StaticResource ChipToggleStyle}"
+                                                      IsChecked="{Binding ShowAdvancedCoefficients}"
+                                                      Content="{DynamicResource GrpAdvancedCoeffs}"
+                                                      AutomationProperties.Name="{DynamicResource GrpAdvancedCoeffs}"
+                                                      controls:ToolTipAssistant.Title="{DynamicResource GrpAdvancedCoeffs}"
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipCalAdvancedCoeffsDetail}" />
+                                    </WrapPanel>
 
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenPower}"
-                                           Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
-                                <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
-                                         AutomationProperties.Name="{DynamicResource LblCoeffFullOpenPower}"
-                                         controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenPower}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
-                                    <TextBox.Text>
-                                        <Binding Path="KOpenPow" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
-                                            <Binding.ValidationRules>
-                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
-                                                    ValidationStep="RawProposedValue" />
-                                            </Binding.ValidationRules>
-                                        </Binding>
-                                    </TextBox.Text>
-                                </TextBox>
+                                    <!-- 主区只放三项最常用的全开系数；其余收进「高级系数」，减少误改。
+                                         行列高自适应：长标签可换行，行高随内容增长，不再被固定 44 高度裁切。 -->
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" MinWidth="180" />
+                                            <ColumnDefinition Width="120" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
 
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenCurrent}"
-                                           Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
-                                <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
-                                         AutomationProperties.Name="{DynamicResource LblCoeffFullOpenCurrent}"
-                                         controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenCurrent}"
-                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
-                                    <TextBox.Text>
-                                        <Binding Path="KOpenCur" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
-                                            <Binding.ValidationRules>
-                                                <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
-                                                    ValidationStep="RawProposedValue" />
-                                            </Binding.ValidationRules>
-                                        </Binding>
-                                    </TextBox.Text>
-                                </TextBox>
-                            </Grid>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenFlow}"
+                                                   Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
+                                        <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
+                                                 AutomationProperties.Name="{DynamicResource LblCoeffFullOpenFlow}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenFlow}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="KOpenQ" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                            ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
 
-                            <!-- 高级系数默认折叠：用 Visibility.Collapsed 隐藏，折叠时不参与 Tab 焦点与保存校验。 -->
-                            <Border x:Name="AdvancedCoefficientsPanel"
-                                    Visibility="{Binding ShowAdvancedCoefficients, Converter={StaticResource BoolToVisibilityConverter}}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" MinWidth="180" />
-                                        <ColumnDefinition Width="120" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenPower}"
+                                                   Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
+                                        <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
+                                                 AutomationProperties.Name="{DynamicResource LblCoeffFullOpenPower}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenPower}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="KOpenPow" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                            ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
 
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblVacuum}"
-                                               Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
-                                    <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
-                                             AutomationProperties.Name="{DynamicResource LblVacuum}"
-                                             controls:ToolTipAssistant.Title="{DynamicResource LblVacuum}"
-                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
-                                        <TextBox.Text>
-                                            <Binding Path="KShutH" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
-                                                <Binding.ValidationRules>
-                                                    <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
-                                                        ValidationStep="RawProposedValue" />
-                                                </Binding.ValidationRules>
-                                            </Binding>
-                                        </TextBox.Text>
-                                    </TextBox>
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenCurrent}"
+                                                   Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
+                                        <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
+                                                 AutomationProperties.Name="{DynamicResource LblCoeffFullOpenCurrent}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenCurrent}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="KOpenCur" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                            ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                    </Grid>
 
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblInletPower}"
-                                               Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
-                                    <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
-                                             AutomationProperties.Name="{DynamicResource LblInletPower}"
-                                             controls:ToolTipAssistant.Title="{DynamicResource LblInletPower}"
-                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
-                                        <TextBox.Text>
-                                            <Binding Path="KP2" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
-                                                <Binding.ValidationRules>
-                                                    <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
-                                                        ValidationStep="RawProposedValue" />
-                                                </Binding.ValidationRules>
-                                            </Binding>
-                                        </TextBox.Text>
-                                    </TextBox>
-
-                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblCoeffEfficiency}"
-                                               Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
-                                    <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
-                                             AutomationProperties.Name="{DynamicResource LblCoeffEfficiency}"
-                                             controls:ToolTipAssistant.Title="{DynamicResource LblCoeffEfficiency}"
-                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
-                                        <TextBox.Text>
-                                            <Binding Path="KEta" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
-                                                <Binding.ValidationRules>
-                                                    <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
-                                                        ValidationStep="RawProposedValue" />
-                                                </Binding.ValidationRules>
-                                            </Binding>
-                                        </TextBox.Text>
-                                    </TextBox>
-
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource LblCoeffRpm}"
-                                               Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
-                                    <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
-                                             AutomationProperties.Name="{DynamicResource LblCoeffRpm}"
-                                             controls:ToolTipAssistant.Title="{DynamicResource LblCoeffRpm}"
-                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
-                                        <TextBox.Text>
-                                            <Binding Path="KRpm" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
-                                                <Binding.ValidationRules>
-                                                    <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
-                                                        ValidationStep="RawProposedValue" />
-                                                </Binding.ValidationRules>
-                                            </Binding>
-                                        </TextBox.Text>
-                                    </TextBox>
-                                </Grid>
-                            </Border>
-
-                            <TextBlock Text="{DynamicResource LblCoeffHint}" TextWrapping="Wrap"
-                                       FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"
-                                       Margin="0,8,0,0" />
-
-                            <!-- 输入层经验范围软提示：失焦更新，不等保存才提醒 -->
-                            <TextBlock Text="{Binding PlausibilityHintText}" TextWrapping="Wrap" Margin="0,6,0,0"
-                                       FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource Brush.WarningText}"
-                                       Visibility="{Binding HasPlausibilityHint, Converter={StaticResource BoolToVisibilityConverter}}" />
-
-                            <!-- 按孔径的真空度系数（旧程序 HoleHK 的新位置）：
-                                 按孔板直径逐孔配置，测试时按当前步骤孔板直径取用；未配置的孔径不做修正。 -->
-                            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,14,0,12" />
-                            <TextBlock Text="{DynamicResource GrpHoleFactors}" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
-                            <!-- 孔径表操作按钮：自动换行，长文案（德语）不挤压标题 -->
-                            <WrapPanel Margin="0,0,0,4">
-                                <Button Height="36" Padding="12,0" Margin="0,0,8,6"
-                                        Style="{StaticResource DialogButton}"
-                                        Content="{DynamicResource BtnAddHoleFactor}"
-                                        Command="{Binding AddHoleFactorCommand}"
-                                        AutomationProperties.Name="{DynamicResource BtnAddHoleFactor}"
-                                        controls:ToolTipAssistant.Title="{DynamicResource BtnAddHoleFactor}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCalibAddHoleFactorDetail}" />
-                                <Button Height="36" Padding="12,0" Margin="0,0,8,6"
-                                        Style="{StaticResource DialogButton}"
-                                        Content="{DynamicResource BtnFillStandardHoleFactors}"
-                                        Command="{Binding FillStandardHoleFactorsCommand}"
-                                        AutomationProperties.Name="{DynamicResource BtnFillStandardHoleFactors}"
-                                        controls:ToolTipAssistant.Title="{DynamicResource BtnFillStandardHoleFactors}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCalibFillStandardHoleFactorsDetail}" />
-                                <Button Height="36" Padding="12,0" Margin="0,0,8,6"
-                                        Style="{StaticResource DialogButton}"
-                                        Content="{DynamicResource BtnSortHoleFactors}"
-                                        Command="{Binding SortHoleFactorsCommand}"
-                                        AutomationProperties.Name="{DynamicResource BtnSortHoleFactors}"
-                                        controls:ToolTipAssistant.Title="{DynamicResource BtnSortHoleFactors}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCalibSortHoleFactorsDetail}" />
-                                <Button Height="36" Padding="12,0" Margin="0,0,8,6"
-                                        Style="{StaticResource DialogButton}"
-                                        Content="{DynamicResource BtnUndoRemoveHoleFactor}"
-                                        Command="{Binding UndoRemoveHoleFactorCommand}"
-                                        AutomationProperties.Name="{DynamicResource BtnUndoRemoveHoleFactor}"
-                                        Visibility="{Binding CanUndoRemoveHoleFactor, Converter={StaticResource BoolToVisibilityConverter}}"
-                                        controls:ToolTipAssistant.Title="{DynamicResource BtnUndoRemoveHoleFactor}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCalibUndoRemoveHoleFactorDetail}" />
-                            </WrapPanel>
-                            <TextBlock Text="{DynamicResource LblHoleFactorsHint}" TextWrapping="Wrap"
-                                       FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"
-                                       Margin="0,0,0,8" />
-                            <TextBlock Text="{DynamicResource MsgHoleFactorsEmpty}" TextWrapping="Wrap"
-                                       FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}"
-                                       Margin="0,0,0,8"
-                                       Visibility="{Binding HasHoleFactors, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
-                            <ItemsControl ItemsSource="{Binding HoleFactors}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Margin="0,0,0,4">
+                                    <!-- 高级系数默认折叠：用 Visibility.Collapsed 隐藏，折叠时不参与 Tab 焦点与保存校验。 -->
+                                    <Border x:Name="AdvancedCoefficientsPanel"
+                                            Visibility="{Binding ShowAdvancedCoefficients, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" MinWidth="170" />
+                                                <ColumnDefinition Width="Auto" MinWidth="180" />
                                                 <ColumnDefinition Width="120" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="120" />
-                                                <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{DynamicResource LblCalibHoleSize}"
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+
+                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblVacuum}"
                                                        Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
-                                            <TextBox Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
-                                                     AutomationProperties.Name="{DynamicResource LblCalibHoleSize}"
-                                                     controls:ToolTipAssistant.Title="{DynamicResource LblCalibHoleSize}"
-                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalibHoleSizeDetail}">
+                                            <TextBox Grid.Row="0" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
+                                                     AutomationProperties.Name="{DynamicResource LblVacuum}"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblVacuum}"
+                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
                                                 <TextBox.Text>
-                                                    <Binding Path="HoleSizeMm" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
-                                                        <Binding.ValidationRules>
-                                                            <controls:NumericValidationRule Minimum="0"
-                                                                ValidationStep="RawProposedValue" />
-                                                        </Binding.ValidationRules>
-                                                    </Binding>
-                                                </TextBox.Text>
-                                            </TextBox>
-                                            <TextBlock Grid.Column="2" Text="{DynamicResource LblCalibHoleFactor}"
-                                                       Style="{StaticResource CalFieldLabel}" Margin="14,4,12,4" />
-                                            <TextBox Grid.Column="3" Style="{StaticResource CalFieldBox}" Margin="0,4"
-                                                     AutomationProperties.Name="{DynamicResource LblCalibHoleFactor}"
-                                                     controls:ToolTipAssistant.Title="{DynamicResource LblCalibHoleFactor}"
-                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalibHoleFactorDetail}">
-                                                <TextBox.Text>
-                                                    <Binding Path="Factor" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
+                                                    <Binding Path="KShutH" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
                                                         <Binding.ValidationRules>
                                                             <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
                                                                 ValidationStep="RawProposedValue" />
@@ -425,155 +289,321 @@
                                                     </Binding>
                                                 </TextBox.Text>
                                             </TextBox>
-                                            <Button Grid.Column="4" Height="36" Padding="10,0" Margin="12,0,0,0"
-                                                    HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                    Style="{StaticResource DialogButton}"
-                                                    Content="{DynamicResource BtnRemoveHoleFactor}"
-                                                    Command="{Binding DataContext.RemoveHoleFactorCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                    CommandParameter="{Binding}"
-                                                    AutomationProperties.Name="{DynamicResource BtnRemoveHoleFactor}"
-                                                    controls:ToolTipAssistant.Title="{DynamicResource BtnRemoveHoleFactor}"
-                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipCalibRemoveHoleFactorDetail}" />
+
+                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblInletPower}"
+                                                       Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
+                                            <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
+                                                     AutomationProperties.Name="{DynamicResource LblInletPower}"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblInletPower}"
+                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                                                <TextBox.Text>
+                                                    <Binding Path="KP2" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
+                                                        <Binding.ValidationRules>
+                                                            <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                                ValidationStep="RawProposedValue" />
+                                                        </Binding.ValidationRules>
+                                                    </Binding>
+                                                </TextBox.Text>
+                                            </TextBox>
+
+                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblCoeffEfficiency}"
+                                                       Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
+                                            <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
+                                                     AutomationProperties.Name="{DynamicResource LblCoeffEfficiency}"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblCoeffEfficiency}"
+                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                                                <TextBox.Text>
+                                                    <Binding Path="KEta" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
+                                                        <Binding.ValidationRules>
+                                                            <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                                ValidationStep="RawProposedValue" />
+                                                        </Binding.ValidationRules>
+                                                    </Binding>
+                                                </TextBox.Text>
+                                            </TextBox>
+
+                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource LblCoeffRpm}"
+                                                       Style="{StaticResource CalFieldLabel}" Margin="0,4,12,4" />
+                                            <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource CalFieldBox}" Margin="0,4"
+                                                     AutomationProperties.Name="{DynamicResource LblCoeffRpm}"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblCoeffRpm}"
+                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
+                                                <TextBox.Text>
+                                                    <Binding Path="KRpm" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
+                                                        <Binding.ValidationRules>
+                                                            <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                                ValidationStep="RawProposedValue" />
+                                                        </Binding.ValidationRules>
+                                                    </Binding>
+                                                </TextBox.Text>
+                                            </TextBox>
                                         </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                                    </Border>
 
-                            <!-- 标准值反算系数：标准表读数 ÷ 实测读数 → 填入目标字段，少手算、少填反。 -->
-                            <Border Style="{StaticResource CalToolCard}" Margin="0,12,0,0">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,6">
-                                        <Border Style="{StaticResource CalAccentBar}" DockPanel.Dock="Left" />
-                                        <TextBlock Text="{DynamicResource CalCalcTitle}" Style="{StaticResource CalToolTitle}" />
-                                    </DockPanel>
-                                    <!-- 两组字段各自成组、自动换行：窄宽度/长文案时不互相挤压 -->
-                                    <WrapPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,16,6">
-                                            <TextBlock Text="{DynamicResource CalCalcTarget}" Style="{StaticResource FieldLabel}"
-                                                       VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <ComboBox Width="230" Height="36"
-                                                      ItemsSource="{Binding CalcTargets}"
-                                                      SelectedItem="{Binding SelectedCalcTarget}"
-                                                      DisplayMemberPath="Label"
-                                                      VerticalContentAlignment="Center"
-                                                      AutomationProperties.Name="{DynamicResource CalCalcTarget}"
-                                                      controls:ToolTipAssistant.Title="{DynamicResource CalCalcTarget}"
-                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipCalCalcTargetDetail}" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,16,6"
-                                                    Visibility="{Binding IsCalcHoleTarget, Converter={StaticResource BoolToVisibilityConverter}}">
-                                            <TextBlock Text="{DynamicResource LblCalibHoleSize}"
-                                                       Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <TextBox Style="{StaticResource CalFieldBox}" Width="100"
-                                                     Text="{Binding CalcHoleSizeText, UpdateSourceTrigger=PropertyChanged}"
-                                                     AutomationProperties.Name="{DynamicResource LblCalibHoleSize}"
-                                                     controls:ToolTipAssistant.Title="{DynamicResource LblCalibHoleSize}"
-                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalCalcHoleSizeDetail}" />
-                                        </StackPanel>
-                                    </WrapPanel>
-                                    <WrapPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,16,6">
-                                            <TextBlock Text="{DynamicResource CalCalcStandard}" Style="{StaticResource FieldLabel}"
-                                                       VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <TextBox Style="{StaticResource CalFieldBox}" Width="180"
-                                                     Text="{Binding CalcStandardText, UpdateSourceTrigger=PropertyChanged}"
-                                                     AutomationProperties.Name="{DynamicResource CalCalcStandard}"
-                                                     controls:ToolTipAssistant.Title="{DynamicResource CalCalcStandard}"
-                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalCalcStandardDetail}" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,16,6">
-                                            <TextBlock Text="{DynamicResource CalCalcMeasured}" Style="{StaticResource FieldLabel}"
-                                                       VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <TextBox Style="{StaticResource CalFieldBox}" Width="110"
-                                                     Text="{Binding CalcMeasuredText, UpdateSourceTrigger=PropertyChanged}"
-                                                     AutomationProperties.Name="{DynamicResource CalCalcMeasured}"
-                                                     controls:ToolTipAssistant.Title="{DynamicResource CalCalcMeasured}"
-                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalCalcMeasuredDetail}" />
-                                            <Button Height="36" Padding="12,0" Margin="12,0,0,0"
-                                                    Style="{StaticResource DialogButton}"
-                                                    Content="{DynamicResource CalCalcApply}"
-                                                    Command="{Binding ApplyCalculatedFactorCommand}"
-                                                    AutomationProperties.Name="{DynamicResource CalCalcApply}"
-                                                    controls:ToolTipAssistant.Title="{DynamicResource CalCalcApply}"
-                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipCalCalcApplyDetail}" />
-                                        </StackPanel>
-                                    </WrapPanel>
-                                </StackPanel>
-                            </Border>
+                                    <TextBlock Text="{DynamicResource LblCoeffHint}" TextWrapping="Wrap"
+                                               FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextSecondary}"
+                                               Margin="0,8,0,0" />
 
-                            <!-- 试算预览：保存前先看到"同一组读数会被改成什么"。
-                                 填反或差一个数量级是改系数最常见的两种错，预览把它变成看得见的数。 -->
-                            <Border Style="{StaticResource CalToolCard}" Margin="0,12,0,0">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,6">
-                                        <Border Style="{StaticResource CalAccentBar}" DockPanel.Dock="Left" />
-                                        <TextBlock Text="{DynamicResource CalPreviewTitle}" Style="{StaticResource CalToolTitle}" />
-                                    </DockPanel>
-
-                                    <!-- 样本来源 + 与所选箱型的标准不匹配提醒 -->
-                                    <TextBlock Text="{Binding PreviewSampleInfo}" TextWrapping="Wrap" Margin="0,0,0,6"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextSecondary}"
-                                               Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                    <TextBlock Text="{Binding PreviewSampleMismatchWarning}" TextWrapping="Wrap" Margin="0,0,0,6"
+                                    <!-- 输入层经验范围软提示：失焦更新，不等保存才提醒 -->
+                                    <TextBlock Text="{Binding PlausibilityHintText}" TextWrapping="Wrap" Margin="0,6,0,0"
                                                FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
                                                Foreground="{DynamicResource Brush.WarningText}"
-                                               Visibility="{Binding IsPreviewSampleMismatch, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                               Visibility="{Binding HasPlausibilityHint, Converter={StaticResource BoolToVisibilityConverter}}" />
 
-                                    <TextBlock Text="{DynamicResource CalPreviewNoSample}" TextWrapping="Wrap"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}"
-                                               Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                                    <!-- 标准值反算系数：标准表读数 ÷ 实测读数 → 填入目标字段，少手算、少填反。 -->
+                                    <Border Style="{StaticResource CalToolCard}" Margin="0,12,0,0">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,6">
+                                                <Border Style="{StaticResource CalAccentBar}" DockPanel.Dock="Left" />
+                                                <TextBlock Text="{DynamicResource CalCalcTitle}" Style="{StaticResource CalToolTitle}" />
+                                            </DockPanel>
+                                            <!-- 两组字段各自成组、自动换行：窄宽度/长文案时不互相挤压 -->
+                                            <WrapPanel>
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,16,6">
+                                                    <TextBlock Text="{DynamicResource CalCalcTarget}" Style="{StaticResource FieldLabel}"
+                                                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <ComboBox Width="230" Height="36"
+                                                              ItemsSource="{Binding CalcTargets}"
+                                                              SelectedItem="{Binding SelectedCalcTarget}"
+                                                              DisplayMemberPath="Label"
+                                                              VerticalContentAlignment="Center"
+                                                              AutomationProperties.Name="{DynamicResource CalCalcTarget}"
+                                                              controls:ToolTipAssistant.Title="{DynamicResource CalCalcTarget}"
+                                                              controls:ToolTipAssistant.Detail="{DynamicResource TipCalCalcTargetDetail}" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,16,6"
+                                                            Visibility="{Binding IsCalcHoleTarget, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                    <TextBlock Text="{DynamicResource LblCalibHoleSize}"
+                                                               Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBox Style="{StaticResource CalFieldBox}" Width="100"
+                                                             Text="{Binding CalcHoleSizeText, UpdateSourceTrigger=PropertyChanged}"
+                                                             AutomationProperties.Name="{DynamicResource LblCalibHoleSize}"
+                                                             controls:ToolTipAssistant.Title="{DynamicResource LblCalibHoleSize}"
+                                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalCalcHoleSizeDetail}" />
+                                                </StackPanel>
+                                            </WrapPanel>
+                                            <WrapPanel>
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,16,6">
+                                                    <TextBlock Text="{DynamicResource CalCalcStandard}" Style="{StaticResource FieldLabel}"
+                                                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBox Style="{StaticResource CalFieldBox}" Width="180"
+                                                             Text="{Binding CalcStandardText, UpdateSourceTrigger=PropertyChanged}"
+                                                             AutomationProperties.Name="{DynamicResource CalCalcStandard}"
+                                                             controls:ToolTipAssistant.Title="{DynamicResource CalCalcStandard}"
+                                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalCalcStandardDetail}" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,16,6">
+                                                    <TextBlock Text="{DynamicResource CalCalcMeasured}" Style="{StaticResource FieldLabel}"
+                                                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBox Style="{StaticResource CalFieldBox}" Width="110"
+                                                             Text="{Binding CalcMeasuredText, UpdateSourceTrigger=PropertyChanged}"
+                                                             AutomationProperties.Name="{DynamicResource CalCalcMeasured}"
+                                                             controls:ToolTipAssistant.Title="{DynamicResource CalCalcMeasured}"
+                                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalCalcMeasuredDetail}" />
+                                                    <Button Height="36" Padding="12,0" Margin="12,0,0,0"
+                                                            Style="{StaticResource DialogButton}"
+                                                            Content="{DynamicResource CalCalcApply}"
+                                                            Command="{Binding ApplyCalculatedFactorCommand}"
+                                                            AutomationProperties.Name="{DynamicResource CalCalcApply}"
+                                                            controls:ToolTipAssistant.Title="{DynamicResource CalCalcApply}"
+                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipCalCalcApplyDetail}" />
+                                                </StackPanel>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
 
-                                    <ItemsControl ItemsSource="{Binding PreviewLines}"
-                                                  Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <!-- 试算预览：保存前先看到"同一组读数会被改成什么"。
+                                         填反或差一个数量级是改系数最常见的两种错，预览把它变成看得见的数。 -->
+                                    <Border Style="{StaticResource CalToolCard}" Margin="0,12,0,0">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,6">
+                                                <Border Style="{StaticResource CalAccentBar}" DockPanel.Dock="Left" />
+                                                <TextBlock Text="{DynamicResource CalPreviewTitle}" Style="{StaticResource CalToolTitle}" />
+                                            </DockPanel>
+
+                                            <!-- 样本来源 + 与所选箱型的标准不匹配提醒 -->
+                                            <TextBlock Text="{Binding PreviewSampleInfo}" TextWrapping="Wrap" Margin="0,0,0,6"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                            <TextBlock Text="{Binding PreviewSampleMismatchWarning}" TextWrapping="Wrap" Margin="0,0,0,6"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Brush.WarningText}"
+                                                       Visibility="{Binding IsPreviewSampleMismatch, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                            <TextBlock Text="{DynamicResource CalPreviewNoSample}" TextWrapping="Wrap"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+
+                                            <ItemsControl ItemsSource="{Binding PreviewLines}"
+                                                          Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Margin="0,0,0,4">
+                                                            <Grid.ColumnDefinitions>
+                                                                <!-- 标签列自适应最宽标签，不再固定 88 裁切长文案（德语等） -->
+                                                                <ColumnDefinition Width="Auto" MinWidth="96" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0" Text="{Binding Label}"
+                                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                       Foreground="{DynamicResource Brush.TextSecondary}"
+                                                                       VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                            <TextBlock Grid.Column="1" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                       Foreground="{DynamicResource Brush.TextPrimary}"
+                                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                                                <Run Text="{Binding BeforeText}" />
+                                                                <Run Text=" → " Foreground="{DynamicResource Brush.TextMuted}" />
+                                                                <Run Text="{Binding AfterText}" FontWeight="SemiBold" />
+                                                            </TextBlock>
+                                                            <TextBlock Grid.Column="2" Text="{Binding DeltaText}" Margin="8,0,0,0"
+                                                                       FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                       VerticalAlignment="Center">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsLargeChange}" Value="True">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <TextBlock Text="{Binding PreviewNote}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                            <!-- 右列：按孔径的真空度系数（旧程序 HoleHK 的新位置）。
+                                 表头只出现一次，每行仅保留数值输入与删除按钮；长标签（德语等）不再逐行挤压输入框。 -->
+                            <Border Grid.Column="2" Style="{StaticResource CalToolCard}" VerticalAlignment="Top">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,4">
+                                        <Border Style="{StaticResource CalAccentBar}" DockPanel.Dock="Left" />
+                                        <TextBlock Text="{DynamicResource GrpHoleFactors}" Style="{StaticResource CalToolTitle}" />
+                                    </DockPanel>
+                                    <TextBlock Text="{DynamicResource LblHoleFactorsHint}" TextWrapping="Wrap"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}"
+                                               Margin="0,0,0,8" />
+
+                                    <!-- 孔径表操作按钮：自动换行，长文案（德语）不挤压标题 -->
+                                    <WrapPanel Margin="0,0,0,4">
+                                        <Button Height="36" Padding="12,0" Margin="0,0,8,6"
+                                                Style="{StaticResource DialogButton}"
+                                                Content="{DynamicResource BtnAddHoleFactor}"
+                                                Command="{Binding AddHoleFactorCommand}"
+                                                AutomationProperties.Name="{DynamicResource BtnAddHoleFactor}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnAddHoleFactor}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipCalibAddHoleFactorDetail}" />
+                                        <Button Height="36" Padding="12,0" Margin="0,0,8,6"
+                                                Style="{StaticResource DialogButton}"
+                                                Content="{DynamicResource BtnFillStandardHoleFactors}"
+                                                Command="{Binding FillStandardHoleFactorsCommand}"
+                                                AutomationProperties.Name="{DynamicResource BtnFillStandardHoleFactors}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnFillStandardHoleFactors}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipCalibFillStandardHoleFactorsDetail}" />
+                                        <Button Height="36" Padding="12,0" Margin="0,0,8,6"
+                                                Style="{StaticResource DialogButton}"
+                                                Content="{DynamicResource BtnSortHoleFactors}"
+                                                Command="{Binding SortHoleFactorsCommand}"
+                                                AutomationProperties.Name="{DynamicResource BtnSortHoleFactors}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnSortHoleFactors}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipCalibSortHoleFactorsDetail}" />
+                                        <Button Height="36" Padding="12,0" Margin="0,0,8,6"
+                                                Style="{StaticResource DialogButton}"
+                                                Content="{DynamicResource BtnUndoRemoveHoleFactor}"
+                                                Command="{Binding UndoRemoveHoleFactorCommand}"
+                                                AutomationProperties.Name="{DynamicResource BtnUndoRemoveHoleFactor}"
+                                                Visibility="{Binding CanUndoRemoveHoleFactor, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnUndoRemoveHoleFactor}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipCalibUndoRemoveHoleFactorDetail}" />
+                                    </WrapPanel>
+
+                                    <Grid Margin="0,2,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="140" />
+                                            <ColumnDefinition Width="140" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{DynamicResource LblCalibHoleSize}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource LblCalibHoleFactor}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                    </Grid>
+                                    <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,0,0,8" />
+
+                                    <TextBlock Text="{DynamicResource MsgHoleFactorsEmpty}" TextWrapping="Wrap"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}"
+                                               Margin="0,2,0,8"
+                                               Visibility="{Binding HasHoleFactors, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                                    <ItemsControl ItemsSource="{Binding HoleFactors}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <Grid Margin="0,0,0,4">
                                                     <Grid.ColumnDefinitions>
-                                                        <!-- 标签列自适应最宽标签，不再固定 88 裁切长文案（德语等） -->
-                                                        <ColumnDefinition Width="Auto" MinWidth="96" />
+                                                        <ColumnDefinition Width="140" />
+                                                        <ColumnDefinition Width="140" />
                                                         <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0" Text="{Binding Label}"
-                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                               Foreground="{DynamicResource Brush.TextSecondary}"
-                                                               VerticalAlignment="Center" Margin="0,0,10,0" />
-                                                    <TextBlock Grid.Column="1" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                               Foreground="{DynamicResource Brush.TextPrimary}"
-                                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
-                                                        <Run Text="{Binding BeforeText}" />
-                                                        <Run Text=" → " Foreground="{DynamicResource Brush.TextMuted}" />
-                                                        <Run Text="{Binding AfterText}" FontWeight="SemiBold" />
-                                                    </TextBlock>
-                                                    <TextBlock Grid.Column="2" Text="{Binding DeltaText}" Margin="8,0,0,0"
-                                                               FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                               VerticalAlignment="Center">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsLargeChange}" Value="True">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
-                                                                        <Setter Property="FontWeight" Value="SemiBold" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
+                                                    <TextBox Grid.Column="0" Width="120" Style="{StaticResource CalFieldBox}"
+                                                             HorizontalAlignment="Left" Margin="0,4"
+                                                             AutomationProperties.Name="{DynamicResource LblCalibHoleSize}"
+                                                             controls:ToolTipAssistant.Title="{DynamicResource LblCalibHoleSize}"
+                                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalibHoleSizeDetail}">
+                                                        <TextBox.Text>
+                                                            <Binding Path="HoleSizeMm" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
+                                                                <Binding.ValidationRules>
+                                                                    <controls:NumericValidationRule Minimum="0"
+                                                                        ValidationStep="RawProposedValue" />
+                                                                </Binding.ValidationRules>
+                                                            </Binding>
+                                                        </TextBox.Text>
+                                                    </TextBox>
+                                                    <TextBox Grid.Column="1" Width="120" Style="{StaticResource CalFieldBox}"
+                                                             HorizontalAlignment="Left" Margin="0,4"
+                                                             AutomationProperties.Name="{DynamicResource LblCalibHoleFactor}"
+                                                             controls:ToolTipAssistant.Title="{DynamicResource LblCalibHoleFactor}"
+                                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCalibHoleFactorDetail}">
+                                                        <TextBox.Text>
+                                                            <Binding Path="Factor" UpdateSourceTrigger="LostFocus" StringFormat="{}{0:0.####}">
+                                                                <Binding.ValidationRules>
+                                                                    <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                                        ValidationStep="RawProposedValue" />
+                                                                </Binding.ValidationRules>
+                                                            </Binding>
+                                                        </TextBox.Text>
+                                                    </TextBox>
+                                                    <Button Grid.Column="2" Height="36" Padding="10,0" Margin="8,0,0,0"
+                                                            HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                            Style="{StaticResource DialogButton}"
+                                                            Content="{DynamicResource BtnRemoveHoleFactor}"
+                                                            Command="{Binding DataContext.RemoveHoleFactorCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}"
+                                                            AutomationProperties.Name="{DynamicResource BtnRemoveHoleFactor}"
+                                                            controls:ToolTipAssistant.Title="{DynamicResource BtnRemoveHoleFactor}"
+                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipCalibRemoveHoleFactorDetail}" />
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-
-                                    <TextBlock Text="{Binding PreviewNote}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" />
                                 </StackPanel>
                             </Border>
+                            </Grid>
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>
@@ -583,9 +613,17 @@
                          Header="{DynamicResource CalTabVerification}"
                          AutomationProperties.Name="{DynamicResource CalTabVerification}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel Margin="0,12,0,0">
+                        <!-- 核查与比对并排两列：宽屏不再把两个独立表单上下堆叠、右侧留出大块空白；
+                             列内字段组保留 WrapPanel，窄屏/德语长文案仍自动换行。 -->
+                        <Grid Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
                             <!-- 标定核查：只按标准值/实测值算偏差并留痕，不改任何标定系数。 -->
-                            <Border Style="{StaticResource CalToolCard}">
+                            <Border Grid.Column="0" Style="{StaticResource CalToolCard}" VerticalAlignment="Top">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,4">
                                         <TextBlock DockPanel.Dock="Right" Text="{Binding VerificationStateText}"
@@ -760,7 +798,7 @@
                             </Border>
 
                             <!-- 标准样机比对：多项目一次比对并留痕，不改系数。 -->
-                            <Border Style="{StaticResource CalToolCard}" Margin="0,12,0,0">
+                            <Border Grid.Column="2" Style="{StaticResource CalToolCard}" VerticalAlignment="Top">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,4">
                                         <Border Style="{StaticResource CalAccentBar}" DockPanel.Dock="Left" />
@@ -820,7 +858,7 @@
                                                 <StackPanel Margin="0,0,0,4">
                                                     <!-- 每个比对项 = 可换行的字段组：项目/单位 + 参考值 + 实测值 + 结果 -->
                                                     <WrapPanel>
-                                                        <StackPanel Orientation="Horizontal" MinWidth="170" Margin="0,0,12,4">
+                                                        <StackPanel Orientation="Horizontal" MinWidth="118" Margin="0,0,10,4">
                                                             <TextBlock Text="{Binding Label}" Style="{StaticResource FieldLabel}"
                                                                        VerticalAlignment="Center" />
                                                             <TextBlock Text="{Binding Unit}" Margin="6,0,0,0"
@@ -902,7 +940,7 @@
                                     </DockPanel>
                                 </StackPanel>
                             </Border>
-                        </StackPanel>
+                        </Grid>
                     </ScrollViewer>
                 </TabItem>
 

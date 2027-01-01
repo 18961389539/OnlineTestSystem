@@ -118,14 +118,20 @@
                                 <DataGrid ItemsSource="{Binding Retests}" Style="{StaticResource QualityGrid}"
                                           Visibility="{Binding HasRetests, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <DataGrid.Columns>
+                                        <!-- 110% 界面缩放下 18 位条码与 MM-dd HH:mm 时间需要更宽的列，避免关键追溯信息被省略成「…」 -->
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QiColSn]}"
-                                                            Binding="{Binding Sn}" Width="125"
-                                                            ElementStyle="{StaticResource QualityCell}" />
+                                                            Binding="{Binding Sn}" Width="185">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource QualityCell}">
+                                                    <Setter Property="ToolTip" Value="{Binding Sn}" />
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QiColTests]}"
-                                                            Binding="{Binding TestCountText}" Width="75"
+                                                            Binding="{Binding TestCountText}" Width="64"
                                                             ElementStyle="{StaticResource QualityCellNum}" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QiColFirst]}"
-                                                            Binding="{Binding FirstResult}" Width="75">
+                                                            Binding="{Binding FirstResult}" Width="64">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource QualityCell}">
                                                     <Setter Property="FontWeight" Value="SemiBold" />
@@ -141,7 +147,7 @@
                                             </DataGridTextColumn.ElementStyle>
                                         </DataGridTextColumn>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QiColFinal]}"
-                                                            Binding="{Binding FinalResult}" Width="75">
+                                                            Binding="{Binding FinalResult}" Width="64">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource QualityCell}">
                                                     <Setter Property="FontWeight" Value="SemiBold" />
@@ -157,10 +163,10 @@
                                             </DataGridTextColumn.ElementStyle>
                                         </DataGridTextColumn>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QiColFirstTime]}"
-                                                            Binding="{Binding FirstTimeText}" Width="92"
+                                                            Binding="{Binding FirstTimeText}" Width="112"
                                                             ElementStyle="{StaticResource QualityCellNum}" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QiColLastTime]}"
-                                                            Binding="{Binding LastTimeText}" Width="92"
+                                                            Binding="{Binding LastTimeText}" Width="112"
                                                             ElementStyle="{StaticResource QualityCellNum}" />
                                     </DataGrid.Columns>
                                 </DataGrid>
@@ -174,7 +180,8 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Grid.Column="2" Style="{StaticResource Card}" Padding="14,12">
+                    <!-- 环境相关性为空时卡片按内容高度收起，不随左侧 20 行复测明细一起拉成整屏高 -->
+                    <Border Grid.Column="2" Style="{StaticResource Card}" Padding="14,12" VerticalAlignment="Top">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Border Style="{StaticResource QualityBar}" Background="{DynamicResource Brush.Info}" />

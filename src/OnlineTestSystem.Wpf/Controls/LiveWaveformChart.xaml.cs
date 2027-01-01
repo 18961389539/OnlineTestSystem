@@ -50,16 +50,22 @@ public partial class LiveWaveformChart : UserControl, IThemeAware
     internal void Redraw()
     {
         var list = Samples?.ToList();
-        if (list == null || list.Count == 0)
+        // 真机待机时采样集合可能已有一条 (0, 0) 占位采样：此时同样是「还没有曲线」，
+        // 不能按非空处理，否则空态提示被隐藏、只剩一块空白网格。
+        bool hasCurve = list is { Count: > 0 }
+                        && list.Any(s => Math.Abs(s.Power) > 1e-9 || Math.Abs(s.Current) > 1e-9);
+        if (!hasCurve)
         {
             PowerLine.Points.Clear();
             CurrentLine.Points.Clear();
             PowerAreaPath.Data = null;
             TxtPowerPeak.Text = "0 W";
             TxtCurrentPeak.Text = "0 A";
+            EmptyHint.Visibility = Visibility.Visible;
             return;
         }
 
+        EmptyHint.Visibility = Visibility.Collapsed;
         double latestP = list[^1].Power;
         double latestC = list[^1].Current;
         TxtPowerPeak.Text = $"{latestP:0.0} W";

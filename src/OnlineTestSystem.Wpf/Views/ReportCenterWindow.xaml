@@ -104,7 +104,8 @@
                                     <DataGridTextColumn Header="{DynamicResource LblReportAcceptanceRequirement}" Binding="{Binding Requirement}" Width="260" />
                                     <DataGridTextColumn Header="{DynamicResource LblReportAcceptanceMeasured}" Binding="{Binding Measured}" Width="150" />
                                     <DataGridComboBoxColumn Header="{DynamicResource LblReportAcceptanceResult}" SelectedItemBinding="{Binding StatusText}" Width="100" />
-                                    <DataGridTextColumn Header="{DynamicResource LblReportAcceptanceRemark}" Binding="{Binding Remark}" Width="*" />
+                                    <!-- 避免星号列在本主题下重新布局时塌成 20px：用 Auto + MinWidth 随备注内容伸缩 -->
+                                    <DataGridTextColumn Header="{DynamicResource LblReportAcceptanceRemark}" Binding="{Binding Remark}" Width="Auto" MinWidth="180" />
                                 </DataGrid.Columns>
                             </DataGrid>
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">

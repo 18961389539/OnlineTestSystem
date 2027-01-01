@@ -1042,6 +1042,7 @@
     <sys:String x:Key="TipToggleLanguage">Englisch / Chinesisch / Deutsch umschalten</sys:String>
     <sys:String x:Key="BtnGoDebug">Diagnose öffnen</sys:String>
     <sys:String x:Key="LblLiveWaveform">Live-Leistung / Stromverlauf</sys:String>
+    <sys:String x:Key="TxtWaveformWaiting">Live-Leistungs- und Stromkurven erscheinen während des Tests</sys:String>
     <sys:String x:Key="ChipToday">Heute</sys:String>
     <sys:String x:Key="ChipYesterday">Gestern</sys:String>
     <sys:String x:Key="ChipLast7Days">Letzte 7 Tage</sys:String>
@@ -1394,6 +1395,7 @@
     <sys:String x:Key="OpsLogWarn">Warnung</sys:String>
     <sys:String x:Key="OpsLogError">Fehler</sys:String>
     <sys:String x:Key="OpsLogKeyword">Stichwort</sys:String>
+    <sys:String x:Key="WatermarkOpsEventKeyword">Gerät / Typ / Meldung suchen</sys:String>
     <sys:String x:Key="OpsLogKeywordTip">Protokolltext filtern; Groß-/Kleinschreibung egal</sys:String>
     <sys:String x:Key="OpsLogAutoScroll">Automatisch scrollen</sys:String>
     <sys:String x:Key="OpsLogAutoRefresh">Protokolle automatisch aktualisieren</sys:String>
@@ -1702,6 +1704,15 @@
     <sys:String x:Key="QaItemP2">Saugleistung</sys:String>
     <sys:String x:Key="QaItemEfficiency">Wirkungsgrad</sys:String>
     <sys:String x:Key="QaItemVacuum">Vollgeschlossenes Vakuum</sys:String>
+    <sys:String x:Key="HdItemOpenVacuum">Vakuum voll geöffnet</sys:String>
+    <sys:String x:Key="HdItemOpenP2">Ansaugleistung voll geöffnet</sys:String>
+    <sys:String x:Key="HdItemOpenEta">Ansaugwirkungsgrad voll geöffnet</sys:String>
+    <sys:String x:Key="HdItemVacPower">Leistung voll geschlossen</sys:String>
+    <sys:String x:Key="HdItemVacCurrent">Strom voll geschlossen</sys:String>
+    <sys:String x:Key="HdItemVacQ">Luftstrom voll geschlossen</sys:String>
+    <sys:String x:Key="HdItemVacP2">Ansaugleistung voll geschlossen</sys:String>
+    <sys:String x:Key="HdItemVacEta">Ansaugwirkungsgrad voll geschlossen</sys:String>
+    <sys:String x:Key="HdItemAirWatts">Air Watts</sys:String>
     <sys:String x:Key="QaItemUnknown">Nicht identifiziert</sys:String>
     <sys:String x:Key="QaItemOther">Sonstige Position</sys:String>
     <sys:String x:Key="QaCapGood">Fähig</sys:String>
@@ -1709,6 +1720,7 @@
     <sys:String x:Key="QaCapBad">Unzureichend</sys:String>
     <sys:String x:Key="QaCapUnknown">—</sys:String>
     <sys:String x:Key="QaSampleWarn">Nur {0} Stichproben; {1}+ empfohlen</sys:String>
+    <sys:String x:Key="QaSampleWarnShort">Wenige Daten</sys:String>
     <sys:String x:Key="QaNoData">Keine Testdatensätze im gewählten Zeitraum.</sys:String>
     <sys:String x:Key="QaErrRange">Das Enddatum darf nicht vor dem Startdatum liegen.</sys:String>
     <sys:String x:Key="QaErrRefresh">Statistik fehlgeschlagen: {0}</sys:String>

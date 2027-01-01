@@ -608,6 +608,16 @@ public partial class HistoryDetailViewModel : ObservableObject
         QualityStatisticsKeys.ItemP2 => Loc.T("QaItemP2", "Suction power"),
         QualityStatisticsKeys.ItemEfficiency => Loc.T("QaItemEfficiency", "Efficiency"),
         QualityStatisticsKeys.ItemVacuum => Loc.T("QaItemVacuum", "Full Closed Vacuum"),
+        // 报告构建器生成的全开/全闭派生项：详情页不能直接显示内部键名（OpenVacuum / VacPower …）
+        "OpenVacuum" => Loc.T("HdItemOpenVacuum", "Open vacuum"),
+        "OpenP2" => Loc.T("HdItemOpenP2", "Open suction power"),
+        "OpenEta" => Loc.T("HdItemOpenEta", "Open inlet efficiency"),
+        "VacPower" => Loc.T("HdItemVacPower", "Full-closed power"),
+        "VacCurrent" => Loc.T("HdItemVacCurrent", "Full-closed current"),
+        "VacQ" => Loc.T("HdItemVacQ", "Full-closed air flow"),
+        "VacP2" => Loc.T("HdItemVacP2", "Full-closed suction power"),
+        "VacEta" => Loc.T("HdItemVacEta", "Full-closed inlet efficiency"),
+        "AirWatts" => Loc.T("HdItemAirWatts", "Air watts"),
         _ => key
     };
 }

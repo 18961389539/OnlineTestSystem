@@ -123,7 +123,8 @@
         <Style x:Key="InstantBadgeText" TargetType="TextBlock" BasedOn="{StaticResource TimingBadgeText}">
             <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
         </Style>
-        <!-- 报告表单标签：大字号/窄宽度下允许换行，避免固定 96px 标签列被裁切 -->
+        <!-- 报告表单标签：标签列 112px 容纳「报告编号前缀 / 方法 / 条款编号」及英文/德文长标签，
+             更窄的屏幕仍允许换行而不裁切 -->
         <Style x:Key="ReportFieldLabel" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
             <Setter Property="Margin" Value="0,0,8,0" />
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -1309,10 +1310,10 @@
                                         <StackPanel Margin="0,8,0,0">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="96" />
+                                                    <ColumnDefinition Width="112" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="24" />
-                                                    <ColumnDefinition Width="96" />
+                                                    <ColumnDefinition Width="112" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <Grid.RowDefinitions>
@@ -1372,10 +1373,10 @@
                                         </Expander.Header>
                                         <Grid Margin="0,8,0,0">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="112" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="24" />
-                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="112" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <Grid.RowDefinitions>
@@ -1412,10 +1413,10 @@
                                                        Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,0,0,8" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="96" />
+                                                    <ColumnDefinition Width="112" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="24" />
-                                                    <ColumnDefinition Width="96" />
+                                                    <ColumnDefinition Width="112" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <Grid.RowDefinitions>

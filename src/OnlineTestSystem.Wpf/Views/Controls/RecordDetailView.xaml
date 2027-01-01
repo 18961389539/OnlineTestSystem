@@ -164,7 +164,8 @@
                     <TextBlock Grid.Column="0" Text="{DynamicResource HdColItem}" Style="{StaticResource HdLabel}" />
                     <TextBlock Grid.Column="1" Text="{DynamicResource HdColValue}" Style="{StaticResource HdLabel}"
                                TextAlignment="Right" />
-                    <TextBlock Grid.Column="2" Text="{DynamicResource HdColRange}" Style="{StaticResource HdLabel}" />
+                    <!-- 留 8px 列间距：实测值右对齐、限值左对齐，紧贴时「实测值限值」标题和数值会连成一串 -->
+                    <TextBlock Grid.Column="2" Text="{DynamicResource HdColRange}" Style="{StaticResource HdLabel}" Margin="8,0,0,0" />
                     <TextBlock Grid.Column="3" Text="{DynamicResource HdColMargin}" Style="{StaticResource HdLabel}"
                                TextAlignment="Right" />
                     <TextBlock Grid.Column="4" Text="{DynamicResource HdColStatus}" Style="{StaticResource HdLabel}"
@@ -188,7 +189,7 @@
                                 <TextBlock Grid.Column="1" Text="{Binding ValueText}" Style="{StaticResource HdCellNum}"
                                            ToolTip="{Binding ValueText}" />
                                 <TextBlock Grid.Column="2" Text="{Binding RangeText}" Style="{StaticResource HdCellNum}"
-                                           ToolTip="{Binding RangeText}" />
+                                           Margin="8,0,0,0" ToolTip="{Binding RangeText}" />
                                 <TextBlock Grid.Column="3" Text="{Binding MarginText}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource HdCellNum}">
@@ -314,7 +315,7 @@
                           MaxHeight="220"
                           Visibility="{Binding HasSameSnRecords, Converter={StaticResource BoolToVisibilityConverter}}">
                     <DataGrid.RowStyle>
-                        <Style TargetType="DataGridRow">
+                        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsCurrent}" Value="True">
                                     <Setter Property="Background" Value="{DynamicResource Brush.InfoSurface}" />
@@ -378,7 +379,7 @@
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColStep]}" Binding="{Binding Step}" Width="70" ElementStyle="{StaticResource HdCell}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColDurationMs]}" Binding="{Binding DurationMs}" Width="76" ElementStyle="{StaticResource HdCellNum}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColStableMs]}" Binding="{Binding StabilityElapsedMs}" Width="76" ElementStyle="{StaticResource HdCellNum}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColStabilityMode]}" Binding="{Binding StabilityMode}" Width="*" ElementStyle="{StaticResource HdCell}" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColStabilityMode]}" Binding="{Binding StabilityMode}" Width="Auto" MinWidth="86" ElementStyle="{StaticResource HdCell}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColAbnormalCount]}" Binding="{Binding AbnormalSampleCount}" Width="62" ElementStyle="{StaticResource HdCellNum}" />
                         </DataGrid.Columns>
                     </DataGrid>
@@ -391,7 +392,7 @@
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColStage]}" Binding="{Binding Stage}" Width="66" ElementStyle="{StaticResource HdCell}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColElapsedMs]}" Binding="{Binding ElapsedMs}" Width="66" ElementStyle="{StaticResource HdCellNum}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColQuality]}" Binding="{Binding Quality}" Width="64" ElementStyle="{StaticResource HdCell}" />
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColReason]}" Binding="{Binding QualityReason}" Width="*" ElementStyle="{StaticResource HdCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColReason]}" Binding="{Binding QualityReason}" Width="130" ElementStyle="{StaticResource HdCell}" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </StackPanel>
@@ -426,7 +427,7 @@
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColRawVacuum]}" Binding="{Binding RawVacuumKpa}" Width="68" ElementStyle="{StaticResource HdCellNum}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColProcessedVacuum]}" Binding="{Binding ProcessedVacuumKpa}" Width="76" ElementStyle="{StaticResource HdCellNum}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColQuality]}" Binding="{Binding Quality}" Width="70" ElementStyle="{StaticResource HdCell}" />
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColReason]}" Binding="{Binding Reason}" Width="*" ElementStyle="{StaticResource HdCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[HdColReason]}" Binding="{Binding Reason}" Width="120" ElementStyle="{StaticResource HdCell}" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </StackPanel>

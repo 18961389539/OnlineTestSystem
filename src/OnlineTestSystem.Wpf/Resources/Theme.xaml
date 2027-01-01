@@ -33,6 +33,9 @@
     <SolidColorBrush x:Key="Brush.OutlineStrong" Color="#FF94A3B8" />
     <SolidColorBrush x:Key="Brush.Divider" Color="#FFEEF2F6" />
     <SolidColorBrush x:Key="Brush.DividerStrong" Color="#FFCBD5E1" />
+    <!-- 滚动条滑块：始终可见（浅底上 ≥3:1 非文本对比度），悬停/拖动加深 -->
+    <SolidColorBrush x:Key="Brush.ScrollThumb" Color="#FF7C8BA1" />
+    <SolidColorBrush x:Key="Brush.ScrollThumbHover" Color="#FF475569" />
     <!-- 浮层阴影基础色 -->
     <Color x:Key="Color.Shadow">#FF000000</Color>
 
@@ -419,7 +422,7 @@
                     <Grid>
                         <Border x:Name="Bd" Background="Transparent" CornerRadius="6,6,0,0"
                                 Padding="{TemplateBinding Padding}">
-                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"
+                            <ContentPresenter x:Name="HeaderContent" ContentSource="Header" RecognizesAccessKey="True"
                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <Border x:Name="Underline" Height="2" Margin="8,0" VerticalAlignment="Bottom"
@@ -429,13 +432,15 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.ControlHover}" />
                         </Trigger>
+                        <!-- 选中态只改页签标题文字，不能改 TabItem.Foreground：内容区在 TabItem 里会继承成蓝色，
+                             导致页签内未显式指定前景色的说明文字（如「掉线自动重连」「天数」）整片变蓝。 -->
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />
-                            <Setter Property="FontWeight" Value="SemiBold" />
+                            <Setter TargetName="HeaderContent" Property="TextElement.Foreground" Value="{DynamicResource Brush.InfoDeep}" />
+                            <Setter TargetName="HeaderContent" Property="TextElement.FontWeight" Value="SemiBold" />
                             <Setter TargetName="Underline" Property="Background" Value="{DynamicResource Brush.Info}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextDisabled}" />
+                            <Setter TargetName="HeaderContent" Property="TextElement.Foreground" Value="{DynamicResource Brush.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -763,6 +768,95 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!--
+      ===== 始终可见的细滚动条 =====
+      HandyControl 默认滚动条在未悬停时 Opacity=0：历史/质量页宽表被列为「必须横向滚动才能看全」，
+      但鼠标用户看不到滑块、触摸屏用户也不知道还能横滑。这里统一为 10px 轨道 + 6px 圆角滑块，
+      不需要悬停即可看到；滑块在浅/深底色上都保持 ≥3:1 对比度，悬停或拖动时加深。
+      不需要滚动时 WPF 仍会自动隐藏（Collapsed），不占布局空间。
+    -->
+    <ControlTemplate x:Key="ScrollBarPageButtonTemplate" TargetType="{x:Type RepeatButton}">
+        <Border Background="Transparent" />
+    </ControlTemplate>
+    <ControlTemplate x:Key="ScrollBarThumbTemplate" TargetType="{x:Type Thumb}">
+        <Border x:Name="ThumbBd" Margin="2,1" CornerRadius="3"
+                Background="{DynamicResource Brush.ScrollThumb}" />
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="ThumbBd" Property="Background" Value="{DynamicResource Brush.ScrollThumbHover}" />
+            </Trigger>
+            <Trigger Property="IsDragging" Value="True">
+                <Setter TargetName="ThumbBd" Property="Background" Value="{DynamicResource Brush.ScrollThumbHover}" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+    <ControlTemplate x:Key="ScrollBarThumbHorizontalTemplate" TargetType="{x:Type Thumb}">
+        <Border x:Name="ThumbBd" Margin="1,2" CornerRadius="3"
+                Background="{DynamicResource Brush.ScrollThumb}" />
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="ThumbBd" Property="Background" Value="{DynamicResource Brush.ScrollThumbHover}" />
+            </Trigger>
+            <Trigger Property="IsDragging" Value="True">
+                <Setter TargetName="ThumbBd" Property="Background" Value="{DynamicResource Brush.ScrollThumbHover}" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+    <ControlTemplate x:Key="ScrollBarVerticalTemplate" TargetType="{x:Type ScrollBar}">
+        <Grid Background="Transparent" SnapsToDevicePixels="True">
+            <Track x:Name="PART_Track" IsDirectionReversed="True" Focusable="False">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton Command="{x:Static ScrollBar.PageUpCommand}" Focusable="False"
+                                  Template="{StaticResource ScrollBarPageButtonTemplate}" />
+                </Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton Command="{x:Static ScrollBar.PageDownCommand}" Focusable="False"
+                                  Template="{StaticResource ScrollBarPageButtonTemplate}" />
+                </Track.IncreaseRepeatButton>
+                <Track.Thumb>
+                    <Thumb MinHeight="28" Focusable="False" Template="{StaticResource ScrollBarThumbTemplate}" />
+                </Track.Thumb>
+            </Track>
+        </Grid>
+    </ControlTemplate>
+    <ControlTemplate x:Key="ScrollBarHorizontalTemplate" TargetType="{x:Type ScrollBar}">
+        <Grid Background="Transparent" SnapsToDevicePixels="True">
+            <Track x:Name="PART_Track" IsDirectionReversed="False" Focusable="False">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton Command="{x:Static ScrollBar.PageLeftCommand}" Focusable="False"
+                                  Template="{StaticResource ScrollBarPageButtonTemplate}" />
+                </Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton Command="{x:Static ScrollBar.PageRightCommand}" Focusable="False"
+                                  Template="{StaticResource ScrollBarPageButtonTemplate}" />
+                </Track.IncreaseRepeatButton>
+                <Track.Thumb>
+                    <Thumb MinWidth="28" Focusable="False" Template="{StaticResource ScrollBarThumbHorizontalTemplate}" />
+                </Track.Thumb>
+            </Track>
+        </Grid>
+    </ControlTemplate>
+    <Style x:Key="ScrollBar.Visible" TargetType="{x:Type ScrollBar}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Stylus.IsFlicksEnabled" Value="False" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Width" Value="10" />
+        <Setter Property="MinWidth" Value="10" />
+        <Setter Property="Template" Value="{StaticResource ScrollBarVerticalTemplate}" />
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Height" Value="10" />
+                <Setter Property="MinHeight" Value="10" />
+                <Setter Property="Template" Value="{StaticResource ScrollBarHorizontalTemplate}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style TargetType="{x:Type ScrollBar}" BasedOn="{StaticResource ScrollBar.Visible}" />
+
     <!-- ===== 统一 Tooltip：标题 + 说明，浅深主题自适应 ===== -->
     <Style TargetType="{x:Type ToolTip}">
         <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />

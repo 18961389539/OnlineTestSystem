@@ -40,6 +40,16 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
     private const double Width = 1360;
     private const double Height = 820;
 
+    /// <summary>
+    /// 可选 <c>OTS_UI_SNAPSHOT_WIDTH</c> / <c>OTS_UI_SNAPSHOT_HEIGHT</c>（如 1536×824，即本机 1920×1080@125% 的
+    /// 工作区 DIP 尺寸）；不设时沿用 1360×820。
+    /// </summary>
+    private static double SnapshotDimension(string name, double fallback)
+        => double.TryParse(Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out double value) && value > 0
+            ? value
+            : fallback;
+
     [Fact]
     public Task CaptureKeyScreens() => Enabled
         ? ui.RunAsync(CaptureWithScaleAsync)
@@ -47,6 +57,7 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
 
     /// <summary>
     /// 可选 <c>OTS_UI_SCALE</c>（如 1.1）按指定界面缩放渲染，<c>OTS_UI_THEME</c>（dark）按深色主题渲染，
+    /// <c>OTS_UI_SNAPSHOT_WIDTH</c> / <c>OTS_UI_SNAPSHOT_HEIGHT</c> 指定视口（如本机工作区 1536×824），
     /// <c>OTS_UI_SNAPSHOT_DIR</c> 指定输出目录；
     /// 用来走查 110% 字号下固定宽度/高度的控件会不会把文案裁掉，以及深/浅主题的配色对比度。
     /// </summary>
@@ -190,18 +201,80 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
                 RenderZoom(section, Path.Combine(outDir, "08-caliber-section-zoom.png"));
         }
 
-        // ── 3. 质量页：一句话结论卡（真实统计） ─────────────────────
+        // ── 3. 质量页：六个页签（真实统计 + 真实服务，含懒加载分析） ─────────
         {
             var repo = new OnlineTestRepository(factory);
             var statsService = new QualityStatisticsService(factory);
-            using var vm = new QualityStatsViewModel(repo, statsService);
+            using var vm = new QualityStatsViewModel(
+                repo, statsService,
+                new QualityAlertService(factory),
+                audit: null,
+                new QualityInsightService(factory),
+                new QualityAdvancedAnalysisService(factory),
+                new QualitySpcService(factory));
+            await vm.ActivateAsync();
+            await vm.ScanAlertsCommand.ExecuteAsync(null);
+            await vm.LoadComparisonCommand.ExecuteAsync(null);
 
-            var query = new QualityQuery(DateTime.Today.AddDays(-13), DateTime.Today);
-            var summary = await statsService.BuildAsync(query);
-            vm.ApplySummary(summary);
-
+            // 注意：首帧测量前不要提前泵 Dispatcher/对未挂载页面 UpdateLayout，
+            // 否则离屏场景下含星号列的 DataGrid 可能按 20px 默认列宽完成首次布局（真实窗口有宿主不会走这条路径）。
             var page = new QualityStatsPageView { DataContext = vm };
-            Render(page, Path.Combine(outDir, "05-quality-conclusion.png"), measureHeight: 1200);
+            string[] tabNames = ["conclusion", "alerts", "capability", "insights", "advanced", "spc"];
+            for (int tab = 0; tab < tabNames.Length; tab++)
+            {
+                // 演示库没有真实设备数据，预警 / 过程能力页签默认是空态；走查时注入合成的非空行，
+                // 专门验证表格、长规则文案、状态徽标与 110% 缩放下的列宽（不影响其它页签的真实结果）。
+                if (tab == 1)
+                {
+                    var now = DateTime.Now;
+                    vm.ApplyAlerts(
+                    [
+                        new QualityAlert
+                        {
+                            Id = 9001, AlertKey = "ContinuousShift|C3003-B2|Q", Kind = QualityAlertKind.ContinuousShift,
+                            Severity = QualityAlertSeverity.Critical, Status = QualityAlertStatus.Open,
+                            ModelName = "C3003-B2", ItemKey = QualityStatisticsKeys.ItemFlow, Unit = "L/s",
+                            RuleKey = QualityAlertRules.RunShift, DetectedAt = now.AddHours(-2), LastSeenAt = now.AddMinutes(-4),
+                            WindowStart = now.AddHours(-3), WindowEnd = now.AddMinutes(-4), SampleCount = 18, ViolationCount = 8,
+                            CenterLine = 60.5, Ucl = 63.2, Lcl = 57.8
+                        },
+                        new QualityAlert
+                        {
+                            Id = 9002, AlertKey = "NgSpike|C3003-B2|", Kind = QualityAlertKind.NgSpike,
+                            Severity = QualityAlertSeverity.Warning, Status = QualityAlertStatus.Open,
+                            ModelName = "C3003-B2", RuleKey = QualityAlertRules.NgRun, DetectedAt = now.AddMinutes(-42), LastSeenAt = now.AddMinutes(-30),
+                            WindowStart = now.AddMinutes(-52), WindowEnd = now.AddMinutes(-30), SampleCount = 12, ViolationCount = 3
+                        },
+                        new QualityAlert
+                        {
+                            Id = 9003, AlertKey = "VolatilitySpike|C3003-B3|OpenPower", Kind = QualityAlertKind.VolatilitySpike,
+                            Severity = QualityAlertSeverity.Warning, Status = QualityAlertStatus.Acknowledged,
+                            ModelName = "C3003-B3", ItemKey = QualityStatisticsKeys.ItemPower, Unit = "W",
+                            RuleKey = QualityAlertRules.MovingRange, DetectedAt = now.AddHours(-5), LastSeenAt = now.AddHours(-4),
+                            WindowStart = now.AddHours(-6), WindowEnd = now.AddHours(-4), SampleCount = 16, ViolationCount = 2,
+                            AcknowledgedBy = "PT", AcknowledgedAt = now.AddHours(-3), Disposition = "已通知工艺复核供电电压",
+                            CenterLine = 790, Ucl = 860, Lcl = 720
+                        }
+                    ], new QualityAlertSummary(1, 1, 1, 3));
+                }
+                if (tab == 2)
+                {
+                    vm.ApplyCapabilityLayer(
+                    [
+                        new CapabilityRow("C3003-B2", QualityStatisticsKeys.ItemFlow, 80, 60.2, 1.1, 0.9, 50, 70, 1.65, 1.52, 1.58, 1.46, true, "L/s", DateTime.Today.AddDays(-6), "SPEC-1"),
+                        new CapabilityRow("C3003-B2", QualityStatisticsKeys.ItemPower, 54, 790, 22, 19.5, 700, 900, 1.42, 1.22, 1.36, 1.18, true, "W", DateTime.Today.AddDays(-6), "SPEC-1"),
+                        new CapabilityRow("C3003-B2", QualityStatisticsKeys.ItemCurrent, 12, 3.8, 0.35, 0.3, 2, 6, 0.96, 0.85, 0.92, 0.81, false, "A", DateTime.Today.AddDays(-6), "SPEC-1"),
+                        new CapabilityRow("C3003-B3", QualityStatisticsKeys.ItemVacuum, 64, 30.5, 2.0, 1.8, 20, 40, 1.1, 1.01, 1.05, 0.97, true, "kPa", DateTime.Today.AddDays(-3), "SPEC-2")
+                    ]);
+                }
+                vm.SelectedTabIndex = tab;
+                if (tab == 3 && vm.Insights != null) await vm.Insights.EnsureLoadedAsync();
+                if (tab == 4 && vm.Advanced != null) await vm.Advanced.EnsureLoadedAsync();
+                if (tab == 5 && vm.Spc != null) await vm.Spc.EnsureLoadedAsync();
+                string name = tab == 0 ? "05-quality-conclusion.png" : $"05-quality-{tabNames[tab]}.png";
+                double height = tab is 3 or 4 ? 1900 : tab == 0 ? 1200 : 900;
+                Render(page, Path.Combine(outDir, name), measureHeight: height);
+            }
         }
 
         // ── 4. 校准页：试算预览 ───────────────────────────────────
@@ -215,6 +288,15 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             var page = new CalibrationPageView();
             page.BindCalibrationForTests(vm);
             Render(page, Path.Combine(outDir, "06-calibration-preview-before.png"), measureHeight: 1200);
+
+            // 另两个页签：核查与比对 / 设备间传递
+            vm.SelectedSectionIndex = 1;
+            page.UpdateLayout();
+            Render(page, Path.Combine(outDir, "06-calibration-verification.png"), measureHeight: 1200);
+            vm.SelectedSectionIndex = 2;
+            page.UpdateLayout();
+            Render(page, Path.Combine(outDir, "06-calibration-transfer.png"), measureHeight: 1200);
+            vm.SelectedSectionIndex = 0;
 
             vm.KOpenQ = 1.06;
             vm.KOpenPow = 0.94;
@@ -250,6 +332,14 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
 
             var page = new HistoryPageView { DataContext = vm };
             Render(page, Path.Combine(outDir, "11-history-list.png"), measureHeight: 900);
+
+            // 展开单台详情：420px 侧栏里的曲线、步骤稳定表、质量样本表在 110% 缩放下不能挤成竖条
+            vm.SelectedRow = vm.RecordView.OfType<HistoryRecordRow>()
+                                 .FirstOrDefault(r => string.Equals(r.TestValue, "NG", StringComparison.OrdinalIgnoreCase))
+                             ?? vm.RecordView.OfType<HistoryRecordRow>().FirstOrDefault();
+            await vm.OpenDetailCommand.ExecuteAsync(null);
+            Render(page, Path.Combine(outDir, "11-history-detail.png"), measureHeight: 900);
+            vm.CloseDetailCommand.Execute(null);
 
             // 页头良率数字很小：用同一组数值单独放大，确认小数点和百分号没有被裁掉
             var rateZoom = new HistoryTrendChart
@@ -292,7 +382,16 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             var page = new DeviceOpsPageView();
             page.Bind(vm);
             await vm.ActivateAsync();
-            Render(page, Path.Combine(outDir, "13-device-ops.png"), measureHeight: 1200);
+            await vm.RefreshAllCommand.ExecuteAsync(null);
+            string[] opsTabs = ["events", "maintenance", "logs", "settings", "demo"];
+            var tabs = (TabControl)page.FindName("OpsTabs");
+            for (int tab = 0; tab < opsTabs.Length; tab++)
+            {
+                tabs.SelectedIndex = tab;
+                page.UpdateLayout();
+                Render(page, Path.Combine(outDir, tab == 0 ? "13-device-ops.png" : $"13-device-ops-{opsTabs[tab]}.png"),
+                    measureHeight: 900);
+            }
             vm.PausePolling();
         }
         // 清理临时库；截图留在 Temp 供人工查看
@@ -317,12 +416,26 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
         var bitmap = new RenderTargetBitmap(
             (int)Math.Ceiling(w * scale), (int)Math.Ceiling(h * scale),
             96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        FillSnapshotBackground(bitmap, w, h);
         bitmap.Render(element);
 
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = File.Create(path);
         encoder.Save(stream);
+    }
+
+    /// <summary>
+    /// 离屏渲染的透明区域（页面/内容间的间隙、卡片之外）默认是纯黑，深色下容易与真实缺陷混淆。
+    /// 先铺一层当前主题的窗口背景，截图才与真机窗口一致。
+    /// </summary>
+    private static void FillSnapshotBackground(RenderTargetBitmap bitmap, double width, double height)
+    {
+        Brush background = Application.Current?.TryFindResource("Brush.WindowBackground") as Brush ?? Brushes.White;
+        var visual = new DrawingVisual();
+        using (DrawingContext dc = visual.RenderOpen())
+            dc.DrawRectangle(background, null, new Rect(0, 0, width, height));
+        bitmap.Render(visual);
     }
 
     /// <summary>
@@ -339,15 +452,21 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
         }
     }
 
-    private static void Render(FrameworkElement element, string path, double measureHeight = Height, double measureWidth = Width)
+    private static void Render(FrameworkElement element, string path, double? measureHeight = null, double? measureWidth = null)
     {
+        double width = measureWidth ?? SnapshotDimension("OTS_UI_SNAPSHOT_WIDTH", Width);
+        double height = measureHeight ?? SnapshotDimension("OTS_UI_SNAPSHOT_HEIGHT", Height);
         ApplyWindowInheritedDefaults(element);
-        element.Measure(new Size(measureWidth, measureHeight));
-        element.Arrange(new Rect(0, 0, measureWidth, measureHeight));
+        element.Measure(new Size(width, height));
+        element.Arrange(new Rect(0, 0, width, height));
+        element.UpdateLayout();
+        // 离屏渲染不会触发真实窗口的 Loaded 事件；手动套用运行期在 DataGrid 加载时应用的可见滚动条样式。
+        ScrollBarAssistant.Apply(element);
         element.UpdateLayout();
 
         var bitmap = new RenderTargetBitmap(
-            (int)Math.Ceiling(measureWidth), (int)Math.Ceiling(measureHeight), 96, 96, PixelFormats.Pbgra32);
+            (int)Math.Ceiling(width), (int)Math.Ceiling(height), 96, 96, PixelFormats.Pbgra32);
+        FillSnapshotBackground(bitmap, width, height);
         bitmap.Render(element);
 
         var encoder = new PngBitmapEncoder();

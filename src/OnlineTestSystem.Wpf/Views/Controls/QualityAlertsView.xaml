@@ -105,7 +105,7 @@
                               AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
                               AlternationCount="2" BorderThickness="0"
                               HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                              ColumnHeaderHeight="40" RowHeight="40" MaxHeight="320">
+                              ColumnHeaderHeight="40" RowHeight="40" MaxHeight="320" HorizontalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAlertColSeverity]}" Width="96">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -176,17 +176,19 @@
                                                 Binding="{Binding ModelName}" ElementStyle="{StaticResource QaCell}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAlertColItem]}" Width="100"
                                                 Binding="{Binding ItemLabel}" ElementStyle="{StaticResource QaCell}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAlertColRule]}" Width="*" MinWidth="240"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAlertColRule]}" Width="Auto" MinWidth="240"
                                                 Binding="{Binding RuleText}" ElementStyle="{StaticResource QaCell}">
                                 <DataGridTextColumn.CellStyle>
-                                    <Style TargetType="DataGridCell">
+                                    <!-- 只追加 Tooltip，必须 BasedOn 全局 DataGridCell：否则选中态在深色主题下退回白底、文字不可读 -->
+                                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
                                         <Setter Property="ToolTip" Value="{Binding DetailText}" />
                                     </Style>
                                 </DataGridTextColumn.CellStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAlertColDetected]}" Width="104"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAlertColDetected]}" Width="108"
                                                 Binding="{Binding DetectedText}" ElementStyle="{StaticResource QaCellNum}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAlertColWindow]}" Width="200"
+                            <!-- 110% 缩放下「MM-dd HH:mm ~ MM-dd HH:mm · 18 样本」约 240px，200 会把样本数截成省略号 -->
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAlertColWindow]}" Width="300"
                                                 Binding="{Binding WindowText}" ElementStyle="{StaticResource QaCell}" />
                         </DataGrid.Columns>
                     </DataGrid>

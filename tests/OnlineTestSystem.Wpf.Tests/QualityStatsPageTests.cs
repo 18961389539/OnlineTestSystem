@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Data.Db;
@@ -338,6 +340,61 @@ public class QualityStatsPageTests(WpfDispatcherFixture ui)
             Assert.Equal(alertStart, request.FromInclusive);
             Assert.True(request.ToExclusive > alert.WindowEnd);
         });
+
+    /// <summary>
+    /// 周期对比表随数据晚到（先显示加载态/空态，再铺对比结果）时，固定列宽不能被压成 DataGrid 的最小 20px：
+    /// 否则表头会缩没、各行数字挤成一团，在 110% 缩放下几乎不可读。
+    /// </summary>
+    [Fact]
+    public Task ComparisonGrid_LateArrivingResults_KeepReadableColumnWidths()
+        => ui.RunAsync(() =>
+        {
+            var factory = new InMemoryDbFactory();
+            var repo = new OnlineTestRepository(factory);
+            var service = new QualityStatisticsService(factory);
+            using var viewModel = new QualityStatsViewModel(repo, service);
+            var page = new QualityStatsPageView();
+            page.Bind(viewModel);
+
+            // 首次布局：尚无统计结果，对比表尚未显示
+            page.Measure(new Size(1400, 1100));
+            page.Arrange(new Rect(0, 0, 1400, 1100));
+            page.UpdateLayout();
+
+            // 数据晚到后再次布局
+            viewModel.ApplySummary(SampleSummary());
+            page.Measure(new Size(1400, 1100));
+            page.Arrange(new Rect(0, 0, 1400, 1100));
+            page.UpdateLayout();
+            page.UpdateLayout();
+
+            var grid = VisualDescendants(page).OfType<DataGrid>()
+                .Single(g => ReferenceEquals(g.ItemsSource, viewModel.Comparisons));
+            Assert.True(grid.ActualWidth > 800, $"comparison grid collapsed: {grid.ActualWidth:0.0}");
+            Assert.True(grid.Columns[0].ActualWidth >= 200, $"first column collapsed: {grid.Columns[0].ActualWidth:0.0}");
+            // 良率差列 112（110% 字号下要容纳 "-1.5 个百分点"），其余数值列不小于各自设定宽度。
+            Assert.True(grid.Columns[3].ActualWidth >= 112, $"yield delta column collapsed: {grid.Columns[3].ActualWidth:0.0}");
+            for (int i = 1; i < grid.Columns.Count; i++)
+            {
+                if (i == 3) continue;
+                Assert.True(grid.Columns[i].ActualWidth >= grid.Columns[i].Width.Value - 0.5,
+                    $"column {i} collapsed: actual={grid.Columns[i].ActualWidth:0.0}, width={grid.Columns[i].Width.Value:0.0}");
+            }
+
+            return Task.CompletedTask;
+        });
+
+    private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject root)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var descendant in VisualDescendants(child))
+                yield return descendant;
+        }
+    }
 
     /// <summary>
     /// KPI 卡片的节拍必须用紧凑写法：卡片只有 186px，"5 min 52 s" 会被省略号吃掉秒

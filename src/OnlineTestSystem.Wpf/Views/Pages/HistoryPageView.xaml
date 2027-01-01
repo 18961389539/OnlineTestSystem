@@ -524,12 +524,13 @@
                               GridLinesVisibility="Horizontal"
                               HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
                               FrozenColumnCount="4" HorizontalScrollBarVisibility="Auto"
-                              ColumnHeaderHeight="40" RowHeight="40">
+                              ColumnHeaderHeight="40" RowHeight="40" ScrollViewer.PanningMode="Both">
                         <DataGrid.Columns>
                             <!-- 18 位记录编号在等宽字体下比 145 宽：留出余量，避免编号紧贴甚至溢出到条码列 -->
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColRecID]}" Binding="{Binding RecId}" Width="175"
                                                 ElementStyle="{StaticResource CellIdentifier}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColSN]}" Binding="{Binding Sn}" Width="125"
+                            <!-- 18 位条码在 110% 缩放下约 150px：列宽留余量，冻结列里能直接读全，不必先展开详情核对 -->
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColSN]}" Binding="{Binding Sn}" Width="160"
                                                 ElementStyle="{StaticResource CellIdentifier}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColModelName]}" Binding="{Binding ModelName}" Width="120"
                                                 ElementStyle="{StaticResource CellText}" />
