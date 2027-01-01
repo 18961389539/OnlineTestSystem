@@ -141,13 +141,19 @@ public sealed class HardwareManager : IAsyncDisposable
             // 自动纠偏必须有时间上限：某台已启用设备离线或不应答时，
             // 全量兜底扫描（端口×波特率×从站）可能拖住启动几十秒。4 秒后停止兜底扫描，
             // 未命中的设备继续按已配置端口连接（连接失败会给出明确离线原因）。
+            //
+            // 调试页会用 connectTempHumiEvenIfDisabled 强制直连运行设置里未启用的温湿度传感器；
+            // 这类设备不参与自动探测（既不快连也不兜底扫描）：它本来就不是生产必需设备，
+            // 现场常常不存在，参与探测会在每次进调试页时白等满 4 秒扫描预算（实测 5.8~6.0s 卡顿）。
+            // 直连仍按已配置串口参数进行（见下方 includeTempHumi 的连接计划）。
+            bool includeTempHumiInDetection = settings.EnableTempHumiSensor;
             int expectedDetections = 3
-                                     + (includeTempHumi ? 1 : 0)
+                                     + (includeTempHumiInDetection ? 1 : 0)
                                      + (includePowerSupply ? 1 : 0)
                                      + (includeAcPowerSource ? 1 : 0);
             var hits = await Detector.DetectAllAsync(
-                BuildPreferredParams(includeTempHumi, includePowerSupply, includeAcPowerSource),
-                includeTempHumi,
+                BuildPreferredParams(includeTempHumiInDetection, includePowerSupply, includeAcPowerSource),
+                includeTempHumiInDetection,
                 includePowerSupply,
                 includeAcPowerSource,
                 ct,

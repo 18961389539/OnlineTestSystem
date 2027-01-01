@@ -322,48 +322,53 @@ public sealed class SupplyController
     private static double NormalizeTolerance(double value)
         => double.IsFinite(value) && value >= 0 ? value : 1.0;
 
-    /// <summary>关断两台程控电源输出并回读确认。</summary>
+    /// <summary>
+    /// 关断两台程控电源输出并回读确认。
+    /// 两台电源各走独立串口，并行关断/回读可以把停机等待从「两轮串口往返」压到「一轮」，
+    /// 缩短暂停监控、切页和退出时的等待。
+    /// </summary>
     public async Task<bool> EnsureAllOffAsync(CancellationToken ct = default)
     {
-        bool ok = true;
+        bool[] results = await Task.WhenAll(TurnOffAcAsync(ct), TurnOffPsuAsync(ct)).ConfigureAwait(false);
+        return results[0] && results[1];
+    }
 
-        if (_acSource != null && _acSource.IsConnected)
+    private async Task<bool> TurnOffAcAsync(CancellationToken ct)
+    {
+        if (_acSource == null || !_acSource.IsConnected) return true;
+        try
         {
-            try
-            {
-                ok &= await _acSource.SetOutputAsync(false, ct);
-                var r = await _acSource.ReadAsync(ct);
-                ok &= r.HasValue && !r.Value.IsOutputOn;
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch
-            {
-                ok = false;
-            }
+            bool ok = await _acSource.SetOutputAsync(false, ct).ConfigureAwait(false);
+            var r = await _acSource.ReadAsync(ct).ConfigureAwait(false);
+            return ok && r.HasValue && !r.Value.IsOutputOn;
         }
-
-        if (_psu != null && _psu.IsConnected)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            try
-            {
-                ok &= await _psu.SetOutputAsync(false, ct);
-                var r = await _psu.ReadAsync(ct);
-                ok &= r.HasValue && !r.Value.IsOutputOn;
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch
-            {
-                ok = false;
-            }
+            throw;
         }
+        catch
+        {
+            return false;
+        }
+    }
 
-        return ok;
+    private async Task<bool> TurnOffPsuAsync(CancellationToken ct)
+    {
+        if (_psu == null || !_psu.IsConnected) return true;
+        try
+        {
+            bool ok = await _psu.SetOutputAsync(false, ct).ConfigureAwait(false);
+            var r = await _psu.ReadAsync(ct).ConfigureAwait(false);
+            return ok && r.HasValue && !r.Value.IsOutputOn;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <summary>

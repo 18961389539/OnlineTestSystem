@@ -58,6 +58,9 @@ public class DeviceDebugSupplyTests : IDisposable
 
             Assert.True(vm.IsPowerSupplyConnected);
             Assert.True(vm.IsAcPowerSourceConnected);
+            // 初始电源读数在 InitializeAsync 末尾异步回填（不再阻塞进入调试页）；模拟模式下同步完成，进入后即有值。
+            Assert.NotEqual("—", vm.PowerSupplyReadout);
+            Assert.NotEqual("—", vm.AcPowerSourceReadout);
 
             vm.SupplyVoltageSetpoint = "24";
             vm.SupplyCurrentLimit = "5";

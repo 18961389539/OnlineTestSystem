@@ -223,11 +223,13 @@ public partial class DeviceDebugViewModel : ObservableObject
         var errors = await _hw.ApplySettingsAsync(settings, model.RotateVol, connectTempHumiEvenIfDisabled: true);
         RefreshStatus();
         ResetChannelStates();
-        await RefreshSupplyReadoutAsync();
         DebugNotice = errors.Count == 0
             ? Loc.T(_hw.UseMock ? "MsgDebugMockReady" : "MsgDebugAllReady", _hw.UseMock ? "Mock debug devices connected." : "All debug serial devices connected.")
             : Loc.F("MsgDebugOfflineSummary", "{0} device(s) not connected. Check the port settings on System & Ports, then press Link Card / Read again.",
                 errors.Count);
+        // 初次电源读数要等两台电源各一轮串口往返（实测约 0.3 s），不阻塞进入调试页：
+        // 页面先显示「—」，读数返回后通过属性通知刷新；显式「读取」与切换输出仍会等待读取完成。
+        _ = RefreshSupplyReadoutAsync();
     }
 
     public async Task CleanupAsync()
@@ -241,25 +243,34 @@ public partial class DeviceDebugViewModel : ObservableObject
 
     private async Task TryTurnOffSuppliesAsync()
     {
-        try
+        async Task TurnOffPsuAsync()
         {
-            if (_hw.PowerSupply.IsConnected)
+            try
             {
-                await _hw.PowerSupply.SetOutputAsync(false);
-                PowerSupplyOutputOn = false;
+                if (_hw.PowerSupply.IsConnected)
+                {
+                    await _hw.PowerSupply.SetOutputAsync(false);
+                    PowerSupplyOutputOn = false;
+                }
             }
+            catch { /* 清理阶段尽力关断 */ }
         }
-        catch { /* 清理阶段尽力关断 */ }
 
-        try
+        async Task TurnOffAcAsync()
         {
-            if (_hw.AcPowerSource.IsConnected)
+            try
             {
-                await _hw.AcPowerSource.SetOutputAsync(false);
-                AcPowerSourceOutputOn = false;
+                if (_hw.AcPowerSource.IsConnected)
+                {
+                    await _hw.AcPowerSource.SetOutputAsync(false);
+                    AcPowerSourceOutputOn = false;
+                }
             }
+            catch { /* 清理阶段尽力关断 */ }
         }
-        catch { /* 清理阶段尽力关断 */ }
+
+        // 两台电源各走独立串口：并行关断，离开调试页不用串行等两轮关断应答。
+        await Task.WhenAll(TurnOffPsuAsync(), TurnOffAcAsync());
     }
 
     public void RefreshStatus()
@@ -334,7 +345,7 @@ public partial class DeviceDebugViewModel : ObservableObject
 
     private async Task RefreshSupplyReadoutAsync()
     {
-        try
+        async Task ReadPsuAsync()
         {
             if (_hw.PowerSupply.IsConnected)
             {
@@ -353,7 +364,10 @@ public partial class DeviceDebugViewModel : ObservableObject
             {
                 PowerSupplyReadout = "—";
             }
+        }
 
+        async Task ReadAcAsync()
+        {
             if (_hw.AcPowerSource.IsConnected)
             {
                 var ac = await _hw.AcPowerSource.ReadAsync();
@@ -371,6 +385,12 @@ public partial class DeviceDebugViewModel : ObservableObject
             {
                 AcPowerSourceReadout = "—";
             }
+        }
+
+        try
+        {
+            // 两台电源各走独立串口：并行读取，进入调试页不用串行等两轮仪表应答。
+            await Task.WhenAll(ReadPsuAsync(), ReadAcAsync());
         }
         catch (Exception ex)
         {
