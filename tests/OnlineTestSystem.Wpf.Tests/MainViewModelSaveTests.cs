@@ -365,11 +365,9 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 content.Arrange(new Rect(0, 0, 1200, 800));
                 content.UpdateLayout();
                 var barcode = (TextBox)window.FindName("TxtSn");
-                var serial = (TextBox)window.FindName("TxtSerialNumber");
                 var barcodeSection = Assert.IsType<StackPanel>(VisualTreeHelper.GetParent(barcode));
 
                 Assert.False(barcode.IsReadOnly);
-                Assert.False(serial.IsReadOnly);
                 Assert.Equal(Visibility.Visible, barcodeSection.Visibility);
 
                 vm.IsTesting = true;
@@ -378,7 +376,6 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 await FlushUiAsync();
 
                 Assert.True(barcode.IsReadOnly);
-                Assert.True(serial.IsReadOnly);
                 Assert.Equal(Loc.T("TxtBarcodeLocked", "Locked for this test"), vm.BarcodeStatusText);
 
                 vm.IsTesting = false;

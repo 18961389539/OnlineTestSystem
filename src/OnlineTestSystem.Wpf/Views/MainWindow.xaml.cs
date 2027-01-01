@@ -964,7 +964,7 @@ public partial class MainWindow : Window
     private void FocusBarcodeInput()
     {
         if (!_vm.IsTestBenchPage || !_vm.UseBarcode || _vm.IsTesting
-            || TxtSerialNumber.IsKeyboardFocusWithin || !TxtSn.IsVisible)
+            || !TxtSn.IsVisible)
             return;
         TxtSn.Focus();
     }

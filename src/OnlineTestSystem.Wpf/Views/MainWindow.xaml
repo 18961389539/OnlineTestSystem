@@ -856,7 +856,6 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
@@ -1254,22 +1253,8 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!-- 输入：扫码/录入紧贴动作提示，不再埋在统计卡中间 -->
-                                <StackPanel Grid.Row="2" Margin="0,0,0,8">
-                                    <TextBlock Text="{DynamicResource LblSerialNumber}"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,4" />
-                                    <TextBox x:Name="TxtSerialNumber" Height="40"
-                                             Text="{Binding SerialNumber, UpdateSourceTrigger=PropertyChanged}"
-                                             IsReadOnly="{Binding IsTesting}"
-                                             controls:ToolTipAssistant.Title="{DynamicResource LblSerialNumber}"
-                                             controls:ToolTipAssistant.Detail="{DynamicResource TipTestBenchSerialDetail}"
-                                             Background="{DynamicResource Brush.EditableSurface}"
-                                             FontSize="{DynamicResource FontSize.Body}" TextAlignment="Center"
-                                             VerticalContentAlignment="Center" />
-                                </StackPanel>
-
-                                <StackPanel x:Name="BarcodeSection" Grid.Row="3" Margin="0,0,0,8"
+                                <!-- 输入：扫码紧贴动作提示，不再埋在统计卡中间 -->
+                                <StackPanel x:Name="BarcodeSection" Grid.Row="2" Margin="0,0,0,8"
                                             Visibility="{Binding ShowBarcodeSection, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <Grid Margin="0,0,0,4">
                                         <Grid.ColumnDefinitions>
@@ -1396,7 +1381,7 @@
                                 </StackPanel>
 
                                 <!-- 流程步骤：竖向轨，当前步骤高亮；原底部横向步骤条已合并到这里 -->
-                                <Grid Grid.Row="4" Margin="0,2,0,0">
+                                <Grid Grid.Row="3" Margin="0,2,0,0">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="*" />
@@ -1484,7 +1469,7 @@
                                 </Grid>
 
                                 <!-- 进度：步骤轨底部常驻，扫一眼就知道整轮走到哪 -->
-                                <StackPanel Grid.Row="5" Margin="0,8,0,0">
+                                <StackPanel Grid.Row="4" Margin="0,8,0,0">
                                     <Grid Margin="0,0,0,6">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
