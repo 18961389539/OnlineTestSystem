@@ -45,11 +45,12 @@
                             BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
                             CornerRadius="{StaticResource Radius.Md}" Padding="14,12" Margin="0,0,0,12">
                         <Grid>
+                            <!-- 标签列 152px：容纳「产品 / 标准件 SN」及英/德文长标签，不再被右侧输入框压住 -->
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="92" />
+                                <ColumnDefinition Width="152" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="20" />
-                                <ColumnDefinition Width="92" />
+                                <ColumnDefinition Width="152" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
@@ -95,17 +96,19 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource LblReportAcceptanceItems}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,6" />
-                            <DataGrid x:Name="AcceptanceGrid" Height="190" AutoGenerateColumns="False"
+                            <!-- 6 行验收项一次显示完整（约 265px），列宽合计 ≤ 836，110% 缩放下不再需要横向滚动才能填备注 -->
+                            <DataGrid x:Name="AcceptanceGrid" Height="270" AutoGenerateColumns="False"
                                       CanUserAddRows="False" CanUserDeleteRows="False"
-                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                      ScrollViewer.PanningMode="Both">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="{DynamicResource LblReportAcceptanceNo}" Binding="{Binding No}" Width="70" />
-                                    <DataGridTextColumn Header="{DynamicResource LblReportAcceptanceItem}" Binding="{Binding Item}" Width="170" />
-                                    <DataGridTextColumn Header="{DynamicResource LblReportAcceptanceRequirement}" Binding="{Binding Requirement}" Width="260" />
-                                    <DataGridTextColumn Header="{DynamicResource LblReportAcceptanceMeasured}" Binding="{Binding Measured}" Width="150" />
+                                    <DataGridTextColumn Header="{DynamicResource LblReportAcceptanceItem}" Binding="{Binding Item}" Width="150" />
+                                    <DataGridTextColumn Header="{DynamicResource LblReportAcceptanceRequirement}" Binding="{Binding Requirement}" Width="220" />
+                                    <DataGridTextColumn Header="{DynamicResource LblReportAcceptanceMeasured}" Binding="{Binding Measured}" Width="130" />
                                     <DataGridComboBoxColumn Header="{DynamicResource LblReportAcceptanceResult}" SelectedItemBinding="{Binding StatusText}" Width="100" />
                                     <!-- 避免星号列在本主题下重新布局时塌成 20px：用 Auto + MinWidth 随备注内容伸缩 -->
-                                    <DataGridTextColumn Header="{DynamicResource LblReportAcceptanceRemark}" Binding="{Binding Remark}" Width="Auto" MinWidth="180" />
+                                    <DataGridTextColumn Header="{DynamicResource LblReportAcceptanceRemark}" Binding="{Binding Remark}" Width="Auto" MinWidth="150" />
                                 </DataGrid.Columns>
                             </DataGrid>
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">

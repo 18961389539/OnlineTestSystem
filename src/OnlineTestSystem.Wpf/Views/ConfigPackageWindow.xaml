@@ -83,15 +83,16 @@
 
             <StackPanel Grid.Row="3" Margin="0,16,0,0">
                 <TextBlock Text="{DynamicResource CfgScope}" Style="{StaticResource FieldLabel}" FontWeight="SemiBold" />
+                <!-- 与全局触控表单一致：导入范围用 40 高的 Chip 切换按钮，不再用小号原生 CheckBox -->
                 <WrapPanel Margin="0,8,0,0">
-                    <CheckBox x:Name="CbModels" Content="{DynamicResource CfgScopeModels}" IsChecked="True"
-                              Margin="0,0,24,10" VerticalAlignment="Center" />
-                    <CheckBox x:Name="CbCalibration" Content="{DynamicResource CfgScopeCalibration}" IsChecked="True"
-                              Margin="0,0,24,10" VerticalAlignment="Center" />
-                    <CheckBox x:Name="CbRuntime" Content="{DynamicResource CfgScopeRuntime}" IsChecked="True"
-                              Margin="0,0,24,10" VerticalAlignment="Center" />
-                    <CheckBox x:Name="CbLabel" Content="{DynamicResource CfgScopeLabel}" IsChecked="True"
-                              VerticalAlignment="Center" Margin="0,0,0,10" />
+                    <ToggleButton x:Name="CbModels" Content="{DynamicResource CfgScopeModels}" IsChecked="True"
+                                  Style="{StaticResource ChipToggleStyle}" Margin="0,0,8,8" VerticalAlignment="Center" />
+                    <ToggleButton x:Name="CbCalibration" Content="{DynamicResource CfgScopeCalibration}" IsChecked="True"
+                                  Style="{StaticResource ChipToggleStyle}" Margin="0,0,8,8" VerticalAlignment="Center" />
+                    <ToggleButton x:Name="CbRuntime" Content="{DynamicResource CfgScopeRuntime}" IsChecked="True"
+                                  Style="{StaticResource ChipToggleStyle}" Margin="0,0,8,8" VerticalAlignment="Center" />
+                    <ToggleButton x:Name="CbLabel" Content="{DynamicResource CfgScopeLabel}" IsChecked="True"
+                                  Style="{StaticResource ChipToggleStyle}" Margin="0,0,0,8" VerticalAlignment="Center" />
                 </WrapPanel>
             </StackPanel>
 

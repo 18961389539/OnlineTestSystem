@@ -46,8 +46,28 @@
                     <TextBlock Text="{DynamicResource HelpSearchLabel}" VerticalAlignment="Center"
                                FontSize="{DynamicResource FontSize.Caption}"
                                Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
-                    <TextBox x:Name="SearchBox" Width="220" Height="38" Padding="8,0" VerticalContentAlignment="Center"
-                             TextChanged="OnSearchChanged" ToolTip="{DynamicResource HelpSearchHint}" />
+                    <!-- 搜索框：放大镜 + 占位提示；空输入时也能一眼看出这是搜索框 -->
+                    <Grid Width="240" Height="38">
+                        <TextBox x:Name="SearchBox" Height="38" Padding="32,0,10,0" VerticalContentAlignment="Center"
+                                 TextChanged="OnSearchChanged" ToolTip="{DynamicResource HelpSearchHint}" />
+                        <Path Data="{DynamicResource Icon.Search}" Fill="{DynamicResource Brush.TextDisabled}"
+                              Width="14" Height="14" Stretch="Uniform" IsHitTestVisible="False"
+                              HorizontalAlignment="Left" VerticalAlignment="Center" Margin="11,0,0,0" />
+                        <TextBlock Text="{DynamicResource WatermarkHelpSearch}" IsHitTestVisible="False"
+                                   Foreground="{DynamicResource Brush.TextDisabled}" VerticalAlignment="Center"
+                                   Margin="34,0,10,0" TextTrimming="CharacterEllipsis">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
                     <Button Content="{DynamicResource HelpSearchClear}" Height="38" MinWidth="64" Padding="12,0" Margin="8,0,0,0"
                             Style="{StaticResource DialogButton}" Click="OnClearSearchClick" />
                 </StackPanel>

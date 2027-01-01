@@ -394,6 +394,167 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             }
             vm.PausePolling();
         }
+
+        // ── 8. 次级窗口与对话框：帮助、历史查询、条码/补录、页面说明、确认框、报告中心 ──
+        {
+            var help = new HelpWindow();
+            help.SelectPage(0);
+            Render((FrameworkElement)help.Content, Path.Combine(outDir, "16-help-window.png"),
+                measureHeight: 800, measureWidth: 1220);
+
+            var historyVm = new HistoryQueryViewModel(
+                new OnlineTestRepository(factory), new ExcelReportExporter());
+            historyVm.Keyword = "DEMO";
+            await historyVm.QueryCommand.ExecuteAsync(null);
+            var historyWindow = new HistoryQueryWindow(historyVm);
+            Render((FrameworkElement)historyWindow.Content, Path.Combine(outDir, "17-history-query-window.png"),
+                measureHeight: 760, measureWidth: 1120);
+
+            var barcode = new BarcodeInputWindow();
+            Render((FrameworkElement)barcode.Content, Path.Combine(outDir, "18-barcode-window.png"),
+                measureHeight: 290, measureWidth: 450);
+
+            var manual = new ManualElectricInputWindow();
+            manual.VoltageBox.Text = "220";
+            manual.CurrentBox.Text = "3.5";
+            manual.PowerFactorBox.Text = "0.92";
+            Render((FrameworkElement)manual.Content, Path.Combine(outDir, "19-manual-electric-window.png"),
+                measureHeight: 430, measureWidth: 460);
+
+            var guide = new PageGuideWindow();
+            guide.Apply(Loc.T("HelpHistoryBody", "History page guide"), 1, Loc.T("NavHistory", "History"));
+            Render((FrameworkElement)guide.Content, Path.Combine(outDir, "20-page-guide-window.png"),
+                measureHeight: 600, measureWidth: 820);
+
+            var dialog = new ModernDialogWindow(
+                "确认要删除选中的 3 条配方记录吗？此操作不可撤销。",
+                Loc.T("TitleConfirm", "Confirm"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.No);
+            Render((FrameworkElement)dialog.Content, Path.Combine(outDir, "21-modern-dialog.png"),
+                measureHeight: 255, measureWidth: 440);
+
+            var reportService = new ProfessionalReportService(factory);
+            var pdfGenerator = new ProfessionalPdfReportGenerator();
+            var reportCenter = new ReportCenterWindow(reportService, pdfGenerator);
+            Render((FrameworkElement)reportCenter.Content, Path.Combine(outDir, "22-report-center-window.png"),
+                measureHeight: 820, measureWidth: 980);
+            // FAT 模板展开可编辑验收表（DataGrid 含状态下拉 + 备注列），单独走查 110% 下是否被挤出窗口
+            var reportCenterFat = new ReportCenterWindow(reportService, pdfGenerator,
+                initialKind: ReportTemplateKind.FAT);
+            Render((FrameworkElement)reportCenterFat.Content, Path.Combine(outDir, "22-report-center-fat.png"),
+                measureHeight: 900, measureWidth: 980);
+        }
+
+        // ── 9. 数据库维护中心：概览 / 备份与恢复演练 / 归档 三个页签 ──
+        {
+            var repo = new OnlineTestRepository(factory);
+            await using var hw = new HardwareManager();
+            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
+            var backup = new DatabaseBackupService(factory);
+            var archive = new DatabaseArchiveService(factory, backup, Path.Combine(dbDir, "archives"));
+            var integrity = new DatabaseIntegrityService(factory);
+            var state = new MaintenanceStateStore(Path.Combine(dbDir, "maintenance.json"));
+            var pending = new PendingResultStore(Path.Combine(dbDir, "pending"));
+            var disk = new DiskSpaceGuard(factory, pending);
+            var vm = new DatabaseMaintenanceViewModel(
+                repo, backup, archive, integrity, state, disk, engine, new DatabaseRestoreService());
+            await vm.ActivateAsync();
+            var page = new DatabaseMaintenancePageView();
+            page.Bind(vm);
+            var tabs = (TabControl)page.FindName("MaintTabs");
+            string[] maintTabs = ["overview", "backup", "archive"];
+            for (int tab = 0; tab < maintTabs.Length; tab++)
+            {
+                tabs.SelectedIndex = tab;
+                Render(page, Path.Combine(outDir, $"{23 + tab}-database-maintenance-{maintTabs[tab]}.png"),
+                    measureHeight: 900);
+            }
+        }
+
+        // ── 10. 配置包 / 配方变更确认 / 双配方对比 / 配方历史 / 单台详情窗口 ──
+        {
+            var configPreview = new ConfigPackagePreview(
+                SourceMachine: "OPS-PC-01",
+                CreatedAt: new DateTime(2027, 1, 1, 10, 30, 0),
+                AppVersion: "1.4.2",
+                Note: "年度保养前导出备份",
+                NewModels: ["C3003-B5", "C3003-B6"],
+                UpdatedModels: ["C3003-B3"],
+                CalibrationCount: 3,
+                Warnings: ["CfgWarnVersionDiff"]);
+            var configWindow = new ConfigPackageWindow(configPreview);
+            Render((FrameworkElement)configWindow.Content, Path.Combine(outDir, "26-config-package-window.png"),
+                measureHeight: 520, measureWidth: 660);
+
+            RecipeChange[] changes =
+            [
+                new("步骤限值", "全开测试 / 功率上限", "800", "850", "提升 50 W"),
+                new("测试口径", "风量单位", "L/s", "m³/min", ""),
+                new("条码", "SN 比对", "关闭", "开启", "按客户要求启用"),
+                new("试验电压（全局）", "试验电压", "220", "230", "")
+            ];
+            var changeWindow = new RecipeChangeListWindow(
+                "保存配方变更确认", "共 4 项变更，保存后主测试台立即按新参数判定。", changes);
+            Render((FrameworkElement)changeWindow.Content, Path.Combine(outDir, "27-recipe-change-window.png"),
+                measureHeight: 480, measureWidth: 680);
+
+            var models = await new OnlineTestRepository(factory).GetAllModelsAsync();
+            var compareWindow = new RecipeCompareWindow(
+                models,
+                models.FirstOrDefault()?.ModelName,
+                models.Skip(1).FirstOrDefault()?.ModelName);
+            Render((FrameworkElement)compareWindow.Content, Path.Combine(outDir, "28-recipe-compare-window.png"),
+                measureHeight: 560, measureWidth: 780);
+
+            var historyEntries = models.Take(2)
+                .Select((model, index) => new RecipeHistoryEntry(
+                    DateTime.Now.AddDays(-index * 3), index == 0 ? "PT" : "admin", 2 + index, model))
+                .ToList();
+            var historyWindow = new RecipeHistoryWindow(
+                models.FirstOrDefault()?.ModelName ?? "C3003-B3", historyEntries, _ => true);
+            Render((FrameworkElement)historyWindow.Content, Path.Combine(outDir, "29-recipe-history-window.png"),
+                measureHeight: 460, measureWidth: 620);
+
+            TestRecord? detailRecord;
+            await using (var db = await factory.CreateDbContextAsync())
+            {
+                detailRecord = await db.TestRecords.AsNoTracking()
+                    .Where(x => x.Sn.StartsWith("DEMO-"))
+                    .OrderByDescending(x => x.AddTime)
+                    .FirstOrDefaultAsync();
+            }
+            if (detailRecord != null)
+            {
+                var detailVm = new HistoryDetailViewModel(new OnlineTestRepository(factory));
+                await detailVm.LoadAsync(detailRecord);
+                var detailWindow = new RecordDetailWindow(detailVm, detailRecord);
+                Render((FrameworkElement)detailWindow.Content, Path.Combine(outDir, "30-record-detail-window.png"),
+                    measureHeight: 640, measureWidth: 490);
+            }
+
+            // 型号参考值（从最近 50 台实测记录统计 Min/Mean/Max/σ）
+            var referenceReport = await new ModelReferenceDataService(factory)
+                .BuildAsync(models.FirstOrDefault()?.ModelName ?? "C3003-B3", 50);
+            var referenceWindow = new ModelReferenceWindow(referenceReport.ModelName, referenceReport, _ => 0);
+            Render((FrameworkElement)referenceWindow.Content, Path.Combine(outDir, "31-model-reference-window.png"),
+                measureHeight: 560, measureWidth: 820);
+
+            if (detailRecord != null)
+            {
+                var labelPrinter = new LabelPrintService();
+                var labelOptions = new LabelOptions("ZDesigner ZD220", 60, 40);
+                var labelDocument = labelPrinter.BuildDocument(detailRecord, labelOptions);
+                var labelWindow = new LabelPreviewWindow(labelDocument, labelPrinter, labelOptions);
+                Render((FrameworkElement)labelWindow.Content, Path.Combine(outDir, "32-label-preview-window.png"),
+                    measureHeight: 480, measureWidth: 580);
+            }
+
+            var splash = new SplashWindow();
+            Render((FrameworkElement)splash.Content, Path.Combine(outDir, "33-splash-window.png"),
+                measureHeight: 360, measureWidth: 560);
+        }
         // 清理临时库；截图留在 Temp 供人工查看
         try { Directory.Delete(dbDir, recursive: true); } catch { /* 忽略 */ }
     }

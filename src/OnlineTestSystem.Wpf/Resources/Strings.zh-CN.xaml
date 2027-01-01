@@ -2033,6 +2033,7 @@
 <sys:String x:Key="HelpQualityBody">【1】页面用途 • 按日期、机种与分组统计质量 KPI、良率趋势、NG Pareto、主动质量预警、过程能力、深入分析与专项分析，并导出 CSV。 • 【2】界面与字段 • · 筛选：日期范围、机种、分组（小时/班次/日/机种）、目标良率、快捷日期。 • · 总览：结论卡（一句话良率结论 + 处置建议 + 查看 NG 明细）、测试总数、合格、不合格、良率、良率趋势、NG Pareto。 • · 质量预警：X-MR 控制图、严重/警告、待处理/观察中/已处置、确认/处置、跳转。 • · 过程能力：Cp/Cpk/Pp/Ppk、直方图、规格限与快照版本。 • · 深入分析：一次通过率、复测、规格快照统计。 • · 专项分析：规格变更前后 7 天对比、组合超差、设备事件/停线、7 天趋势外推。 • 【3】操作步骤 • 1）选择日期范围、机种、分组与目标良率。 • 2）在总览查看 KPI 与趋势，定位主要 NG 项。 • 3）到质量预警处理待处理项：确认→观察，填写处置说明→处置。 • 4）到过程能力/深入分析/专项分析定位原因。 • 5）按需导出 CSV，确认与当前筛选一致。 • 【4】限制与注意 • · 质量查看与导出均在本机直接操作，无需登录。 • · 统计只基于已保存记录；Mock 结果不保存、不进入统计。 • · 预警按机型+规格版本+测量项建立控制图；Cpk ≥ 1.33 视为能力充足，Cpk &lt; 1.0 或余量 &lt; 0 标为高风险。 • · 缺少规格快照的旧记录会回退当前机型限值并提示。 • 【5】故障排查 • · 数字与预期不符：检查日期范围、机种、分组、条码开关与规格快照。 • · 无预警：确认区间内数据量、测量项启用与预警扫描是否完成。 • · 过程能力缺失：检查样本量、测量项与规格快照。 • · 导出为空：确认当前筛选有记录。 • 【6】常见问题 • · 一次通过率为何不可用：条码未启用，无法按 SN 归并复测。 • · 规格快照是什么：记录测试当时的限值版本，用于变更前后对比。 • · 停线如何统计：相邻两台超过 10 分钟计为停线。</sys:String>
 <sys:String x:Key="HelpSearchLabel">搜索</sys:String>
     <sys:String x:Key="HelpSearchHint">输入关键字过滤手册</sys:String>
+    <sys:String x:Key="WatermarkHelpSearch">搜索手册内容 / 标题</sys:String>
     <sys:String x:Key="HelpSearchClear">清除</sys:String>
     <sys:String x:Key="HelpSearchHits">命中 {0} 节</sys:String>
     <sys:String x:Key="HelpSearchNone">没有匹配内容</sys:String>
@@ -2781,6 +2782,9 @@
     <sys:String x:Key="DbMaintAutoBackupTitle">自动备份设置</sys:String>
     <sys:String x:Key="DbMaintCleanupTitle">清理前预览</sys:String>
     <sys:String x:Key="DbMaintCleanupHint">仅清理超过保留份数的最旧备份；先预览再执行，删除后不可恢复。</sys:String>
+    <sys:String x:Key="DbMaintNoBackups">暂无备份文件。点击「立即备份」生成第一份快照。</sys:String>
+    <sys:String x:Key="DbMaintNoCleanup">暂无超出保留份数的旧备份需要清理。</sys:String>
+    <sys:String x:Key="DbMaintNoArchives">暂无归档文件。选择月份后先「预览归档」再执行。</sys:String>
     <sys:String x:Key="BtnPreviewCleanup">预览可清理项</sys:String>
     <sys:String x:Key="BtnExecuteCleanup">执行清理</sys:String>
     <sys:String x:Key="DbMaintArchiveTitle">按月归档</sys:String>

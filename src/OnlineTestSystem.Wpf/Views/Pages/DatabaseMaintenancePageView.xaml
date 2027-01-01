@@ -29,7 +29,7 @@
     </UserControl.Resources>
 
     <!-- 页面身份由主窗口顶栏承担；内容区直接从分页签开始，刷新并入概览卡片标题行 -->
-    <TabControl Margin="0,0,0,0" Background="Transparent" BorderThickness="0">
+    <TabControl x:Name="MaintTabs" Margin="0,0,0,0" Background="Transparent" BorderThickness="0">
             <!-- 1. 概览 -->
             <TabItem Header="{DynamicResource DbMaintTabOverview}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -169,22 +169,39 @@
                                             Command="{Binding OpenBackupFolderCommand}" />
                                 </StackPanel>
 
-                                <DataGrid ItemsSource="{Binding Backups}" SelectedItem="{Binding SelectedBackup}"
-                                          AutoGenerateColumns="False" IsReadOnly="True" Height="220"
-                                          CanUserAddRows="False" HeadersVisibility="Column"
-                                          GridLinesVisibility="Horizontal"
-                                          Background="{DynamicResource Brush.Surface}"
-                                          RowBackground="{DynamicResource Brush.Surface}"
-                                          AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
-                                          AlternationCount="2" BorderThickness="0"
-                                          HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                                          ColumnHeaderHeight="40" RowHeight="40">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="{DynamicResource LblBackupFile}" Width="260" Binding="{Binding Name}" />
-                                        <DataGridTextColumn Header="{DynamicResource LblBackupTime}" Width="150" Binding="{Binding TimeText}" />
-                                        <DataGridTextColumn Header="{DynamicResource LblDbSize}" Width="90" Binding="{Binding SizeText}" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                <Grid Height="220">
+                                    <DataGrid ItemsSource="{Binding Backups}" SelectedItem="{Binding SelectedBackup}"
+                                              AutoGenerateColumns="False" IsReadOnly="True"
+                                              CanUserAddRows="False" HeadersVisibility="Column"
+                                              GridLinesVisibility="Horizontal"
+                                              Background="{DynamicResource Brush.Surface}"
+                                              RowBackground="{DynamicResource Brush.Surface}"
+                                              AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
+                                              AlternationCount="2" BorderThickness="0"
+                                              HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
+                                              ColumnHeaderHeight="40" RowHeight="40">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="{DynamicResource LblBackupFile}" Width="260" Binding="{Binding Name}" />
+                                            <DataGridTextColumn Header="{DynamicResource LblBackupTime}" Width="150" Binding="{Binding TimeText}" />
+                                            <DataGridTextColumn Header="{DynamicResource LblDbSize}" Width="90" Binding="{Binding SizeText}" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <!-- 空表不再只剩表头 + 一大片空白，直接说明如何生成第一份备份 -->
+                                    <TextBlock Text="{DynamicResource DbMaintNoBackups}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Margin="0,38,0,0" IsHitTestVisible="False" TextWrapping="Wrap" TextAlignment="Center"
+                                               FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Backups.Count}" Value="0">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
                             </StackPanel>
                         </Border>
 
@@ -235,21 +252,37 @@
                                             IsEnabled="{Binding HasCleanupPreview}" />
                                 </StackPanel>
                                 <TextBlock Text="{Binding CleanupPreviewText}" Style="{StaticResource MaintHint}" />
-                                <DataGrid ItemsSource="{Binding CleanupCandidates}" AutoGenerateColumns="False" IsReadOnly="True"
-                                          Height="150" CanUserAddRows="False" HeadersVisibility="Column"
-                                          GridLinesVisibility="Horizontal"
-                                          Background="{DynamicResource Brush.Surface}"
-                                          RowBackground="{DynamicResource Brush.Surface}"
-                                          AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
-                                          AlternationCount="2" BorderThickness="0"
-                                          HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                                          ColumnHeaderHeight="40" RowHeight="40">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="{DynamicResource LblBackupFile}" Width="300" Binding="{Binding FileName}" />
-                                        <DataGridTextColumn Header="{DynamicResource LblBackupTime}" Width="150" Binding="{Binding LastWriteTime}" />
-                                        <DataGridTextColumn Header="{DynamicResource LblDbSize}" Width="90" Binding="{Binding SizeText}" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                <Grid Height="150">
+                                    <DataGrid ItemsSource="{Binding CleanupCandidates}" AutoGenerateColumns="False" IsReadOnly="True"
+                                              CanUserAddRows="False" HeadersVisibility="Column"
+                                              GridLinesVisibility="Horizontal"
+                                              Background="{DynamicResource Brush.Surface}"
+                                              RowBackground="{DynamicResource Brush.Surface}"
+                                              AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
+                                              AlternationCount="2" BorderThickness="0"
+                                              HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
+                                              ColumnHeaderHeight="40" RowHeight="40">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="{DynamicResource LblBackupFile}" Width="300" Binding="{Binding FileName}" />
+                                            <DataGridTextColumn Header="{DynamicResource LblBackupTime}" Width="150" Binding="{Binding LastWriteTime}" />
+                                            <DataGridTextColumn Header="{DynamicResource LblDbSize}" Width="90" Binding="{Binding SizeText}" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <TextBlock Text="{DynamicResource DbMaintNoCleanup}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Margin="0,38,0,0" IsHitTestVisible="False" TextWrapping="Wrap" TextAlignment="Center"
+                                               FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CleanupCandidates.Count}" Value="0">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -268,8 +301,9 @@
                                     <TextBlock Text="{DynamicResource LblArchiveMonth}" Style="{StaticResource MaintLabel}" />
                                     <ComboBox ItemsSource="{Binding ArchiveMonths}" SelectedItem="{Binding SelectedArchiveMonth}"
                                               DisplayMemberPath="Label" Width="120" Height="36" VerticalContentAlignment="Center" Margin="0,0,12,8" />
-                                    <CheckBox Content="{DynamicResource ChkArchiveDeleteSource}" IsChecked="{Binding ArchiveDeleteSource}"
-                                              VerticalAlignment="Center" Margin="0,0,12,8" />
+                                    <ToggleButton Style="{StaticResource ChipToggleStyle}"
+                                                  Content="{DynamicResource ChkArchiveDeleteSource}" IsChecked="{Binding ArchiveDeleteSource}"
+                                                  VerticalAlignment="Center" Margin="0,0,12,8" />
                                     <Button Height="36" Padding="12,0" Margin="0,0,8,8" Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource BtnPreviewArchive}"
                                             Command="{Binding PreviewArchiveCommand}" />
@@ -282,23 +316,39 @@
                                 </StackPanel>
                                 <TextBlock Text="{Binding ArchivePreviewText}" Style="{StaticResource MaintHint}" />
 
-                                <DataGrid ItemsSource="{Binding Archives}" SelectedItem="{Binding SelectedArchive}"
-                                          AutoGenerateColumns="False" IsReadOnly="True" Height="200"
-                                          CanUserAddRows="False" HeadersVisibility="Column"
-                                          GridLinesVisibility="Horizontal"
-                                          Background="{DynamicResource Brush.Surface}"
-                                          RowBackground="{DynamicResource Brush.Surface}"
-                                          AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
-                                          AlternationCount="2" BorderThickness="0"
-                                          HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                                          ColumnHeaderHeight="40" RowHeight="40">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="{DynamicResource LblArchiveMonth}" Width="110" Binding="{Binding Month}" />
-                                        <DataGridTextColumn Header="{DynamicResource LblTotalRecords}" Width="130" Binding="{Binding RecordCountText}" />
-                                        <DataGridTextColumn Header="{DynamicResource LblDbSize}" Width="100" Binding="{Binding SizeText}" />
-                                        <DataGridTextColumn Header="{DynamicResource LblArchiveFile}" Width="300" Binding="{Binding FilePath}" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                <Grid Height="200">
+                                    <DataGrid ItemsSource="{Binding Archives}" SelectedItem="{Binding SelectedArchive}"
+                                              AutoGenerateColumns="False" IsReadOnly="True"
+                                              CanUserAddRows="False" HeadersVisibility="Column"
+                                              GridLinesVisibility="Horizontal"
+                                              Background="{DynamicResource Brush.Surface}"
+                                              RowBackground="{DynamicResource Brush.Surface}"
+                                              AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
+                                              AlternationCount="2" BorderThickness="0"
+                                              HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
+                                              ColumnHeaderHeight="40" RowHeight="40">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="{DynamicResource LblArchiveMonth}" Width="110" Binding="{Binding Month}" />
+                                            <DataGridTextColumn Header="{DynamicResource LblTotalRecords}" Width="130" Binding="{Binding RecordCountText}" />
+                                            <DataGridTextColumn Header="{DynamicResource LblDbSize}" Width="100" Binding="{Binding SizeText}" />
+                                            <DataGridTextColumn Header="{DynamicResource LblArchiveFile}" Width="300" Binding="{Binding FilePath}" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <TextBlock Text="{DynamicResource DbMaintNoArchives}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Margin="0,38,0,0" IsHitTestVisible="False" TextWrapping="Wrap" TextAlignment="Center"
+                                               FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextMuted}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Archives.Count}" Value="0">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
                             </StackPanel>
                         </Border>
 

@@ -2031,6 +2031,7 @@ Open file now?</sys:String>
 <sys:String x:Key="HelpQualityBody">【1】Purpose • Compute quality KPIs, yield trend, NG Pareto, proactive alerts, process capability, insights and advanced analysis by date, model and grouping; export CSV. • 【2】Screen and fields • · Filters: date range, model, grouping (hour/shift/day/model), target yield, quick dates. • · Overview: conclusion card (one-line yield verdict, suggested action, View NG details), total tests, pass, fail, yield, yield trend, NG Pareto. • · Alerts: X-MR control charts, Critical/Warning, Open/Watching/Resolved, Acknowledge/Resolve, jump. • · Capability: Cp/Cpk/Pp/Ppk, histogram, limits and snapshot version. • · Insights: first-pass yield, retests, spec snapshot statistics. • · Advanced: 7-day before/after spec comparison, combined out-of-tolerance items, device events/line stops, 7-day trend extrapolation. • 【3】Steps • 1) Choose date range, model, grouping and target yield. • 2) Review KPIs and trends, and identify main NG items. • 3) Process open alerts: Acknowledge→Watching, enter disposition→Resolve. • 4) Use Capability/Insights/Advanced to find the cause. • 5) Export CSV and verify it matches the current filter. • 【4】Limits and notes • · Viewing and exporting quality run locally without sign-in. • · Statistics use saved records only; Mock results are not saved and do not count. • · Alerts build control charts per model + spec version + item; Cpk ≥ 1.33 is adequate, Cpk &lt; 1.0 or margin &lt; 0 is high risk. • · Old records without spec snapshots fall back to current model limits and are flagged. • 【5】Troubleshooting • · Numbers differ from expectation: check date range, model, grouping, barcode switch and spec snapshots. • · No alerts: confirm data volume in the range, enabled items and that alert scanning completed. • · Capability missing: check sample count, items and spec snapshots. • · Export is empty: confirm the current filter has records. • 【6】FAQ • · Why is first-pass yield unavailable: barcodes are disabled, so retests cannot be merged by SN. • · What is a spec snapshot: the limit version captured at test time, used for before/after comparison. • · How are line stops counted: two consecutive units more than 10 minutes apart count as a line stop.</sys:String>
 <sys:String x:Key="HelpSearchLabel">Search</sys:String>
     <sys:String x:Key="HelpSearchHint">Type a keyword to filter the manual</sys:String>
+    <sys:String x:Key="WatermarkHelpSearch">Search manual content / titles</sys:String>
     <sys:String x:Key="HelpSearchClear">Clear</sys:String>
     <sys:String x:Key="HelpSearchHits">Hits: {0}</sys:String>
     <sys:String x:Key="HelpSearchNone">No matches</sys:String>
@@ -2403,7 +2404,7 @@ Open file now?</sys:String>
     <sys:String x:Key="LblReportTemplate">Report template</sys:String>
     <sys:String x:Key="LblReportFrom">From</sys:String>
     <sys:String x:Key="LblReportTo">To</sys:String>
-    <sys:String x:Key="LblReportSn">Product / standard sample SN</sys:String>
+    <sys:String x:Key="LblReportSn">Product / sample SN</sys:String>
     <sys:String x:Key="LblReportModel">Model</sys:String>
     <sys:String x:Key="LblReportBatchNo">Batch No.</sys:String>
     <sys:String x:Key="LblReportMaxRecords">Max records</sys:String>
@@ -2778,6 +2779,9 @@ Open file now?</sys:String>
     <sys:String x:Key="DbMaintAutoBackupTitle">Automatic backup settings</sys:String>
     <sys:String x:Key="DbMaintCleanupTitle">Cleanup preview</sys:String>
     <sys:String x:Key="DbMaintCleanupHint">Only the oldest backups beyond the retention count are cleaned. Preview first; deletion is irreversible.</sys:String>
+    <sys:String x:Key="DbMaintNoBackups">No backups yet. Click "Back up now" to create the first snapshot.</sys:String>
+    <sys:String x:Key="DbMaintNoCleanup">No old backups exceed the retention count.</sys:String>
+    <sys:String x:Key="DbMaintNoArchives">No archives yet. Choose a month, preview, then archive.</sys:String>
     <sys:String x:Key="BtnPreviewCleanup">Preview cleanup</sys:String>
     <sys:String x:Key="BtnExecuteCleanup">Run cleanup</sys:String>
     <sys:String x:Key="DbMaintArchiveTitle">Monthly archive</sys:String>

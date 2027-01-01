@@ -79,7 +79,11 @@
                            Foreground="{DynamicResource Brush.TextMuted}" TextAlignment="Right" />
             </Grid>
 
+            <!-- ListBox 默认 HorizontalContentAlignment=Left：行内容不撑满宽度时，Min/Mean/Max 三个星号列
+                 会被压到内容宽度导致数字互相重叠（110% 下 704.23829.3241257.27）。必须让每行横向拉伸。 -->
             <ListBox x:Name="StatList" Grid.Row="3" Margin="20,0,20,12" BorderThickness="0"
+                     HorizontalContentAlignment="Stretch"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      Background="{DynamicResource Brush.SurfaceMuted}">
                 <ListBox.ItemTemplate>
                     <DataTemplate>

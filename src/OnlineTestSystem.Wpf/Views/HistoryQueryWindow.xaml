@@ -263,14 +263,15 @@
                               RowBackground="{DynamicResource Brush.Surface}"
                               AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
                               GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                              BorderThickness="0" RowHeight="30" ColumnHeaderHeight="36"
+                              BorderThickness="0" RowHeight="34" ColumnHeaderHeight="38"
                               ColumnHeaderStyle="{StaticResource HistoryColumnHeader}"
                               CellStyle="{StaticResource HistoryCell}"
-                              FrozenColumnCount="3" HorizontalScrollBarVisibility="Auto">
+                              FrozenColumnCount="4" HorizontalScrollBarVisibility="Auto" ScrollViewer.PanningMode="Both">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColRecID]}" Binding="{Binding RecId}" Width="150"
+                            <!-- 与主历史页一致：18 位记录编号/条码在 110% 缩放下留足宽度，冻结列含判定（共 4 列）始终可见 -->
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColRecID]}" Binding="{Binding RecId}" Width="175"
                                                 ElementStyle="{StaticResource HistoryTextCell}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColSN]}" Binding="{Binding Sn}" Width="130"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColSN]}" Binding="{Binding Sn}" Width="165"
                                                 ElementStyle="{StaticResource HistoryTextCell}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColModelName]}" Binding="{Binding ModelName}" Width="120"
                                                 ElementStyle="{StaticResource HistoryTextCell}" />

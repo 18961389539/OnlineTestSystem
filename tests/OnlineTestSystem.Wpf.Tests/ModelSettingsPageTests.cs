@@ -2304,6 +2304,38 @@ public class ModelSettingsPageTests : IDisposable
         });
 
     /// <summary>
+    /// 历史实测参考弹窗：StatList 的每行必须横向撑满，Min/Mean/Max 星号列才不会被压到内容宽度而叠字
+    /// （110% 下曾出现「704.23829.3241257.27」）。
+    /// </summary>
+    [Fact]
+    public Task ModelReferenceWindow_StatRowsStretchAcrossFullWidth()
+        => _ui.RunAsync(() =>
+        {
+            var report = new ModelReferenceReport(
+                "REF-WIDE", 50, DateTime.Today.AddDays(-1), DateTime.Today, FlowUnit.LiterPerSecond,
+                new[] { new ReferenceStat(TestSteps.Open, JudgeItemKeys.Power, 50, 704.23, 829.324, 1257.27, 99.1) });
+            var window = new ModelReferenceWindow("REF-WIDE", report, _ => 0);
+            try
+            {
+                var content = (FrameworkElement)window.Content;
+                content.Measure(new Size(820, 560));
+                content.Arrange(new Rect(0, 0, 820, 560));
+                content.UpdateLayout();
+                var list = Assert.IsType<ListBox>(window.FindName("StatList"));
+                Assert.Equal(HorizontalAlignment.Stretch, list.HorizontalContentAlignment);
+                var row = Assert.IsType<ListBoxItem>(list.ItemContainerGenerator.ContainerFromIndex(0));
+                Assert.Equal(HorizontalAlignment.Stretch, row.HorizontalContentAlignment);
+                Assert.True(row.ActualWidth >= list.ActualWidth - 30,
+                    $"row width {row.ActualWidth:0.0} should fill list width {list.ActualWidth:0.0}");
+            }
+            finally
+            {
+                window.Close();
+            }
+            return Task.CompletedTask;
+        });
+
+    /// <summary>
     /// 单元格内的 L/H 前缀、未判定虚线框、0/0 黄色提示都要真的出现在视觉树里；
     /// 这些只是提示层，不能影响 HasRangeError 的保存口径。
     /// </summary>

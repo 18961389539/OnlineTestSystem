@@ -55,9 +55,10 @@
                 </Grid.RowDefinitions>
 
                 <Grid Grid.Row="0" Margin="10,0,10,4">
+                    <!-- 110% 缩放下 yyyy-MM-dd HH:mm:ss 约需 170px：时间列 150 会让日期直接压到操作人列上 -->
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="150" />
-                        <ColumnDefinition Width="120" />
+                        <ColumnDefinition Width="184" />
+                        <ColumnDefinition Width="110" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{DynamicResource LblHistoryTime}"
@@ -85,17 +86,19 @@
                                     CornerRadius="{StaticResource Radius.Sm}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="150" />
-                                        <ColumnDefinition Width="120" />
+                                        <ColumnDefinition Width="184" />
+                                        <ColumnDefinition Width="110" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding Timestamp, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}"
                                                FontSize="{DynamicResource FontSize.Caption}"
                                                FontFamily="{DynamicResource FontFamily.Numeric}"
-                                               Foreground="{DynamicResource Brush.TextPrimary}" />
+                                               Foreground="{DynamicResource Brush.TextPrimary}"
+                                               TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="1" Text="{Binding UserName}"
                                                FontSize="{DynamicResource FontSize.Caption}"
-                                               Foreground="{DynamicResource Brush.TextSecondary}" />
+                                               Foreground="{DynamicResource Brush.TextSecondary}"
+                                               TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="2" Text="{Binding ChangeCountText}"
                                                FontSize="{DynamicResource FontSize.Caption}"
                                                Foreground="{DynamicResource Brush.TextMuted}" />
