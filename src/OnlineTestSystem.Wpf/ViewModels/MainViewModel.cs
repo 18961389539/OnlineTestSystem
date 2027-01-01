@@ -297,6 +297,13 @@ public partial class MainViewModel : ObservableObject
         && CurrentPhase == TestPhase.WaitingStart
         && (!UseBarcode || (HasBarcode && BarcodeMatchRule.IsSatisfied(ActiveModel, BarcodeInput)));
 
+    /// <summary>
+    /// 主操作卡精简模式：待机/等待启动且没有启动被拒原因时，卡内只保留一行状态 +「开始测试」按钮；
+    /// 操作说明只放在按钮 ToolTip 与帮助文档里，避免标题/说明/进度把同一句话说三遍、占掉半张卡。
+    /// 启动被拒原因、测试中、NG 待确认、完成、告警等状态恢复完整卡片，动态信息一条都不隐藏。
+    /// </summary>
+    public bool IsOperatorActionCompact => ShowStartTestButton && string.IsNullOrWhiteSpace(StartBlockReason);
+
     public string OperatorActionStateText
     {
         get

@@ -1117,8 +1117,10 @@
                                                Visibility="{Binding IsEnvironmentFallback, Converter={StaticResource BoolToVisibilityConverter}}" />
                                 </StackPanel>
 
-                                <!-- 当前动作：原顶部大卡压缩进左轨，仍用 OperatorActionTone 驱动语义色 -->
-                                <Border x:Name="OperatorActionCard" Grid.Row="1" Padding="11,10" BorderThickness="1" Margin="0,0,0,10"
+                                <!-- 当前动作：原顶部大卡压缩进左轨，仍用 OperatorActionTone 驱动语义色。
+                                     待机/等待启动（IsOperatorActionCompact）只保留一行状态 +「开始测试」按钮，
+                                     操作说明收纳到按钮 ToolTip 与帮助文档；其余状态仍显示完整标题/说明/进度。 -->
+                                <Border x:Name="OperatorActionCard" Grid.Row="1" Padding="11,8" BorderThickness="1" Margin="0,0,0,10"
                                         CornerRadius="{StaticResource Radius.Md}"
                                         controls:SectionHighlighter.Key="{x:Static services:SectionKeys.BenchAction}"
                                         AutomationProperties.Name="{Binding OperatorActionTitle}"
@@ -1179,14 +1181,15 @@
                                                     </Style>
                                                 </Path.Style>
                                             </Path>
-                                            <TextBlock Text="{Binding OperatorActionStateText}"
+                                            <TextBlock x:Name="TxtOperatorActionState" Text="{Binding OperatorActionStateText}"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
                                                        Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center"
                                                        Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
-                                        <TextBlock Text="{Binding OperatorActionTitle}"
+                                        <TextBlock x:Name="TxtOperatorActionTitle" Text="{Binding OperatorActionTitle}"
                                                    FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}"
-                                                   TextWrapping="Wrap" Margin="0,5,0,0">
+                                                   TextWrapping="Wrap" Margin="0,5,0,0"
+                                                   Visibility="{Binding IsOperatorActionCompact, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <!-- 标题在 110% 缩放下要能整行显示：正文加粗字号 16（「点击开始测试按钮」不折行）；
@@ -1200,22 +1203,25 @@
                                                 </Style>
                                             </TextBlock.Style>
                                         </TextBlock>
-                                        <TextBlock Text="{Binding OperatorActionDetail}"
+                                        <TextBlock x:Name="TxtOperatorActionDetail" Text="{Binding OperatorActionDetail}"
                                                    FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                    Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"
-                                                   Margin="0,4,0,0" />
-                                        <TextBlock Text="{Binding OperatorActionProgressText}"
+                                                   Margin="0,4,0,0"
+                                                   Visibility="{Binding IsOperatorActionCompact, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                                        <TextBlock x:Name="TxtOperatorActionProgress" Text="{Binding OperatorActionProgressText}"
                                                    FontFamily="{DynamicResource FontFamily.Numeric}"
                                                    FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
                                                    Foreground="{DynamicResource Brush.InfoDeep}"
-                                                   TextWrapping="Wrap" Margin="0,6,0,0" />
-                                        <!-- 现场电脑没有键盘鼠标：F9 启动改为可点击/触摸的大按钮（F9 快捷键仍保留） -->
+                                                   TextWrapping="Wrap" Margin="0,6,0,0"
+                                                   Visibility="{Binding IsOperatorActionCompact, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                                        <!-- 现场电脑没有键盘鼠标：F9 启动改为可点击/触摸的大按钮（F9 快捷键仍保留）；
+                                             「按配方自动设定电压/频率并上电」只在按钮 ToolTip 与帮助文档里说明，不再重复印在卡面上。 -->
                                         <Button x:Name="BtnStartTest"
                                                 Content="{DynamicResource BtnStartTest}"
                                                 Command="{Binding StartTestCommand}"
                                                 IsEnabled="{Binding CanStartTest}"
                                                 Style="{StaticResource DialogPrimaryButton}"
-                                                Height="40" MinWidth="0" Padding="8,0" Margin="0,8,0,0"
+                                                Height="40" MinWidth="0" Padding="8,0" Margin="0,6,0,0"
                                                 HorizontalAlignment="Stretch"
                                                 FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
                                                 Visibility="{Binding ShowStartTestButton, Converter={StaticResource BoolToVisibilityConverter}}"

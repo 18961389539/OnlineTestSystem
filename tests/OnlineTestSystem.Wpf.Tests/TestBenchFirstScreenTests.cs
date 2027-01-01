@@ -241,6 +241,76 @@ public class TestBenchFirstScreenTests(WpfDispatcherFixture ui)
             }
         });
 
+    /// <summary>
+    /// 待机/等待启动且没有启动被拒原因时，主操作卡精简成「一行状态 + 开始按钮」（约 80px），
+    /// 标题/说明/进度收进按钮 ToolTip 与帮助文档；出现启动被拒原因或进入测试后恢复完整卡片，
+    /// 动态信息不能被精简模式藏掉。
+    /// </summary>
+    [Fact]
+    public Task OperatorActionCard_CompactsToStatusAndButton_WhenReadyToStart()
+        => ui.RunAsync(async () =>
+        {
+            var (window, vm, services) = CreateWindow();
+            using (services)
+            {
+                var content = (FrameworkElement)window.Content;
+                var card = Require<FrameworkElement>(window, "OperatorActionCard");
+                var status = Require<TextBlock>(window, "TxtOperatorActionState");
+                var title = Require<TextBlock>(window, "TxtOperatorActionTitle");
+                var detail = Require<TextBlock>(window, "TxtOperatorActionDetail");
+                var progress = Require<TextBlock>(window, "TxtOperatorActionProgress");
+                var button = Require<Button>(window, "BtnStartTest");
+
+                vm.OnSnapshotUpdated(new TestSnapshot
+                {
+                    Phase = TestPhase.WaitingStart,
+                    LiveRevision = 1
+                });
+                await LayoutAsync(content, WorkAreaWidth, WorkAreaHeight);
+
+                Assert.True(vm.IsOperatorActionCompact);
+                Assert.True(status.Visibility == Visibility.Visible, "状态行必须保留");
+                Assert.Equal(Visibility.Collapsed, title.Visibility);
+                Assert.Equal(Visibility.Collapsed, detail.Visibility);
+                Assert.Equal(Visibility.Collapsed, progress.Visibility);
+                Assert.Equal(Visibility.Visible, button.Visibility);
+                Assert.True(button.IsEnabled);
+                Assert.True(card.ActualHeight <= 100,
+                    $"精简后的主操作卡应约 80px 高，实际 {card.ActualHeight:0.0}");
+                double compactHeight = card.ActualHeight;
+
+                // 启动被拒（动态原因）必须完整显示，不能只在 ToolTip 里。
+                vm.OnSnapshotUpdated(new TestSnapshot
+                {
+                    Phase = TestPhase.WaitingStart,
+                    StartBlockReason = "Barcode does not match the current recipe rule",
+                    StartBlockReasonCode = "BARCODE_RULE",
+                    LiveRevision = 2
+                });
+                await LayoutAsync(content, WorkAreaWidth, WorkAreaHeight);
+                Assert.False(vm.IsOperatorActionCompact);
+                Assert.Equal(Visibility.Visible, title.Visibility);
+                Assert.Equal(Visibility.Visible, detail.Visibility);
+                Assert.Equal(Visibility.Visible, progress.Visibility);
+                Assert.Contains("Barcode does not match", detail.Text);
+                Assert.True(card.ActualHeight > compactHeight,
+                    $"被拒原因恢复完整卡片后应更高：{card.ActualHeight:0.0} vs {compactHeight:0.0}");
+
+                // 测试中同样保持完整卡片（步骤标题/剩余时间不能藏）。
+                vm.OnSnapshotUpdated(new TestSnapshot
+                {
+                    Phase = TestPhase.Sampling,
+                    StepIndex = 1,
+                    TotalSteps = 1,
+                    LiveRevision = 3
+                });
+                await LayoutAsync(content, WorkAreaWidth, WorkAreaHeight);
+                Assert.False(vm.IsOperatorActionCompact);
+                Assert.Equal(Visibility.Visible, title.Visibility);
+                Assert.Equal(Visibility.Visible, detail.Visibility);
+            }
+        });
+
     private static (MainWindow Window, MainViewModel Vm, ServiceProvider Services) CreateWindow()
     {
         var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);

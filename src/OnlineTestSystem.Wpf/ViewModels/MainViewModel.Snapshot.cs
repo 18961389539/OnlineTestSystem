@@ -482,6 +482,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(ShowIdleWorkflowGuidance));
         OnPropertyChanged(nameof(ShowStartTestButton));
         OnPropertyChanged(nameof(CanStartTest));
+        OnPropertyChanged(nameof(IsOperatorActionCompact));
         OnPropertyChanged(nameof(OperatorActionTone));
         OnPropertyChanged(nameof(OperatorActionStateText));
         OnPropertyChanged(nameof(OperatorActionTitle));
