@@ -52,6 +52,9 @@
     <sys:String x:Key="ActionTitleNgHold">NG detected - stopped for confirmation</sys:String>
     <sys:String x:Key="ActionDetailNgHold">Power was cut and outputs were reset. Inspect the product, then choose Continue remaining steps or End as NG.</sys:String>
     <sys:String x:Key="ActionMetricNgHold">Stopped · waiting for confirmation</sys:String>
+    <sys:String x:Key="ActionStateEmergencyStop">EMERGENCY STOP</sys:String>
+    <sys:String x:Key="ActionTitleEmergencyStop">Emergency stop pressed</sys:String>
+    <sys:String x:Key="ActionDetailEmergencyStop">The test was stopped and outputs were cut. Clear the fault and reset the emergency stop button before continuing.</sys:String>
     <sys:String x:Key="BtnNgContinue">Continue remaining steps</sys:String>
     <sys:String x:Key="BtnNgEndAsNg">End as NG</sys:String>
     <sys:String x:Key="TipNgContinueDisabled">Available only when steps remain after an NG hold; on the last step, choose End as NG.</sys:String>
@@ -131,6 +134,9 @@
     <sys:String x:Key="ValRangeOrder">The lower limit cannot exceed the upper limit.</sys:String>
     <sys:String x:Key="MsgHardwareOfflinePrefix">Serial offline: </sys:String>
     <sys:String x:Key="MsgHardwareOfflineSummary">{0} serial device(s) unavailable: {1}. Check the cable/driver, or close whatever is holding the port.</sys:String>
+    <sys:String x:Key="MsgEmergencyStopPressed">Emergency stop pressed! Test stopped and outputs cut. Clear the fault and reset the emergency stop button.</sys:String>
+    <sys:String x:Key="MsgEmergencyStopReset">Emergency stop button reset. You can start the test again.</sys:String>
+    <sys:String x:Key="MsgEmergencyStopBanner">EMERGENCY STOP PRESSED - test stopped, outputs cut. Clear the fault and reset the emergency stop button.</sys:String>
 
     <!-- TestEngine steps (Core falls back to the English literals if these keys are absent) -->
     <sys:String x:Key="StepWaitingTest">Waiting Test ……</sys:String>
@@ -154,6 +160,7 @@
     <sys:String x:Key="ErrStepNotRegistered">Test step is not registered - Test Aborted</sys:String>
     <sys:String x:Key="ErrStepNotConfigured">Test step is not configured in this build - Test Aborted</sys:String>
     <sys:String x:Key="ErrTestCancelled">Test cancelled - outputs reset</sys:String>
+    <sys:String x:Key="ErrEmergencyStop">Emergency stop pressed - test stopped, outputs reset</sys:String>
     <sys:String x:Key="ErrCylinderSwitch">Cylinder Switch Error - Test Fail</sys:String>
     <sys:String x:Key="ErrPowerOff">Power Off - Test Fail</sys:String>
     <sys:String x:Key="ErrSample">Sample Error - Test Fail</sys:String>
@@ -2566,6 +2573,7 @@ Open file now?</sys:String>
     <sys:String x:Key="ErrEnvironmentBlocked">Environment data does not meet the test requirement - Test Aborted</sys:String>
 
     <!-- Unified test start guard: every denial carries an explicit reason -->
+    <sys:String x:Key="StartBlockedEmergencyStop">The emergency stop is pressed. Clear the fault and reset the emergency stop button before starting a test.</sys:String>
     <sys:String x:Key="StartBlockedTesting">A test is already running.</sys:String>
     <sys:String x:Key="StartBlockedUnsafeOutputs">Outputs could not be confirmed safe. Keep the bench powered off and contact maintenance.</sys:String>
     <sys:String x:Key="StartBlockedConfiguration">The active recipe is invalid. Production is paused until the configuration is fixed.</sys:String>

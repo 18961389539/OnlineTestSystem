@@ -703,6 +703,23 @@
 
                     <!-- 异常提示与首次引导仅在需要时占位；正常生产时高度接近 0 -->
                     <StackPanel Grid.Row="0" Margin="16,10,16,0">
+                        <!-- 急停常驻告警条：输入保持有效期间一直显示，复位后自动消失 -->
+                        <Border x:Name="EmergencyStopBanner" Padding="12,8" Margin="0,0,0,8"
+                                Background="{DynamicResource Brush.DangerSurface}"
+                                BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1.5"
+                                CornerRadius="{StaticResource Radius.Md}"
+                                Visibility="{Binding IsEmergencyStopActive, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="{DynamicResource Icon.Warning}" Width="18" Height="18" Stretch="Uniform"
+                                      Fill="{DynamicResource Brush.Danger}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource MsgEmergencyStopBanner}" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSize.Body}" FontWeight="Bold"
+                                           Foreground="{DynamicResource Brush.DangerText}" VerticalAlignment="Center"
+                                           AutomationProperties.Name="{DynamicResource MsgEmergencyStopBanner}"
+                                           AutomationProperties.LiveSetting="Assertive" />
+                            </StackPanel>
+                        </Border>
+
                         <Border x:Name="OnboardingBanner" Padding="12,8" Margin="0,0,0,8"
                                 Background="{DynamicResource Brush.InfoSurface}"
                                 BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"

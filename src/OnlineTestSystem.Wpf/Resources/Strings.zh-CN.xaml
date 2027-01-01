@@ -52,6 +52,9 @@
     <sys:String x:Key="ActionTitleNgHold">判定 NG，已停机待确认</sys:String>
     <sys:String x:Key="ActionDetailNgHold">已切断供电并复位输出。请检查产品后选择「继续剩余步骤」或「结束判 NG」。</sys:String>
     <sys:String x:Key="ActionMetricNgHold">已停机 · 等待人工确认</sys:String>
+    <sys:String x:Key="ActionStateEmergencyStop">急停</sys:String>
+    <sys:String x:Key="ActionTitleEmergencyStop">急停已按下</sys:String>
+    <sys:String x:Key="ActionDetailEmergencyStop">测试已停止并切断输出。请排除异常并复位急停按钮后再继续。</sys:String>
     <sys:String x:Key="BtnNgContinue">继续剩余步骤</sys:String>
     <sys:String x:Key="BtnNgEndAsNg">结束判 NG</sys:String>
     <sys:String x:Key="TipNgContinueDisabled">仅在 NG 停机后还有未执行步骤时可继续；已是最后一步时请选择「结束判 NG」。</sys:String>
@@ -131,6 +134,9 @@
     <sys:String x:Key="ValRangeOrder">下限不能大于上限。</sys:String>
     <sys:String x:Key="MsgHardwareOfflinePrefix">串口离线：</sys:String>
     <sys:String x:Key="MsgHardwareOfflineSummary">{0} 个串口不可用：{1}。请检查线缆/驱动，或关闭占用该串口的程序。</sys:String>
+    <sys:String x:Key="MsgEmergencyStopPressed">急停已按下！测试已停止，输出已切断。请排除异常并复位急停按钮。</sys:String>
+    <sys:String x:Key="MsgEmergencyStopReset">急停按钮已复位，可以重新开始测试。</sys:String>
+    <sys:String x:Key="MsgEmergencyStopBanner">急停已按下 - 测试已停止，输出已切断。请排除异常并复位急停按钮。</sys:String>
 
     <!-- 测试步骤（Core 层通过 key 查找；缺失时回退英文） -->
     <sys:String x:Key="StepWaitingTest">等待测试……</sys:String>
@@ -154,6 +160,7 @@
     <sys:String x:Key="ErrStepNotRegistered">测试步骤未注册 - 测试已中止</sys:String>
     <sys:String x:Key="ErrStepNotConfigured">测试步骤尚未配置 - 测试已中止</sys:String>
     <sys:String x:Key="ErrTestCancelled">测试已取消 - 输出已复位</sys:String>
+    <sys:String x:Key="ErrEmergencyStop">急停已按下 - 测试已停止，输出已复位</sys:String>
     <sys:String x:Key="ErrCylinderSwitch">气缸切换失败 - 测试中止</sys:String>
     <sys:String x:Key="ErrPowerOff">产品断电 - 测试中止</sys:String>
     <sys:String x:Key="ErrSample">采样失败 - 测试中止</sys:String>
@@ -2566,6 +2573,7 @@
     <sys:String x:Key="ErrEnvironmentBlocked">环境数据不满足测试要求，测试已中止</sys:String>
 
     <!-- 统一启动守卫：所有禁止启动的情况均给出明确原因 -->
+    <sys:String x:Key="StartBlockedEmergencyStop">急停已按下，请先排除异常并复位急停按钮再开始测试</sys:String>
     <sys:String x:Key="StartBlockedTesting">测试正在进行中，无法重复启动</sys:String>
     <sys:String x:Key="StartBlockedUnsafeOutputs">输出未确认安全，请保持台架断电并联系维护</sys:String>
     <sys:String x:Key="StartBlockedConfiguration">当前配方无效，生产已暂停，请先修复配方</sys:String>

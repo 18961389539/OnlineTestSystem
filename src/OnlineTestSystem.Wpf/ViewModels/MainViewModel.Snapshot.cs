@@ -179,6 +179,7 @@ public partial class MainViewModel
         _lastAppliedSnapshot = snap;
         // 必须早于 CurrentPhase 赋值：其变更通知会重算 CanContinueAfterNgHold。
         _canContinueAfterNgHold = snap.CanContinueAfterNgHold;
+        IsEmergencyStopActive = snap.IsEmergencyStopActive;
         CurrentPhase = snap.Phase;
         ApplyEnvironment(snap.Environment);
         ApplyInletLimit(snap.InletLimitStep);

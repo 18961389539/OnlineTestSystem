@@ -651,8 +651,12 @@ public sealed partial class TestEngine
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             _holdMessageUntilUtc = DateTime.UtcNow.AddSeconds(3);
+            if (IsEmergencyStopActive)
+                RecordTestEvent("Safety", "EmergencyStop", "Emergency stop pressed; test aborted", success: false);
             await AbortTestAsync(
-                L("ErrTestCancelled", "Test cancelled - outputs reset"),
+                IsEmergencyStopActive
+                    ? L("ErrEmergencyStop", "Emergency stop pressed - test stopped, outputs reset")
+                    : L("ErrTestCancelled", "Test cancelled - outputs reset"),
                 CancellationToken.None);
             return null;
         }

@@ -167,6 +167,7 @@ public sealed partial class TestEngine : IAsyncDisposable
     private DateTimeOffset? _latestLiveUpdatedAt;
     private bool? _latestLiveAvailable;
     private readonly object _handlerGate = new();
+    private readonly object _publishGate = new();
     private Action<TestSnapshot>? _snapshotUpdatedHandlers;
     private Action<TestSnapshot>[] _snapshotUpdatedCache = Array.Empty<Action<TestSnapshot>>();
     private Action<LiveSnapshot>? _liveUpdatedHandlers;
@@ -435,6 +436,7 @@ public sealed partial class TestEngine : IAsyncDisposable
         {
             Phase = CurrentSnapshot.Phase,
             IsTesting = IsTesting,
+            EmergencyStopActive = IsEmergencyStopActive,
             ManualTestMode = manualMode,
             // 手动测试不读电表，也不要求电表连接（压力表与 IO 卡仍需在线）。
             DevicesConnected = _io.IsConnected && _pressure.IsConnected && (manualMode || _electric.IsConnected),
@@ -476,6 +478,8 @@ public sealed partial class TestEngine : IAsyncDisposable
         if (_loopTask != null && !_loopTask.IsCompleted) return;
         _loopCts = new CancellationTokenSource();
         _loopTask = Task.Run(() => MonitorLoopAsync(_loopCts.Token));
+        // 急停轮询独立于监控循环：测试序列运行期间监控循环阻塞在序列调用里，仍需按安全周期读取急停输入。
+        StartEmergencyStopWatcher();
     }
 
     /// <summary>
@@ -506,6 +510,8 @@ public sealed partial class TestEngine : IAsyncDisposable
 
     public async Task StopMonitorAsync()
     {
+        // 先同时发出取消：监控循环与急停轮询都不能在停机过程中继续动作。
+        CancelEmergencyStopWatcher();
         if (_loopCts != null)
         {
             _loopCts.Cancel();
@@ -529,6 +535,7 @@ public sealed partial class TestEngine : IAsyncDisposable
             _loopCts = null;
             _loopTask = null;
         }
+        await StopEmergencyStopWatcherAsync().ConfigureAwait(false);
 
         _redLightCts?.Cancel();
         if (_redLightTask != null)
@@ -591,6 +598,34 @@ public sealed partial class TestEngine : IAsyncDisposable
 
     private void Publish(TestSnapshot snapshot)
     {
+        TestSnapshot published;
+        Action<TestSnapshot>[] handlers;
+        lock (_publishGate)
+        {
+            published = PublishCore(snapshot);
+            handlers = Volatile.Read(ref _snapshotUpdatedCache);
+        }
+        NotifySnapshotHandlers(published, handlers);
+    }
+
+    /// <summary>
+    /// 急停状态变化时从最新的 <see cref="CurrentSnapshot"/> 重新发布一帧：
+    /// 在发布锁内取快照，避免后台急停线程把测试序列刚写入的新状态覆盖成旧值。
+    /// </summary>
+    private void RepublishEmergencyStopState()
+    {
+        TestSnapshot published;
+        Action<TestSnapshot>[] handlers;
+        lock (_publishGate)
+        {
+            published = PublishCore(CurrentSnapshot with { });
+            handlers = Volatile.Read(ref _snapshotUpdatedCache);
+        }
+        NotifySnapshotHandlers(published, handlers);
+    }
+
+    private TestSnapshot PublishCore(TestSnapshot snapshot)
+    {
         // 调用方显式改了实时字段（采样、进入待机等）就以新值推进版本；
         // 否则（如只改 StartBlockReason）从最新实时状态补齐，避免把待机期间
         // 未逐拍写入 CurrentSnapshot 的旧电表值带回界面。
@@ -607,15 +642,21 @@ public sealed partial class TestEngine : IAsyncDisposable
         }
 
         // 结构快照携带发布时的实时版本号；界面据此丢弃比结构快照更旧的实时帧。
+        // 急停状态以原子字段为准，任何一帧快照都必须带上当前真实值。
         snapshot = snapshot with
         {
             LiveElectric = _latestLiveElectric,
             LiveElectricUpdatedAt = _latestLiveUpdatedAt,
             IsLiveElectricAvailable = _latestLiveAvailable,
-            LiveRevision = Volatile.Read(ref _liveRevision)
+            LiveRevision = Volatile.Read(ref _liveRevision),
+            IsEmergencyStopActive = IsEmergencyStopActive
         };
         CurrentSnapshot = snapshot;
-        var handlers = Volatile.Read(ref _snapshotUpdatedCache);
+        return snapshot;
+    }
+
+    private void NotifySnapshotHandlers(TestSnapshot snapshot, Action<TestSnapshot>[] handlers)
+    {
         for (int i = 0; i < handlers.Length; i++)
         {
             try
@@ -879,15 +920,51 @@ public sealed partial class TestEngine : IAsyncDisposable
                             continue;
                         }
 
-                        // 手动测试模式与旧版一致：不自动上电、也不依赖电表电流做断电复位等待；
-                        // 复位分支会在下一拍按「无实时电流」直接放行，测完可开始下一台。
-                        _waitingPowerOffAfterTest = true;
-                        Publish(CurrentSnapshot with
+                        // 测试序列使用与监控循环联动的独立令牌：急停只取消当前测试，
+                        // 监控循环继续运行，以便继续显示状态并在急停复位后允许重新开测。
+                        using var testCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        lock (_activeTestGate)
+                            _activeTestCts = testCts;
+                        try
                         {
-                            StartBlockReason = string.Empty,
-                            StartBlockReasonCode = string.Empty
-                        });
-                        await RunSingleTestSequenceAsync(liveElec, env, ct);
+                            // 先登记再检查：急停线程要么看到已登记的令牌并取消它，
+                            // 要么这里能看到 IsEmergencyStopActive，二者必居其一，不会漏掉启动瞬间的急停。
+                            if (IsEmergencyStopActive)
+                            {
+                                PublishRejection(StartCheckResult.Deny(
+                                    StartBlockCodes.EmergencyStop,
+                                    L(StartBlockCodes.EmergencyStop,
+                                        "The emergency stop is pressed. Clear the fault and reset the emergency stop button before starting a test.")));
+                            }
+                            else
+                            {
+                                // 手动测试模式与旧版一致：不自动上电、也不依赖电表电流做断电复位等待；
+                                // 复位分支会在下一拍按「无实时电流」直接放行，测完可开始下一台。
+                                _waitingPowerOffAfterTest = true;
+                                Publish(CurrentSnapshot with
+                                {
+                                    StartBlockReason = string.Empty,
+                                    StartBlockReasonCode = string.Empty
+                                });
+                                await RunSingleTestSequenceAsync(liveElec, env, testCts.Token);
+                            }
+                        }
+                        catch (OperationCanceledException) when (testCts.IsCancellationRequested && !ct.IsCancellationRequested)
+                        {
+                            // 急停恰好发生在进入测试序列之前：没有任何输出被驱动，按急停中止收口。
+                            _waitingPowerOffAfterTest = false;
+                            await AbortTestAsync(
+                                L("ErrEmergencyStop", "Emergency stop pressed - test stopped, outputs reset"),
+                                CancellationToken.None);
+                        }
+                        finally
+                        {
+                            lock (_activeTestGate)
+                            {
+                                if (ReferenceEquals(_activeTestCts, testCts))
+                                    _activeTestCts = null;
+                            }
+                        }
                         await DelayMonitorAsync(options.PowerOffResetIntervalMs, ct);
                         continue;
                     }

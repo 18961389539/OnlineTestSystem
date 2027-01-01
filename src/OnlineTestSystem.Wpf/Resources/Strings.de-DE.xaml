@@ -52,6 +52,9 @@
     <sys:String x:Key="ActionTitleNgHold">NG erkannt – gestoppt, Bestätigung erforderlich</sys:String>
     <sys:String x:Key="ActionDetailNgHold">Stromversorgung wurde getrennt und Ausgänge zurückgesetzt. Produkt prüfen und dann „Verbleibende Schritte fortsetzen“ oder „Als NG beenden“ wählen.</sys:String>
     <sys:String x:Key="ActionMetricNgHold">Gestoppt · warten auf Bestätigung</sys:String>
+    <sys:String x:Key="ActionStateEmergencyStop">NOT-HALT</sys:String>
+    <sys:String x:Key="ActionTitleEmergencyStop">Not-Halt betätigt</sys:String>
+    <sys:String x:Key="ActionDetailEmergencyStop">Die Prüfung wurde gestoppt und die Ausgänge abgeschaltet. Störung beheben und Not-Halt-Entriegelung zurücksetzen, bevor Sie fortfahren.</sys:String>
     <sys:String x:Key="BtnNgContinue">Verbleibende Schritte fortsetzen</sys:String>
     <sys:String x:Key="BtnNgEndAsNg">Als NG beenden</sys:String>
     <sys:String x:Key="TipNgContinueDisabled">Nur verfügbar, wenn nach dem NG-Stopp noch Schritte übrig sind; beim letzten Schritt „Als NG beenden“ wählen.</sys:String>
@@ -131,6 +134,9 @@
     <sys:String x:Key="ValRangeOrder">Die Untergrenze darf die Obergrenze nicht überschreiten.</sys:String>
     <sys:String x:Key="MsgHardwareOfflinePrefix">Seriell offline: </sys:String>
     <sys:String x:Key="MsgHardwareOfflineSummary">{0} serielle Geräte nicht verfügbar: {1}. Kabel/Treiber prüfen oder den Prozess schließen, der den Port belegt.</sys:String>
+    <sys:String x:Key="MsgEmergencyStopPressed">Not-Halt betätigt! Prüfung gestoppt und Ausgänge abgeschaltet. Störung beheben und Not-Halt-Entriegelung zurücksetzen.</sys:String>
+    <sys:String x:Key="MsgEmergencyStopReset">Not-Halt zurückgesetzt. Ein neuer Test kann gestartet werden.</sys:String>
+    <sys:String x:Key="MsgEmergencyStopBanner">NOT-HALT BETÄTIGT – Prüfung gestoppt, Ausgänge abgeschaltet. Störung beheben und Not-Halt-Entriegelung zurücksetzen.</sys:String>
 
     <!-- TestEngine steps (Core falls back to the English literals if these keys are absent) -->
     <sys:String x:Key="StepWaitingTest">Warten auf Test ……</sys:String>
@@ -154,6 +160,7 @@
     <sys:String x:Key="ErrStepNotRegistered">Testschritt ist nicht registriert – Test abgebrochen</sys:String>
     <sys:String x:Key="ErrStepNotConfigured">Testschritt ist in diesem Build nicht konfiguriert – Test abgebrochen</sys:String>
     <sys:String x:Key="ErrTestCancelled">Test abgebrochen – Ausgänge zurückgesetzt</sys:String>
+    <sys:String x:Key="ErrEmergencyStop">Not-Halt betätigt – Prüfung gestoppt, Ausgänge zurückgesetzt</sys:String>
     <sys:String x:Key="ErrCylinderSwitch">Zylinderschalter-Fehler – Test fehlgeschlagen</sys:String>
     <sys:String x:Key="ErrPowerOff">Ausschalten – Test fehlgeschlagen</sys:String>
     <sys:String x:Key="ErrSample">Messfehler – Test fehlgeschlagen</sys:String>
@@ -2560,6 +2567,7 @@
     <sys:String x:Key="ErrEnvironmentBlocked">Umgebungsdaten erfüllen die Prüfanforderung nicht - Test abgebrochen</sys:String>
 
     <!-- Einheitlicher Start-Guard: jede Ablehnung nennt den Grund -->
+    <sys:String x:Key="StartBlockedEmergencyStop">Der Not-Halt ist betätigt. Störung beheben und die Not-Halt-Entriegelung zurücksetzen, bevor ein Test gestartet wird.</sys:String>
     <sys:String x:Key="StartBlockedTesting">Ein Test läuft bereits.</sys:String>
     <sys:String x:Key="StartBlockedUnsafeOutputs">Ausgänge konnten nicht sicher abgeschaltet werden. Prüfstand spannungsfrei halten und Wartung informieren.</sys:String>
     <sys:String x:Key="StartBlockedConfiguration">Das aktive Rezept ist ungültig. Die Fertigung ist pausiert.</sys:String>

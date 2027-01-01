@@ -26,6 +26,7 @@ public static class BarcodeMatchRule
 public static class StartBlockCodes
 {
     public const string None = "";
+    public const string EmergencyStop = "StartBlockedEmergencyStop";
     public const string Testing = "StartBlockedTesting";
     public const string UnsafeOutputs = "StartBlockedUnsafeOutputs";
     public const string ConfigurationBlocked = "StartBlockedConfiguration";
@@ -56,6 +57,8 @@ public sealed record TestStartContext
 {
     public required TestPhase Phase { get; init; }
     public bool IsTesting { get; init; }
+    /// <summary>急停输入当前处于有效（按下）状态；此时任何启动入口都必须拒绝。</summary>
+    public bool EmergencyStopActive { get; init; }
     public bool ConfigurationBlocked { get; init; }
     public bool DevicesConnected { get; init; }
     /// <summary>
@@ -105,6 +108,10 @@ public sealed class TestStartGuard : ITestStartGuard
     public StartCheckResult Evaluate(TestStartContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+
+        if (context.EmergencyStopActive)
+            return Deny(StartBlockCodes.EmergencyStop,
+                "The emergency stop is pressed. Clear the fault and reset the emergency stop button before starting a test.");
 
         if (context.IsTesting)
             return Deny(StartBlockCodes.Testing, "A test is already running.");

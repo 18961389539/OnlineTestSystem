@@ -328,6 +328,12 @@ public sealed record TestSnapshot
     /// </summary>
     public bool? OutputsSafe { get; init; }
 
+    /// <summary>
+    /// 急停输入当前是否处于按下（有效）状态。为 true 时禁止启动新测试；
+    /// 输入复位后自动恢复为 false（不自动续测）。
+    /// </summary>
+    public bool IsEmergencyStopActive { get; init; }
+
     /// <summary>当前测试步骤序号（1-based，0 表示未进入步骤）。</summary>
     public int StepIndex { get; init; }
     /// <summary>本次测试启用的总步骤数。</summary>

@@ -233,6 +233,8 @@ public partial class MainViewModel : ObservableObject
     {
         get
         {
+            if (IsEmergencyStopActive)
+                return "Danger";
             if (_configurationBlocked || _isUnsafeState || HasHardwareWarning
                 || CurrentPhase is TestPhase.Failed or TestPhase.WaitingNgConfirm)
                 return "Danger";
@@ -287,7 +289,8 @@ public partial class MainViewModel : ObservableObject
         && CurrentPhase is TestPhase.Idle or TestPhase.WaitingStart
         && !_configurationBlocked
         && !_isUnsafeState
-        && !HasHardwareWarning;
+        && !HasHardwareWarning
+        && !IsEmergencyStopActive;
 
     /// <summary>
     /// 「开始测试」按钮是否可用：引擎尚未进入等待启动（监控未启动）或条码未就绪时禁用，
@@ -308,6 +311,8 @@ public partial class MainViewModel : ObservableObject
     {
         get
         {
+            if (IsEmergencyStopActive)
+                return Loc.T("ActionStateEmergencyStop", "EMERGENCY STOP");
             if (_configurationBlocked || HasHardwareWarning)
                 return Loc.T("ActionStateNotReady", "Not ready");
             if (_isUnsafeState || CurrentPhase == TestPhase.Failed)
@@ -330,6 +335,8 @@ public partial class MainViewModel : ObservableObject
     {
         get
         {
+            if (IsEmergencyStopActive)
+                return Loc.T("ActionTitleEmergencyStop", "Emergency stop pressed");
             if (_configurationBlocked)
                 return Loc.T("ActionTitleBlocked", "Production paused");
             if (_isUnsafeState)
@@ -359,6 +366,9 @@ public partial class MainViewModel : ObservableObject
     {
         get
         {
+            if (IsEmergencyStopActive)
+                return Loc.T("ActionDetailEmergencyStop",
+                    "The test was stopped and outputs were cut. Clear the fault and reset the emergency stop button before continuing.");
             if (CurrentPhase == TestPhase.WaitingNgConfirm)
                 return Loc.T("ActionDetailNgHold",
                     "Power was cut and outputs were reset. Inspect the product, then choose Continue remaining steps or End as NG.");
@@ -595,6 +605,7 @@ public partial class MainViewModel : ObservableObject
         _engine.LogMessage += msg => Log.Warning("{EngineLog}", msg);
         _engine.SnapshotUpdated += OnSnapshotUpdated;
         _engine.LiveUpdated += OnLiveUpdated;
+        _engine.EmergencyStopChanged += OnEmergencyStopChanged;
         _engine.GetCurrentBarcode = () => BarcodeInput;
         _engine.IsUseBarcodeEnabled = () => UseBarcode;
         _engine.AugmentStartContext = ctx => ctx with
