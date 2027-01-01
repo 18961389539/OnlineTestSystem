@@ -17,7 +17,7 @@
                                  GuideBody="{DynamicResource GuideCalibrationBody}"
                                  GuidePageIndex="3">
             <controls:PageHeaderView.Actions>
-                <Button Content="{DynamicResource BtnConfirm}" Width="140" Height="34"
+                <Button Content="{DynamicResource BtnConfirm}" Width="140" Height="38"
                         Style="{StaticResource DialogPrimaryButton}"
                         controls:ToolTipAssistant.Title="{DynamicResource BtnConfirm}"
                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalSaveDetail}"
@@ -56,7 +56,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{DynamicResource LblStandardVoltage}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Column="1" Height="32"
+                        <TextBox Grid.Column="1" Height="36"
                                  controls:ToolTipAssistant.Title="{DynamicResource LblStandardVoltage}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipCalStandardVoltageDetail}"
                                  VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}">
@@ -81,17 +81,17 @@
                             <ColumnDefinition Width="120" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="38" />
-                            <RowDefinition Height="38" />
-                            <RowDefinition Height="38" />
-                            <RowDefinition Height="38" />
-                            <RowDefinition Height="38" />
-                            <RowDefinition Height="38" />
-                            <RowDefinition Height="38" />
+                            <RowDefinition Height="44" />
+                            <RowDefinition Height="44" />
+                            <RowDefinition Height="44" />
+                            <RowDefinition Height="44" />
+                            <RowDefinition Height="44" />
+                            <RowDefinition Height="44" />
+                            <RowDefinition Height="44" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblVacuum}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="0" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                        <TextBox Grid.Row="0" Grid.Column="1" Height="36" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                  controls:ToolTipAssistant.Title="{DynamicResource LblVacuum}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
                             <TextBox.Text>
@@ -105,7 +105,7 @@
                         </TextBox>
 
                         <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenFlow}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="1" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                        <TextBox Grid.Row="1" Grid.Column="1" Height="36" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                  controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenFlow}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
                             <TextBox.Text>
@@ -119,7 +119,7 @@
                         </TextBox>
 
                         <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenPower}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="2" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                        <TextBox Grid.Row="2" Grid.Column="1" Height="36" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                  controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenPower}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
                             <TextBox.Text>
@@ -133,7 +133,7 @@
                         </TextBox>
 
                         <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource LblCoeffFullOpenCurrent}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="3" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                        <TextBox Grid.Row="3" Grid.Column="1" Height="36" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                  controls:ToolTipAssistant.Title="{DynamicResource LblCoeffFullOpenCurrent}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
                             <TextBox.Text>
@@ -147,7 +147,7 @@
                         </TextBox>
 
                         <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource LblInletPower}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="4" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                        <TextBox Grid.Row="4" Grid.Column="1" Height="36" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                  controls:ToolTipAssistant.Title="{DynamicResource LblInletPower}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
                             <TextBox.Text>
@@ -161,7 +161,7 @@
                         </TextBox>
 
                         <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource LblCoeffEfficiency}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="5" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                        <TextBox Grid.Row="5" Grid.Column="1" Height="36" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                  controls:ToolTipAssistant.Title="{DynamicResource LblCoeffEfficiency}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
                             <TextBox.Text>
@@ -175,7 +175,7 @@
                         </TextBox>
 
                         <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource LblCoeffRpm}" Style="{StaticResource FieldLabel}" />
-                        <TextBox Grid.Row="6" Grid.Column="1" Height="30" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
+                        <TextBox Grid.Row="6" Grid.Column="1" Height="36" VerticalContentAlignment="Center" FontFamily="{DynamicResource FontFamily.Numeric}"
                                  controls:ToolTipAssistant.Title="{DynamicResource LblCoeffRpm}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipCalCoefficientDetail}">
                             <TextBox.Text>
@@ -200,7 +200,7 @@
                             BorderBrush="{DynamicResource Brush.Divider}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,6">
-                                <Button DockPanel.Dock="Right" Height="26" Padding="10,0"
+                                <Button DockPanel.Dock="Right" Height="36" Padding="10,0"
                                         Style="{StaticResource DialogButton}"
                                         Content="{DynamicResource BtnRestoreLastCalibration}"
                                         Command="{Binding RestoreLastCalibrationCommand}"

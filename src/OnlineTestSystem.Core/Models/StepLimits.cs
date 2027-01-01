@@ -203,6 +203,30 @@ public sealed class ModelStepLimit
         return TestSteps.ParseItems(JudgedItems).Contains(itemKey, StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>按指标标识取本步骤的下限（界面展示与判定同源，避免各行自己映射字段）。</summary>
+    public double GetLower(string itemKey) => itemKey switch
+    {
+        JudgeItemKeys.Power => PowerLo,
+        JudgeItemKeys.Current => CurLo,
+        JudgeItemKeys.Flow => QLo,
+        JudgeItemKeys.Vacuum => VacLo,
+        JudgeItemKeys.InletPower => P2Lo,
+        JudgeItemKeys.InletEfficiency => EfficLo,
+        _ => 0
+    };
+
+    /// <summary>按指标标识取本步骤的上限。</summary>
+    public double GetUpper(string itemKey) => itemKey switch
+    {
+        JudgeItemKeys.Power => PowerHi,
+        JudgeItemKeys.Current => CurHi,
+        JudgeItemKeys.Flow => QHi,
+        JudgeItemKeys.Vacuum => VacHi,
+        JudgeItemKeys.InletPower => P2Hi,
+        JudgeItemKeys.InletEfficiency => EfficHi,
+        _ => 0
+    };
+
     /// <summary>显式设置的判定项；空串表示仍用默认，「None」表示全部关闭。</summary>
     public IReadOnlyList<string> EffectiveItems
     {

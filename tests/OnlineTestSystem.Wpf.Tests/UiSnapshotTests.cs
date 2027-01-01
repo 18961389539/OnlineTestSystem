@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -40,12 +41,43 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
 
     [Fact]
     public Task CaptureKeyScreens() => Enabled
-        ? ui.RunAsync(CaptureAsync)
+        ? ui.RunAsync(CaptureWithScaleAsync)
         : Task.CompletedTask;
 
-    private static async Task CaptureAsync()
+    /// <summary>
+    /// 可选 <c>OTS_UI_SCALE</c>（如 1.1）按指定界面缩放渲染，<c>OTS_UI_SNAPSHOT_DIR</c> 指定输出目录；
+    /// 用来走查 110% 字号下固定宽度/高度的控件会不会把文案裁掉。
+    /// </summary>
+    private static async Task CaptureWithScaleAsync()
     {
-        string outDir = Path.Combine(Path.GetTempPath(), "ots-ui-snapshot");
+        double scale = 1.0;
+        string? scaleText = Environment.GetEnvironmentVariable("OTS_UI_SCALE");
+        if (!string.IsNullOrWhiteSpace(scaleText)
+            && double.TryParse(scaleText, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double parsed)
+            && parsed > 0)
+        {
+            scale = parsed;
+        }
+
+        string outDir = Environment.GetEnvironmentVariable("OTS_UI_SNAPSHOT_DIR") is { Length: > 0 } customDir
+            ? customDir
+            : Path.Combine(Path.GetTempPath(), "ots-ui-snapshot");
+
+        double originalScale = App.UiScale;
+        App.ApplyUiScale(scale, persist: false);
+        try
+        {
+            await CaptureAsync(outDir);
+        }
+        finally
+        {
+            App.ApplyUiScale(originalScale, persist: false);
+        }
+    }
+
+    private static async Task CaptureAsync(string outDir)
+    {
         Directory.CreateDirectory(outDir);
 
         string dbDir = Path.Combine(Path.GetTempPath(), $"ots_ui_{Guid.NewGuid():N}");
@@ -106,6 +138,14 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             await Application.Current!.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             content.UpdateLayout();
             Render(content, Path.Combine(outDir, "10-testbench-ng-hold.png"));
+
+            // 侧边栏收起：导航列缩到 0 宽，工作区拿回全部横向空间，标题栏切换按钮保留
+            if (window.FindName("SidebarToggleButton") is Button sidebarToggle)
+            {
+                sidebarToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                content.UpdateLayout();
+                Render(content, Path.Combine(outDir, "15-testbench-sidebar-collapsed.png"));
+            }
 
             // 换型按钮与页面说明按钮：小尺寸按钮最容易出现"文案被裁成空框"
             window.Close();

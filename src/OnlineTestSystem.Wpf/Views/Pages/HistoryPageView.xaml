@@ -104,7 +104,7 @@
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Text="{DynamicResource LblQueryField}" Style="{StaticResource FieldLabel}" Margin="0,0,10,0" />
-                    <ComboBox Grid.Column="1" Height="34" VerticalContentAlignment="Center"
+                    <ComboBox Grid.Column="1" Height="38" VerticalContentAlignment="Center"
                               controls:ToolTipAssistant.Title="{DynamicResource LblQueryField}"
                               controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryFieldDetail}"
                               SelectedIndex="{Binding QueryFieldIndex}">
@@ -121,7 +121,7 @@
                                  Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}"
                                  controls:ToolTipAssistant.Title="{DynamicResource LblKeyword}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryKeywordDetail}"
-                                 Height="34" VerticalContentAlignment="Center" Padding="32,0,10,0">
+                                 Height="38" VerticalContentAlignment="Center" Padding="32,0,10,0">
                         </TextBox>
                         <Path Data="{DynamicResource Icon.Search}" Fill="{DynamicResource Brush.TextDisabled}"
                               Width="14" Height="14" Stretch="Uniform"
@@ -141,7 +141,7 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <Button HorizontalAlignment="Right" Width="26" Height="26" Margin="0,0,4,0"
+                        <Button HorizontalAlignment="Right" Width="32" Height="32" Margin="0,0,4,0"
                                 Background="Transparent" BorderThickness="0" Cursor="Hand"
                                 Command="{Binding ClearKeywordCommand}"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnClear}"
@@ -162,7 +162,7 @@
                     </Grid>
 
                     <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="12,0,8,0">
-                        <Button Height="34" Padding="12,0" Margin="0,0,8,0"
+                        <Button Height="38" Padding="12,0" Margin="0,0,8,0"
                                 Style="{StaticResource DialogButton}"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnRefresh}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryRefresh}"
@@ -173,7 +173,7 @@
                                 <TextBlock Text="{DynamicResource BtnRefresh}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Height="34" Padding="14,0"
+                        <Button Height="38" Padding="14,0"
                                 Style="{StaticResource DialogButton}"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnResetConditions}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryReset}"
@@ -185,15 +185,27 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
-                    <Button Grid.Column="5" Height="34" Padding="16,0"
+                    <Button Grid.Column="5" Height="38" Padding="16,0"
                             Style="{StaticResource DialogPrimaryButton}"
                             controls:ToolTipAssistant.Title="{DynamicResource BtnQuery}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipCommonQueryDetail}"
                             Command="{Binding QueryCommand}"
                             IsEnabled="{Binding QueryCommand.IsRunning, Converter={StaticResource InverseBoolConverter}}">
                         <StackPanel Orientation="Horizontal">
+                            <!-- 主色按钮图标随禁用态一起变灰：查询进行中按钮禁用时白图标会消失在灰底上 -->
                             <Path Data="{DynamicResource Icon.Search}" Width="14" Height="14" Stretch="Uniform"
-                                  Fill="White" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                  Margin="0,0,6,0" VerticalAlignment="Center">
+                                <Path.Style>
+                                    <Style TargetType="Path">
+                                        <Setter Property="Fill" Value="White" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=Button}}" Value="False">
+                                                <Setter Property="Fill" Value="{DynamicResource Brush.TextDisabled}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
                             <TextBlock Text="{DynamicResource BtnQuery}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
@@ -232,7 +244,7 @@
                             Command="{Binding QuickThisMonthCommand}" />
                     <Border Width="1" Height="18" Background="{DynamicResource Brush.Divider}" Margin="14,0,14,0" />
                     <TextBlock Text="{DynamicResource LblStandardFilter}" Style="{StaticResource FieldLabel}" Margin="0,0,6,0" />
-                    <ComboBox Width="118" Height="30" VerticalContentAlignment="Center"
+                    <ComboBox Width="118" Height="36" VerticalContentAlignment="Center"
                               SelectedIndex="{Binding StandardFilterIndex}"
                               controls:ToolTipAssistant.Title="{DynamicResource LblStandardFilter}"
                               controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryStandardFilterDetail}">
@@ -259,7 +271,7 @@
                                        FontSize="{DynamicResource FontSize.Caption}"
                                        Foreground="{DynamicResource Brush.InfoDeep}" VerticalAlignment="Center" />
                         </StackPanel>
-                        <Button Grid.Column="1" Height="26" Padding="9,0" Margin="10,0,0,0"
+                        <Button Grid.Column="1" Height="34" Padding="9,0" Margin="10,0,0,0"
                                 Style="{StaticResource DialogButton}"
                                 Content="{DynamicResource BtnClearQualityDrilldown}"
                                 Command="{Binding ClearQualityDrilldownCommand}" />
@@ -318,7 +330,7 @@
                         <TextBox Text="{Binding RecordFilter, UpdateSourceTrigger=PropertyChanged, Delay=180}"
                                  controls:ToolTipAssistant.Title="{DynamicResource TipHistoryRecordFilterTitle}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryRecordFilterDetail}"
-                                 Height="32" VerticalContentAlignment="Center" Padding="30,0,10,0"
+                                 Height="38" VerticalContentAlignment="Center" Padding="30,0,10,0"
                                  IsEnabled="{Binding QueryCommand.IsRunning, Converter={StaticResource InverseBoolConverter}}" />
                         <Path Data="{DynamicResource Icon.Search}" Fill="{DynamicResource Brush.TextDisabled}"
                               Width="14" Height="14" Stretch="Uniform"
@@ -338,7 +350,7 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <Button HorizontalAlignment="Right" Width="26" Height="26" Margin="0,0,3,0"
+                        <Button HorizontalAlignment="Right" Width="32" Height="32" Margin="0,0,3,0"
                                 Background="Transparent" BorderThickness="0" Cursor="Hand"
                                 Command="{Binding ClearRecordFilterCommand}"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnClear}"
@@ -392,11 +404,11 @@
                     <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
                         <TextBlock Text="{DynamicResource LblHistoryPageSize}" Style="{StaticResource FieldLabel}"
                                    Margin="0,0,6,0" VerticalAlignment="Center" />
-                        <ComboBox Width="64" Height="30" VerticalContentAlignment="Center" Margin="0,0,10,0"
+                        <ComboBox Width="64" Height="36" VerticalContentAlignment="Center" Margin="0,0,10,0"
                                   ItemsSource="{Binding PageSizeOptions}" SelectedItem="{Binding PageSize}"
                                   controls:ToolTipAssistant.Title="{DynamicResource LblHistoryPageSize}"
                                   controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryPageSize}" />
-                        <Button Content="{DynamicResource BtnLoadMore}" Height="30" Padding="10,0" Margin="0,0,8,0"
+                        <Button Content="{DynamicResource BtnLoadMore}" Height="36" Padding="10,0" Margin="0,0,8,0"
                                 Style="{StaticResource DialogButton}"
                                 Command="{Binding LoadMoreCommand}" IsEnabled="{Binding CanLoadMore}"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnLoadMore}"
@@ -408,7 +420,7 @@
                                       controls:ToolTipAssistant.Title="{DynamicResource ChipNgOnly}"
                                       controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryNgOnly}"
                                       VerticalAlignment="Center" />
-                        <Button Height="30" Padding="10,0" Margin="8,0,0,0" Style="{StaticResource DialogButton}"
+                        <Button Height="36" Padding="10,0" Margin="8,0,0,0" Style="{StaticResource DialogButton}"
                                 Command="{Binding OpenDetailCommand}" IsEnabled="{Binding HasSelectedRecord}"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnViewDetail}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipViewDetail}">
@@ -447,7 +459,7 @@
                         </WrapPanel>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                            <Button Height="38" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                     Click="OnReportCenterClick"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnReportCenter}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipReportCenter}">
@@ -457,7 +469,7 @@
                                     <TextBlock Text="{DynamicResource BtnReportCenter}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                            <Button Height="38" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                     Click="OnPrintReportClick" IsEnabled="{Binding HasSelectedRecord}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnPrintReport}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipPrintReport}">
@@ -467,7 +479,7 @@
                                     <TextBlock Text="{DynamicResource BtnPrintReport}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                            <Button Height="38" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                     Click="OnPrintLabelClick" IsEnabled="{Binding HasSelectedRecord}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnPrintLabel}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipPrintLabel}">
@@ -477,7 +489,7 @@
                                     <TextBlock Text="{DynamicResource BtnPrintLabel}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                            <Button Height="38" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                     Click="OnExportClick" IsEnabled="{Binding CanExportNow}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnExport}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryExportDetail}">
@@ -487,7 +499,7 @@
                                     <TextBlock Text="{DynamicResource BtnExport}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <Button Height="32" Padding="12,0" Margin="0,0,8,0"
+                            <Button Height="38" Padding="12,0" Margin="0,0,8,0"
                                     Command="{Binding CancelExportCommand}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnCancelExport}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipBtnCancelExport}">
@@ -507,7 +519,7 @@
                                     <TextBlock Text="{DynamicResource BtnCancelExport}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <Button Height="32" Padding="12,0" Style="{StaticResource DialogButton}"
+                            <Button Height="38" Padding="12,0" Style="{StaticResource DialogButton}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnOpenExportFolder}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryOpenFolderDetail}"
                                     Click="OnOpenExportFolderClick">
@@ -545,9 +557,10 @@
                               GridLinesVisibility="Horizontal"
                               HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
                               FrozenColumnCount="4" HorizontalScrollBarVisibility="Auto"
-                              ColumnHeaderHeight="36" RowHeight="32">
+                              ColumnHeaderHeight="40" RowHeight="40">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColRecID]}" Binding="{Binding RecId}" Width="145"
+                            <!-- 18 位记录编号在等宽字体下比 145 宽：留出余量，避免编号紧贴甚至溢出到条码列 -->
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColRecID]}" Binding="{Binding RecId}" Width="175"
                                                 ElementStyle="{StaticResource CellIdentifier}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColSN]}" Binding="{Binding Sn}" Width="125"
                                                 ElementStyle="{StaticResource CellIdentifier}" />
@@ -676,7 +689,8 @@
                                                FontSize="{DynamicResource FontSize.Body}"
                                                Foreground="{DynamicResource Brush.TextPrimary}"
                                                VerticalAlignment="Center" />
-                                    <Button HorizontalAlignment="Right" Width="28" Height="28"
+                                    <!-- 触摸屏：关闭按钮放大到 36×36 -->
+                                    <Button HorizontalAlignment="Right" Width="36" Height="36"
                                             Background="Transparent" BorderThickness="0"
                                             controls:ToolTipAssistant.Title="{DynamicResource HdClose}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryCloseDetail}"

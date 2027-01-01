@@ -43,6 +43,16 @@ public sealed class VacuumTestStep : ITestStep
         double vacPower = Math.Round(avgElec.Power, 2);
         double vacCurrent = Math.Round(avgElec.Current, 2);
 
+        context.Measurements.AddRange(new[]
+        {
+            new StepMeasurement(StepId, JudgeItemKeys.Vacuum, hVal),
+            new StepMeasurement(StepId, JudgeItemKeys.Power, vacPower),
+            new StepMeasurement(StepId, JudgeItemKeys.Current, vacCurrent),
+            new StepMeasurement(StepId, JudgeItemKeys.Flow, vacQ),
+            new StepMeasurement(StepId, JudgeItemKeys.InletPower, vacP2),
+            new StepMeasurement(StepId, JudgeItemKeys.InletEfficiency, vacEta)
+        });
+
         var limits = model.GetStepLimit(StepId);
         var hStatus = context.JudgeIf(limits, JudgeItemKeys.Vacuum, hVal, limits.VacLo, limits.VacHi);
         context.JudgeIf(limits, JudgeItemKeys.Power, vacPower, limits.PowerLo, limits.PowerHi);
@@ -67,7 +77,8 @@ public sealed class VacuumTestStep : ITestStep
             StepProgress = 1,
             StepRemainingSeconds = 0,
             MaxVacuum = MeasuredField.FromValue(hVal, hStatus),
-            StepJudgements = context.Judgements.ToArray()
+            StepJudgements = context.Judgements.ToArray(),
+            StepMeasurements = context.Measurements.ToArray()
         });
         return StepResult.Ok();
     }

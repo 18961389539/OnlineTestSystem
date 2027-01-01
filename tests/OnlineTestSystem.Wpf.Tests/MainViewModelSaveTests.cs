@@ -389,7 +389,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
 
                 Assert.Equal(Visibility.Collapsed, barcodeSection.Visibility);
                 Assert.Contains(
-                    Loc.T("ActionTitleStart", "Start the test (F9)"),
+                    Loc.T("ActionTitleStart", "Click \"Start test\" to begin"),
                     vm.OperatorActionTitle);
         });
 
@@ -794,11 +794,11 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
         });
 
     [Theory]
-    [InlineData("zh-CN", 1070, "L/s")]
-    [InlineData("en-US", 1070, "m3/min")]
-    [InlineData("zh-CN", 1904, "m3/min")]
-    [InlineData("en-US", 1904, "L/s")]
-    public Task Measurements_DoNotOverlapOrClipOnNarrowAndWideScreens(string language, double width, string flowUnit)
+    [InlineData("zh-CN", 1070, FlowUnit.LiterPerSecond)]
+    [InlineData("en-US", 1070, FlowUnit.CubicMeterPerMinute)]
+    [InlineData("zh-CN", 1904, FlowUnit.CubicMeterPerMinute)]
+    [InlineData("en-US", 1904, FlowUnit.LiterPerSecond)]
+    public Task Measurements_DoNotOverlapOrClipOnNarrowAndWideScreens(string language, double width, FlowUnit flowUnit)
         => ui.RunAsync(async () =>
         {
             var dictionaries = Application.Current.Resources.MergedDictionaries;
@@ -812,16 +812,35 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
                 await using var hw = new HardwareManager();
                 var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
-                var vm = new MainViewModel(new OnlineTestRepository(factory), hw, engine)
+                var model = new VacuumModelSetting
                 {
-                    FlowUnitText = flowUnit,
-                    OpenFlow = MeasuredField.FromValue(23.45, JudgementStatus.Ok),
-                    OpenPower = MeasuredField.FromValue(690, JudgementStatus.Ng),
-                    OpenCurrent = MeasuredField.FromValue(3.45, JudgementStatus.Ok),
-                    InletPower = MeasuredField.FromValue(615, JudgementStatus.Ok),
-                    InletEfficiency = MeasuredField.FromValue(45.67, JudgementStatus.Ok),
-                    MaxVacuum = MeasuredField.Empty
+                    ModelName = "UI-ROWS",
+                    EnableOpenTest = true,
+                    EnableEta1Test = false,
+                    EnableEta2Test = false,
+                    EnableEta3Test = false,
+                    EnableVacTest = false,
+                    FlowUnit = flowUnit
                 };
+                model.EnsureStepLimits();
+                var openLimit = model.GetStepLimit(TestSteps.Open);
+                openLimit.JudgedItems = TestSteps.FormatItems(TestSteps.ItemOrder);
+
+                var vm = new MainViewModel(new OnlineTestRepository(factory), hw, engine);
+                vm.LoadModelForDisplay(model);
+                // 六项全部参与判定 + 六项逐项结果，覆盖每一行的数值/单位排版。
+                vm.OnSnapshotUpdated(new TestSnapshot
+                {
+                    StepJudgements =
+                    [
+                        new(TestSteps.Open, JudgeItemKeys.Power, 690, openLimit.PowerLo, openLimit.PowerHi, JudgementStatus.Ng),
+                        new(TestSteps.Open, JudgeItemKeys.Current, 3.45, openLimit.CurLo, openLimit.CurHi, JudgementStatus.Ok),
+                        new(TestSteps.Open, JudgeItemKeys.Flow, 23.45, openLimit.QLo, openLimit.QHi, JudgementStatus.Ok),
+                        new(TestSteps.Open, JudgeItemKeys.Vacuum, 12.3, openLimit.VacLo, openLimit.VacHi, JudgementStatus.Ok),
+                        new(TestSteps.Open, JudgeItemKeys.InletPower, 615, openLimit.P2Lo, openLimit.P2Hi, JudgementStatus.Ok),
+                        new(TestSteps.Open, JudgeItemKeys.InletEfficiency, 45.67, openLimit.EfficLo, openLimit.EfficHi, JudgementStatus.Ok)
+                    ]
+                });
                 using var services = new ServiceCollection().BuildServiceProvider();
                 var window = new MainWindow(vm, services);
                 var content = (FrameworkElement)window.Content;
@@ -858,11 +877,13 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                         $"{row.Label}: unit is outside the initial viewport");
                 }
 
-                var flowText = Assert.Single(Descendants<TextBlock>(rows[0])
+                // 规范顺序：Power → Current → Flow → Vacuum → InletPower → InletEfficiency
+                var flowRow = rows.Single(r => (r.DataContext as MeasurementItemViewModel)?.ItemKey == JudgeItemKeys.Flow);
+                var flowText = Assert.Single(Descendants<TextBlock>(flowRow)
                     .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "Value.DisplayValue"));
                 Assert.Equal("23.45", flowText.Text);
                 var flowCell = (FrameworkElement)VisualTreeHelper.GetParent(flowText);
-                Assert.Equal(flowUnit, Descendants<TextBlock>(flowCell).Last().Text);
+                Assert.Equal(FlowUnitConverter.Label(flowUnit), Descendants<TextBlock>(flowCell).Last().Text);
             }
             finally
             {
@@ -876,12 +897,28 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
         {
             var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().Options);
             await using var hw = new HardwareManager();
-            var vm = new MainViewModel(new OnlineTestRepository(factory), hw,
-                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource))
+            var model = new VacuumModelSetting
             {
-                FlowUnitText = "m3/min",
-                OpenFlow = MeasuredField.FromValue(23.45, JudgementStatus.Ok)
+                ModelName = "UI-LONG-VALUE",
+                EnableOpenTest = true,
+                EnableEta1Test = false,
+                EnableEta2Test = false,
+                EnableEta3Test = false,
+                EnableVacTest = false,
+                FlowUnit = FlowUnit.CubicMeterPerMinute
             };
+            model.EnsureStepLimits();
+            model.GetStepLimit(TestSteps.Open).JudgedItems = JudgeItemKeys.Flow;
+            var vm = new MainViewModel(new OnlineTestRepository(factory), hw,
+                new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource));
+            vm.LoadModelForDisplay(model);
+            vm.OnSnapshotUpdated(new TestSnapshot
+            {
+                StepJudgements =
+                [
+                    new(TestSteps.Open, JudgeItemKeys.Flow, 23.45, 0, 100, JudgementStatus.Ok)
+                ]
+            });
             using var services = new ServiceCollection().BuildServiceProvider();
             var window = new MainWindow(vm, services);
             var content = (FrameworkElement)window.Content;
@@ -898,12 +935,19 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 content.UpdateLayout();
                 await FlushUiAsync();
             }
-            var flowRow = Descendants<MeasurementRow>(content).First();
+            var flowRow = Descendants<MeasurementRow>(content)
+                .Single(r => (r.DataContext as MeasurementItemViewModel)?.ItemKey == JudgeItemKeys.Flow);
             var value = Assert.Single(Descendants<TextBlock>(flowRow)
                 .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "Value.DisplayValue"));
             var cell = (FrameworkElement)VisualTreeHelper.GetParent(value);
             double initialCellWidth = cell.ActualWidth;
-            vm.OpenFlow = MeasuredField.FromValue(1234567890123456, JudgementStatus.Ng);
+            vm.OnSnapshotUpdated(new TestSnapshot
+            {
+                StepJudgements =
+                [
+                    new(TestSteps.Open, JudgeItemKeys.Flow, 1234567890123456, 0, 100, JudgementStatus.Ng)
+                ]
+            });
             for (int i = 0; i < 3; i++)
             {
                 content.UpdateLayout();

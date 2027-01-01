@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Wpf.Services;
 
 namespace OnlineTestSystem.Wpf.Controls;
 
@@ -9,7 +10,7 @@ namespace OnlineTestSystem.Wpf.Controls;
 /// 测量项行：左侧名称、中间实测值与判定 + 公差标尺、右侧上下限。
 /// 通过依赖属性绑定，主界面六行测量项共享同一套布局与判定配色。
 /// </summary>
-public partial class MeasurementRow : UserControl
+public partial class MeasurementRow : UserControl, IThemeAware
 {
     public static readonly DependencyProperty LabelProperty = DependencyProperty.Register(
         nameof(Label), typeof(string), typeof(MeasurementRow), new PropertyMetadata(string.Empty));
@@ -74,6 +75,8 @@ public partial class MeasurementRow : UserControl
     }
 
     private void OnGaugeSizeChanged(object sender, SizeChangedEventArgs e) => UpdateGauge();
+
+    public void OnThemeChanged() => UpdateGauge();
 
     internal void UpdateGauge()
     {

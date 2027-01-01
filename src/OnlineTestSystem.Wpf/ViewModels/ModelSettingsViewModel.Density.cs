@@ -17,9 +17,10 @@ public partial class ModelSettingsViewModel
         OnPropertyChanged(nameof(RangeInputHeight));
     }
 
-    public double StepRowHeight => IsComfortableDensity ? 62 : 54;
+    // 舒适档面向无鼠标键盘的工控触摸屏：两行限值输入各 30 高 + 2px 间距仍能放进 70 行高
+    public double StepRowHeight => IsComfortableDensity ? 70 : 54;
 
-    public double TableInputHeight => IsComfortableDensity ? 28 : 26;
+    public double TableInputHeight => IsComfortableDensity ? 34 : 26;
 
-    public double RangeInputHeight => IsComfortableDensity ? 26 : 24;
+    public double RangeInputHeight => IsComfortableDensity ? 30 : 24;
 }

@@ -13,8 +13,12 @@ using Serilog;
 
 namespace OnlineTestSystem.Wpf.ViewModels;
 
-public partial class SystemSettingsViewModel : ObservableObject
+public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
 {
+    private enum StatusTone { Idle, Ok, Warn, Error }
+
+    private StatusTone _statusNoticeTone = StatusTone.Idle;
+    private StatusTone _autoDetectTone = StatusTone.Idle;
     private readonly OnlineTestRepository _repo;
     private readonly HardwareManager? _hardware;
     private readonly SerialDeviceDetector _detector;
@@ -244,8 +248,7 @@ public partial class SystemSettingsViewModel : ObservableObject
             var detected = _hardware?.LastAutoDetectSummary;
             if (!string.IsNullOrWhiteSpace(detected))
             {
-                AutoDetectSummary = Loc.F("MsgRuntimeAutoDetected", "Effective auto-detected parameters: {0}", detected);
-                AutoDetectSummaryBrush = OkBrush;
+                SetAutoDetectSummary(Loc.F("MsgRuntimeAutoDetected", "Effective auto-detected parameters: {0}", detected), StatusTone.Ok);
             }
             IsDirty = false;
             OnPropertyChanged(nameof(IsDirty));
@@ -432,6 +435,29 @@ public partial class SystemSettingsViewModel : ObservableObject
     private static Brush ErrorBrush => ThemeBrush.Get("Brush.Fail", 0xFFD55E00);
     private static Brush IdleBrush => ThemeBrush.Get("Brush.TextDisabled", 0xFF6B7280);
 
+    private static Brush ToneBrush(StatusTone tone) => tone switch
+    {
+        StatusTone.Ok => OkBrush,
+        StatusTone.Warn => WarnBrush,
+        StatusTone.Error => ErrorBrush,
+        _ => IdleBrush
+    };
+
+    private void SetAutoDetectSummary(string text, StatusTone tone)
+    {
+        AutoDetectSummary = text;
+        _autoDetectTone = tone;
+        AutoDetectSummaryBrush = ToneBrush(tone);
+    }
+
+    /// <summary>换肤后重新取色：状态画刷已缓存在 VM 里，DataContext 由主题刷新统一通知。</summary>
+    public void OnThemeChanged()
+    {
+        RefreshPortDiagnostics();
+        StatusNoticeBrush = ToneBrush(_statusNoticeTone);
+        AutoDetectSummaryBrush = ToneBrush(_autoDetectTone);
+    }
+
     private sealed record PortCheck(string Device, string Port, string State, string? Detail);
 
     private static bool IsValidPortName(string port) =>
@@ -586,15 +612,13 @@ public partial class SystemSettingsViewModel : ObservableObject
     {
         if (UseMockHardware)
         {
-            AutoDetectSummary = Loc.T("MsgAutoDetectMock", "Auto detection is not needed in mock mode.");
-            AutoDetectSummaryBrush = IdleBrush;
+            SetAutoDetectSummary(Loc.T("MsgAutoDetectMock", "Auto detection is not needed in mock mode."), StatusTone.Idle);
             return;
         }
 
         if (IsAutoDetecting) return;
         IsAutoDetecting = true;
-        AutoDetectSummary = Loc.T("MsgAutoDetectRunning", "Probing serial ports (read-only)...");
-        AutoDetectSummaryBrush = IdleBrush;
+        SetAutoDetectSummary(Loc.T("MsgAutoDetectRunning", "Probing serial ports (read-only)..."), StatusTone.Idle);
 
         try
         {
@@ -639,21 +663,18 @@ public partial class SystemSettingsViewModel : ObservableObject
 
             if (hits.Count == 0)
             {
-                AutoDetectSummary = Loc.T("MsgAutoDetectNone", "No device responded. Check wiring and port drivers.");
-                AutoDetectSummaryBrush = WarnBrush;
+                SetAutoDetectSummary(Loc.T("MsgAutoDetectNone", "No device responded. Check wiring and port drivers."), StatusTone.Warn);
                 SetStatusNotice(AutoDetectSummary, isError: true);
                 return;
             }
 
             var details = string.Join(" | ", hits.Select(h => h.Describe()));
-            AutoDetectSummary = Loc.F("MsgAutoDetectDone", "Detected {0} device(s): {1}", hits.Count, details);
-            AutoDetectSummaryBrush = OkBrush;
+            SetAutoDetectSummary(Loc.F("MsgAutoDetectDone", "Detected {0} device(s): {1}", hits.Count, details), StatusTone.Ok);
             SetStatusNotice(AutoDetectSummary);
         }
         catch (Exception ex)
         {
-            AutoDetectSummary = Loc.F("MsgAutoDetectFailed", "Auto detection failed: {0}", ex.Message);
-            AutoDetectSummaryBrush = ErrorBrush;
+            SetAutoDetectSummary(Loc.F("MsgAutoDetectFailed", "Auto detection failed: {0}", ex.Message), StatusTone.Error);
             SetStatusNotice(AutoDetectSummary, isError: true);
         }
         finally
@@ -795,6 +816,7 @@ public partial class SystemSettingsViewModel : ObservableObject
     private void SetStatusNotice(string message, bool isError = false)
     {
         StatusNotice = message;
-        StatusNoticeBrush = isError ? ErrorBrush : OkBrush;
+        _statusNoticeTone = isError ? StatusTone.Error : StatusTone.Ok;
+        StatusNoticeBrush = ToneBrush(_statusNoticeTone);
     }
 }

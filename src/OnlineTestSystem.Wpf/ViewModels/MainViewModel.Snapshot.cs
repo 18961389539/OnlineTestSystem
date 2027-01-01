@@ -176,6 +176,7 @@ public partial class MainViewModel
 
     private void ApplySnapshot(TestSnapshot snap)
     {
+        _lastAppliedSnapshot = snap;
         // 必须早于 CurrentPhase 赋值：其变更通知会重算 CanContinueAfterNgHold。
         _canContinueAfterNgHold = snap.CanContinueAfterNgHold;
         CurrentPhase = snap.Phase;
@@ -194,7 +195,14 @@ public partial class MainViewModel
             || snap.OpenCurrent.Status != JudgementStatus.NotTested
             || snap.InletPower.Status != JudgementStatus.NotTested
             || snap.InletEfficiency.Status != JudgementStatus.NotTested
-            || snap.MaxVacuum.Status != JudgementStatus.NotTested;
+            || snap.MaxVacuum.Status != JudgementStatus.NotTested
+            // 配方只判效率档功率/电流等「无汇总字段」的指标，或处于仅测量模式时，
+            // 测量区已经有数值，右栏不应再当作空闲态显示上次测试摘要。
+            || snap.StepJudgements.Count > 0
+            || snap.StepMeasurements.Count > 0;
+
+        // 中栏按「步骤 × 指标」展示：只从逐项结果列表回填，不再依赖上面六个汇总字段。
+        ApplyMeasurementValues(snap);
 
         OverallDisplay = snap.OverallDisplay;
         CurrentTestVerdict = snap.TestVerdict;
@@ -411,6 +419,9 @@ public partial class MainViewModel
         _engine.RefreshLocalizedWaitingMessage();
         _lastWorkflowKey = null;
         RefreshWorkflowSteps(StepIndex, _engine.CurrentSnapshot.Phase, OverallStatus);
+        // 测量行的步骤分组标题与指标名来自界面资源：语言切换后整组重建并回填当前数值。
+        RebuildMeasurementRows();
+        ApplyMeasurementValues(_lastAppliedSnapshot);
         OnPropertyChanged(nameof(OverallDisplay));
         OnPropertyChanged(nameof(OverallVerdictText));
         RefreshReleaseLocalization();
@@ -457,6 +468,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(ShowBarcodeSection));
         OnPropertyChanged(nameof(ShowResultPersistenceStatus));
         OnPropertyChanged(nameof(ShowIdleWorkflowGuidance));
+        OnPropertyChanged(nameof(ShowStartTestButton));
+        OnPropertyChanged(nameof(CanStartTest));
         OnPropertyChanged(nameof(OperatorActionTone));
         OnPropertyChanged(nameof(OperatorActionStateText));
         OnPropertyChanged(nameof(OperatorActionTitle));

@@ -252,7 +252,7 @@
                         <TextBox x:Name="ModelFilterBox" Text="{Binding ModelFilter, UpdateSourceTrigger=PropertyChanged}"
                                  controls:ToolTipAssistant.Title="{DynamicResource LblSearch}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelFilterDetail}"
-                                 Height="30" VerticalContentAlignment="Center" Padding="10,0,28,0" />
+                                 Height="36" VerticalContentAlignment="Center" Padding="10,0,28,0" />
                         <TextBlock Text="{DynamicResource LblSearchPlaceholder}" IsHitTestVisible="False"
                                    Margin="11,0,0,0" VerticalAlignment="Center"
                                    FontSize="{DynamicResource FontSize.Caption}"
@@ -292,14 +292,14 @@
                         <ComboBox Grid.Column="0" ItemsSource="{Binding RecipeSortOptions}"
                                   DisplayMemberPath="Label" SelectedValuePath="Mode"
                                   SelectedValue="{Binding RecipeSortMode}"
-                                  Height="26" VerticalContentAlignment="Center"
+                                  Height="32" VerticalContentAlignment="Center"
                                   FontSize="{DynamicResource FontSize.Caption}"
                                   controls:ToolTipAssistant.Title="{DynamicResource LblSortRecipes}"
                                   controls:ToolTipAssistant.Detail="{DynamicResource TipSortRecipes}" />
                         <ComboBox Grid.Column="2" ItemsSource="{Binding RecipeFilterOptions}"
                                   DisplayMemberPath="Label" SelectedValuePath="Mode"
                                   SelectedValue="{Binding RecipeListFilter}"
-                                  Height="26" VerticalContentAlignment="Center"
+                                  Height="32" VerticalContentAlignment="Center"
                                   FontSize="{DynamicResource FontSize.Caption}"
                                   controls:ToolTipAssistant.Title="{DynamicResource LblRecipeFilter}"
                                   controls:ToolTipAssistant.Detail="{DynamicResource TipRecipeFilter}" />
@@ -583,7 +583,7 @@
                         <StackPanel>
                             <DockPanel Margin="0,0,0,8">
                                 <Button DockPanel.Dock="Right" Content="{Binding BasicAdvancedToggleText}"
-                                        Style="{StaticResource HeaderPillButton}" Height="26" Padding="10,0"
+                                        Style="{StaticResource HeaderPillButton}" Height="32" Padding="10,0"
                                         Margin="0,0,8,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                         Command="{Binding ToggleBasicAdvancedCommand}" />
                                 <Border DockPanel.Dock="Right" Style="{StaticResource HeaderBadge}" Margin="0,0,8,0">
@@ -673,14 +673,14 @@
                                         </Border>
                                         <TextBlock Text="{DynamicResource LblModelColon}" Style="{StaticResource FormRowLabel}" />
                                     </DockPanel>
-                                    <TextBox x:Name="ModelNameBox" Height="30" VerticalContentAlignment="Center"
+                                    <TextBox x:Name="ModelNameBox" Height="36" VerticalContentAlignment="Center"
                                              Text="{Binding ModelName, UpdateSourceTrigger=PropertyChanged}"
                                              controls:ToolTipAssistant.Title="{DynamicResource LblModelColon}"
                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelNameDetail}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Margin="0,0,14,0">
                                     <TextBlock Text="{DynamicResource LblLineNumColon}" Style="{StaticResource FormRowLabel}" />
-                                    <TextBox Height="30" VerticalContentAlignment="Center"
+                                    <TextBox Height="36" VerticalContentAlignment="Center"
                                              controls:ToolTipAssistant.Title="{DynamicResource LblLineNumColon}"
                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelLineDetail}">
                                         <TextBox.Text>
@@ -699,7 +699,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblRatedVoltage}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelRatedVoltageDetail}">
@@ -722,14 +722,14 @@
                                     <ComboBox ItemsSource="{Binding CalibrationOptions}"
                                               SelectedValuePath="Key" DisplayMemberPath="Label"
                                               SelectedValue="{Binding CalibrationProfileKey}"
-                                              Height="30" VerticalContentAlignment="Center"
+                                              Height="36" VerticalContentAlignment="Center"
                                               controls:ToolTipAssistant.Title="{DynamicResource LblCalibrationProfile}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipModelCalibrationDetail}" />
                                 </StackPanel>
                                 <!-- 供电类型（随配方）：测试开始时按此选通交流/直流供电输出，两路软件互锁 -->
                                 <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,10,14,0">
                                     <TextBlock Text="{DynamicResource LblPowerSupplyType}" Style="{StaticResource FormRowLabel}" />
-                                    <ComboBox Height="30" VerticalContentAlignment="Center"
+                                    <ComboBox Height="36" VerticalContentAlignment="Center"
                                               SelectedIndex="{Binding PowerSupplyTypeIndex}"
                                               controls:ToolTipAssistant.Title="{DynamicResource LblPowerSupplyType}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipModelPowerSupplyTypeDetail}">
@@ -743,7 +743,7 @@
                                 <!-- 适用标准 / 额定频率 / 供电方式（v3.5 欧标·国标·美标） -->
                                 <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,10,14,0">
                                     <TextBlock Text="{DynamicResource LblStandard}" Style="{StaticResource FormRowLabel}" />
-                                    <ComboBox Height="30" VerticalContentAlignment="Center"
+                                    <ComboBox Height="36" VerticalContentAlignment="Center"
                                               SelectedIndex="{Binding StandardIndex}"
                                               controls:ToolTipAssistant.Title="{DynamicResource LblStandard}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipModelStandardDetail}">
@@ -756,7 +756,7 @@
                                 <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,10,14,0"
                                             Visibility="{Binding IsAcSupply, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblRatedFrequency}" Style="{StaticResource FormRowLabel}" />
-                                    <ComboBox Height="30" VerticalContentAlignment="Center"
+                                    <ComboBox Height="36" VerticalContentAlignment="Center"
                                               ItemsSource="{Binding FrequencyOptions}"
                                               SelectedItem="{Binding RatedFrequencyHz, UpdateSourceTrigger=PropertyChanged}"
                                               ItemStringFormat="{}{0:0} Hz"
@@ -769,7 +769,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblVoltageTolerance}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelVoltageToleranceDetail}">
@@ -799,7 +799,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblDeclaredInputPower}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelDeclaredDetail}">
@@ -823,7 +823,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblDeclaredSuctionPower}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelDeclaredDetail}">
@@ -847,7 +847,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblDeclaredEfficiency}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelDeclaredDetail}">
@@ -871,7 +871,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblDeclaredTolerance}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelDeclaredToleranceDetail}">
@@ -908,7 +908,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblVoltageRangeMin}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelVoltageRangeDetail}">
@@ -932,7 +932,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblVoltageRangeMax}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelVoltageRangeDetail}">
@@ -965,7 +965,7 @@
                                 <!-- 环境数据要求（v3.7）：范围随配方保存，按测试方法/客户标准配置 -->
                                 <StackPanel Grid.Row="9" Grid.Column="0" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblEnvRequirement}" Style="{StaticResource FormRowLabel}" />
-                                    <ComboBox Height="30" VerticalContentAlignment="Center"
+                                    <ComboBox Height="36" VerticalContentAlignment="Center"
                                               SelectedIndex="{Binding EnvironmentRequirementIndex}"
                                               controls:ToolTipAssistant.Title="{DynamicResource LblEnvRequirement}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipModelEnvRequirementDetail}">
@@ -986,11 +986,11 @@
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  Text="{Binding EnvTempMinC, UpdateSourceTrigger=PropertyChanged}" />
                                         <TextBlock Grid.Column="1" Text="~" Margin="4,0" VerticalAlignment="Center" />
-                                        <TextBox Grid.Column="2" Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Grid.Column="2" Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  Text="{Binding EnvTempMaxC, UpdateSourceTrigger=PropertyChanged}" />
                                         <TextBlock Grid.Column="3" Text="°C" Style="{StaticResource FieldLabel}"
@@ -1005,11 +1005,11 @@
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  Text="{Binding EnvHumidityMinRh, UpdateSourceTrigger=PropertyChanged}" />
                                         <TextBlock Grid.Column="1" Text="~" Margin="4,0" VerticalAlignment="Center" />
-                                        <TextBox Grid.Column="2" Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Grid.Column="2" Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  Text="{Binding EnvHumidityMaxRh, UpdateSourceTrigger=PropertyChanged}" />
                                         <TextBlock Grid.Column="3" Text="%RH" Style="{StaticResource FieldLabel}"
@@ -1024,11 +1024,11 @@
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  Text="{Binding EnvPressureMinKpa, UpdateSourceTrigger=PropertyChanged}" />
                                         <TextBlock Grid.Column="1" Text="~" Margin="4,0" VerticalAlignment="Center" />
-                                        <TextBox Grid.Column="2" Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Grid.Column="2" Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  Text="{Binding EnvPressureMaxKpa, UpdateSourceTrigger=PropertyChanged}" />
                                         <TextBlock Grid.Column="3" Text="kPa" Style="{StaticResource FieldLabel}"
@@ -1043,7 +1043,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}">
                                             <TextBox.Text>
                                                 <Binding Path="PowerOffResetCurrentA" UpdateSourceTrigger="PropertyChanged">
@@ -1065,7 +1065,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Height="30" VerticalContentAlignment="Center" TextAlignment="Right"
+                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}">
                                             <TextBox.Text>
                                                 <Binding Path="StartCurrentHoldMs" UpdateSourceTrigger="PropertyChanged">
@@ -1083,7 +1083,7 @@
                                 </StackPanel>
                                 <StackPanel Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblBarcodePattern}" Style="{StaticResource FormRowLabel}" />
-                                    <TextBox Height="30" VerticalContentAlignment="Center"
+                                    <TextBox Height="36" VerticalContentAlignment="Center"
                                              Text="{Binding BarcodePattern, UpdateSourceTrigger=PropertyChanged}" />
                                 </StackPanel>
                             </Grid>
@@ -1364,7 +1364,7 @@
                                             IsEnabled="{Binding CanCopyLimits}" />
                                     <ComboBox ItemsSource="{Binding StepRows}" DisplayMemberPath="Label"
                                               SelectedItem="{Binding LimitCopySource}"
-                                              Width="132" Height="26" HorizontalAlignment="Left"
+                                              Width="132" Height="32" HorizontalAlignment="Left"
                                               VerticalContentAlignment="Center"
                                               FontSize="{DynamicResource FontSize.Caption}" />
                                     <TextBlock Text="&#x2192;" Margin="8,0" VerticalAlignment="Center"
@@ -1372,7 +1372,7 @@
                                                Foreground="{DynamicResource Brush.TextMuted}" />
                                     <ComboBox ItemsSource="{Binding StepRows}" DisplayMemberPath="Label"
                                               SelectedItem="{Binding LimitCopyTarget}"
-                                              Width="132" Height="26" HorizontalAlignment="Left"
+                                              Width="132" Height="32" HorizontalAlignment="Left"
                                               VerticalContentAlignment="Center"
                                               FontSize="{DynamicResource FontSize.Caption}" />
                                 </DockPanel>
@@ -2196,7 +2196,7 @@
                                         <TextBlock Text="{DynamicResource LblAlarmDuration}" Style="{StaticResource FormRowLabel}"
                                                    controls:ToolTipAssistant.Title="{DynamicResource LblAlarmDuration}"
                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipModelNgTimeDetail}" />
-                                        <TextBox Grid.Column="1" Height="30" TextAlignment="Right"
+                                        <TextBox Grid.Column="1" Height="36" TextAlignment="Right"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblAlarmDuration}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelNgTimeDetail}">
@@ -2226,7 +2226,7 @@
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
-                                                <Button Grid.Column="0" Style="{StaticResource HeaderPillButton}" Height="26" Padding="9,0"
+                                                <Button Grid.Column="0" Style="{StaticResource HeaderPillButton}" Height="32" Padding="9,0"
                                                         Command="{Binding ToggleCaliberCommand}"
                                                         controls:ToolTipAssistant.Title="{DynamicResource BtnToggleCaliber}"
                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipToggleCaliberDetail}">
@@ -2321,7 +2321,7 @@
                                                             controls:ToolTipAssistant.Detail="{DynamicResource TipBarcodeMatchText}">
                                                     <TextBlock Text="{DynamicResource LblBarcodeMatchText}"
                                                                Style="{StaticResource FormRowLabel}" />
-                                                    <TextBox Height="30" VerticalContentAlignment="Center"
+                                                    <TextBox Height="36" VerticalContentAlignment="Center"
                                                              Text="{Binding BarcodeMatchText, UpdateSourceTrigger=PropertyChanged}" />
                                                 </StackPanel>
                                             </StackPanel>
@@ -2336,7 +2336,7 @@
                                                 <TextBlock Grid.Column="0" Text="{DynamicResource SettingsLabelWidth}"
                                                            VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}"
                                                            Margin="0,0,8,0" />
-                                                <TextBox Grid.Column="1" MinWidth="78" Height="30" VerticalContentAlignment="Center"
+                                                <TextBox Grid.Column="1" MinWidth="78" Height="36" VerticalContentAlignment="Center"
                                                          TextAlignment="Right" FontFamily="{DynamicResource FontFamily.Numeric}"
                                                          controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelWidth}"
                                                          controls:ToolTipAssistant.Detail="{DynamicResource TipModelLabelWidthDetail}">
@@ -2354,7 +2354,7 @@
                                                 <TextBlock Grid.Column="3" Text="{DynamicResource SettingsLabelHeight}"
                                                            VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}"
                                                            Margin="0,0,8,0" />
-                                                <TextBox Grid.Column="4" MinWidth="78" Height="30" VerticalContentAlignment="Center"
+                                                <TextBox Grid.Column="4" MinWidth="78" Height="36" VerticalContentAlignment="Center"
                                                          TextAlignment="Right" Margin="0,0,10,0"
                                                          FontFamily="{DynamicResource FontFamily.Numeric}"
                                                          controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelHeight}"
@@ -2469,10 +2469,10 @@
                     Visibility="{Binding ShowPostSaveActivateHint, Converter={StaticResource BoolToVisibilityConverter}}">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="{DynamicResource BtnClose}"
-                            Style="{StaticResource DialogButton}" Height="26" Padding="10,0" Margin="8,0,0,0"
+                            Style="{StaticResource DialogButton}" Height="32" Padding="10,0" Margin="8,0,0,0"
                             Command="{Binding DismissPostSaveActivateHintCommand}" />
                     <Button DockPanel.Dock="Right" Content="{DynamicResource BtnActivateNow}"
-                            Style="{StaticResource DialogPrimaryButton}" Height="26" Padding="10,0"
+                            Style="{StaticResource DialogPrimaryButton}" Height="32" Padding="10,0"
                             Click="OnPostSaveActivateClick" />
                     <TextBlock Text="{Binding PostSaveActivateHintText}" TextWrapping="Wrap"
                                FontSize="{DynamicResource FontSize.CaptionSmall}"

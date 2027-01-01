@@ -59,6 +59,18 @@ public sealed class OpenFlowTestStep : ITestStep
             CorrectH: res.CorrectH,
             FlowUnit: model.FlowUnit);
 
+        // 先记录逐项实测值：仅测量模式下不产生判定（JudgeIf 返回 NotTested），
+        // 测量区仍需要展示这些数字，不能因为没判定就显示空行。
+        context.Measurements.AddRange(new[]
+        {
+            new StepMeasurement(StepId, JudgeItemKeys.Flow, qVal),
+            new StepMeasurement(StepId, JudgeItemKeys.Power, pVal),
+            new StepMeasurement(StepId, JudgeItemKeys.Current, curVal),
+            new StepMeasurement(StepId, JudgeItemKeys.Vacuum, vacVal),
+            new StepMeasurement(StepId, JudgeItemKeys.InletPower, openP2),
+            new StepMeasurement(StepId, JudgeItemKeys.InletEfficiency, openEta)
+        });
+
         var limits = model.GetStepLimit(StepId);
         var qStatus = context.JudgeIf(limits, JudgeItemKeys.Flow, qVal, limits.QLo, limits.QHi);
         var pStatus = context.JudgeIf(limits, JudgeItemKeys.Power, pVal, limits.PowerLo, limits.PowerHi);
@@ -85,7 +97,8 @@ public sealed class OpenFlowTestStep : ITestStep
             OpenFlow = MeasuredField.FromValue(qVal, qStatus),
             OpenPower = MeasuredField.FromValue(pVal, pStatus),
             OpenCurrent = MeasuredField.FromValue(curVal, cStatus),
-            StepJudgements = context.Judgements.ToArray()
+            StepJudgements = context.Judgements.ToArray(),
+            StepMeasurements = context.Measurements.ToArray()
         });
         return StepResult.Ok();
     }

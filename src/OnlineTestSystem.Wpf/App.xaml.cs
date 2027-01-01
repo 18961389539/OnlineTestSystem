@@ -21,7 +21,6 @@ namespace OnlineTestSystem.Wpf;
 public partial class App : Application
 {
     private SingleInstanceLock? _instanceLock;
-    private bool _restartRequested;
     private CancellationTokenSource? _backfillCts;
     public IServiceProvider Services { get; private set; } = null!;
 
@@ -43,6 +42,8 @@ public partial class App : Application
         // 所有窗口统一按工作区钳制：1366×768 / 150% 缩放下也不会超出屏幕或被裁切。
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
             new RoutedEventHandler(OnAnyWindowLoaded));
+        // 触摸屏没有鼠标滚轮：给页面/表格/下拉列表的 ScrollViewer 打开手指拖动滚动。
+        TouchScrolling.Register();
 
         // `--machine-code` 只读取本机机器码用于发证，不碰数据库/硬件，也不占单实例：
         // 必须在数据目录初始化和实例锁之前处理，否则程序正在运行时执行该参数只会看到「已在运行」。
@@ -576,23 +577,17 @@ public partial class App : Application
         }
 
         if (persist) SaveUiPreferenceCore("theme", isDark ? "dark" : "light");
+
+        // 资源字典替换会让 DynamicResource 自动更新；代码取色、转换器结果与自绘内容在这里补一次刷新。
+        ThemeChanged?.Invoke(isDark);
+        ThemeRefresh.RefreshAllWindows();
     }
+
+    /// <summary>主题资源字典已替换后触发（即时换肤，无需重启）。</summary>
+    public static event Action<bool>? ThemeChanged;
 
     /// <summary>语言字典已替换后触发，供各 VM 重算由 C# 拼接的文案。</summary>
     public static event Action<string>? LanguageChanged;
-
-    /// <summary>
-    /// 重启自身。HandyControl 的控件模板在首次解析时就固化了画笔，
-    /// 运行时换肤只会让自家样式生效、按钮/下拉框仍是旧色，
-    /// 因此主题切换以重启方式落地（DB 与日志都已在文件里，不会丢数据）。
-    /// </summary>
-    public void RequestRestart()
-    {
-        _restartRequested = true;
-        Shutdown(0);
-    }
-
-    public void CancelRestartRequest() => _restartRequested = false;
 
     public static void ApplyLanguage(string language, bool persist = true)
     {
@@ -844,27 +839,9 @@ public partial class App : Application
         if (lifetime is { IsPrepared: false })
             Log.Error("Application exited without prepared lifecycle shutdown. Startup or forced-exit path may have skipped cleanup.");
 
-        // 先释放数据根目录实例锁，再启动新进程；否则重启后的新实例会在等待锁时误判「已在运行」。
+        // 释放数据根目录实例锁，避免下次启动误判「已在运行」。
         _instanceLock?.Dispose();
         _instanceLock = null;
-
-        if (_restartRequested)
-        {
-            try
-            {
-                var exe = Environment.ProcessPath;
-                if (!string.IsNullOrWhiteSpace(exe))
-                    Process.Start(new ProcessStartInfo(exe)
-                    {
-                        UseShellExecute = true,
-                        WorkingDirectory = AppContext.BaseDirectory
-                    });
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, "Restart after prepared shutdown failed");
-            }
-        }
 
         Log.CloseAndFlush();
         base.OnExit(e);

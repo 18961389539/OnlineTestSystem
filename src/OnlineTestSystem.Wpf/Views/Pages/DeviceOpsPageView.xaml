@@ -89,7 +89,7 @@
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button Height="34" Padding="14,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                    <Button Height="38" Padding="14,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                             controls:ToolTipAssistant.Title="{DynamicResource BtnSelfTest}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipOpsSelfTestDetail}"
                             Command="{Binding RunSelfTestCommand}">
@@ -99,14 +99,26 @@
                             <TextBlock Text="{DynamicResource BtnSelfTest}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Height="34" Padding="16,0" Style="{StaticResource DialogButton}"
+                    <Button x:Name="BtnRefreshAll" Height="38" Padding="16,0" Style="{StaticResource DialogPrimaryButton}"
                             controls:ToolTipAssistant.Title="{DynamicResource BtnRefresh}"
                             controls:ToolTipAssistant.Detail="{DynamicResource TipCommonRefreshDetail}"
                             Command="{Binding RefreshAllCommand}"
                             IsEnabled="{Binding IsRefreshing, Converter={StaticResource InverseBoolConverter}}">
                         <StackPanel Orientation="Horizontal">
+                            <!-- 主色按钮图标随禁用态一起变灰：硬编码 White 在禁用底色上看不见 -->
                             <Path Data="{DynamicResource Icon.Refresh}" Width="14" Height="14" Stretch="Uniform"
-                                  Fill="White" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                  Margin="0,0,6,0" VerticalAlignment="Center">
+                                <Path.Style>
+                                    <Style TargetType="Path">
+                                        <Setter Property="Fill" Value="White" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=Button}}" Value="False">
+                                                <Setter Property="Fill" Value="{DynamicResource Brush.TextDisabled}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
                             <TextBlock Text="{DynamicResource BtnRefresh}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
@@ -283,7 +295,7 @@
                                 <DockPanel>
                                     <Button x:Name="BtnTroubleshootDevice" DockPanel.Dock="Right"
                                             Content="{DynamicResource BtnTroubleshoot}"
-                                            Height="24" Padding="10,0" Margin="10,0,0,0"
+                                            Height="34" Padding="10,0" Margin="10,0,0,0"
                                             FontSize="{DynamicResource FontSize.CaptionSmall}"
                                             Style="{StaticResource DialogButton}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnTroubleshoot}"
@@ -302,7 +314,7 @@
                             </Border>
                         </StackPanel>
 
-                        <Button Grid.Column="1" Height="30" Padding="12,0" VerticalAlignment="Center"
+                        <Button Grid.Column="1" Height="36" Padding="12,0" VerticalAlignment="Center"
                                 Style="{StaticResource DialogButton}"
                                 Content="{DynamicResource BtnReconnect}"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnReconnect}"
@@ -348,10 +360,10 @@
                                                   controls:ToolTipAssistant.Detail="{DynamicResource TipOpsEventFilterDetail}" />
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                        <Button Height="30" Padding="12,0" Margin="0,0,8,0"
+                                        <Button Height="36" Padding="12,0" Margin="0,0,8,0"
                                                 Style="{StaticResource DialogButton}" Command="{Binding ExportEventsCommand}"
                                                 Content="{DynamicResource BtnExportEvents}" />
-                                        <Button Height="30" Padding="12,0"
+                                        <Button Height="36" Padding="12,0"
                                                 Style="{StaticResource DialogButton}" Command="{Binding ClearEventsCommand}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource BtnClearEvents}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipOpsClearEventsDetail}">
@@ -366,14 +378,14 @@
 
                                 <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
                                     <ComboBox ItemsSource="{Binding EventDeviceOptions}" SelectedItem="{Binding SelectedEventDevice}"
-                                              DisplayMemberPath="Display" Width="150" Height="28" VerticalContentAlignment="Center"
+                                              DisplayMemberPath="Display" Width="150" Height="36" VerticalContentAlignment="Center"
                                               controls:ToolTipAssistant.Title="{DynamicResource OpsFilterAllDevices}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipOpsEventFilterDetail}" />
                                     <ComboBox ItemsSource="{Binding EventKindOptions}" SelectedItem="{Binding SelectedEventKind}"
-                                              DisplayMemberPath="Display" Width="136" Height="28" Margin="8,0,0,0" VerticalContentAlignment="Center"
+                                              DisplayMemberPath="Display" Width="136" Height="36" Margin="8,0,0,0" VerticalContentAlignment="Center"
                                               controls:ToolTipAssistant.Title="{DynamicResource OpsFilterAllTypes}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipOpsEventFilterDetail}" />
-                                    <TextBox Text="{Binding EventKeyword, UpdateSourceTrigger=PropertyChanged}" Width="170" Height="28"
+                                    <TextBox Text="{Binding EventKeyword, UpdateSourceTrigger=PropertyChanged}" Width="170" Height="36"
                                              Margin="8,0,0,0" VerticalContentAlignment="Center"
                                              controls:ToolTipAssistant.Title="{DynamicResource OpsLogKeyword}"
                                              controls:ToolTipAssistant.Detail="{DynamicResource TipOpsEventFilterDetail}" />
@@ -391,7 +403,7 @@
                                           AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
                                           AlternationCount="2" BorderThickness="0"
                                           HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                                          ColumnHeaderHeight="32" RowHeight="30"
+                                          ColumnHeaderHeight="40" RowHeight="40"
                                           VerticalScrollBarVisibility="Auto">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[ColEventTime]}" Width="158"
@@ -462,7 +474,7 @@
                                                Foreground="{DynamicResource Brush.TextMuted}" />
 
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                        <Button Height="38" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource BtnBackupNow}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipOpsBackupDetail}"
                                                 Command="{Binding BackupNowCommand}"
@@ -473,13 +485,13 @@
                                                 <TextBlock Text="{DynamicResource BtnBackupNow}" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </Button>
-                                        <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                        <Button Height="38" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource BtnOpenBackupFolder}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipOpsOpenBackupFolderDetail}"
                                                 Command="{Binding OpenBackupFolderCommand}">
                                             <TextBlock Text="{DynamicResource BtnOpenBackupFolder}" VerticalAlignment="Center" />
                                         </Button>
-                                        <Button Height="32" Padding="12,0" Style="{StaticResource DialogButton}"
+                                        <Button Height="38" Padding="12,0" Style="{StaticResource DialogButton}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource BtnVerifyRestore}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipOpsVerifyRestoreDetail}"
                                                 Command="{Binding VerifyRestoreCommand}"
@@ -497,7 +509,7 @@
                                               AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
                                               AlternationCount="2" BorderThickness="0"
                                               HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                                              ColumnHeaderHeight="30" RowHeight="30">
+                                              ColumnHeaderHeight="40" RowHeight="40">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="{DynamicResource LblLastBackup}" Width="240"
                                                                 Binding="{Binding Name}" ElementStyle="{StaticResource OpsCellMuted}" />
@@ -509,14 +521,14 @@
                                     </DataGrid>
 
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <Button Height="30" Padding="12,0" Margin="0,0,8,0"
+                                        <Button Height="36" Padding="12,0" Margin="0,0,8,0"
                                                 Style="{StaticResource DialogButton}"
                                                 Content="{DynamicResource BtnVerifySelectedBackup}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource BtnVerifySelectedBackup}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipOpsVerifySelectedDetail}"
                                                 Command="{Binding VerifySelectedBackupCommand}"
                                                 IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}" />
-                                        <Button Height="30" Padding="12,0"
+                                        <Button Height="36" Padding="12,0"
                                                 Style="{StaticResource DialogButton}"
                                                 Content="{DynamicResource BtnRestoreSelectedBackup}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource BtnRestoreSelectedBackup}"
@@ -543,16 +555,16 @@
                                     <ComboBox ItemsSource="{Binding LogFiles}" SelectedItem="{Binding SelectedLogFile}"
                                               controls:ToolTipAssistant.Title="{DynamicResource GrpLogs}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipOpsLogFileDetail}"
-                                              Width="240" Height="30" VerticalContentAlignment="Center" />
-                                    <Button Height="30" Padding="12,0" Margin="8,0,0,0" Style="{StaticResource DialogButton}"
+                                              Width="240" Height="36" VerticalContentAlignment="Center" />
+                                    <Button Height="36" Padding="12,0" Margin="8,0,0,0" Style="{StaticResource DialogButton}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnRefreshLog}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipCommonRefreshDetail}"
                                             Command="{Binding RefreshLogCommand}" Content="{DynamicResource BtnRefreshLog}" />
-                                    <Button Height="30" Padding="12,0" Margin="8,0,0,0" Style="{StaticResource DialogButton}"
+                                    <Button Height="36" Padding="12,0" Margin="8,0,0,0" Style="{StaticResource DialogButton}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnOpenLogFolder}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipOpsOpenLogFolderDetail}"
                                             Command="{Binding OpenLogFolderCommand}" Content="{DynamicResource BtnOpenLogFolder}" />
-                                    <Button Height="30" Padding="12,0" Margin="8,0,0,0" Style="{StaticResource DialogButton}"
+                                    <Button Height="36" Padding="12,0" Margin="8,0,0,0" Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource BtnOpenLogFileLocation}"
                                             Command="{Binding OpenLogFileLocationCommand}" />
                                     <TextBlock Text="{Binding LogInfoText}" Margin="10,0,0,0" VerticalAlignment="Center"
@@ -578,13 +590,13 @@
                                     <ComboBox Grid.Column="1" ItemsSource="{Binding LogLevels}" SelectedItem="{Binding SelectedLogLevel}"
                                               controls:ToolTipAssistant.Title="{DynamicResource OpsLogLevel}"
                                               controls:ToolTipAssistant.Detail="{DynamicResource TipOpsLogLevelDetail}"
-                                              DisplayMemberPath="Display" Height="30" VerticalContentAlignment="Center" />
+                                              DisplayMemberPath="Display" Height="36" VerticalContentAlignment="Center" />
                                     <TextBlock Grid.Column="3" Text="{DynamicResource OpsLogKeyword}" Style="{StaticResource OpsLabel}"
                                                Margin="0,0,8,0" />
                                     <TextBox Grid.Column="4" Text="{Binding LogKeyword, UpdateSourceTrigger=PropertyChanged}"
                                              controls:ToolTipAssistant.Title="{DynamicResource OpsLogKeyword}"
                                              controls:ToolTipAssistant.Detail="{DynamicResource OpsLogKeywordTip}"
-                                             Height="30" VerticalContentAlignment="Center" />
+                                             Height="36" VerticalContentAlignment="Center" />
                                     <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
                                         <CheckBox Content="{DynamicResource OpsLogAutoScroll}"
                                                   controls:ToolTipAssistant.Title="{DynamicResource OpsLogAutoScroll}"
@@ -641,8 +653,8 @@
                                             <TextBox Grid.Column="0" Text="{Binding BackupDirectory, UpdateSourceTrigger=PropertyChanged}"
                                                      controls:ToolTipAssistant.Title="{DynamicResource LblBackupDirectory}"
                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipOpsBackupDirectoryDetail}"
-                                                     Height="30" VerticalContentAlignment="Center" />
-                                            <Button Grid.Column="2" Height="30" Padding="12,0"
+                                                     Height="36" VerticalContentAlignment="Center" />
+                                            <Button Grid.Column="2" Height="36" Padding="12,0"
                                                     Style="{StaticResource DialogButton}"
                                                     Content="{DynamicResource BtnBrowse}"
                                                     Command="{Binding BrowseBackupDirectoryCommand}" />
@@ -655,7 +667,7 @@
                                         <TextBox Text="{Binding BackupIntervalHours, UpdateSourceTrigger=PropertyChanged}"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblBackupInterval}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipOpsBackupIntervalDetail}"
-                                                 Width="56" Height="30" VerticalContentAlignment="Center" TextAlignment="Center" />
+                                                 Width="56" Height="36" VerticalContentAlignment="Center" TextAlignment="Center" />
                                     </StackPanel>
 
                                     <Grid Margin="0,0,0,12">
@@ -665,9 +677,9 @@
                                             <TextBox Text="{Binding BackupRetention, UpdateSourceTrigger=PropertyChanged}"
                                                      controls:ToolTipAssistant.Title="{DynamicResource LblBackupRetention}"
                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipOpsRetentionDetail}"
-                                                     Width="56" Height="30" VerticalContentAlignment="Center" TextAlignment="Center" />
+                                                     Width="56" Height="36" VerticalContentAlignment="Center" TextAlignment="Center" />
                                         </StackPanel>
-                                        <Button HorizontalAlignment="Right" Height="30" Padding="14,0"
+                                        <Button HorizontalAlignment="Right" Height="36" Padding="14,0"
                                                 Style="{StaticResource DialogPrimaryButton}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource BtnSaveOps}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipCommonSaveDetail}"
@@ -675,7 +687,7 @@
                                                 Content="{DynamicResource BtnSaveOps}" />
                                     </Grid>
 
-                                    <Button Height="34" Padding="14,0" HorizontalAlignment="Stretch"
+                                    <Button Height="38" Padding="14,0" HorizontalAlignment="Stretch"
                                             Style="{StaticResource DialogButton}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnExportDiagnostics}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipOpsExportDiagDetail}"
@@ -714,12 +726,12 @@
                                         <TextBox Text="{Binding DemoDays, UpdateSourceTrigger=PropertyChanged}"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblDemoDays}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipOpsDemoDaysDetail}"
-                                                 Width="52" Height="30" VerticalContentAlignment="Center" TextAlignment="Center" Margin="0,0,14,0" />
+                                                 Width="52" Height="36" VerticalContentAlignment="Center" TextAlignment="Center" Margin="0,0,14,0" />
                                         <TextBlock Text="{DynamicResource LblDemoPerDay}" Style="{StaticResource OpsLabel}" Margin="0,0,8,0" />
                                         <TextBox Text="{Binding DemoRecordsPerDay, UpdateSourceTrigger=PropertyChanged}"
                                                  controls:ToolTipAssistant.Title="{DynamicResource LblDemoPerDay}"
                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipOpsDemoPerDayDetail}"
-                                                 Width="60" Height="30" VerticalContentAlignment="Center" TextAlignment="Center" />
+                                                 Width="60" Height="36" VerticalContentAlignment="Center" TextAlignment="Center" />
                                     </StackPanel>
 
                                     <TextBlock Text="{Binding DemoInfoText}" TextWrapping="Wrap"
@@ -727,7 +739,7 @@
                                                Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,10" />
 
                                     <StackPanel Orientation="Horizontal">
-                                        <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                        <Button Height="38" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource BtnGenerateDemoData}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipOpsDemoGenerateDetail}"
                                                 Command="{Binding GenerateDemoDataCommand}"
@@ -738,7 +750,7 @@
                                                 <TextBlock Text="{DynamicResource BtnGenerateDemoData}" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </Button>
-                                        <Button Height="32" Padding="12,0" Style="{StaticResource DialogButton}"
+                                        <Button Height="38" Padding="12,0" Style="{StaticResource DialogButton}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource BtnClearDemoData}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipOpsDemoClearDetail}"
                                                 Command="{Binding ClearDemoDataCommand}"

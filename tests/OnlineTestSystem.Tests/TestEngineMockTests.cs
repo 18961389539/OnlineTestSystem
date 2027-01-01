@@ -356,6 +356,68 @@ public class TestEngineMockTests
     }
 
     /// <summary>
+    /// 仅测量模式：判定项被全部关闭，不产生任何 StepJudgement，但每个执行步骤的六项实测值
+    /// 仍必须写进快照的 StepMeasurements，供测量区在「仅测量」模式下显示真实数字。
+    /// </summary>
+    [Fact]
+    public async Task RunSingleTestSequence_MeasurementOnly_PublishesMeasuredValuesWithoutJudgements()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = new VacuumModelSetting
+        {
+            ModelName = "TEST-MEASURE-ONLY",
+            EnableOpenTest = true,
+            EnableEta1Test = false,
+            EnableEta2Test = false,
+            EnableEta3Test = false,
+            EnableVacTest = false,
+            MeasurementOnlyMode = true,
+            LegacyDivideMaxHBy3 = true,
+            OpenPowerLo = 0,
+            OpenPowerHi = 5000,
+            QLo = 0,
+            QHi = 500,
+            OpenCurLo = 0,
+            OpenCurHi = 50,
+            VacuumLo = 0,
+            VacuumHi = 100,
+            QTime = 1,
+            OpenHosize = 50,
+            RotateVol = 220,
+            FlowUnit = FlowUnit.LiterPerSecond,
+            NgTime = 1
+        };
+        model.EnsureStepLimits();
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
+        engine.UpdateConfiguration(
+            model, settings,
+            new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 },
+            new CalibrationProfile { ProfileKey = "Amend3b", StandardVoltage = 120 });
+
+        var record = await engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+
+        Assert.NotNull(record);
+        var snapshot = engine.CurrentSnapshot;
+        Assert.Equal(JudgementStatus.NotTested, snapshot.OverallStatus);
+        Assert.Empty(snapshot.StepJudgements);
+
+        // 仅全开步骤执行：应记录该步骤的六项实测值（含不参与判定的吸入功率/效率等）
+        Assert.Equal(6, snapshot.StepMeasurements.Count);
+        Assert.All(snapshot.StepMeasurements, m => Assert.Equal(TestSteps.Open, m.Step));
+        Assert.All(snapshot.StepMeasurements, m => Assert.True(double.IsFinite(m.Value)));
+        Assert.Equal(
+            TestSteps.ItemOrder.OrderBy(x => x),
+            snapshot.StepMeasurements.Select(m => m.ItemKey).OrderBy(x => x));
+    }
+
+    /// <summary>
     /// 步骤顺序可配：把全闭排到全开前面，两个步骤都必须真的执行，
     /// 且顺序要冻结进规格快照（否则事后无法解释「为什么先测的全闭」）。
     /// </summary>

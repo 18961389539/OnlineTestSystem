@@ -39,7 +39,8 @@
 
         <Style x:Key="ReadOnlyNumericField" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="IsReadOnly" Value="True" />
-            <Setter Property="Height" Value="30" />
+            <!-- 触摸屏：只读数值框高度与按钮一致，避免细输入框难以点中/看清 -->
+            <Setter Property="Height" Value="36" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FontFamily" Value="{DynamicResource FontFamily.Numeric}" />
             <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
@@ -82,7 +83,7 @@
                         </Border>
 
                         <DockPanel Margin="0,0,0,12">
-                            <Button Content="{DynamicResource BtnLinkCard}" Width="115" Height="34" DockPanel.Dock="Right"
+                            <Button Content="{DynamicResource BtnLinkCard}" Width="115" Height="38" DockPanel.Dock="Right"
                                     Style="{StaticResource DialogButton}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnLinkCard}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalLinkCardDetail}"
@@ -108,10 +109,10 @@
 
                             <Grid Grid.Column="0">
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="34" />
-                                    <RowDefinition Height="34" />
-                                    <RowDefinition Height="34" />
-                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="44" />
+                                    <RowDefinition Height="44" />
+                                    <RowDefinition Height="44" />
+                                    <RowDefinition Height="44" />
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -186,10 +187,10 @@
 
                             <Grid Grid.Column="2">
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="34" />
-                                    <RowDefinition Height="34" />
-                                    <RowDefinition Height="34" />
-                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="44" />
+                                    <RowDefinition Height="44" />
+                                    <RowDefinition Height="44" />
+                                    <RowDefinition Height="44" />
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -332,7 +333,7 @@
                                 </StackPanel>
                             </UniformGrid>
                             <Button Grid.Row="2" HorizontalAlignment="Right" Margin="0,6,0,0"
-                                    Content="{DynamicResource BtnReadIoState}" Height="30" Padding="10,0"
+                                    Content="{DynamicResource BtnReadIoState}" Height="36" Padding="12,0"
                                     Style="{StaticResource DialogButton}"
                                     Command="{Binding ReadIoStateCommand}" />
                         </Grid>
@@ -380,11 +381,11 @@
                                 <TextBlock Text="{Binding PressureUnitLabel}" Margin="8,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
                             <WrapPanel>
-                                <Button Content="{DynamicResource BtnSwitchVacuumUnit}" Height="32" MinWidth="150" Padding="10,0" Margin="0,0,8,0"
+                                <Button Content="{DynamicResource BtnSwitchVacuumUnit}" Height="40" MinWidth="150" Padding="10,0" Margin="0,0,8,0"
                                         Style="{StaticResource DialogButton}" Command="{Binding SwitchUnitCommand}"
                                         controls:ToolTipAssistant.Title="{DynamicResource BtnSwitchVacuumUnit}"
                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalSwitchUnitDetail}" />
-                                <Button Content="{DynamicResource BtnReadVacuum}" Height="32" MinWidth="150" Padding="10,0"
+                                <Button Content="{DynamicResource BtnReadVacuum}" Height="40" MinWidth="150" Padding="10,0"
                                         Style="{StaticResource DialogButton}" Command="{Binding ReadPressureCommand}"
                                         controls:ToolTipAssistant.Title="{DynamicResource BtnReadVacuum}"
                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadPressureDetail}" />
@@ -426,7 +427,7 @@
                                          controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadOnlyDetail}" />
                                 <TextBlock Text="kPa" Margin="8,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
-                            <Button Content="{DynamicResource BtnReadTempHumi}" Height="30" Padding="12,0" HorizontalAlignment="Left"
+                            <Button Content="{DynamicResource BtnReadTempHumi}" Height="36" Padding="12,0" HorizontalAlignment="Left"
                                     Style="{StaticResource DialogButton}" Command="{Binding ReadTempHumiCommand}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnReadTempHumi}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadTempHumiDetail}" />
@@ -491,7 +492,7 @@
                                     <TextBlock Text="Hz" Margin="4,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                             </StackPanel>
-                            <Button Grid.Column="4" Content="{DynamicResource BtnReadElectric}" Height="34" Padding="14,0"
+                            <Button Grid.Column="4" Content="{DynamicResource BtnReadElectric}" Height="40" Padding="14,0"
                                     VerticalAlignment="Bottom" Style="{StaticResource DialogButton}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnReadElectric}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadElectricDetail}"
@@ -505,7 +506,7 @@
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
                             <Button x:Name="BtnReadSupply" DockPanel.Dock="Right" Content="{DynamicResource BtnReadSupply}"
-                                    Height="30" MinWidth="96" Padding="12,0" Style="{StaticResource DialogButton}"
+                                    Height="36" MinWidth="96" Padding="12,0" Style="{StaticResource DialogButton}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnReadSupply}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipDebugReadSupplyDetail}"
                                     Command="{Binding ReadSupplyCommand}" />
@@ -521,7 +522,7 @@
                                 <TextBlock Text="{DynamicResource LblSupplyVoltage}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                            Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,3" />
                                 <TextBox x:Name="SupplyVoltageBox" Text="{Binding SupplyVoltageSetpoint, UpdateSourceTrigger=PropertyChanged}"
-                                         Width="86" Height="30" VerticalContentAlignment="Center"
+                                         Width="86" Height="36" VerticalContentAlignment="Center"
                                          FontFamily="{DynamicResource FontFamily.Numeric}"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblSupplyVoltage}"
                                          controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSupplySetpointDetail}" />
@@ -530,7 +531,7 @@
                                 <TextBlock Text="{DynamicResource LblSupplyFrequency}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                            Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,3" />
                                 <TextBox x:Name="SupplyFrequencyBox" Text="{Binding SupplyFrequencySetpoint, UpdateSourceTrigger=PropertyChanged}"
-                                         Width="78" Height="30" VerticalContentAlignment="Center"
+                                         Width="78" Height="36" VerticalContentAlignment="Center"
                                          FontFamily="{DynamicResource FontFamily.Numeric}"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblSupplyFrequency}"
                                          controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSupplySetpointDetail}" />
@@ -539,7 +540,7 @@
                                 <TextBlock Text="{DynamicResource LblSupplyCurrent}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                            Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,3" />
                                 <TextBox x:Name="SupplyCurrentBox" Text="{Binding SupplyCurrentLimit, UpdateSourceTrigger=PropertyChanged}"
-                                         Width="86" Height="30" VerticalContentAlignment="Center"
+                                         Width="86" Height="36" VerticalContentAlignment="Center"
                                          FontFamily="{DynamicResource FontFamily.Numeric}"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblSupplyCurrent}"
                                          controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSupplySetpointDetail}" />
@@ -565,7 +566,7 @@
                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                            ToolTip="{Binding PowerSupplyReadout}" />
                                 <Button x:Name="BtnTogglePsu" Grid.Column="2" Content="{DynamicResource BtnToggleSupply}"
-                                        Height="26" MinWidth="0" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Height="36" MinWidth="0" Padding="12,0" FontSize="{DynamicResource FontSize.Caption}"
                                         Style="{StaticResource DialogButton}"
                                         Command="{Binding ToggleSupplyCommand}" CommandParameter="psu"
                                         IsEnabled="{Binding IsPowerSupplyConnected}"
@@ -593,7 +594,7 @@
                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                            ToolTip="{Binding AcPowerSourceReadout}" />
                                 <Button x:Name="BtnToggleAc" Grid.Column="2" Content="{DynamicResource BtnToggleSupply}"
-                                        Height="26" MinWidth="0" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Height="36" MinWidth="0" Padding="12,0" FontSize="{DynamicResource FontSize.Caption}"
                                         Style="{StaticResource DialogButton}"
                                         Command="{Binding ToggleSupplyCommand}" CommandParameter="ac"
                                         IsEnabled="{Binding IsAcPowerSourceConnected}"

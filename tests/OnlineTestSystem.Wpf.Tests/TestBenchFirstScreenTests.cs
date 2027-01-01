@@ -17,8 +17,9 @@ namespace OnlineTestSystem.Wpf.Tests;
 
 /// <summary>
 /// 主测试台首屏验收（P0-5）：在 1920×1080 @125% 的工作区 1536×824 DIP 内（最大化时再减 7 DIP 外圈边距），
-/// 100% 与 110% 界面缩放下，6 项测量、底部「总判定」四维状态和左侧主操作卡必须全部在首屏完整可见，
-/// 不依赖整页滚动；即使顶部出现横幅占用高度，判定条也不能被顶出首屏。
+/// 100% 与 110% 界面缩放下，底部「总判定」四维状态和左侧主操作卡必须完整留在首屏，整页不滚动。
+/// 中栏测量行由当前配方决定（默认模型为 7 行）；项数超出测量区时只允许测量区自身滚动。
+/// 即使顶部出现横幅占用高度，判定条也不能被顶出首屏。
 /// </summary>
 [Collection(WpfCollection.Name)]
 public class TestBenchFirstScreenTests(WpfDispatcherFixture ui)
@@ -30,14 +31,14 @@ public class TestBenchFirstScreenTests(WpfDispatcherFixture ui)
     [Theory]
     [InlineData(1.0)]
     [InlineData(1.1)]
-    public Task FirstScreen_ShowsSixMeasurementsVerdictAndActionCard_WithoutPageScroll(double uiScale)
+    public Task FirstScreen_ShowsRecipeMeasurementsVerdictAndActionCard_WithoutPageScroll(double uiScale)
         => ui.RunAsync(async () =>
         {
             double originalScale = App.UiScale;
             try
             {
                 App.ApplyUiScale(uiScale, persist: false);
-                var (window, _, services) = CreateWindow();
+                var (window, vm, services) = CreateWindow();
                 using (services)
                 {
                     var content = (FrameworkElement)window.Content;
@@ -58,23 +59,34 @@ public class TestBenchFirstScreenTests(WpfDispatcherFixture ui)
                     foreach (string name in new[] { "TxtDimMeasurement", "TxtDimValidity", "TxtDimSave", "TxtDimRelease" })
                         AssertFullyVisible(content, Require<FrameworkElement>(window, name), name);
 
-                    // 6 项测量行都在测量区视口内，且测量区不需要内部纵向滚动。
+                    // 默认模型（全开 + 全闭，默认判定项）共 7 行，由配方执行计划决定而不是固定 6 行。
                     var measurementScroll = Require<ScrollViewer>(window, "MeasurementScrollViewer");
                     var rows = Descendants<MeasurementRow>(content).ToArray();
-                    Assert.Equal(6, rows.Length);
-                    foreach (var row in rows)
-                    {
-                        var bounds = row.TransformToAncestor(measurementScroll)
-                            .TransformBounds(new Rect(row.RenderSize));
-                        Assert.True(bounds.Top >= -0.5 && bounds.Bottom <= measurementScroll.ViewportHeight + 0.5,
-                            $"{row.Label} outside measurement viewport: top={bounds.Top:0.0}, bottom={bounds.Bottom:0.0}, " +
-                            $"viewport={measurementScroll.ViewportHeight:0.0} (scale {uiScale})");
-                    }
-                    Assert.True(measurementScroll.ScrollableHeight <= 0.5,
-                        $"measurements must fit without scroll at scale {uiScale}, scrollable={measurementScroll.ScrollableHeight:0.0}");
+                    Assert.Equal(7, rows.Length);
+                    Assert.Equal(vm.MeasurementItemCount, rows.Length);
+                    Assert.Equal("7", Require<TextBlock>(window, "TxtMeasurementItemCount").Text);
 
-                    // 主操作卡（「按 F9 开始测试」）与左右栏底部关键内容也要在首屏内，防止三栏被裁。
+                    // 首行必须在测量区视口内；若测量区发生内部纵向滚动，滚动到末尾后最后一行也必须完整可见。
+                    var firstBounds = rows[0].TransformToAncestor(measurementScroll)
+                        .TransformBounds(new Rect(rows[0].RenderSize));
+                    Assert.True(firstBounds.Top >= -0.5 && firstBounds.Bottom <= measurementScroll.ViewportHeight + 0.5,
+                        $"first row outside measurement viewport: top={firstBounds.Top:0.0}, bottom={firstBounds.Bottom:0.0}, " +
+                        $"viewport={measurementScroll.ViewportHeight:0.0} (scale {uiScale})");
+                    if (measurementScroll.ScrollableHeight > 0.5)
+                    {
+                        measurementScroll.ScrollToEnd();
+                        content.UpdateLayout();
+                        await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    }
+                    var lastBounds = rows[^1].TransformToAncestor(measurementScroll)
+                        .TransformBounds(new Rect(rows[^1].RenderSize));
+                    Assert.True(lastBounds.Top >= -0.5 && lastBounds.Bottom <= measurementScroll.ViewportHeight + 0.5,
+                        $"last row outside measurement viewport: top={lastBounds.Top:0.0}, bottom={lastBounds.Bottom:0.0}, " +
+                        $"viewport={measurementScroll.ViewportHeight:0.0} (scale {uiScale})");
+
+                    // 主操作卡（含「开始测试」按钮）与左右栏底部关键内容也要在首屏内，防止三栏被裁。
                     AssertFullyVisible(content, Require<FrameworkElement>(window, "OperatorActionCard"), "OperatorActionCard");
+                    AssertFullyVisible(content, Require<Button>(window, "BtnStartTest"), "BtnStartTest");
                     AssertFullyVisible(content, Require<FrameworkElement>(window, "BtnResetStats"), "BtnResetStats");
                 }
             }
@@ -172,6 +184,60 @@ public class TestBenchFirstScreenTests(WpfDispatcherFixture ui)
             finally
             {
                 App.ApplyUiScale(originalScale, persist: false);
+            }
+        });
+
+    /// <summary>
+    /// 现场电脑没有键盘鼠标：主操作卡必须给出可点击/触摸的「开始测试」按钮；
+    /// 待机（监控未启动）或条码未录入时禁用，等待启动后可用，测试中隐藏。
+    /// </summary>
+    [Fact]
+    public Task StartButton_IsShownAndEnabled_WhenWaitingStart_AndHiddenWhileTesting()
+        => ui.RunAsync(async () =>
+        {
+            var (window, vm, services) = CreateWindow();
+            using (services)
+            {
+                var content = (FrameworkElement)window.Content;
+                var button = Require<Button>(window, "BtnStartTest");
+
+                // 初始 Idle（监控尚未启动）：按钮可见但禁用，避免无效点击。
+                await LayoutAsync(content, WorkAreaWidth, WorkAreaHeight);
+                Assert.Equal(Visibility.Visible, button.Visibility);
+                Assert.False(button.IsEnabled);
+
+                vm.OnSnapshotUpdated(new TestSnapshot
+                {
+                    Phase = TestPhase.WaitingStart,
+                    LiveRevision = 1
+                });
+                await LayoutAsync(content, WorkAreaWidth, WorkAreaHeight);
+
+                Assert.True(vm.ShowStartTestButton);
+                Assert.True(vm.CanStartTest);
+                Assert.Equal(Visibility.Visible, button.Visibility);
+                Assert.True(button.IsEnabled);
+                Assert.NotNull(vm.StartTestCommand);
+
+                // 启用条码后，未录入条码时禁用，录入后立即可用。
+                vm.UseBarcode = true;
+                Assert.False(vm.CanStartTest);
+                vm.BarcodeInput = "SN-001";
+                Assert.True(vm.CanStartTest);
+                vm.UseBarcode = false;
+
+                vm.OnSnapshotUpdated(new TestSnapshot
+                {
+                    Phase = TestPhase.Sampling,
+                    StepIndex = 1,
+                    TotalSteps = 1,
+                    LiveRevision = 2
+                });
+                await LayoutAsync(content, WorkAreaWidth, WorkAreaHeight);
+
+                Assert.False(vm.ShowStartTestButton);
+                Assert.False(vm.CanStartTest);
+                Assert.Equal(Visibility.Collapsed, button.Visibility);
             }
         });
 

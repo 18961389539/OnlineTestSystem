@@ -139,13 +139,13 @@
                                 <TextBlock Text="{DynamicResource DbMaintDataSafetyTitle}" Style="{StaticResource MaintSectionTitle}" />
                                 <TextBlock Text="{DynamicResource DbMaintDataSafetyBody}" Style="{StaticResource MaintHint}" />
                                 <StackPanel Orientation="Horizontal">
-                                    <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                    <Button Height="38" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource BtnIntegrityCheck}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnIntegrityCheck}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipDbMaintIntegrityDetail}"
                                             Command="{Binding IntegrityCheckCommand}"
                                             IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}" />
-                                    <Button Height="32" Padding="12,0" Style="{StaticResource DialogButton}"
+                                    <Button Height="38" Padding="12,0" Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource BtnOpenArchiveFolder}"
                                             Command="{Binding OpenArchiveFolderCommand}" />
                                 </StackPanel>
@@ -164,19 +164,19 @@
                                 <TextBlock Text="{DynamicResource DbMaintBackupTitle}" Style="{StaticResource MaintSectionTitle}" />
                                 <TextBlock Text="{DynamicResource DbMaintBackupHint}" Style="{StaticResource MaintHint}" />
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                    <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogPrimaryButton}"
+                                    <Button Height="38" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogPrimaryButton}"
                                             Content="{DynamicResource BtnBackupNow}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnBackupNow}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipDbMaintBackupDetail}"
                                             Command="{Binding BackupNowCommand}"
                                             IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}" />
-                                    <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                    <Button Height="38" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource BtnVerifySelectedBackup}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnVerifySelectedBackup}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipDbMaintVerifyBackupDetail}"
                                             Command="{Binding VerifySelectedBackupCommand}"
                                             IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}" />
-                                    <Button Height="32" Padding="12,0" Style="{StaticResource DialogButton}"
+                                    <Button Height="38" Padding="12,0" Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource BtnOpenBackupFolder}"
                                             Command="{Binding OpenBackupFolderCommand}" />
                                 </StackPanel>
@@ -190,7 +190,7 @@
                                           AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
                                           AlternationCount="2" BorderThickness="0"
                                           HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                                          ColumnHeaderHeight="30" RowHeight="30">
+                                          ColumnHeaderHeight="40" RowHeight="40">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{DynamicResource LblBackupFile}" Width="260" Binding="{Binding Name}" />
                                         <DataGridTextColumn Header="{DynamicResource LblBackupTime}" Width="150" Binding="{Binding TimeText}" />
@@ -209,10 +209,10 @@
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="{DynamicResource LblBackupInterval}" Style="{StaticResource MaintLabel}" />
-                                    <TextBox Text="{Binding BackupIntervalHours, UpdateSourceTrigger=PropertyChanged}" Width="60" Height="30"
+                                    <TextBox Text="{Binding BackupIntervalHours, UpdateSourceTrigger=PropertyChanged}" Width="60" Height="36"
                                              TextAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,16,8" />
                                     <TextBlock Text="{DynamicResource LblBackupRetention}" Style="{StaticResource MaintLabel}" />
-                                    <TextBox Text="{Binding BackupRetention, UpdateSourceTrigger=PropertyChanged}" Width="60" Height="30"
+                                    <TextBox Text="{Binding BackupRetention, UpdateSourceTrigger=PropertyChanged}" Width="60" Height="36"
                                              TextAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,16,8" />
                                 </StackPanel>
                                 <Grid Margin="0,0,0,8">
@@ -223,8 +223,8 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="{DynamicResource LblBackupDirectory}" Style="{StaticResource MaintLabel}" />
                                     <TextBox Grid.Column="1" Text="{Binding BackupDirectory, UpdateSourceTrigger=PropertyChanged}"
-                                             Height="30" VerticalContentAlignment="Center" Margin="0,0,8,8" />
-                                    <Button Grid.Column="2" Height="30" Padding="12,0" Style="{StaticResource DialogPrimaryButton}"
+                                             Height="36" VerticalContentAlignment="Center" Margin="0,0,8,8" />
+                                    <Button Grid.Column="2" Height="36" Padding="12,0" Style="{StaticResource DialogPrimaryButton}"
                                             Content="{DynamicResource BtnSaveOps}"
                                             Command="{Binding SaveAutoBackupSettingsCommand}" />
                                 </Grid>
@@ -236,10 +236,10 @@
                                 <TextBlock Text="{DynamicResource DbMaintCleanupTitle}" Style="{StaticResource MaintSectionTitle}" />
                                 <TextBlock Text="{DynamicResource DbMaintCleanupHint}" Style="{StaticResource MaintHint}" />
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <Button Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                    <Button Height="38" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource BtnPreviewCleanup}"
                                             Command="{Binding PreviewCleanupCommand}" />
-                                    <Button Height="32" Padding="12,0" Style="{StaticResource DialogButton}"
+                                    <Button Height="38" Padding="12,0" Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource BtnExecuteCleanup}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnExecuteCleanup}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipDbMaintCleanupDetail}"
@@ -255,7 +255,7 @@
                                           AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
                                           AlternationCount="2" BorderThickness="0"
                                           HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                                          ColumnHeaderHeight="28" RowHeight="28">
+                                          ColumnHeaderHeight="40" RowHeight="40">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{DynamicResource LblBackupFile}" Width="300" Binding="{Binding FileName}" />
                                         <DataGridTextColumn Header="{DynamicResource LblBackupTime}" Width="150" Binding="{Binding LastWriteTime}" />
@@ -279,13 +279,13 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="{DynamicResource LblArchiveMonth}" Style="{StaticResource MaintLabel}" />
                                     <ComboBox ItemsSource="{Binding ArchiveMonths}" SelectedItem="{Binding SelectedArchiveMonth}"
-                                              DisplayMemberPath="Label" Width="120" Height="30" VerticalContentAlignment="Center" Margin="0,0,12,8" />
+                                              DisplayMemberPath="Label" Width="120" Height="36" VerticalContentAlignment="Center" Margin="0,0,12,8" />
                                     <CheckBox Content="{DynamicResource ChkArchiveDeleteSource}" IsChecked="{Binding ArchiveDeleteSource}"
                                               VerticalAlignment="Center" Margin="0,0,12,8" />
-                                    <Button Height="30" Padding="12,0" Margin="0,0,8,8" Style="{StaticResource DialogButton}"
+                                    <Button Height="36" Padding="12,0" Margin="0,0,8,8" Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource BtnPreviewArchive}"
                                             Command="{Binding PreviewArchiveCommand}" />
-                                    <Button Height="30" Padding="12,0" Margin="0,0,8,8" Style="{StaticResource DialogPrimaryButton}"
+                                    <Button Height="36" Padding="12,0" Margin="0,0,8,8" Style="{StaticResource DialogPrimaryButton}"
                                             Content="{DynamicResource BtnArchiveMonth}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnArchiveMonth}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipDbMaintArchiveDetail}"
@@ -303,7 +303,7 @@
                                           AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
                                           AlternationCount="2" BorderThickness="0"
                                           HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                                          ColumnHeaderHeight="30" RowHeight="30">
+                                          ColumnHeaderHeight="40" RowHeight="40">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{DynamicResource LblArchiveMonth}" Width="110" Binding="{Binding Month}" />
                                         <DataGridTextColumn Header="{DynamicResource LblTotalRecords}" Width="130" Binding="{Binding RecordCountText}" />
@@ -320,13 +320,13 @@
                                 <TextBlock Text="{DynamicResource DbMaintRestoreRangeHint}" Style="{StaticResource MaintHint}" />
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="{DynamicResource LblFromDate}" Style="{StaticResource MaintLabel}" />
-                                    <DatePicker SelectedDate="{Binding RestoreFromDate}" Width="130" Height="30" Margin="0,0,12,8" />
+                                    <DatePicker SelectedDate="{Binding RestoreFromDate}" Width="130" Height="36" Margin="0,0,12,8" />
                                     <TextBlock Text="{DynamicResource LblToDate}" Style="{StaticResource MaintLabel}" />
-                                    <DatePicker SelectedDate="{Binding RestoreToDate}" Width="130" Height="30" Margin="0,0,12,8" />
-                                    <Button Height="30" Padding="12,0" Margin="0,0,8,8" Style="{StaticResource DialogButton}"
+                                    <DatePicker SelectedDate="{Binding RestoreToDate}" Width="130" Height="36" Margin="0,0,12,8" />
+                                    <Button Height="36" Padding="12,0" Margin="0,0,8,8" Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource BtnPreviewRestoreRange}"
                                             Command="{Binding PreviewRestoreRangeCommand}" />
-                                    <Button Height="30" Padding="12,0" Margin="0,0,8,8" Style="{StaticResource DialogPrimaryButton}"
+                                    <Button Height="36" Padding="12,0" Margin="0,0,8,8" Style="{StaticResource DialogPrimaryButton}"
                                             Content="{DynamicResource BtnRestoreRange}"
                                             controls:ToolTipAssistant.Title="{DynamicResource BtnRestoreRange}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipDbMaintRestoreRangeDetail}"

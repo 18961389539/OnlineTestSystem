@@ -249,6 +249,10 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>主操作卡「开始测试」按钮（现场无键盘鼠标，必须可点击/触摸启动）；F9 仍保留为快捷键。</summary>
+    [RelayCommand]
+    private void StartTest() => RequestStart();
+
     /// <summary>请求引擎启动一次测试（产品开测前不带电，由操作员显式启动）。</summary>
     public void RequestStart()
     {
@@ -275,6 +279,24 @@ public partial class MainViewModel : ObservableObject
         _engine.CurrentOperatorDisplayName = LocalUser.DisplayName;
         _engine.RequestStart();
     }
+
+    /// <summary>
+    /// 主操作卡「开始测试」按钮是否显示：仅待机/等待启动阶段展示；
+    /// 测试中、已完成、NG 待确认、配置暂停、安全锁存或硬件告警时由各自提示/按钮接管。
+    /// </summary>
+    public bool ShowStartTestButton => !IsTesting
+        && CurrentPhase is TestPhase.Idle or TestPhase.WaitingStart
+        && !_configurationBlocked
+        && !_isUnsafeState
+        && !HasHardwareWarning;
+
+    /// <summary>
+    /// 「开始测试」按钮是否可用：引擎尚未进入等待启动（监控未启动）或条码未就绪时禁用，
+    /// 由卡片说明文字给出原因；最终是否放行仍由引擎统一启动守卫裁决。
+    /// </summary>
+    public bool CanStartTest => ShowStartTestButton
+        && CurrentPhase == TestPhase.WaitingStart
+        && (!UseBarcode || (HasBarcode && BarcodeMatchRule.IsSatisfied(ActiveModel, BarcodeInput)));
 
     public string OperatorActionStateText
     {
@@ -323,7 +345,7 @@ public partial class MainViewModel : ObservableObject
             }
             if (UseBarcode && !HasBarcode)
                 return Loc.T("ActionTitleScan", "Scan the product barcode");
-            return Loc.T("ActionTitleStart", "Start the test (F9)");
+            return Loc.T("ActionTitleStart", "Click \"Start test\" to begin");
         }
     }
 
@@ -378,10 +400,10 @@ public partial class MainViewModel : ObservableObject
                     "Scan or type the barcode. It will be locked automatically when the test starts.");
             if (UseBarcode)
                 return Loc.F("ActionDetailProgrammableStartBarcode",
-                    "Barcode {0} is ready. Press F9 to start; the programmable supply will apply the rated voltage/frequency.",
+                    "Barcode {0} is ready. Click \"Start test\"; the programmable supply will apply the rated voltage/frequency.",
                     BarcodeInput.Trim());
             return Loc.T("ActionDetailProgrammableStart",
-                "Press F9 to start; the system applies the rated voltage/frequency and powers the unit.");
+                "Click \"Start test\"; the system applies the rated voltage/frequency and powers the unit.");
         }
     }
 
@@ -405,7 +427,7 @@ public partial class MainViewModel : ObservableObject
                 return Loc.T("ActionMetricWaitingBarcode", "Barcode not scanned");
             if (UseBarcode)
                 return Loc.T("ActionMetricBarcodeReady", "Barcode ready");
-            return Loc.T("ActionMetricReadyStart", "Waiting for start (F9)");
+            return Loc.T("ActionMetricReadyStart", "Waiting for start");
         }
     }
 
@@ -572,6 +594,9 @@ public partial class MainViewModel : ObservableObject
         _engine.IsSimulationMode = () => IsMockMode || Training.IsActive || RuntimeSettings.UseMockHardware;
         _engine.IsBarcodeConfirmed = () => IsBarcodeConfirmed;
         _engine.GetRecordSaveStatus = record => GetRecordSaveStatus(record.RecId);
+
+        // 初始按默认配方生成测量区行；配置载入成功后 ApplyModelToUi 会按实际配方重建。
+        RebuildMeasurementRows();
     }
 
     /// <param name="report">启动进度回调（阶段文案, 0~1），供 SplashWindow 显示真实进度。</param>
@@ -827,6 +852,11 @@ public partial class MainViewModel : ObservableObject
         CurrentLanguageLabel = LanguageLabel(RuntimeSettings.Language);
         IsDarkTheme = App.IsDarkTheme;
         RefreshSupplyPlan();
+
+        // 中栏测量行完全跟随配方：步骤开关、每步判定项、每步限值与单位都在这里重建；
+        // 重建后用最近一次快照回填（切换配方后旧值只保留同键步骤×指标的数值）。
+        RebuildMeasurementRows();
+        ApplyMeasurementValues(_lastAppliedSnapshot);
         NotifyOperatorStateChanged();
     }
 

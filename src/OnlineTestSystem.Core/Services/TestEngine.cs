@@ -335,7 +335,7 @@ public sealed partial class TestEngine : IAsyncDisposable
                 StartBlockReason = string.Empty,
                 StartBlockReasonCode = string.Empty
             });
-            // 无产品待机可以放慢到 500ms，但操作员按 F9 后必须立刻醒来开测，不能等满一个待机节拍。
+            // 无产品待机可以放慢到 500ms，但操作员点击「开始测试」（或按 F9）后必须立刻醒来开测，不能等满一个待机节拍。
             WakeMonitor();
         }
     }

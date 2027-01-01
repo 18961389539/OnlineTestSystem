@@ -269,6 +269,16 @@ public sealed record StepJudgement(
     public bool IsNg => Status == JudgementStatus.Ng;
 }
 
+/// <summary>
+/// 单个步骤实际测得的某一项数值（不区分是否参与判定）。
+/// 仅测量模式或某步骤把所有判定项都关掉时不会产生 <see cref="StepJudgement"/>，
+/// 但测量区仍需要展示实测值，因此单独记录一份「只测不判」的原始结果。
+/// </summary>
+public sealed record StepMeasurement(
+    string Step,
+    string ItemKey,
+    double Value);
+
 /// <summary>判定项标识，与界面资源键一一对应。</summary>
 public static class JudgeItemKeys
 {
@@ -343,6 +353,12 @@ public sealed record TestSnapshot
     /// 界面据此列出「哪一步哪一项超差」。
     /// </summary>
     public IReadOnlyList<StepJudgement> StepJudgements { get; init; } = Array.Empty<StepJudgement>();
+
+    /// <summary>
+    /// 本次测试已执行步骤逐项测得的原始数值（含未参与判定的指标）。
+    /// 供测量区在「仅测量」模式下展示实测值；参与判定的指标仍以 <see cref="StepJudgements"/> 为准。
+    /// </summary>
+    public IReadOnlyList<StepMeasurement> StepMeasurements { get; init; } = Array.Empty<StepMeasurement>();
 
     /// <summary>
     /// 产生当前「吸入功率 / 吸入效率」显示值的效率步骤（Eta1/Eta2/Eta3）。

@@ -60,9 +60,8 @@ public partial class MainViewModel
     {
         IsDarkTheme = !IsDarkTheme;
 
-        // 先只写偏好、不立即换肤：换肤后按钮/下拉框会停留在旧皮肤，必须重启才一致。
+        // 即时换肤：资源字典、HandyControl 皮肤与代码取色统一刷新，不重启进程。
         App.ApplyTheme(IsDarkTheme);
-        (Application.Current as App)?.RequestRestart();
     }
 
     [RelayCommand]

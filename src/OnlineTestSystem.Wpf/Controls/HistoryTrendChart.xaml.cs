@@ -1,10 +1,11 @@
 using System.Windows;
 using System.Windows.Controls;
 using OnlineTestSystem.Wpf;
+using OnlineTestSystem.Wpf.Services;
 
 namespace OnlineTestSystem.Wpf.Controls;
 
-public partial class HistoryTrendChart : UserControl
+public partial class HistoryTrendChart : UserControl, IThemeAware
 {
     public static readonly DependencyProperty OkCountProperty = DependencyProperty.Register(
         nameof(OkCount), typeof(int), typeof(HistoryTrendChart), new PropertyMetadata(0, OnCountsChanged));
@@ -34,6 +35,8 @@ public partial class HistoryTrendChart : UserControl
     {
         if (d is HistoryTrendChart chart) chart.UpdateBar();
     }
+
+    public void OnThemeChanged() => UpdateBar();
 
     private void UpdateBar()
     {

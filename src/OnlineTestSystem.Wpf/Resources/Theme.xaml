@@ -521,8 +521,8 @@
     </Style>
 
     <Style x:Key="ChipButtonStyle" TargetType="{x:Type Button}">
-        <Setter Property="Height" Value="28" />
-        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="13,0" />
         <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
@@ -535,7 +535,7 @@
                     <Border x:Name="Bd" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="14" Padding="{TemplateBinding Padding}">
+                            CornerRadius="16" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -554,8 +554,8 @@
     </Style>
 
     <Style x:Key="ChipToggleStyle" TargetType="{x:Type ToggleButton}">
-        <Setter Property="Height" Value="28" />
-        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="13,0" />
         <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
@@ -568,7 +568,7 @@
                     <Border x:Name="Bd" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="14" Padding="{TemplateBinding Padding}">
+                            CornerRadius="16" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -587,21 +587,22 @@
         </Setter>
     </Style>
 
-    <!-- 现代滑动开关（供 4 路 IO 与设置开关复用） -->
+    <!-- 现代滑动开关（供 4 路 IO 与设置开关复用）。
+         现场为无鼠标键盘的触摸屏：轨道放大到 58×32，手指更容易点中。 -->
     <Style x:Key="ModernSwitchStyle" TargetType="{x:Type ToggleButton}">
-        <Setter Property="Width" Value="48" />
-        <Setter Property="Height" Value="26" />
+        <Setter Property="Width" Value="58" />
+        <Setter Property="Height" Value="32" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusVisual}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ToggleButton}">
-                    <Border x:Name="Track" Width="48" Height="26" CornerRadius="13"
+                    <Border x:Name="Track" Width="58" Height="32" CornerRadius="16"
                             Background="{DynamicResource Brush.OutlineStrong}"
                             BorderBrush="{DynamicResource Brush.DividerStrong}" BorderThickness="1"
                             SnapsToDevicePixels="True">
-                        <Border x:Name="Thumb" Width="20" Height="20" CornerRadius="10"
-                                Background="White" Margin="2" HorizontalAlignment="Left" />
+                        <Border x:Name="Thumb" Width="24" Height="24" CornerRadius="12"
+                                Background="White" Margin="3" HorizontalAlignment="Left" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">

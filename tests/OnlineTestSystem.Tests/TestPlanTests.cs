@@ -101,4 +101,43 @@ public class TestPlanTests
         Assert.Equal(0, vac.HoleMm);   // 全堵没有孔板
         Assert.Equal(12, plan.TotalSeconds);
     }
+
+    [Fact]
+    public void Build_MeasurementOnlyMode_HasNoJudgeItems()
+    {
+        var model = new VacuumModelSetting
+        {
+            ModelName = "PLAN-MEASURE-ONLY",
+            EnableOpenTest = true,
+            EnableEta1Test = true,
+            EnableVacTest = true,
+            MeasurementOnlyMode = true
+        };
+        model.EnsureStepLimits();
+
+        var plan = TestPlan.Build(model);
+
+        Assert.Equal(3, plan.Steps.Count);
+        Assert.All(plan.Steps, step => Assert.Empty(step.JudgeItems));
+    }
+
+    [Fact]
+    public void Build_JudgeItems_FollowCanonicalOrderAndRecipeSelection()
+    {
+        var model = new VacuumModelSetting
+        {
+            ModelName = "PLAN-ITEMS",
+            EnableOpenTest = true,
+            EnableVacTest = false
+        };
+        model.EnsureStepLimits();
+        // 显式只判两项，且逆序填写；计划仍应按规范顺序输出
+        model.GetStepLimit(TestSteps.Open).JudgedItems =
+            $"{JudgeItemKeys.Power},{JudgeItemKeys.Flow}";
+
+        var plan = TestPlan.Build(model);
+
+        var open = Assert.Single(plan.Steps);
+        Assert.Equal(new[] { JudgeItemKeys.Power, JudgeItemKeys.Flow }, open.JudgeItems);
+    }
 }

@@ -24,6 +24,9 @@ public sealed class TestContext
 
     public List<StepJudgement> Judgements { get; } = new();
 
+    /// <summary>本次测试已执行步骤逐项测得的原始数值（含未参与判定的指标）。</summary>
+    public List<StepMeasurement> Measurements { get; } = new();
+
     /// <summary>效率档中吸入功率最大的一次（界面「吸入功率/效率」显示的就是它）。</summary>
     public double ExportP { get; set; }
     public double ExportEta { get; set; }

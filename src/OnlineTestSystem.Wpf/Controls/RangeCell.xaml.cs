@@ -256,7 +256,8 @@ public partial class RangeCell : UserControl
             if (box == null) continue;
             if (hasError)
             {
-                box.BorderBrush = (Brush)FindResource("Brush.Fail");
+                // 用资源引用而不是把旧主题画刷赋成本地值：换肤时错误描边也跟着变。
+                box.SetResourceReference(Control.BorderBrushProperty, "Brush.Fail");
                 box.BorderThickness = new Thickness(1.5);
                 box.ToolTip = message;
             }

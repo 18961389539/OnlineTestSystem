@@ -2449,7 +2449,7 @@ public class ModelSettingsPageTests : IDisposable
             await Task.CompletedTask;
         });
 
-    /// <summary>舒适密度：行高 54→62、普通输入 26→28、限值输入 24→26。</summary>
+    /// <summary>舒适密度：行高 54→70、普通输入 26→34、限值输入 24→30（面向触摸屏放大点按目标）。</summary>
     [Fact]
     public Task Page_ComfortableDensityGrowsRowsAndInputs()
         => _ui.RunAsync(async () =>
@@ -2485,9 +2485,9 @@ public class ModelSettingsPageTests : IDisposable
             vm.IsComfortableDensity = true;
             page.UpdateLayout();
 
-            Assert.Equal(62d, rowGrid.Height);
-            Assert.Equal(28d, timeBox.Height);
-            Assert.Equal(26d, rangeBox.Height);
+            Assert.Equal(70d, rowGrid.Height);
+            Assert.Equal(34d, timeBox.Height);
+            Assert.Equal(30d, rangeBox.Height);
         });
 
     /// <summary>判定复选框要有可读的自动化名称：步骤名 + 指标名。</summary>

@@ -4,11 +4,12 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Wpf.Services;
 
 namespace OnlineTestSystem.Wpf.Controls;
 
 /// <summary>历史记录原始曲线：按电压/功率/真空度绘制折线，并标出异常采样点。</summary>
-public partial class HistoryCurveChart : UserControl
+public partial class HistoryCurveChart : UserControl, IThemeAware
 {
     public static readonly DependencyProperty PointsProperty = DependencyProperty.Register(
         nameof(Points), typeof(IEnumerable<TestCurvePoint>), typeof(HistoryCurveChart),
@@ -74,6 +75,8 @@ public partial class HistoryCurveChart : UserControl
 
     private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => Redraw();
     private void OnPlotSizeChanged(object sender, SizeChangedEventArgs e) => Redraw();
+
+    public void OnThemeChanged() => Redraw();
 
     private double? Select(TestCurvePoint point) => Metric switch
     {

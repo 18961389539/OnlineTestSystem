@@ -37,7 +37,7 @@
                                Foreground="{DynamicResource Brush.TextPrimary}" />
                     <Button HorizontalAlignment="Right" VerticalAlignment="Center"
                             Style="{StaticResource TitleBarCloseButton}"
-                            Width="32" Height="28"
+                            Width="40" Height="34"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True"
                             Click="OnHeaderCloseClick">
                         <Path Data="{DynamicResource Icon.Close}" Width="11" Height="11" Stretch="Uniform"
@@ -67,11 +67,12 @@
                     BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0"
                     CornerRadius="0,0,10,10" Padding="16,12">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button x:Name="BtnTertiary" Style="{StaticResource DialogButton}" Height="36" MinWidth="88"
+                    <!-- 触摸屏：确认/取消按钮放大到 40 高，避免误触 -->
+                    <Button x:Name="BtnTertiary" Style="{StaticResource DialogButton}" Height="40" MinWidth="96"
                             Margin="0,0,8,0" Visibility="Collapsed" Click="OnTertiaryClick" />
-                    <Button x:Name="BtnSecondary" Style="{StaticResource DialogButton}" Height="36" MinWidth="88"
+                    <Button x:Name="BtnSecondary" Style="{StaticResource DialogButton}" Height="40" MinWidth="96"
                             Margin="0,0,8,0" Visibility="Collapsed" Click="OnSecondaryClick" />
-                    <Button x:Name="BtnPrimary" Style="{StaticResource DialogPrimaryButton}" Height="36" MinWidth="96"
+                    <Button x:Name="BtnPrimary" Style="{StaticResource DialogPrimaryButton}" Height="40" MinWidth="104"
                             Click="OnPrimaryClick" />
                 </StackPanel>
             </Border>

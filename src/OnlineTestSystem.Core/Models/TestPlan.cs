@@ -45,7 +45,10 @@ public sealed record TestPlan(
                 duration,
                 TestSteps.HoleSize(model, step),
                 TestSteps.Channels(step, ioMap),
-                TestSteps.ItemOrder.Where(limit.IsJudged).ToList()));
+                // 仅测量模式引擎不产生任何判定（JudgeIf 直接返回 NotTested），计划也不能声称有判定项。
+                model.MeasurementOnlyMode
+                    ? Array.Empty<string>()
+                    : TestSteps.ItemOrder.Where(limit.IsJudged).ToList()));
         }
 
         return new TestPlan(steps, skipped, total);

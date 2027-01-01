@@ -64,6 +64,16 @@ public sealed class EfficiencyTestStep : ITestStep
 
         AssignEfficiencyRecord(record, StepId, p2, eta, power, current, flow, vacuum);
 
+        context.Measurements.AddRange(new[]
+        {
+            new StepMeasurement(StepId, JudgeItemKeys.InletPower, p2),
+            new StepMeasurement(StepId, JudgeItemKeys.InletEfficiency, eta),
+            new StepMeasurement(StepId, JudgeItemKeys.Power, power),
+            new StepMeasurement(StepId, JudgeItemKeys.Current, current),
+            new StepMeasurement(StepId, JudgeItemKeys.Flow, flow),
+            new StepMeasurement(StepId, JudgeItemKeys.Vacuum, vacuum)
+        });
+
         var limits = model.GetStepLimit(StepId);
         context.JudgeIf(limits, JudgeItemKeys.InletPower, p2, limits.P2Lo, limits.P2Hi);
         context.JudgeIf(limits, JudgeItemKeys.InletEfficiency, eta, limits.EfficLo, limits.EfficHi);
@@ -98,7 +108,8 @@ public sealed class EfficiencyTestStep : ITestStep
             InletPower = MeasuredField.FromValue(context.ExportP, p2Flag),
             InletEfficiency = MeasuredField.FromValue(context.ExportEta, etaFlag),
             InletLimitStep = context.ExportStep,
-            StepJudgements = context.Judgements.ToArray()
+            StepJudgements = context.Judgements.ToArray(),
+            StepMeasurements = context.Measurements.ToArray()
         });
         return StepResult.Ok();
     }

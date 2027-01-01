@@ -127,8 +127,20 @@
                     <Button x:Name="GenerateButton" Height="38" MinWidth="140" Padding="18,0"
                             Style="{StaticResource DialogPrimaryButton}" Click="OnGenerateClick" IsDefault="True">
                         <StackPanel Orientation="Horizontal">
+                            <!-- 生成期间按钮会禁用：图标跟着禁用文字一起变灰，不在灰底上留一个白图标 -->
                             <Path Data="{DynamicResource Icon.Report}" Width="14" Height="14" Stretch="Uniform"
-                                  Fill="White" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                  Margin="0,0,7,0" VerticalAlignment="Center">
+                                <Path.Style>
+                                    <Style TargetType="Path">
+                                        <Setter Property="Fill" Value="White" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=Button}}" Value="False">
+                                                <Setter Property="Fill" Value="{DynamicResource Brush.TextDisabled}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
                             <TextBlock Text="{DynamicResource BtnGenerateReport}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>

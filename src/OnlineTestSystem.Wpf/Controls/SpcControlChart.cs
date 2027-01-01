@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Wpf.Services;
 
 namespace OnlineTestSystem.Wpf.Controls;
 
@@ -10,11 +11,13 @@ namespace OnlineTestSystem.Wpf.Controls;
 /// 直接用 OnRender 绘制，避免为一张小图再套一层模板；配色取 Theme.xaml 语义资源，
 /// 找不到资源时用同值兜底，保证设计器/单测无 Application 时也能出图。
 /// </summary>
-public sealed class SpcControlChart : FrameworkElement
+public sealed class SpcControlChart : FrameworkElement, IThemeAware
 {
     public static readonly DependencyProperty ChartProperty = DependencyProperty.Register(
         nameof(Chart), typeof(SpcChart), typeof(SpcControlChart),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public void OnThemeChanged() => InvalidateVisual();
 
     public SpcChart? Chart
     {

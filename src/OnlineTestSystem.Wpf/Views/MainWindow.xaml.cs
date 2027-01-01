@@ -25,12 +25,28 @@ namespace OnlineTestSystem.Wpf.Views;
 
 public partial class MainWindow : Window
 {
+    /// <summary>侧边栏展开宽度；收起时为 0，把横向空间全部让给工作区。</summary>
+    private const double SidebarExpandedWidth = 82;
+    private const string SidebarPreferenceKey = "nav.collapsed";
+
+    public static readonly DependencyProperty IsSidebarCollapsedProperty = DependencyProperty.Register(
+        nameof(IsSidebarCollapsed), typeof(bool), typeof(MainWindow),
+        new PropertyMetadata(false, (d, _) => ((MainWindow)d).ApplySidebarState()));
+
+    /// <summary>左侧导航栏是否收起为 0 宽；由标题栏按钮切换，并记入界面偏好。</summary>
+    public bool IsSidebarCollapsed
+    {
+        get => (bool)GetValue(IsSidebarCollapsedProperty);
+        private set => SetValue(IsSidebarCollapsedProperty, value);
+    }
+
     private readonly MainViewModel _vm;
     private readonly IViewFactory _views;
     private readonly AuditLogger? _audit;
     private readonly ApplicationLifetimeService? _lifetime;
     private bool _hasLoaded;
     private bool _placementRestored;
+    private bool _sidebarPreferenceActive;
     private WindowState _lastObservedWindowState;
     private bool _allowClose;
     private bool _isSavingBeforeClose;
@@ -117,7 +133,11 @@ public partial class MainWindow : Window
         {
             _hasLoaded = true;
             // 隐藏的测试窗口（ShowInTaskbar=false / 透明）不参与本机窗口偏好。
-            if (ShowInTaskbar && Opacity > 0.5) RestoreWindowPlacement();
+            if (ShowInTaskbar && Opacity > 0.5)
+            {
+                RestoreWindowPlacement();
+                RestoreSidebarPreference();
+            }
             UpdateMaximizeVisual();
             UpdateDisplayVisibility();
             if (!App.LoadHasSeenOnboarding())
@@ -274,6 +294,46 @@ public partial class MainWindow : Window
         return monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info);
     }
 
+    private void OnSidebarToggleClick(object sender, RoutedEventArgs e)
+    {
+        IsSidebarCollapsed = !IsSidebarCollapsed;
+
+        // 只读界面偏好仅在真实可见窗口生效，离屏测试/隐藏窗口不读写本机配置。
+        if (!_sidebarPreferenceActive) return;
+        try
+        {
+            App.SaveUiPreference(SidebarPreferenceKey, IsSidebarCollapsed ? "1" : "0");
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Save sidebar preference failed");
+        }
+    }
+
+    /// <summary>把收起状态落到布局：导航列 0/82，窄栏整块隐藏避免残留边线。</summary>
+    private void ApplySidebarState()
+    {
+        if (NavColumn == null || NavRail == null) return;
+        bool collapsed = IsSidebarCollapsed;
+        NavColumn.Width = new GridLength(collapsed ? 0 : SidebarExpandedWidth);
+        NavRail.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>沿用窗口位置偏好同一时机（真实窗口 Loaded）恢复侧边栏状态。</summary>
+    private void RestoreSidebarPreference()
+    {
+        _sidebarPreferenceActive = true;
+        try
+        {
+            IsSidebarCollapsed = string.Equals(
+                App.LoadUiPreference(SidebarPreferenceKey), "1", StringComparison.Ordinal);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Restore sidebar preference failed");
+        }
+    }
+
     private void OnAppearanceButtonClick(object sender, RoutedEventArgs e)
     {
         AppearancePopup.IsOpen = true;
@@ -287,7 +347,7 @@ public partial class MainWindow : Window
     private void OnToggleThemeClick(object sender, RoutedEventArgs e)
     {
         AppearancePopup.IsOpen = false;
-        AsyncHandler.Run(RequestThemeChangeAsync, Loc.T("MsgThemeRestartTitle", "Switch Theme"));
+        AsyncHandler.Run(RequestThemeChangeAsync, Loc.T("BtnToggleTheme", "Switch theme"));
     }
 
     private void OnUiScaleClick(object sender, RoutedEventArgs e)
@@ -560,57 +620,12 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// 主题切换会重启进程：必须先检查测试状态、调试气缸与未保存修改，避免绕过窗口关闭流程。
+    /// 即时切换浅色/深色主题：不动正在运行的数据、硬件与未保存表单，也不需要重启进程。
     /// </summary>
-    private async Task RequestThemeChangeAsync()
+    private Task RequestThemeChangeAsync()
     {
-        if (_vm.IsTesting)
-        {
-            UiNotifier.Warning(Loc.T("MsgThemeBlockedTesting", "测试进行中，无法切换主题。请等待当前测试结束后再试。"));
-            return;
-        }
-
-        if (_vm.CurrentPage == WorkbenchPage.DeviceDebug
-            && TryGetDebugOutputWarning(out _, out var debugWarningBody))
-        {
-            UiNotifier.ShowDialog(
-                this,
-                debugWarningBody,
-                Loc.T("MsgThemeRestartTitle", "切换主题"),
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
-            return;
-        }
-
-        if (!await ConfirmSaveDirtySettingsAsync()) return;
-
-        var confirm = UiNotifier.ShowDialog(
-            this,
-            Loc.T("MsgThemeRestartBody", "切换主题需要重启应用才能完整生效。是否立即重启？"),
-            Loc.T("MsgThemeRestartTitle", "切换主题"),
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question,
-            MessageBoxResult.No);
-        if (confirm != MessageBoxResult.Yes) return;
-
-        try
-        {
-            if (_debugVm != null) await _debugVm.CleanupAsync();
-            await _vm.SaveSerialNumberAsync();
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Failed to prepare for theme restart");
-            UiNotifier.ShowDialog(
-                this,
-                Loc.F("MsgSaveSnFailed", "保存流水号失败，程序将保持运行。\n{0}", ex.Message),
-                Loc.T("TitleSaveError", "保存错误"),
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
-            return;
-        }
-
         _vm.ToggleThemeCommand.Execute(null);
+        return Task.CompletedTask;
     }
 
     private async Task SwitchPageAsync(WorkbenchPage target)
@@ -1250,7 +1265,6 @@ public partial class MainWindow : Window
         }
         catch (OnlineTestSystem.Core.Services.HardwareSafetyException ex)
         {
-            (System.Windows.Application.Current as App)?.CancelRestartRequest();
             Log.Error(ex, "Hardware safety state could not be confirmed before closing");
             var forceExit = UiNotifier.ShowDialog(
                 this,
@@ -1271,7 +1285,6 @@ public partial class MainWindow : Window
                 try { await _lifetime.ResumeAsync(); }
                 catch (Exception resumeEx) { Log.Error(resumeEx, "Failed to resume runtime after close was cancelled"); }
             }
-            (System.Windows.Application.Current as App)?.CancelRestartRequest();
             Log.Error(ex, "Failed to stop application services before closing");
             UiNotifier.ShowDialog(
                 this,

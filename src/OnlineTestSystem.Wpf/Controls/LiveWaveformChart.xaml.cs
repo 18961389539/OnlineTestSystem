@@ -2,12 +2,13 @@ using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using OnlineTestSystem.Wpf.Services;
 
 namespace OnlineTestSystem.Wpf.Controls;
 
 public readonly record struct WaveformSample(double Power, double Current);
 
-public partial class LiveWaveformChart : UserControl
+public partial class LiveWaveformChart : UserControl, IThemeAware
 {
     public static readonly DependencyProperty SamplesProperty = DependencyProperty.Register(
         nameof(Samples), typeof(IEnumerable<WaveformSample>), typeof(LiveWaveformChart),
@@ -43,6 +44,8 @@ public partial class LiveWaveformChart : UserControl
     private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => Redraw();
 
     private void OnPlotSizeChanged(object sender, SizeChangedEventArgs e) => Redraw();
+
+    public void OnThemeChanged() => Redraw();
 
     internal void Redraw()
     {

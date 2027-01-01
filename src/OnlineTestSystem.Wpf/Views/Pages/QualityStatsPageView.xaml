@@ -134,7 +134,7 @@
                                 </StackPanel>
                             </Border>
                         </Button>
-                        <Button Height="34" Padding="14,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                        <Button Height="38" Padding="14,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                 controls:ToolTipAssistant.Title="{DynamicResource QaExport}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipQaExportDetail}"
                                 Command="{Binding ExportCsvCommand}">
@@ -144,7 +144,7 @@
                                 <TextBlock Text="{DynamicResource QaExport}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Height="34" Padding="16,0" Style="{StaticResource DialogPrimaryButton}"
+                        <Button Height="38" Padding="16,0" Style="{StaticResource DialogPrimaryButton}"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnRefresh}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipQaRefreshDetail}"
                                 Command="{Binding RefreshCommand}">
@@ -163,13 +163,13 @@
                 <StackPanel>
                     <WrapPanel VerticalAlignment="Center">
                         <TextBlock Text="{DynamicResource QaFrom}" Style="{StaticResource QaFilterLabel}" />
-                        <DatePicker SelectedDate="{Binding FromDate}" Width="128" Height="30"
+                        <DatePicker SelectedDate="{Binding FromDate}" Width="128" Height="36"
                                     controls:ToolTipAssistant.Title="{DynamicResource QaFrom}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCommonDateFromDetail}"
                                     VerticalContentAlignment="Center" Margin="0,0,14,0" />
 
                         <TextBlock Text="{DynamicResource QaTo}" Style="{StaticResource QaFilterLabel}" />
-                        <DatePicker SelectedDate="{Binding ToDate}" Width="128" Height="30"
+                        <DatePicker SelectedDate="{Binding ToDate}" Width="128" Height="36"
                                     controls:ToolTipAssistant.Title="{DynamicResource QaTo}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCommonDateToDetail}"
                                     VerticalContentAlignment="Center" Margin="0,0,14,0" />
@@ -178,28 +178,28 @@
                         <ComboBox ItemsSource="{Binding ModelOptions}" SelectedItem="{Binding SelectedModel}"
                                   controls:ToolTipAssistant.Title="{DynamicResource QaModel}"
                                   controls:ToolTipAssistant.Detail="{DynamicResource TipQaModelDetail}"
-                                  DisplayMemberPath="Display" Width="168" Height="30"
+                                  DisplayMemberPath="Display" Width="168" Height="36"
                                   VerticalContentAlignment="Center" Margin="0,0,14,0" />
 
                         <TextBlock Text="{DynamicResource LblStandardFilter}" Style="{StaticResource QaFilterLabel}" />
                         <ComboBox ItemsSource="{Binding StandardOptions}" SelectedItem="{Binding SelectedStandard}"
                                   controls:ToolTipAssistant.Title="{DynamicResource LblStandardFilter}"
                                   controls:ToolTipAssistant.Detail="{DynamicResource TipHistoryStandardFilterDetail}"
-                                  DisplayMemberPath="Display" Width="158" Height="30"
+                                  DisplayMemberPath="Display" Width="158" Height="36"
                                   VerticalContentAlignment="Center" Margin="0,0,14,0" />
 
                         <TextBlock Text="{DynamicResource QaGroupBy}" Style="{StaticResource QaFilterLabel}" />
                         <ComboBox ItemsSource="{Binding GroupOptions}" SelectedItem="{Binding SelectedGroup}"
                                   controls:ToolTipAssistant.Title="{DynamicResource QaGroupBy}"
                                   controls:ToolTipAssistant.Detail="{DynamicResource TipQaGroupDetail}"
-                                  DisplayMemberPath="Display" Width="132" Height="30"
+                                  DisplayMemberPath="Display" Width="132" Height="36"
                                   VerticalContentAlignment="Center" Margin="0,0,14,0" />
 
                         <TextBlock Text="{DynamicResource QaTargetYield}" Style="{StaticResource QaFilterLabel}" />
                         <TextBox Text="{Binding TargetYield, UpdateSourceTrigger=PropertyChanged}"
                                  controls:ToolTipAssistant.Title="{DynamicResource QaTargetYield}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipQaTargetDetail}"
-                                 Width="56" Height="30" VerticalContentAlignment="Center" TextAlignment="Center" />
+                                 Width="56" Height="36" VerticalContentAlignment="Center" TextAlignment="Center" />
                         <TextBlock Text="%" VerticalAlignment="Center" Margin="4,0,0,0"
                                    Foreground="{DynamicResource Brush.TextSecondary}" />
 
@@ -208,21 +208,21 @@
                         <TextBox Text="{Binding TargetCpk, UpdateSourceTrigger=PropertyChanged}"
                                  controls:ToolTipAssistant.Title="{DynamicResource QaTargetCpk}"
                                  controls:ToolTipAssistant.Detail="{DynamicResource TipQaTargetCpkDetail}"
-                                 Width="58" Height="30" VerticalContentAlignment="Center" TextAlignment="Center" />
+                                 Width="58" Height="36" VerticalContentAlignment="Center" TextAlignment="Center" />
                     </WrapPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Height="30" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                        <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                 Command="{Binding ApplyPresetCommand}" CommandParameter="today"
                                 controls:ToolTipAssistant.Title="{DynamicResource QaPresetToday}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipQaPresetDetail}"
                                 Content="{DynamicResource QaPresetToday}" />
-                        <Button Height="30" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                        <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                 Command="{Binding ApplyPresetCommand}" CommandParameter="7"
                                 controls:ToolTipAssistant.Title="{DynamicResource QaPreset7}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipQaPresetDetail}"
                                 Content="{DynamicResource QaPreset7}" />
-                        <Button Height="30" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                        <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                 Command="{Binding ApplyPresetCommand}" CommandParameter="30"
                                 controls:ToolTipAssistant.Title="{DynamicResource QaPreset30}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipQaPresetDetail}"
@@ -275,7 +275,7 @@
                                                 VerticalAlignment="Center" Margin="14,0,0,0">
                                         <Button Content="{DynamicResource QaConclusionOpenNg}"
                                                 Command="{Binding DrillDownTopNgCommand}"
-                                                Height="30" Padding="12,0" Margin="0,0,8,0"
+                                                Height="36" Padding="12,0" Margin="0,0,8,0"
                                                 Style="{StaticResource DialogButton}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource QaConclusionOpenNg}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipQaConclusionOpenNgDetail}"
@@ -283,7 +283,7 @@
                                                              Converter={StaticResource BoolToVisibilityConverter}}" />
                                         <Button Content="{DynamicResource QaConclusionDeepDive}"
                                                 Command="{Binding ShowInsightsTabCommand}"
-                                                Height="30" Padding="12,0"
+                                                Height="36" Padding="12,0"
                                                 Style="{StaticResource DialogButton}"
                                                 controls:ToolTipAssistant.Title="{DynamicResource QaConclusionDeepDive}"
                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipQaConclusionDeepDiveDetail}" />
@@ -444,7 +444,7 @@
                         <TextBlock Text="{Binding DataHealthSummaryText}" Margin="0,5,0,0"
                                    FontSize="{DynamicResource FontSize.CaptionSmall}" TextWrapping="Wrap"
                                    Foreground="{DynamicResource Brush.TextMuted}" />
-                        <Button Height="27" Padding="10,0" Margin="0,8,0,0" HorizontalAlignment="Left"
+                        <Button Height="34" Padding="10,0" Margin="0,8,0,0" HorizontalAlignment="Left"
                                 Style="{StaticResource DialogButton}"
                                 Content="{DynamicResource QaDataHealthOpenInsights}"
                                 controls:ToolTipAssistant.Title="{DynamicResource QaDataHealthOpenInsights}"
@@ -515,7 +515,7 @@
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
                         <TextBlock Text="{DynamicResource QaCompareTitle}" Style="{StaticResource CardTitle}" Margin="0" />
                         <Button Content="{DynamicResource BtnQueryComparison}" Command="{Binding LoadComparisonCommand}"
-                                Height="28" Padding="10,0" Margin="12,0,0,0" Style="{StaticResource DialogButton}" />
+                                Height="36" Padding="10,0" Margin="12,0,0,0" Style="{StaticResource DialogButton}" />
                     </StackPanel>
                     <TextBlock Text="{Binding ComparisonNote}" Style="{StaticResource QaKpiSub}" Margin="0,0,0,8" />
 
@@ -527,7 +527,7 @@
                               RowBackground="{DynamicResource Brush.Surface}"
                               AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}" AlternationCount="2"
                               BorderThickness="0" HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                              ColumnHeaderHeight="32" RowHeight="42">
+                              ColumnHeaderHeight="40" RowHeight="42">
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow">
                                 <Style.Triggers>
@@ -928,7 +928,7 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </Border>
-                        <Button Height="30" Padding="12,0" Margin="14,0,0,0" Style="{StaticResource DialogButton}"
+                        <Button Height="36" Padding="12,0" Margin="14,0,0,0" Style="{StaticResource DialogButton}"
                                 controls:ToolTipAssistant.Title="{DynamicResource QaScan}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipQaScanDetail}"
                                 Command="{Binding ScanAlertsCommand}">
@@ -970,7 +970,7 @@
                               AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
                               AlternationCount="2" BorderThickness="0"
                               HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                              ColumnHeaderHeight="32" RowHeight="32" MaxHeight="200">
+                              ColumnHeaderHeight="40" RowHeight="40" MaxHeight="200">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaAlertColSeverity]}" Width="110">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -1113,13 +1113,13 @@
                                          VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" />
 
                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0" HorizontalAlignment="Right">
-                                    <Button Height="30" Padding="14,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                    <Button Height="36" Padding="14,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource QaAck}"
                                             controls:ToolTipAssistant.Title="{DynamicResource QaAck}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipQaAckDetail}"
                                             Command="{Binding AcknowledgeAlertCommand}"
                                             IsEnabled="{Binding SelectedAlert.CanAct, FallbackValue=False}" />
-                                    <Button Height="30" Padding="14,0" Style="{StaticResource DialogPrimaryButton}"
+                                    <Button Height="36" Padding="14,0" Style="{StaticResource DialogPrimaryButton}"
                                             Content="{DynamicResource QaResolve}"
                                             controls:ToolTipAssistant.Title="{DynamicResource QaResolve}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipQaResolveDetail}"
@@ -1130,21 +1130,21 @@
                                 <TextBlock Text="{DynamicResource QaAlertJumpTo}" Style="{StaticResource FieldLabel}"
                                            Margin="0,12,0,6" />
                                 <StackPanel Orientation="Horizontal">
-                                    <Button Height="28" Padding="10,0" Margin="0,0,6,0"
+                                    <Button Height="36" Padding="10,0" Margin="0,0,6,0"
                                             Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource QaTabCapability}"
                                             controls:ToolTipAssistant.Title="{DynamicResource QaTabCapability}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipQaJumpCapabilityDetail}"
                                             Command="{Binding OpenAlertCapabilityCommand}"
                                             IsEnabled="{Binding HasSelectedAlert, FallbackValue=False}" />
-                                    <Button Height="28" Padding="10,0"
+                                    <Button Height="36" Padding="10,0"
                                             Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource QaTabInsights}"
                                             controls:ToolTipAssistant.Title="{DynamicResource QaTabInsights}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipQaJumpInsightsDetail}"
                                             Command="{Binding OpenAlertInsightsCommand}"
                                             IsEnabled="{Binding HasSelectedAlert, FallbackValue=False}" />
-                                    <Button Height="28" Padding="10,0" Margin="6,0,0,0"
+                                    <Button Height="36" Padding="10,0" Margin="6,0,0,0"
                                             Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource QaViewRecords}"
                                             controls:ToolTipAssistant.Title="{DynamicResource QaViewRecords}"
@@ -1205,7 +1205,7 @@
                               AlternatingRowBackground="{DynamicResource Brush.SurfaceMuted}"
                               AlternationCount="2" BorderThickness="0"
                               HorizontalGridLinesBrush="{DynamicResource Brush.Divider}"
-                              ColumnHeaderHeight="34" RowHeight="34" MaxHeight="320">
+                              ColumnHeaderHeight="38" RowHeight="38" MaxHeight="320">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColModel]}" Width="140"
                                                 Binding="{Binding ModelName}" ElementStyle="{StaticResource QaCell}" />
@@ -1303,7 +1303,7 @@
                             <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaViewRecords]}" Width="96">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Button Height="26" Padding="8,0"
+                                        <Button Height="34" Padding="8,0"
                                                 HorizontalAlignment="Center"
                                                 Style="{StaticResource DialogButton}"
                                                 Content="{DynamicResource QaViewRecords}"

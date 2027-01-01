@@ -99,6 +99,28 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- 侧边栏收起/展开：常驻标题栏，收起后导航区不占宽度，仍可一键恢复 -->
+                    <Button x:Name="SidebarToggleButton" Width="36" Margin="0,0,4,0"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="OnSidebarToggleClick">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource TitleBarIconButton}">
+                                <Setter Property="controls:ToolTipAssistant.Title" Value="{DynamicResource BtnCollapseSidebar}" />
+                                <Setter Property="controls:ToolTipAssistant.Detail" Value="{DynamicResource TipCollapseSidebar}" />
+                                <Setter Property="AutomationProperties.Name" Value="{DynamicResource BtnCollapseSidebar}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSidebarCollapsed, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                                 Value="True">
+                                        <Setter Property="controls:ToolTipAssistant.Title" Value="{DynamicResource BtnExpandSidebar}" />
+                                        <Setter Property="controls:ToolTipAssistant.Detail" Value="{DynamicResource TipExpandSidebar}" />
+                                        <Setter Property="AutomationProperties.Name" Value="{DynamicResource BtnExpandSidebar}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <Path Data="{DynamicResource Icon.Menu}" Width="15" Height="15" Stretch="Uniform"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </Button>
                     <Image Source="/Assets/app.ico" Width="22" Height="22" Margin="0,0,10,0"
                            AutomationProperties.Name="{DynamicResource AppTitle}" />
                     <TextBlock Text="{DynamicResource AppTitle}" FontSize="{DynamicResource FontSize.BodyStrong}"
@@ -289,9 +311,10 @@
         </Border>
 
         <!-- ===== 主体区域：左侧导航 + 右侧工作区 ===== -->
-        <Grid Grid.Row="1">
+        <Grid x:Name="WorkspaceGrid" Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="82" />
+                <!-- 宽度由 MainWindow.IsSidebarCollapsed 驱动：展开 82，收起 0 -->
+                <ColumnDefinition x:Name="NavColumn" Width="82" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
@@ -350,7 +373,7 @@
             </Border>
 
             <!-- 左侧多页导航栏 -->
-            <Border Grid.Row="1" Grid.Column="0" Background="{DynamicResource Brush.Surface}"
+            <Border x:Name="NavRail" Grid.Row="1" Grid.Column="0" Background="{DynamicResource Brush.Surface}"
                     BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,1,0"
                     Padding="0,8,0,10">
                 <!-- 屏幕高度较小时导航可滚动，避免最后一个入口被裁掉 -->
@@ -770,22 +793,20 @@
                                     </Border>
 
                                     <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <!-- 页头说明按钮浮在右上角（只占「机种名 + 型号」两行的高度），不再独占一列：
+                                             否则 110% 缩放下左轨内容宽度只剩 ~166px，供电方案会被迫折成「（交 / 流）」。 -->
+                                        <StackPanel>
                                             <TextBlock Text="{DynamicResource LblModelName}"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextMuted}" />
                                             <!-- 机种名与「切换」竖排：252px 左轨里横排会把按钮挤成一条几乎点不到的细条 -->
                                             <TextBlock Text="{Binding ModelNameText}" FontSize="{DynamicResource FontSize.BodyStrong}"
                                                        FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}"
-                                                       TextTrimming="CharacterEllipsis" MaxWidth="190" ToolTip="{Binding ModelNameText}"
-                                                       Margin="0,2,0,0" />
+                                                       HorizontalAlignment="Left" TextTrimming="CharacterEllipsis"
+                                                       MaxWidth="160" ToolTip="{Binding ModelNameText}" Margin="0,2,0,0" />
                                             <!-- 供电方案：与引擎、报告同源，界面显示的供电口径不得与实际测试不一致 -->
                                             <TextBlock Text="{Binding SupplyPlanText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                       TextWrapping="Wrap" MaxWidth="190" Margin="0,4,0,0"
+                                                       TextWrapping="Wrap" Margin="0,4,0,0"
                                                        ToolTip="{Binding SupplyPlanDetail}">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
@@ -866,11 +887,12 @@
                                                 </Border>
                                             </Popup>
                                         </StackPanel>
-                                        <controls:PageGuideButton Grid.Column="1" Body="{DynamicResource GuideTestBenchBody}"
-                                                                  ManualPageIndex="0" VerticalAlignment="Center" />
+                                        <controls:PageGuideButton HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                                  Body="{DynamicResource GuideTestBenchBody}"
+                                                                  ManualPageIndex="0" />
                                     </Grid>
                                     <WrapPanel Margin="0,7,0,0">
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,9,0"
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,6,0"
                                                     controls:ToolTipAssistant.Title="{DynamicResource LblTemperature}">
                                             <TextBlock Text="{Binding TemperatureText}" FontFamily="{DynamicResource FontFamily.Numeric}"
                                                        FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
@@ -878,7 +900,7 @@
                                             <TextBlock Text="°C" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="2,0,0,1"
                                                        VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
                                         </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,9,0"
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,6,0"
                                                     controls:ToolTipAssistant.Title="{DynamicResource LblHumidity}">
                                             <TextBlock Text="{Binding HumidityText}" FontFamily="{DynamicResource FontFamily.Numeric}"
                                                        FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
@@ -886,7 +908,7 @@
                                             <TextBlock Text="%RH" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="2,0,0,1"
                                                        VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
                                         </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,9,0"
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,6,0"
                                                     controls:ToolTipAssistant.Title="{DynamicResource LblAtmPressure}">
                                             <TextBlock Text="{Binding PressureText}" FontFamily="{DynamicResource FontFamily.Numeric}"
                                                        FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
@@ -981,9 +1003,21 @@
                                                        Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                         <TextBlock Text="{Binding OperatorActionTitle}"
-                                                   FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Bold"
-                                                   Foreground="{DynamicResource Brush.TextPrimary}" TextWrapping="Wrap"
-                                                   Margin="0,5,0,0" />
+                                                   FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}"
+                                                   TextWrapping="Wrap" Margin="0,5,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <!-- 标题在 110% 缩放下要能整行显示：正文加粗字号 16（「点击开始测试按钮」不折行）；
+                                                         NG 待确认时下方还有两个大按钮，用 14 号 -->
+                                                    <Setter Property="FontSize" Value="{DynamicResource FontSize.BodyStrong}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsNgHoldPending}" Value="True">
+                                                            <Setter Property="FontSize" Value="{DynamicResource FontSize.Body}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                         <TextBlock Text="{Binding OperatorActionDetail}"
                                                    FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                    Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap"
@@ -993,6 +1027,19 @@
                                                    FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
                                                    Foreground="{DynamicResource Brush.InfoDeep}"
                                                    TextWrapping="Wrap" Margin="0,6,0,0" />
+                                        <!-- 现场电脑没有键盘鼠标：F9 启动改为可点击/触摸的大按钮（F9 快捷键仍保留） -->
+                                        <Button x:Name="BtnStartTest"
+                                                Content="{DynamicResource BtnStartTest}"
+                                                Command="{Binding StartTestCommand}"
+                                                IsEnabled="{Binding CanStartTest}"
+                                                Style="{StaticResource DialogPrimaryButton}"
+                                                Height="40" MinWidth="0" Padding="8,0" Margin="0,8,0,0"
+                                                HorizontalAlignment="Stretch"
+                                                FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
+                                                Visibility="{Binding ShowStartTestButton, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                AutomationProperties.Name="{DynamicResource BtnStartTest}"
+                                                controls:ToolTipAssistant.Title="{DynamicResource BtnStartTest}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipStartTestButton}" />
                                         <!-- 判定项 NG 停机：必须人工确认后才继续；按钮直接驱动引擎的等待门闩 -->
                                         <StackPanel Margin="0,8,0,0"
                                                     Visibility="{Binding IsNgHoldPending, Converter={StaticResource BoolToVisibilityConverter}}">
@@ -1001,7 +1048,7 @@
                                                     Command="{Binding ContinueAfterNgHoldCommand}"
                                                     IsEnabled="{Binding CanContinueAfterNgHold}"
                                                     Style="{StaticResource DialogPrimaryButton}"
-                                                    Height="30" MinWidth="0" Padding="8,0" Margin="0,0,0,6"
+                                                    Height="40" MinWidth="0" Padding="8,0" Margin="0,0,0,6"
                                                     HorizontalAlignment="Stretch"
                                                     FontSize="{DynamicResource FontSize.Caption}"
                                                     AutomationProperties.Name="{DynamicResource BtnNgContinue}"
@@ -1011,7 +1058,7 @@
                                                     Content="{DynamicResource BtnNgEndAsNg}"
                                                     Command="{Binding EndTestAsNgAfterHoldCommand}"
                                                     Style="{StaticResource DialogDangerButton}"
-                                                    Height="30" MinWidth="0" Padding="8,0"
+                                                    Height="40" MinWidth="0" Padding="8,0"
                                                     HorizontalAlignment="Stretch"
                                                     FontSize="{DynamicResource FontSize.Caption}"
                                                     AutomationProperties.Name="{DynamicResource BtnNgEndAsNg}" />
@@ -1284,49 +1331,72 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
-                                <TextBlock Grid.Row="0" Text="{DynamicResource GrpMeasurements}" Style="{StaticResource CardTitle}"
-                                           Margin="0,0,0,4" />
+                                <!-- 测量区行集合由当前配方决定（启用步骤 × 判定项），不再写死六行：
+                                     只检测两项就只显示两行；项数超出可用高度时只在测量区内部滚动。 -->
+                                <Grid Grid.Row="0" Margin="0,0,0,8">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource GrpMeasurements}" Style="{StaticResource CardTitle}"
+                                                   Margin="0" />
+                                        <Border Margin="8,0,0,0" Padding="7,1" CornerRadius="{StaticResource Radius.Sm}"
+                                                Background="{DynamicResource Brush.InfoSurface}" BorderBrush="{DynamicResource Brush.InfoOutline}"
+                                                BorderThickness="1" VerticalAlignment="Center"
+                                                AutomationProperties.Name="{DynamicResource GrpMeasurements}">
+                                            <TextBlock x:Name="TxtMeasurementItemCount" Text="{Binding MeasurementItemCount}"
+                                                       FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Brush.InfoDeep}" />
+                                        </Border>
+                                        <Border Margin="6,0,0,0" Padding="7,1" CornerRadius="{StaticResource Radius.Sm}"
+                                                Background="{DynamicResource Brush.WarningSurface}" BorderBrush="{DynamicResource Brush.WarningOutline}"
+                                                BorderThickness="1" VerticalAlignment="Center"
+                                                Visibility="{Binding IsMeasurementOnlyView, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <TextBlock Text="{DynamicResource TxtVerdictMeasurementOnly}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Brush.WarningText}" />
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
 
-                                <!-- 六项测量行始终显示：无值时为 —，同时保留上下限。
-                                     行高按可用空间均分（MinHeight 保证窄屏不被压扁），极长数值只在测量区内横向滚动。 -->
-                                <ScrollViewer x:Name="MeasurementScrollViewer" Grid.Row="1"
-                                              HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                                              CanContentScroll="False">
-                                    <Grid MinWidth="{Binding ActualWidth, ElementName=MeasurementScrollViewer}">
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="*" MinHeight="62" />
-                                            <RowDefinition Height="*" MinHeight="62" />
-                                            <RowDefinition Height="*" MinHeight="62" />
-                                            <RowDefinition Height="*" MinHeight="62" />
-                                            <RowDefinition Height="*" MinHeight="62" />
-                                            <RowDefinition Height="*" MinHeight="62" />
-                                        </Grid.RowDefinitions>
-                                        <controls:MeasurementRow Grid.Row="0" VerticalAlignment="Center"
-                                                                 Label="{DynamicResource LblBlastAirVolume}"
-                                                                 Unit="{Binding FlowUnitText}" Value="{Binding OpenFlow}"
-                                                                 Upper="{Binding QUp}" Lower="{Binding QLo}" />
-                                        <controls:MeasurementRow Grid.Row="1" VerticalAlignment="Center"
-                                                                 Label="{DynamicResource LblInputPower}"
-                                                                 Unit="W" Value="{Binding OpenPower}"
-                                                                 Upper="{Binding PUp}" Lower="{Binding PLo}" />
-                                        <controls:MeasurementRow Grid.Row="2" VerticalAlignment="Center"
-                                                                 Label="{DynamicResource LblOpenCurrent}"
-                                                                 Unit="A" Value="{Binding OpenCurrent}"
-                                                                 Upper="{Binding IUp}" Lower="{Binding ILo}" />
-                                        <controls:MeasurementRow Grid.Row="3" VerticalAlignment="Center"
-                                                                 Label="{DynamicResource LblInletPower}"
-                                                                 Unit="W" Value="{Binding InletPower}"
-                                                                 Upper="{Binding P2Hi}" Lower="{Binding P2Lo}" />
-                                        <controls:MeasurementRow Grid.Row="4" VerticalAlignment="Center"
-                                                                 Label="{DynamicResource LblInletEfficiency}"
-                                                                 Unit="%" Value="{Binding InletEfficiency}"
-                                                                 Upper="{Binding EtaHi}" Lower="{Binding EtaLo}" />
-                                        <controls:MeasurementRow Grid.Row="5" VerticalAlignment="Center"
-                                                                 Label="{DynamicResource LblMaxVacuum}"
-                                                                 Unit="{Binding VacuumUnitText}" Value="{Binding MaxVacuum}"
-                                                                 Upper="{Binding VacUp}" Lower="{Binding VacLo}" />
-                                    </Grid>
-                                </ScrollViewer>
+                                <Grid Grid.Row="1">
+                                    <ScrollViewer x:Name="MeasurementScrollViewer"
+                                                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                                  CanContentScroll="False"
+                                                  Visibility="{Binding HasMeasurementItems, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <ItemsControl ItemsSource="{Binding MeasurementGroups}"
+                                                      MinWidth="{Binding ViewportWidth, ElementName=MeasurementScrollViewer}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel>
+                                                        <Border BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1"
+                                                                Padding="0,3,0,3" Margin="0,2,0,2">
+                                                            <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                       FontWeight="Bold" Foreground="{DynamicResource Brush.TextMuted}" />
+                                                        </Border>
+                                                        <ItemsControl ItemsSource="{Binding Items}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <controls:MeasurementRow Label="{Binding Label}"
+                                                                                             Unit="{Binding Unit}"
+                                                                                             Value="{Binding Value}"
+                                                                                             Upper="{Binding Upper}"
+                                                                                             Lower="{Binding Lower}"
+                                                                                             Margin="0,1" />
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+
+                                    <TextBlock Text="{DynamicResource TxtNoMeasurementItems}"
+                                               FontSize="{DynamicResource FontSize.Caption}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               TextWrapping="Wrap" TextAlignment="Center"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Visibility="{Binding HasMeasurementItems, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
+                                </Grid>
 
                                 <!-- 判定条：横置在中栏底部，视线正中，宽而不挤；中栏有限高度时固定在底部，不随测量行滚走 -->
                                 <Border x:Name="VerdictBar" Grid.Row="2" CornerRadius="{StaticResource Radius.Lg}" BorderThickness="2"

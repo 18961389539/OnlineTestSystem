@@ -176,7 +176,7 @@ dotnet run --project tools/OnlineTestSystem.LicenseTool -- verify D:\licenses\li
 | `ClockRollback` | 系统日期比上次运行记录的日期早超过 1 天 | 校正 Windows 日期/时间后重试（永久授权不会触发） |
 | `UnsupportedVersion` | 授权格式版本高于当前程序支持 | 使用匹配版本的程序或发证工具 |
 | 弹窗“Data directory is unavailable or not writable” | 数据根目录不可写/被占用/权限不足 | 修改 `Storage:DataRoot` 指向可写本地固定目录，或给数据目录授予写权限 |
-| 弹窗“already running” | 同一个数据根已有一个进程在运行（跨 Windows 会话也生效） | 关闭已运行实例；重启切换主题时等待旧进程退出（约 4 秒） |
+| 弹窗“already running” | 同一个数据根已有一个进程在运行（跨 Windows 会话也生效） | 关闭已运行实例后等待旧进程退出（约 4 秒）再启动 |
 | 启动直接退出、无弹窗或日志 | 检查 `Logs\app-*.log` 中的 `Machine binding rejected` / `Data root` 记录 | 按日志中的 `Reason` 与 `LicensePath` 处理 |
 
 ---

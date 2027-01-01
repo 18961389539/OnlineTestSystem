@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using OnlineTestSystem.Core.Models;
+using OnlineTestSystem.Wpf.Services;
 
 namespace OnlineTestSystem.Wpf.Controls;
 
@@ -10,11 +11,13 @@ namespace OnlineTestSystem.Wpf.Controls;
 /// 规格限（USL / LSL，琥珀色点线，标注在右侧）与逐点折线，异常点高亮。
 /// 规格限与控制限使用不同颜色、线型与标注位置，避免现场把两者混为一谈。
 /// </summary>
-public sealed class SpcPlotChart : FrameworkElement
+public sealed class SpcPlotChart : FrameworkElement, IThemeAware
 {
     public static readonly DependencyProperty SeriesProperty = DependencyProperty.Register(
         nameof(Series), typeof(SpcControlSeries), typeof(SpcPlotChart),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public void OnThemeChanged() => InvalidateVisual();
 
     public static readonly DependencyProperty LslProperty = DependencyProperty.Register(
         nameof(Lsl), typeof(double?), typeof(SpcPlotChart),
