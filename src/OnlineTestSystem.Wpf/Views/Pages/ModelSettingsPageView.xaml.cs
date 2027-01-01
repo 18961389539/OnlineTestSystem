@@ -505,7 +505,7 @@ public partial class ModelSettingsPageView : UserControl
     }
 
     /// <summary>
-    /// 顶栏「···」：按权限动态生成低频/维护操作。
+    /// 操作条「···」：按权限动态生成低频/维护操作。
     /// 只读用户只看到导出类动作，删除/导入等编辑动作直接不出现。
     /// </summary>
     private void OnMoreActionsClick(object sender, RoutedEventArgs e)

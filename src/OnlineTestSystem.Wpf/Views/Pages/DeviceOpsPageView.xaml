@@ -61,72 +61,9 @@
         </Style>
     </UserControl.Resources>
 
+    <!-- 页面身份由主窗口顶栏承担；内容区直接从设备列表与详情开始 -->
     <Grid Margin="16,10">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <!-- 页头 -->
-        <Border Grid.Row="0" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
-            <Grid>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Width="42" Height="42" CornerRadius="{StaticResource Radius.Md}"
-                            Background="{DynamicResource Brush.InfoSurface}"
-                            BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1">
-                        <Path Data="{DynamicResource Icon.DeviceOps}" Fill="{DynamicResource Brush.Info}"
-                              Width="22" Height="22" Stretch="Uniform"
-                              HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource WinDeviceOps}" FontSize="{DynamicResource FontSize.Subtitle}"
-                                   FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" />
-                        <TextBlock Text="{DynamicResource OpsSubtitle}" FontSize="{DynamicResource FontSize.Caption}"
-                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,3,0,0" />
-                    </StackPanel>
-                    <controls:PageGuideButton Body="{DynamicResource GuideDeviceOpsBody}" ManualPageIndex="5"
-                                              Margin="10,0,0,0" VerticalAlignment="Center" />
-                </StackPanel>
-
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button Height="38" Padding="14,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
-                            controls:ToolTipAssistant.Title="{DynamicResource BtnSelfTest}"
-                            controls:ToolTipAssistant.Detail="{DynamicResource TipOpsSelfTestDetail}"
-                            Command="{Binding RunSelfTestCommand}">
-                        <StackPanel Orientation="Horizontal">
-                            <Path Data="{DynamicResource Icon.Refresh}" Width="14" Height="14" Stretch="Uniform"
-                                  Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                            <TextBlock Text="{DynamicResource BtnSelfTest}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="BtnRefreshAll" Height="38" Padding="16,0" Style="{StaticResource DialogPrimaryButton}"
-                            controls:ToolTipAssistant.Title="{DynamicResource BtnRefresh}"
-                            controls:ToolTipAssistant.Detail="{DynamicResource TipCommonRefreshDetail}"
-                            Command="{Binding RefreshAllCommand}"
-                            IsEnabled="{Binding IsRefreshing, Converter={StaticResource InverseBoolConverter}}">
-                        <StackPanel Orientation="Horizontal">
-                            <!-- 主色按钮图标随禁用态一起变灰：硬编码 White 在禁用底色上看不见 -->
-                            <Path Data="{DynamicResource Icon.Refresh}" Width="14" Height="14" Stretch="Uniform"
-                                  Margin="0,0,6,0" VerticalAlignment="Center">
-                                <Path.Style>
-                                    <Style TargetType="Path">
-                                        <Setter Property="Fill" Value="White" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=Button}}" Value="False">
-                                                <Setter Property="Fill" Value="{DynamicResource Brush.TextDisabled}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Path.Style>
-                            </Path>
-                            <TextBlock Text="{DynamicResource BtnRefresh}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <Grid Grid.Row="1">
+        <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="214" />
                 <ColumnDefinition Width="12" />
@@ -141,8 +78,34 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="{DynamicResource OpsDeviceList}" Style="{StaticResource CardTitle}"
-                               Margin="2,0,0,8" />
+                    <!-- 页级动作（自检 / 全部刷新）收进设备列表标题行，不再单占页头 -->
+                    <DockPanel Grid.Row="0" Margin="2,0,0,8">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button x:Name="BtnSelfTest" Width="40" Height="40" MinWidth="0" Padding="0" Margin="0,0,6,0"
+                                    Style="{StaticResource DialogButton}"
+                                    Command="{Binding RunSelfTestCommand}"
+                                    AutomationProperties.Name="{DynamicResource BtnSelfTest}"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnSelfTest}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipOpsSelfTestDetail}">
+                                <Path Data="{DynamicResource Icon.Check}" Width="15" Height="15" Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                            <Button x:Name="BtnRefreshAll" Width="40" Height="40" MinWidth="0" Padding="0"
+                                    Style="{StaticResource DialogButton}"
+                                    Command="{Binding RefreshAllCommand}"
+                                    IsEnabled="{Binding IsRefreshing, Converter={StaticResource InverseBoolConverter}}"
+                                    AutomationProperties.Name="{DynamicResource BtnRefresh}"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnRefresh}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipCommonRefreshDetail}">
+                                <Path Data="{DynamicResource Icon.Refresh}" Width="15" Height="15" Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Button>
+                        </StackPanel>
+                        <TextBlock Text="{DynamicResource OpsDeviceList}" Style="{StaticResource CardTitle}"
+                                   Margin="0" VerticalAlignment="Center" />
+                    </DockPanel>
 
                     <ListBox Grid.Row="1" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}"
                              ItemContainerStyle="{StaticResource OpsDeviceItem}"

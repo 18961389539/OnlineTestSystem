@@ -169,6 +169,126 @@
                     </Border>
                 </StackPanel>
 
+                <!-- 当前页身份（全应用仅此一处）：图标 + 页名 + 本页说明入口由外壳负责。
+                     页面内容区不再重复标题卡片，直接从第一张数据卡片开始；副标题文案转为悬停提示。 -->
+                <Grid x:Name="ShellPageIdentity" Grid.Column="1" Margin="16,0,12,0" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                Visibility="{Binding IsTestBenchPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Path Data="{DynamicResource Icon.TestBench}" Width="14" Height="14" Stretch="Uniform"
+                              Fill="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource NavTestBench}" Margin="8,0,2,0" VerticalAlignment="Center"
+                                   FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <controls:PageGuideButton Body="{DynamicResource GuideTestBenchBody}" ManualPageIndex="0"
+                                                  Margin="2,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                ToolTip="{DynamicResource LblHistorySubtitle}"
+                                Visibility="{Binding IsHistoryPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Path Data="{DynamicResource Icon.History}" Width="14" Height="14" Stretch="Uniform"
+                              Fill="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource NavHistory}" Margin="8,0,2,0" VerticalAlignment="Center"
+                                   FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <controls:PageGuideButton Body="{DynamicResource GuideHistoryBody}" ManualPageIndex="1"
+                                                  Margin="2,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                ToolTip="{DynamicResource ModelSubtitle}"
+                                Visibility="{Binding IsModelSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Path Data="{DynamicResource Icon.Settings}" Width="14" Height="14" Stretch="Uniform"
+                              Fill="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource NavModels}" Margin="8,0,2,0" VerticalAlignment="Center"
+                                   FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <controls:PageGuideButton Body="{DynamicResource GuideModelsBody}" ManualPageIndex="2"
+                                                  Margin="2,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                ToolTip="{DynamicResource CalSubtitle}"
+                                Visibility="{Binding IsCalibrationPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Path Data="{DynamicResource Icon.Calibration}" Width="14" Height="14" Stretch="Uniform"
+                              Fill="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource NavCalibration}" Margin="8,0,2,0" VerticalAlignment="Center"
+                                   FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <controls:PageGuideButton Body="{DynamicResource GuideCalibrationBody}" ManualPageIndex="3"
+                                                  Margin="2,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                ToolTip="{DynamicResource DebugSubtitle}"
+                                Visibility="{Binding IsDeviceDebugPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Path Data="{DynamicResource Icon.Debug}" Width="14" Height="14" Stretch="Uniform"
+                              Fill="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource NavDeviceDebug}" Margin="8,0,2,0" VerticalAlignment="Center"
+                                   FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <controls:PageGuideButton Body="{DynamicResource GuideCalibrationBody}" ManualPageIndex="3"
+                                                  Margin="2,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                ToolTip="{DynamicResource SysSubtitle}"
+                                Visibility="{Binding IsSystemSettingsPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Path Data="{DynamicResource Icon.System}" Width="14" Height="14" Stretch="Uniform"
+                              Fill="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource NavSystemShort}" Margin="8,0,2,0" VerticalAlignment="Center"
+                                   FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <controls:PageGuideButton Body="{DynamicResource LblSystemTipsBody}" ManualPageIndex="4"
+                                                  Margin="2,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                ToolTip="{DynamicResource OpsSubtitle}"
+                                Visibility="{Binding IsDeviceOpsPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Path Data="{DynamicResource Icon.DeviceOps}" Width="14" Height="14" Stretch="Uniform"
+                              Fill="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource NavDeviceOps}" Margin="8,0,2,0" VerticalAlignment="Center"
+                                   FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <controls:PageGuideButton Body="{DynamicResource GuideDeviceOpsBody}" ManualPageIndex="5"
+                                                  Margin="2,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                ToolTip="{DynamicResource DbMaintSubtitle}"
+                                Visibility="{Binding IsDatabaseMaintenancePage, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Path Data="{DynamicResource Icon.Report}" Width="14" Height="14" Stretch="Uniform"
+                              Fill="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource NavDatabaseMaintenance}" Margin="8,0,2,0" VerticalAlignment="Center"
+                                   FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <controls:PageGuideButton Body="{DynamicResource GuideDatabaseMaintenanceBody}" ManualPageIndex="7"
+                                                  Margin="2,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                ToolTip="{DynamicResource QaSubtitle}"
+                                Visibility="{Binding IsQualityPage, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Path Data="{DynamicResource Icon.Quality}" Width="14" Height="14" Stretch="Uniform"
+                              Fill="{DynamicResource Brush.Info}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource NavQuality}" Margin="8,0,2,0" VerticalAlignment="Center"
+                                   FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                        <controls:PageGuideButton Body="{DynamicResource GuideQualityBody}" ManualPageIndex="6"
+                                                  Margin="2,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
                     <!-- 组 1/3：运行状态（Mock / 硬件连接） -->

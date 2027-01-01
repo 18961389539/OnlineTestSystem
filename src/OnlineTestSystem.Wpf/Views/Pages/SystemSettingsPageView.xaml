@@ -96,54 +96,8 @@
         </Style>
     </UserControl.Resources>
 
+    <!-- 页面身份由主窗口顶栏承担；内容区直接三分栏，保存/放弃固定在右列底部 -->
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <!-- 顶部标题栏 -->
-        <controls:PageHeaderView Grid.Row="0" Margin="0,0,0,12"
-                                 Icon="{DynamicResource Icon.System}"
-                                 Title="{DynamicResource NavSystem}"
-                                 Subtitle="{DynamicResource SysSubtitle}"
-                                 GuideBody="{DynamicResource LblSystemTipsBody}"
-                                 GuidePageIndex="4">
-            <controls:PageHeaderView.TitleSuffix>
-                <Border Background="{DynamicResource Brush.WarningSurface}"
-                        BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
-                        CornerRadius="{StaticResource Radius.Sm}" Padding="8,2">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsDirty}" Value="True">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <TextBlock Text="{DynamicResource SettingsUnsaved}"
-                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                               FontWeight="SemiBold" Foreground="{DynamicResource Brush.WarningText}" />
-                </Border>
-            </controls:PageHeaderView.TitleSuffix>
-            <controls:PageHeaderView.Actions>
-                <Button Style="{StaticResource DialogPrimaryButton}"
-                        controls:ToolTipAssistant.Title="{DynamicResource BtnSaveSystem}"
-                        controls:ToolTipAssistant.Detail="{DynamicResource TipSysSaveDetail}"
-                        Height="36" Padding="18,0" Click="OnSaveSystemSettingsClick">
-                    <StackPanel Orientation="Horizontal">
-                        <Path Data="{DynamicResource Icon.Check}" Width="14" Height="14" Stretch="Uniform"
-                              Fill="White" Margin="0,0,6,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{DynamicResource BtnSaveSystem}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-            </controls:PageHeaderView.Actions>
-        </controls:PageHeaderView>
-
-        <!-- 方案 A 主体：左分类导航 + 中聚焦编辑区 + 右连接概览与操作栏 -->
-        <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="216" />
                 <ColumnDefinition Width="12" />
@@ -1251,8 +1205,17 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- 底部固定保存/放弃按钮 -->
+                    <!-- 底部固定保存/放弃按钮：未保存状态就近显示在按钮上方 -->
                     <StackPanel Grid.Row="2" Margin="0,10,0,0">
+                        <Border Background="{DynamicResource Brush.WarningSurface}"
+                                BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
+                                CornerRadius="{StaticResource Radius.Sm}" Padding="8,3" Margin="0,0,0,8"
+                                HorizontalAlignment="Center"
+                                Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <TextBlock Text="{DynamicResource SettingsUnsaved}"
+                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.WarningText}" />
+                        </Border>
                         <Button Style="{StaticResource DialogPrimaryButton}" Height="40"
                                 HorizontalAlignment="Stretch" Click="OnSaveSystemSettingsClick"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnSaveSystem}"
@@ -1273,6 +1236,5 @@
                     </StackPanel>
                 </Grid>
             </Border>
-        </Grid>
     </Grid>
 </UserControl>

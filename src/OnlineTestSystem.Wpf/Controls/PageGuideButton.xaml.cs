@@ -5,8 +5,8 @@ using OnlineTestSystem.Wpf.Views;
 namespace OnlineTestSystem.Wpf.Controls;
 
 /// <summary>
-/// 页头“本页说明”按钮：说明内容不在页面内常驻，点击后用独立窗口显示。
-/// 所有页面共用一个说明窗口，切换页面按钮时更新内容并前置。
+/// 顶栏“本页说明”按钮：说明内容不在页面内常驻，点击后用独立窗口显示。
+/// 所有页面共用一个说明窗口；外壳顶栏按当前页切换 Body / ManualPageIndex。
 /// </summary>
 public partial class PageGuideButton : UserControl
 {

@@ -28,37 +28,25 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <controls:PageHeaderView Grid.Row="0" Margin="0,0,0,12"
-                                 Icon="{DynamicResource Icon.DeviceOps}"
-                                 Title="{DynamicResource NavDatabaseMaintenance}"
-                                 Subtitle="{DynamicResource DbMaintSubtitle}"
-                                 GuideBody="{DynamicResource GuideDatabaseMaintenanceBody}"
-                                 GuidePageIndex="7">
-            <controls:PageHeaderView.Actions>
-                <Button Height="36" Padding="14,0" Style="{StaticResource DialogButton}"
-                        controls:ToolTipAssistant.Title="{DynamicResource BtnRefresh}"
-                        controls:ToolTipAssistant.Detail="{DynamicResource TipDbMaintRefreshDetail}"
-                        Command="{Binding RefreshCommand}"
-                        IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}">
-                    <TextBlock Text="{DynamicResource BtnRefresh}" VerticalAlignment="Center" />
-                </Button>
-            </controls:PageHeaderView.Actions>
-        </controls:PageHeaderView>
-
-        <TabControl Grid.Row="1" Margin="0,0,0,0" Background="Transparent" BorderThickness="0">
+    <!-- 页面身份由主窗口顶栏承担；内容区直接从分页签开始，刷新并入概览卡片标题行 -->
+    <TabControl Margin="0,0,0,0" Background="Transparent" BorderThickness="0">
             <!-- 1. 概览 -->
             <TabItem Header="{DynamicResource DbMaintTabOverview}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="0,8,0,0">
                         <Border Style="{StaticResource Card}" Padding="16,14">
                             <StackPanel>
-                                <TextBlock Text="{DynamicResource DbMaintOverviewTitle}" Style="{StaticResource MaintSectionTitle}" />
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Height="36" Padding="12,0"
+                                            Style="{StaticResource DialogButton}"
+                                            Content="{DynamicResource BtnRefresh}"
+                                            controls:ToolTipAssistant.Title="{DynamicResource BtnRefresh}"
+                                            controls:ToolTipAssistant.Detail="{DynamicResource TipDbMaintRefreshDetail}"
+                                            Command="{Binding RefreshCommand}"
+                                            IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolConverter}}" />
+                                    <TextBlock Text="{DynamicResource DbMaintOverviewTitle}" Style="{StaticResource MaintSectionTitle}"
+                                               Margin="0" VerticalAlignment="Center" />
+                                </DockPanel>
 
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -339,6 +327,5 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-        </TabControl>
-    </Grid>
+    </TabControl>
 </UserControl>

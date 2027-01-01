@@ -3,30 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls"
              xmlns:services="clr-namespace:OnlineTestSystem.Wpf.Services">
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <!-- 标题栏卡片：页面级保存固定在右上角，与其他页面一致 -->
-        <controls:PageHeaderView Grid.Row="0" Margin="0,0,0,10"
-                                 Icon="{DynamicResource Icon.Calibration}"
-                                 Title="{DynamicResource NavCalibration}"
-                                 Subtitle="{DynamicResource CalSubtitle}"
-                                 GuideBody="{DynamicResource GuideCalibrationBody}"
-                                 GuidePageIndex="3">
-            <controls:PageHeaderView.Actions>
-                <Button Content="{DynamicResource BtnConfirm}" Width="140" Height="38"
-                        Style="{StaticResource DialogPrimaryButton}"
-                        controls:ToolTipAssistant.Title="{DynamicResource BtnConfirm}"
-                        controls:ToolTipAssistant.Detail="{DynamicResource TipCalSaveDetail}"
-                        VerticalAlignment="Center" Click="OnSaveCalibrationClick" />
-            </controls:PageHeaderView.Actions>
-        </controls:PageHeaderView>
-
-        <!-- 标定系数 -->
-        <Border x:Name="CalibrationCard" Grid.Row="1" Style="{StaticResource Card}" Padding="18,14">
+    <!-- 页面身份由主窗口顶栏承担；内容区直接从标定卡片开始，页级保存并入卡片首行 -->
+    <Border x:Name="CalibrationCard" Style="{StaticResource Card}" Padding="18,14">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                           controls:SectionHighlighter.Key="{x:Static services:SectionKeys.CalibrationProfile}">
                 <StackPanel>
@@ -38,16 +16,27 @@
                                    Foreground="{DynamicResource Brush.InfoDeep}" />
                     </Border>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                        <RadioButton Content="{DynamicResource ChkAmend3a}" IsChecked="{Binding IsAmend3a}"
-                                     controls:ToolTipAssistant.Title="{DynamicResource ChkAmend3a}"
-                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalModeDetail}"
-                                     FontWeight="SemiBold" Margin="0,0,24,0" />
-                        <RadioButton Content="{DynamicResource ChkAmend3b}" IsChecked="{Binding IsAmend3b}"
-                                     controls:ToolTipAssistant.Title="{DynamicResource ChkAmend3b}"
-                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalModeDetail}"
-                                     FontWeight="SemiBold" />
-                    </StackPanel>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <RadioButton Content="{DynamicResource ChkAmend3a}" IsChecked="{Binding IsAmend3a}"
+                                         controls:ToolTipAssistant.Title="{DynamicResource ChkAmend3a}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalModeDetail}"
+                                         FontWeight="SemiBold" Margin="0,0,24,0" />
+                            <RadioButton Content="{DynamicResource ChkAmend3b}" IsChecked="{Binding IsAmend3b}"
+                                         controls:ToolTipAssistant.Title="{DynamicResource ChkAmend3b}"
+                                         controls:ToolTipAssistant.Detail="{DynamicResource TipCalModeDetail}"
+                                         FontWeight="SemiBold" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="{DynamicResource BtnConfirm}" Width="140" Height="38"
+                                Style="{StaticResource DialogPrimaryButton}"
+                                controls:ToolTipAssistant.Title="{DynamicResource BtnConfirm}"
+                                controls:ToolTipAssistant.Detail="{DynamicResource TipCalSaveDetail}"
+                                VerticalAlignment="Center" Click="OnSaveCalibrationClick" />
+                    </Grid>
 
                     <Grid Margin="0,0,0,14">
                         <Grid.ColumnDefinitions>
@@ -270,6 +259,5 @@
                                FontSize="{DynamicResource FontSize.Caption}" Margin="0,8,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </ScrollViewer>
-        </Border>
-    </Grid>
+    </Border>
 </UserControl>

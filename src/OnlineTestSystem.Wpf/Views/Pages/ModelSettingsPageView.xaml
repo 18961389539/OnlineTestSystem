@@ -112,15 +112,15 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 顶部操作栏：生产中 / 编辑中 双徽标 -->
-        <controls:PageHeaderView Grid.Row="0" Margin="0,0,0,10"
-                                 Icon="{DynamicResource Icon.Settings}"
-                                 Title="{DynamicResource NavModels}"
-                                 Subtitle="{DynamicResource ModelSubtitle}"
-                                 GuideBody="{DynamicResource GuideModelsBody}"
-                                 GuidePageIndex="2">
-            <controls:PageHeaderView.TitleSuffix>
-                <StackPanel Orientation="Horizontal">
+        <!-- 页面级操作条：页面身份由主窗口顶栏承担；这里只放配方状态徽标与操作，不套标题卡片 -->
+        <Grid Grid.Row="0" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 状态徽标：当前生产机种 / 编辑中机种 / 未保存 -->
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="{DynamicResource Brush.InfoSurface}"
                             BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
                             CornerRadius="{StaticResource Radius.Sm}" Padding="8,3" Margin="0,0,6,0">
@@ -153,10 +153,9 @@
                                    Foreground="{DynamicResource Brush.WarningText}"
                                    FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                     </Border>
-                </StackPanel>
-            </controls:PageHeaderView.TitleSuffix>
-            <controls:PageHeaderView.Actions>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Content="{DynamicResource BtnQuery}" Height="36" Padding="12,0" Margin="0,0,8,0"
                             Style="{StaticResource DialogButton}" Command="{Binding QueryModelsCommand}"
                             controls:ToolTipAssistant.Title="{DynamicResource BtnQuery}"
@@ -184,7 +183,7 @@
                         <TextBlock Text="{DynamicResource BtnSelect}" VerticalAlignment="Center" />
                     </Button>
                     <!-- 低频/维护操作收进「···」：删除、单配方导入导出、工艺卡。
-                         顶栏只保留保存/放弃/选用三个高频动作。 -->
+                         操作条只保留保存/放弃/选用三个高频动作。 -->
                     <Button Tag="MoreActions"
                             Height="36" Padding="10,0" Style="{StaticResource DialogButton}"
                             Click="OnMoreActionsClick"
@@ -197,8 +196,7 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
-            </controls:PageHeaderView.Actions>
-        </controls:PageHeaderView>
+        </Grid>
 
         <!-- 工作台：左侧配方列表 + 右侧卡片式编辑区 -->
         <Grid Grid.Row="1">
@@ -434,7 +432,7 @@
                     </Grid>
 
                     <!-- 「整份配方」级别的操作都归到列表底部：复制当前配方、空白新建。
-                         放在顶栏会跟保存/删除/选用挤在一起，窄窗口下压掉标题区。 -->
+                         放在操作条会跟保存/删除/选用挤在一起，窄窗口下压掉状态徽标。 -->
                     <StackPanel Grid.Row="4" Margin="0,8,0,0">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -2466,7 +2464,7 @@
             </Grid>
         </Grid>
 
-        <!-- 状态栏：只保留保存成功后的快捷启用；未保存状态由顶栏徽标承担，不重复占高。
+        <!-- 状态栏：只保留保存成功后的快捷启用；未保存状态由操作条徽标承担，不重复占高。
              操作结果（失败 / 校验错误）仍走 toast，这里不重复同一条消息。 -->
         <StackPanel Grid.Row="2">
             <Border Margin="0,8,0,0" Padding="10,6"

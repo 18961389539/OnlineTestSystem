@@ -77,89 +77,15 @@
         </Style>
     </UserControl.Resources>
 
+    <!-- 页面身份由主窗口顶栏承担；内容区直接从筛选卡片开始，警报/导出/刷新并入预设行右侧 -->
     <Grid Margin="16,10" MinWidth="880">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-            <!-- 页头 -->
-            <Border Grid.Row="0" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
-                <Grid>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="42" Height="42" CornerRadius="{StaticResource Radius.Md}"
-                                Background="{DynamicResource Brush.InfoSurface}"
-                                BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1">
-                            <Path Data="{DynamicResource Icon.Quality}" Fill="{DynamicResource Brush.Info}"
-                                  Width="22" Height="22" Stretch="Uniform"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="{DynamicResource WinQuality}" FontSize="{DynamicResource FontSize.Subtitle}"
-                                       FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}" />
-                            <TextBlock Text="{DynamicResource QaSubtitle}" FontSize="{DynamicResource FontSize.Caption}"
-                                       Foreground="{DynamicResource Brush.TextMuted}" Margin="0,3,0,0" />
-                        </StackPanel>
-                        <controls:PageGuideButton Body="{DynamicResource GuideQualityBody}" ManualPageIndex="6"
-                                                  Margin="10,0,0,0" VerticalAlignment="Center" />
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button Margin="0,0,10,0" Padding="0" Background="Transparent" BorderThickness="0"
-                                Cursor="Hand" Command="{Binding ShowAlertsTabCommand}"
-                                controls:ToolTipAssistant.Title="{DynamicResource QaAlerts}"
-                                controls:ToolTipAssistant.Detail="{DynamicResource TipOpenAlerts}"
-                                Visibility="{Binding HasOpenAlert, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <Border CornerRadius="{StaticResource Radius.Md}" Padding="10,4" VerticalAlignment="Center">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.WarningOutline}" />
-                                        <Setter Property="BorderThickness" Value="1" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding HasCriticalAlert}" Value="True">
-                                                <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
-                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.DangerOutline}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{DynamicResource Icon.Warning}" Width="14" Height="14" Stretch="Uniform"
-                                          Fill="{DynamicResource Brush.DangerText}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding AlertBadgeText}" FontWeight="SemiBold"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.DangerText}" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Border>
-                        </Button>
-                        <Button Height="38" Padding="14,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
-                                controls:ToolTipAssistant.Title="{DynamicResource QaExport}"
-                                controls:ToolTipAssistant.Detail="{DynamicResource TipQaExportDetail}"
-                                Command="{Binding ExportCsvCommand}">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Data="{DynamicResource Icon.Export}" Width="14" Height="14" Stretch="Uniform"
-                                      Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                <TextBlock Text="{DynamicResource QaExport}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Height="38" Padding="16,0" Style="{StaticResource DialogPrimaryButton}"
-                                controls:ToolTipAssistant.Title="{DynamicResource BtnRefresh}"
-                                controls:ToolTipAssistant.Detail="{DynamicResource TipQaRefreshDetail}"
-                                Command="{Binding RefreshCommand}">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Data="{DynamicResource Icon.Refresh}" Width="14" Height="14" Stretch="Uniform"
-                                      Fill="White" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                <TextBlock Text="{DynamicResource BtnRefresh}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                </Grid>
-            </Border>
-
             <!-- 筛选 -->
-            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12">
+            <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12">
                 <StackPanel>
                     <WrapPanel VerticalAlignment="Center">
                         <TextBlock Text="{DynamicResource QaFrom}" Style="{StaticResource QaFilterLabel}" />
@@ -211,27 +137,88 @@
                                  Width="58" Height="36" VerticalContentAlignment="Center" TextAlignment="Center" />
                     </WrapPanel>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
-                                Command="{Binding ApplyPresetCommand}" CommandParameter="today"
-                                controls:ToolTipAssistant.Title="{DynamicResource QaPresetToday}"
-                                controls:ToolTipAssistant.Detail="{DynamicResource TipQaPresetDetail}"
-                                Content="{DynamicResource QaPresetToday}" />
-                        <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
-                                Command="{Binding ApplyPresetCommand}" CommandParameter="7"
-                                controls:ToolTipAssistant.Title="{DynamicResource QaPreset7}"
-                                controls:ToolTipAssistant.Detail="{DynamicResource TipQaPresetDetail}"
-                                Content="{DynamicResource QaPreset7}" />
-                        <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
-                                Command="{Binding ApplyPresetCommand}" CommandParameter="30"
-                                controls:ToolTipAssistant.Title="{DynamicResource QaPreset30}"
-                                controls:ToolTipAssistant.Detail="{DynamicResource TipQaPresetDetail}"
-                                Content="{DynamicResource QaPreset30}" />
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
 
-                        <TextBlock Text="{Binding RangeText}" VerticalAlignment="Center" Margin="10,0,0,0"
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                    Command="{Binding ApplyPresetCommand}" CommandParameter="today"
+                                    controls:ToolTipAssistant.Title="{DynamicResource QaPresetToday}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipQaPresetDetail}"
+                                    Content="{DynamicResource QaPresetToday}" />
+                            <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                    Command="{Binding ApplyPresetCommand}" CommandParameter="7"
+                                    controls:ToolTipAssistant.Title="{DynamicResource QaPreset7}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipQaPresetDetail}"
+                                    Content="{DynamicResource QaPreset7}" />
+                            <Button Height="36" Padding="12,0" Style="{StaticResource DialogButton}"
+                                    Command="{Binding ApplyPresetCommand}" CommandParameter="30"
+                                    controls:ToolTipAssistant.Title="{DynamicResource QaPreset30}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipQaPresetDetail}"
+                                    Content="{DynamicResource QaPreset30}" />
+                        </StackPanel>
+
+                        <!-- 区间摘要占用剩余宽度，空间不足时省略，完整内容进 ToolTip -->
+                        <TextBlock Grid.Column="1" Text="{Binding RangeText}" VerticalAlignment="Center" Margin="10,0,12,0"
                                    FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                   Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
+                                   Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding RangeText}" />
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Margin="0,0,10,0" Padding="0" Background="Transparent" BorderThickness="0"
+                                    Cursor="Hand" Command="{Binding ShowAlertsTabCommand}"
+                                    controls:ToolTipAssistant.Title="{DynamicResource QaAlerts}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipOpenAlerts}"
+                                    Visibility="{Binding HasOpenAlert, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <Border CornerRadius="{StaticResource Radius.Md}" Padding="10,4" VerticalAlignment="Center">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.WarningOutline}" />
+                                            <Setter Property="BorderThickness" Value="1" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasCriticalAlert}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.DangerOutline}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{DynamicResource Icon.Warning}" Width="14" Height="14" Stretch="Uniform"
+                                              Fill="{DynamicResource Brush.DangerText}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding AlertBadgeText}" FontWeight="SemiBold"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.DangerText}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                            </Button>
+                            <Button Height="36" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource DialogButton}"
+                                    controls:ToolTipAssistant.Title="{DynamicResource QaExport}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipQaExportDetail}"
+                                    Command="{Binding ExportCsvCommand}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{DynamicResource Icon.Export}" Width="14" Height="14" Stretch="Uniform"
+                                          Fill="{DynamicResource Brush.TextPrimary}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource QaExport}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Height="36" Padding="12,0" Style="{StaticResource DialogPrimaryButton}"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnRefresh}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipQaRefreshDetail}"
+                                    Command="{Binding RefreshCommand}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{DynamicResource Icon.Refresh}" Width="14" Height="14" Stretch="Uniform"
+                                          Fill="White" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource BtnRefresh}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
 
                     <TextBlock Text="{Binding ErrorText}" Margin="0,8,0,0" TextWrapping="Wrap"
                                FontSize="{DynamicResource FontSize.Caption}"
@@ -240,7 +227,7 @@
                 </StackPanel>
             </Border>
 
-            <TabControl Grid.Row="2" Margin="0,2,0,0" SelectedIndex="{Binding SelectedTabIndex}"
+            <TabControl Grid.Row="1" Margin="0,2,0,0" SelectedIndex="{Binding SelectedTabIndex}"
                         ToolTip="{DynamicResource TipQaTabShortcut}">
                 <TabItem Header="{DynamicResource QaTabOverview}"
                          controls:ToolTipAssistant.Title="{DynamicResource QaTabOverview}"

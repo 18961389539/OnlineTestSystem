@@ -47,21 +47,8 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <controls:PageHeaderView Grid.Row="0" Margin="0,0,0,10"
-                                 Icon="{DynamicResource Icon.Debug}"
-                                 Title="{DynamicResource NavDeviceDebug}"
-                                 Subtitle="{DynamicResource DebugSubtitle}"
-                                 GuideBody="{DynamicResource GuideCalibrationBody}"
-                                 GuidePageIndex="3" />
-
-        <!-- 设备与开关量调试 -->
-        <ScrollViewer x:Name="DebugHost" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <!-- 页面身份（调试 + 本页说明）由主窗口顶栏同一处承担，内容区直接从第一张卡片开始 -->
+    <ScrollViewer x:Name="DebugHost" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
                 <!-- 开关量控制 -->
                 <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,10">
@@ -83,8 +70,9 @@
                         </Border>
 
                         <DockPanel Margin="0,0,0,12">
-                            <Button Content="{DynamicResource BtnLinkCard}" Width="115" Height="38" DockPanel.Dock="Right"
+                            <Button x:Name="BtnLinkCard" Content="{DynamicResource BtnLinkCard}" Width="115" Height="38" DockPanel.Dock="Right"
                                     Style="{StaticResource DialogButton}"
+                                    Visibility="{Binding IsIoConnected, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnLinkCard}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalLinkCardDetail}"
                                     Command="{Binding LinkCardCommand}" />
@@ -609,5 +597,4 @@
                            FontSize="{DynamicResource FontSize.Caption}" Margin="4,8,0,0" TextWrapping="Wrap" />
             </StackPanel>
         </ScrollViewer>
-    </Grid>
 </UserControl>
