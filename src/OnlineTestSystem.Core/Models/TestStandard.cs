@@ -38,13 +38,13 @@ public static class TestStandardCatalog
     public static IReadOnlyList<TestStandardInfo> All { get; } = new[]
     {
         new TestStandardInfo(
-            TestStandard.CN, "CN", "GB/T 20291.1",
+            TestStandard.CN, "CN", "GB/T 38048.2-2021",
             220, 50, FlowUnit.LiterPerSecond, PressureUnit.KPa),
         new TestStandardInfo(
-            TestStandard.EU, "EU", "EN 60312-1 / EN IEC 62885-2",
+            TestStandard.EU, "EU", "EN 60312-1:2017+A11:2022 / EN IEC 62885-2:2018",
             230, 50, FlowUnit.LiterPerSecond, PressureUnit.KPa),
         new TestStandardInfo(
-            TestStandard.US, "US", "ASTM F558",
+            TestStandard.US, "US", "ASTM F558-21",
             120, 60, FlowUnit.Cfm, PressureUnit.InH2O)
     };
 

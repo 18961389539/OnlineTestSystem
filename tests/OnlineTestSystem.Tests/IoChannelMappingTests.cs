@@ -145,12 +145,12 @@ public class IoChannelMappingTests
 
         Assert.NotNull(record);
         Assert.Equal("OK", record.TestValue);
-        // 自定义映射：全开气缸 Y11、效率1气缸 Y12、效率2/3 沿用默认 Y9/Y10、绿灯 Y14、红灯 Y15
-        // Open 步骤：Y11 缩回通气、Y12/Y9/Y10 伸出堵孔；OK 结束：绿灯 Y14 亮、红灯 Y15 灭
+        // 自定义映射：全开气缸 Y11、效率1气缸 Y12、绿灯 Y14、红灯 Y15。
+        // 该配方未启用效率2/3，按两孔位实机组合：全开 = Y11 OFF、Y12 OFF（空闲的 Y9/Y10 保持 OFF）。
         Assert.False(hw.MockState.IsOutputOn(11));
-        Assert.True(hw.MockState.IsOutputOn(12));
-        Assert.True(hw.MockState.IsOutputOn(9));
-        Assert.True(hw.MockState.IsOutputOn(10));
+        Assert.False(hw.MockState.IsOutputOn(12));
+        Assert.False(hw.MockState.IsOutputOn(9));
+        Assert.False(hw.MockState.IsOutputOn(10));
         Assert.False(hw.MockState.IsOutputOn(15));
         // 默认映射的绿灯 Y6 不应被驱动；直流/交流选择输出（Y1/Y2）也不应被测试流程驱动
         Assert.False(hw.MockState.IsOutputOn(6));

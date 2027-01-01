@@ -79,7 +79,7 @@ public sealed class TestContext
     /// <summary>按步骤标识设置继电器通道，与预演执行计划共用同一份通道表。</summary>
     public async Task<bool> ApplyStepChannelsAsync(string step, CancellationToken ct)
     {
-        foreach (var (channel, on) in TestSteps.Channels(step, IoMap))
+        foreach (var (channel, on) in TestSteps.Channels(step, Model, IoMap))
         {
             if (!await SetChannelAsync(channel, on, ct)) return false;
         }

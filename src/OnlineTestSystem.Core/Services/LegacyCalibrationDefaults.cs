@@ -72,7 +72,8 @@ public static class LegacyCalibrationDefaults
         => new()
         {
             ProfileKey = TestBoxes.ProfileKey(box),
-            StandardVoltage = 220,
+            // 标定参考电压与标准试验电压同源：B 箱（CN/EU）220V，A 箱（US/ASTM）120V。
+            StandardVoltage = box == TestBox.A ? 120 : 220,
             HoleFactorsJson = HoleFactorsJsonFor(box, legacy)
         };
 }

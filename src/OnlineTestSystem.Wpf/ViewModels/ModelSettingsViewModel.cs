@@ -352,13 +352,13 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     // ── 环境数据要求（v3.7）────────────────────────────────────────────
     /// <summary>环境要求下拉索引：0 = 允许默认值，1 = 必须实测，2 = 必须实测且在范围内。</summary>
-    [ObservableProperty] private int _environmentRequirementIndex;
-    [ObservableProperty] private double _envTempMinC = 5;
-    [ObservableProperty] private double _envTempMaxC = 35;
-    [ObservableProperty] private double _envHumidityMinRh = 10;
-    [ObservableProperty] private double _envHumidityMaxRh = 80;
-    [ObservableProperty] private double _envPressureMinKpa = 95;
-    [ObservableProperty] private double _envPressureMaxKpa = 107;
+    [ObservableProperty] private int _environmentRequirementIndex = 2;
+    [ObservableProperty] private double _envTempMinC = 21;
+    [ObservableProperty] private double _envTempMaxC = 25;
+    [ObservableProperty] private double _envHumidityMinRh = 45;
+    [ObservableProperty] private double _envHumidityMaxRh = 55;
+    [ObservableProperty] private double _envPressureMinKpa = 86;
+    [ObservableProperty] private double _envPressureMaxKpa = 106;
 
     /// <summary>仅测量模式（v3.8）：只采集数据，不判 OK/NG，终态显示“仅测量”。</summary>
     [ObservableProperty] private bool _measurementOnlyMode;

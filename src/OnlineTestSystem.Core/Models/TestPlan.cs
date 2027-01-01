@@ -44,7 +44,7 @@ public sealed record TestPlan(
                 step,
                 duration,
                 TestSteps.HoleSize(model, step),
-                TestSteps.Channels(step, ioMap),
+                TestSteps.Channels(step, model, ioMap),
                 // 仅测量模式引擎不产生任何判定（JudgeIf 直接返回 NotTested），计划也不能声称有判定项。
                 model.MeasurementOnlyMode
                     ? Array.Empty<string>()

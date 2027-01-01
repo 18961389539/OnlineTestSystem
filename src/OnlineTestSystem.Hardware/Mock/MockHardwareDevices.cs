@@ -90,11 +90,17 @@ public sealed class MockHardwareState
     public bool EtaCylinder3On { get => IsOutputOn(IoMap.EtaCylinder3); set => SetOutput(IoMap.EtaCylinder3, value); }
 
     /// <summary>
-    /// 由四只堵孔缸的通断还原当前气路状态（true = 伸出 = 堵孔）：
-    /// 恰好三只堵、留一只通气分别对应全开/效率1/效率2/效率3；四只全堵对应真空（全闭）。
+    /// 由气缸输出还原当前气路状态：
+    /// 四缸机型（true = 伸出 = 堵孔）：恰好三只堵、留一只通气对应全开/效率1/效率2/效率3；四只全堵对应真空（全闭）。
+    /// 两孔位机型（只用 Y3/Y4，Y9/Y10 空闲保持 OFF）：全开 = (OFF,OFF)、效率1 = (ON,ON)、全闭 = (ON,OFF)。
     /// </summary>
     public MockAirflowState AirflowState => (OpenCylinderOn, EtaCylinderOn, EtaCylinder2On, EtaCylinder3On) switch
     {
+        // 两孔位机型实机组合（Y9/Y10 空闲为 OFF）
+        (false, false, false, false) => MockAirflowState.Open,
+        (true, true, false, false) => MockAirflowState.Eta1,
+        (true, false, false, false) => MockAirflowState.Vacuum,
+        // 四缸堵孔机型组合
         (false, true, true, true) => MockAirflowState.Open,
         (true, false, true, true) => MockAirflowState.Eta1,
         (true, true, false, true) => MockAirflowState.Eta2,

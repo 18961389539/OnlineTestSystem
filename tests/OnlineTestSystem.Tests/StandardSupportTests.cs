@@ -29,14 +29,15 @@ public class StandardSupportTests
         Assert.Equal(230, eu.DefaultVoltage);
         Assert.Equal(50, eu.DefaultFrequencyHz);
         Assert.Equal(FlowUnit.LiterPerSecond, eu.DefaultFlowUnit);
-        Assert.Equal("EN 60312-1 / EN IEC 62885-2", eu.MethodName);
+        Assert.Equal("GB/T 38048.2-2021", cn.MethodName);
+        Assert.Equal("EN 60312-1:2017+A11:2022 / EN IEC 62885-2:2018", eu.MethodName);
 
         var us = TestStandardCatalog.Get(TestStandard.US);
         Assert.Equal(120, us.DefaultVoltage);
         Assert.Equal(60, us.DefaultFrequencyHz);
         Assert.Equal(FlowUnit.Cfm, us.DefaultFlowUnit);
         Assert.Equal(PressureUnit.InH2O, us.VacuumUnit);
-        Assert.Equal("ASTM F558", us.MethodName);
+        Assert.Equal("ASTM F558-21", us.MethodName);
     }
 
     [Fact]
@@ -245,7 +246,7 @@ public class StandardSupportTests
         // 报告口径：CFM / inH2O / Air Watts
         var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
         Assert.Equal("US", report.Standard);
-        Assert.Equal("ASTM F558", report.StandardMethod);
+        Assert.Equal("ASTM F558-21", report.StandardMethod);
         Assert.Contains("HEC-1110", report.SupplySummary);
         Assert.Contains(report.Rows, r => r.Key == "Q" && r.Unit == "CFM");
         Assert.Contains(report.Rows, r => r.Key == "Vacuum" && r.Unit == "inH2O");

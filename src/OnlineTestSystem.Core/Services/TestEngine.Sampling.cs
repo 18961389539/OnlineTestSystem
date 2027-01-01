@@ -314,6 +314,8 @@ public sealed partial class TestEngine
         if (!ManualTestMode && _model.AdaptiveStabilityEnabled && _model.IsAdaptiveStabilityEnabledFor(_currentStepId))
             return await WaitPhaseAdaptiveAsync(label, targetSeconds, startedAt, ct);
 
+        // 配方时间按整步总时长约定：稳定等待 targetSeconds-1 秒，随后正式采样（5 次×200ms）约 1 秒。
+        // 要满足 GB/T 38048.2-2021 / IEC 62885-2 调节后稳定 15 s 再记录，步骤时间应配置为 16 s。
         int waitSec = Math.Max(1, targetSeconds - 1);
         for (int i = 0; i < waitSec; i++)
         {

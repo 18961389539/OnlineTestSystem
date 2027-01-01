@@ -23,7 +23,7 @@ public class EnvironmentPolicyTests
     private static EnvironmentReading OutOfRangeReading() => new(
         20.0, 60.0, 101.3, "Mixed", EnvironmentDataQuality.Mixed,
         "Pressure",
-        24.0, 58.0, 93.0,
+        24.0, 50.0, 93.0,
         EnvironmentReasonCodes.OutOfRange,
         "COM4", DateTimeOffset.Now, null, nameof(EnvironmentPolicy.Production));
 
@@ -47,8 +47,8 @@ public class EnvironmentPolicyTests
     public void Strict_AllowsMeasuredInRangeEnvironment()
     {
         var reading = new EnvironmentReading(
-            24.0, 58.0, 101.0, "Sensor", EnvironmentDataQuality.Measured,
-            string.Empty, 24.0, 58.0, 101.0, EnvironmentReasonCodes.None, "COM4", DateTimeOffset.Now);
+            24.0, 50.0, 101.0, "Sensor", EnvironmentDataQuality.Measured,
+            string.Empty, 24.0, 50.0, 101.0, EnvironmentReasonCodes.None, "COM4", DateTimeOffset.Now);
         var assessment = EnvironmentPolicyEvaluator.Evaluate(
             reading, new VacuumModelSetting(), Settings(EnvironmentPolicy.Strict));
 
@@ -84,7 +84,9 @@ public class EnvironmentPolicyTests
     {
         var model = new VacuumModelSetting
         {
-            EnvironmentRequirementMode = EnvironmentRequirement.RequireInRange
+            EnvironmentRequirementMode = EnvironmentRequirement.RequireInRange,
+            EnvPressureMinKpa = 95,
+            EnvPressureMaxKpa = 106
         };
         var assessment = EnvironmentPolicyEvaluator.Evaluate(
             OutOfRangeReading(), model, Settings(EnvironmentPolicy.Production));
@@ -127,7 +129,7 @@ public class EnvironmentPolicyTests
             EnvPressureMinKpa = 80,
             EnvPressureMaxKpa = 100
         };
-        Assert.True(EnvironmentPolicyEvaluator.RangeOf(model).Contains(24, 58, 93));
+        Assert.True(EnvironmentPolicyEvaluator.RangeOf(model).Contains(24, 50, 93));
     }
 
     [Fact]
@@ -194,7 +196,7 @@ public class EnvironmentPolicyTests
             var snapshot = await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Equal(EnvironmentDataQuality.Mixed, snapshot.Environment.Quality);
             Assert.Equal("Pressure", snapshot.Environment.FallbackFields);
-            Assert.Equal(93.0, snapshot.Environment.RawPressureKpa);
+            Assert.Equal(110.0, snapshot.Environment.RawPressureKpa);
             Assert.Equal(101.3, snapshot.Environment.AtmosphericPressure);
         }
         finally
@@ -279,7 +281,7 @@ public class EnvironmentPolicyTests
         public Task DisconnectAsync() => Task.CompletedTask;
         public Task<EnvironmentReading?> ReadAsync(CancellationToken ct = default)
             => Task.FromResult<EnvironmentReading?>(
-                new EnvironmentReading(24.0, 58.0, 93.0, "Sensor", EnvironmentDataQuality.Measured));
+                new EnvironmentReading(24.0, 50.0, 110.0, "Sensor", EnvironmentDataQuality.Measured));
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

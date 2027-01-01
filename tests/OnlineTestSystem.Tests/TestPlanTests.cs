@@ -52,6 +52,63 @@ public class TestPlanTests
     }
 
     [Fact]
+    public void Channels_ForTwoHoleModel_UseActualY3Y4Combination()
+    {
+        // 两孔位实机（未启用效率2/3，只用 Y3/Y4）：
+        // 全开 = Y3 OFF + Y4 OFF；效率1 = Y3 ON + Y4 ON；全闭 = Y3 ON + Y4 OFF。
+        // 实机实测真空度：全开(0.255) < 效率1(13.4) < 全闭(16.6) kPa。
+        var model = new VacuumModelSetting
+        {
+            EnableOpenTest = true,
+            EnableEta1Test = true,
+            EnableEta2Test = false,
+            EnableEta3Test = false,
+            EnableVacTest = true
+        };
+        Assert.True(TestSteps.UsesTwoHoleCylinders(model));
+        Assert.Equal([(3, false), (4, false)], TestSteps.Channels(TestSteps.Open, model));
+        Assert.Equal([(3, true), (4, true)], TestSteps.Channels(TestSteps.Eta1, model));
+        Assert.Equal([(3, true), (4, false)], TestSteps.Channels(TestSteps.Vac, model));
+
+        var map = new IoChannelMapping { OpenCylinder = 11, EtaCylinder = 12 };
+        Assert.Equal([(11, false), (12, false)], TestSteps.Channels(TestSteps.Open, model, map));
+        Assert.Equal([(11, true), (12, true)], TestSteps.Channels(TestSteps.Eta1, model, map));
+        Assert.Equal([(11, true), (12, false)], TestSteps.Channels(TestSteps.Vac, model, map));
+
+        // 启用效率2/3 即四缸机型，继续使用四缸堵孔组合。
+        var fourHole = new VacuumModelSetting
+        {
+            EnableOpenTest = true, EnableEta1Test = true, EnableEta2Test = true, EnableEta3Test = true, EnableVacTest = true
+        };
+        Assert.False(TestSteps.UsesTwoHoleCylinders(fourHole));
+        Assert.Equal([(3, false), (4, true), (9, true), (10, true)], TestSteps.Channels(TestSteps.Open, fourHole));
+        Assert.Equal([(3, true), (4, true), (9, true), (10, true)], TestSteps.Channels(TestSteps.Vac, fourHole));
+    }
+
+    [Fact]
+    public void Build_PlanChannelsFollowTwoHoleOrFourHoleLayout()
+    {
+        var twoHole = new VacuumModelSetting
+        {
+            EnableOpenTest = true, EnableEta1Test = true, EnableEta2Test = false, EnableEta3Test = false, EnableVacTest = true
+        };
+        twoHole.EnsureStepLimits();
+        var plan2 = TestPlan.Build(twoHole);
+        Assert.Equal([(3, false), (4, false)], plan2.Steps.Single(s => s.Step == TestSteps.Open).Channels);
+        Assert.Equal([(3, true), (4, true)], plan2.Steps.Single(s => s.Step == TestSteps.Eta1).Channels);
+        Assert.Equal([(3, true), (4, false)], plan2.Steps.Single(s => s.Step == TestSteps.Vac).Channels);
+
+        var fourHole = new VacuumModelSetting
+        {
+            EnableOpenTest = true, EnableEta1Test = true, EnableEta2Test = true, EnableEta3Test = true, EnableVacTest = true
+        };
+        fourHole.EnsureStepLimits();
+        var plan4 = TestPlan.Build(fourHole);
+        Assert.Equal([(3, false), (4, true), (9, true), (10, true)], plan4.Steps.Single(s => s.Step == TestSteps.Open).Channels);
+        Assert.Equal([(3, true), (4, true), (9, true), (10, true)], plan4.Steps.Single(s => s.Step == TestSteps.Vac).Channels);
+    }
+
+    [Fact]
     public void Channels_FollowCustomIoChannelMapping()
     {
         var map = new IoChannelMapping

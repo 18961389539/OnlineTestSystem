@@ -138,17 +138,17 @@ public class VacuumModelSetting
     public bool MeasurementOnlyMode { get; set; }
 
     /// <summary>环境温度允许下限（°C）。</summary>
-    public double EnvTempMinC { get; set; } = 5;
+    public double EnvTempMinC { get; set; } = 21;
     /// <summary>环境温度允许上限（°C）。</summary>
-    public double EnvTempMaxC { get; set; } = 35;
+    public double EnvTempMaxC { get; set; } = 25;
     /// <summary>环境湿度允许下限（%RH）。</summary>
-    public double EnvHumidityMinRh { get; set; } = 10;
+    public double EnvHumidityMinRh { get; set; } = 45;
     /// <summary>环境湿度允许上限（%RH）。</summary>
-    public double EnvHumidityMaxRh { get; set; } = 80;
+    public double EnvHumidityMaxRh { get; set; } = 55;
     /// <summary>大气压力允许下限（kPa）。</summary>
-    public double EnvPressureMinKpa { get; set; } = 95;
+    public double EnvPressureMinKpa { get; set; } = 86;
     /// <summary>大气压力允许上限（kPa）。</summary>
-    public double EnvPressureMaxKpa { get; set; } = 107;
+    public double EnvPressureMaxKpa { get; set; } = 106;
 
     /// <summary>配方环境范围；零值/非法值时回退到历史默认范围。</summary>
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]

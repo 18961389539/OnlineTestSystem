@@ -1718,7 +1718,7 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Equal(FlowUnit.Cfm, vm.FlowUnit);
             Assert.Equal("CFM", vm.FlowUnitLabel);
             Assert.Contains("CFM", vm.FlowColumnHeader);
-            Assert.Equal("ASTM F558", vm.StandardMethodText);
+            Assert.Equal("ASTM F558-21", vm.StandardMethodText);
 
             vm.StandardIndex = 1; // EU
             Assert.Equal(230, vm.RotateVol);

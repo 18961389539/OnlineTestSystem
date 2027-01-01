@@ -703,7 +703,7 @@ public class TestEngineMockTests
         public Task DisconnectAsync() => Task.CompletedTask;
         public Task<EnvironmentReading?> ReadAsync(CancellationToken ct = default)
             => Task.FromResult<EnvironmentReading?>(
-                new EnvironmentReading(24, 58, 150, "Sensor", EnvironmentDataQuality.Measured));
+                new EnvironmentReading(24, 50, 150, "Sensor", EnvironmentDataQuality.Measured));
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
@@ -986,14 +986,14 @@ public class TestEngineMockTests
         };
         var model = new VacuumModelSetting
         {
-            QTime = 1, OpenHosize = 50, RotateVol = 220, NgTime = 1,
-            EnableOpenTest = true, EnableVacTest = false, LegacyDivideMaxHBy3 = true
+            QTime = 1, EtaTime = 1, OpenHosize = 50, RotateVol = 220, NgTime = 1,
+            EnableOpenTest = true, EnableEta1Test = true, EnableVacTest = false, LegacyDivideMaxHBy3 = true
         };
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        // 效率气缸为 Y4：初始化置 OFF 能成功；全开项要置 Y4=ON，这里让它失败
+        // 两孔位组合下全开步骤两路均为 OFF（初始化可成功）；效率1 步骤才需要 Y4=ON，这里让它失败
         var io = new FailingIoController(hw.IO, failChannel: 4, failWhenOn: true);
 
         bool saved = false;
@@ -1488,3 +1488,4 @@ public class TestEngineMockTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }
+

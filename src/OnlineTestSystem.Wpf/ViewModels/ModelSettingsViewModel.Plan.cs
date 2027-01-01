@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Linq;
 using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -30,6 +31,10 @@ public partial class ModelSettingsViewModel
         var rows = new List<StepPlanRow>();
         var skipped = new List<string>();
         int total = 0;
+        // 与引擎同源：未启用效率2/3 的两孔位机型按 Y3/Y4 实机组合显示，避免预演与实际动作分叉。
+        bool twoHole = !StepRows.Any(row => row.IsEnabled
+            && (string.Equals(row.Step, TestSteps.Eta2, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(row.Step, TestSteps.Eta3, StringComparison.OrdinalIgnoreCase)));
 
         foreach (var row in StepRows)
         {
@@ -40,7 +45,7 @@ public partial class ModelSettingsViewModel
             }
 
             total += row.Time;
-            string channels = string.Join(" ", TestSteps.Channels(row.Step, _ioMap).Select(c =>
+            string channels = string.Join(" ", TestSteps.Channels(row.Step, _ioMap, twoHole).Select(c =>
                 $"{c.Channel}{(c.On ? Loc.T("LblChannelOn", "On") : Loc.T("LblChannelOff", "Off"))}"));
 
             rows.Add(new StepPlanRow(
