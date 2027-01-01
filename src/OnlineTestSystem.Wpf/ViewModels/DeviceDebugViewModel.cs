@@ -220,7 +220,7 @@ public partial class DeviceDebugViewModel : ObservableObject
         var model = await _repo.GetActiveModelAsync();
         _settings = settings;
         _model = model;
-        var errors = await _hw.ApplySettingsAsync(settings, model.RotateVol, connectTempHumiEvenIfDisabled: true);
+        var errors = await _hw.ApplySettingsAsync(settings, model.RotateVol);
         RefreshStatus();
         ResetChannelStates();
         DebugNotice = errors.Count == 0
@@ -325,8 +325,10 @@ public partial class DeviceDebugViewModel : ObservableObject
         IsPressureConnected = _hw.Pressure.IsConnected;
         PressureConnectionText = Loc.T(IsPressureConnected ? "LblDeviceConnected" : "LblDeviceDisconnected", IsPressureConnected ? "Connected" : "Disconnected");
 
-        IsEnvironmentConnected = _hw.TempHumi.IsConnected;
-        EnvironmentConnectionText = Loc.T(IsEnvironmentConnected ? "LblDeviceConnected" : "LblDeviceDisconnected", IsEnvironmentConnected ? "Connected" : "Disconnected");
+        IsEnvironmentConnected = _settings.EnableTempHumiSensor && _hw.TempHumi.IsConnected;
+        EnvironmentConnectionText = !_settings.EnableTempHumiSensor
+            ? Loc.T("LblDeviceDisabled", "Disabled")
+            : Loc.T(IsEnvironmentConnected ? "LblDeviceConnected" : "LblDeviceDisconnected", IsEnvironmentConnected ? "Connected" : "Disconnected");
 
         IsElectricConnected = _hw.Electric.IsConnected;
         ElectricConnectionText = Loc.T(IsElectricConnected ? "LblDeviceConnected" : "LblDeviceDisconnected", IsElectricConnected ? "Connected" : "Disconnected");
@@ -789,9 +791,16 @@ public partial class DeviceDebugViewModel : ObservableObject
     {
         try
         {
+            var settings = await _repo.GetRuntimeSettingsAsync();
+            _settings = settings;
+            if (!settings.EnableTempHumiSensor)
+            {
+                DebugNotice = Loc.T("MsgBdsDisabled", "Temp/humidity sensor is disabled. Enable it in System & Ports.");
+                return;
+            }
+
             if (!_hw.TempHumi.IsConnected)
             {
-                var settings = await _repo.GetRuntimeSettingsAsync();
                 await _hw.TempHumi.ConnectAsync(settings.ComDwsp);
             }
             var val = await _hw.TempHumi.ReadAsync();
@@ -806,11 +815,13 @@ public partial class DeviceDebugViewModel : ObservableObject
             else
             {
                 DebugNotice = Loc.T("MsgBdsReadFail", "BDSWL read failed or timed out.");
+                try { await _hw.TempHumi.DisconnectAsync(); } catch { /* 读失败即按未连接处理 */ }
             }
         }
         catch (Exception ex)
         {
             DebugNotice = Loc.F("MsgBdsReadError", "BDSWL read error: {0}", ex.Message);
+            try { await _hw.TempHumi.DisconnectAsync(); } catch { /* 握手失败即按未连接处理 */ }
         }
         finally
         {

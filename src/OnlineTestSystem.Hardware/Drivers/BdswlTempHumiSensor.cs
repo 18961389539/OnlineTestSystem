@@ -31,8 +31,26 @@ public sealed class BdswlTempHumiSensor : ITempHumiSensor
         remove => _channel.RawFrameLogged -= value;
     }
 
-    public Task ConnectAsync(string portName, CancellationToken ct = default)
-        => _channel.OpenAsync(portName, BaudRate, Parity.None, 8, StopBits, ct);
+    /// <summary>
+    /// 打开串口并做一次读应答握手：只有收到合法的温湿度/气压帧才算连接成功。
+    /// 串口能打开但没有设备应答时（例如端口被别的转换器占用），必须关闭端口并失败，
+    /// 否则 <see cref="IsConnected"/> 会一直为 true，界面误显示“已连接”。
+    /// </summary>
+    public async Task ConnectAsync(string portName, CancellationToken ct = default)
+    {
+        await _channel.OpenAsync(portName, BaudRate, Parity.None, 8, StopBits, ct);
+        try
+        {
+            var probe = await ReadAsync(ct);
+            if (!probe.HasValue)
+                throw new InvalidOperationException("no valid response (handshake failed)");
+        }
+        catch
+        {
+            try { await _channel.CloseAsync(); } catch { /* 清理失败不改写原始错误 */ }
+            throw;
+        }
+    }
 
     public Task DisconnectAsync() => _channel.CloseAsync();
 

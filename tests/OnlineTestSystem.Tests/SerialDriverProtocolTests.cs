@@ -54,6 +54,21 @@ public class SerialDriverProtocolTests
         Assert.Null(await sensor.ReadAsync());
     }
 
+    /// <summary>连接必须经过应答握手：收到合法帧才算已连接，无应答则关闭串口并抛错。</summary>
+    [Fact]
+    public async Task Bdswl_ConnectAsync_RequiresValidResponse()
+    {
+        var okChannel = new FakeSerialChannel().EnqueueBytes(BuildBdswlFrame(25.5, 60.25, 101.3));
+        await using var okSensor = new BdswlTempHumiSensor(okChannel);
+        await okSensor.ConnectAsync("COM9");
+        Assert.True(okSensor.IsConnected);
+
+        var deadChannel = new FakeSerialChannel();
+        await using var deadSensor = new BdswlTempHumiSensor(deadChannel);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => deadSensor.ConnectAsync("COM9"));
+        Assert.False(deadSensor.IsConnected);
+    }
+
     [Fact]
     public async Task Bdswl_RejectsBadCrc()
     {

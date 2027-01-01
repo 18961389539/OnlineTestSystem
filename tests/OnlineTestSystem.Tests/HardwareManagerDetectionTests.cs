@@ -9,14 +9,13 @@ using OnlineTestSystem.Hardware.Serial;
 namespace OnlineTestSystem.Tests;
 
 /// <summary>
-/// 进入设备调试页时会用 <c>connectTempHumiEvenIfDisabled</c> 强制连接未启用的温湿度传感器。
-/// 该传感器不参与自动探测：否则现场没有温湿度传感器时，探测会掉进 4 秒全量兜底扫描，
-/// 每次进调试页都被拖到 5.8~6.0 秒。这里用假串口验证只探测 5 台生产设备、不探测也不扫描温湿度。
+/// 温湿度传感器只在设置启用时才参与探测与连接：未启用时既不探测也不打开串口；
+/// 启用但探测无应答时按离线处理，不再用“能打开端口”冒充已连接。
 /// </summary>
 public class HardwareManagerDetectionTests
 {
     [Fact]
-    public async Task ApplySettings_ForcedDisabledTempHumi_DoesNotProbeOrScanTempHumi()
+    public async Task ApplySettings_DisabledTempHumi_DoesNotProbeScanOrConnect()
     {
         var fake = new RecordingProbeChannel();
         var detector = new SerialDeviceDetector(
@@ -40,7 +39,7 @@ public class HardwareManagerDetectionTests
             ComDwsp = "COM255"
         };
 
-        await hw.ApplySettingsAsync(settings, 220, connectTempHumiEvenIfDisabled: true);
+        await hw.ApplySettingsAsync(settings, 220);
 
         // 5 台启用设备各快连命中一次：温湿度从未被探测，也没有进入全量兜底扫描。
         Assert.Equal(5, fake.OpenCalls.Count);
@@ -49,9 +48,47 @@ public class HardwareManagerDetectionTests
         {
             Assert.DoesNotContain(logs, l => l.Contains("scan budget", StringComparison.OrdinalIgnoreCase));
             Assert.DoesNotContain(logs, l => l.Contains("AUTO_DETECT[TempHumi]", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(logs, l => l.Contains("CONNECT_ERR[BDSWL]", StringComparison.OrdinalIgnoreCase));
         }
-        // 温湿度仍按已配置串口直连尝试（COM255 不存在 → 只有连接失败报错，不影响其余设备）。
-        Assert.Contains(logs, l => l.Contains("CONNECT_ERR[BDSWL]", StringComparison.OrdinalIgnoreCase));
+        // 未启用不连接：调试页等界面不能显示为已连接。
+        Assert.False(hw.TempHumi.IsConnected);
+        Assert.DoesNotContain(hw.LastConnectionErrors, e => e.Contains("BDSWL", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ApplySettings_EnabledTempHumiNotDetected_SkipsConnectAndReportsOffline()
+    {
+        var fake = new RecordingProbeChannel();
+        var detector = new SerialDeviceDetector(
+            () => new[] { "COM250", "COM251", "COM252", "COM253", "COM254" },
+            () => fake);
+        await using var hw = new HardwareManager(detector);
+        var logs = new List<string>();
+        hw.FrameLogged += msg => { lock (logs) logs.Add(msg); };
+
+        var settings = new AppRuntimeSettings
+        {
+            UseMockHardware = false,
+            EnableTempHumiSensor = true,
+            EnablePowerSupply = true,
+            EnableAcPowerSource = true,
+            Com4I4D = "COM250",
+            ComZWD415 = "COM251",
+            Com218A = "COM252",
+            ComPowerSupply = "COM253",
+            ComAcPowerSource = "COM254",
+            ComDwsp = "COM255"
+        };
+
+        await hw.ApplySettingsAsync(settings, 220);
+
+        // 启用了但探测无应答：不打开配置端口，不显示已连接，并给出离线原因。
+        Assert.False(hw.TempHumi.IsConnected);
+        Assert.Contains(hw.LastConnectionErrors, e => e.Contains("BDSWL", StringComparison.OrdinalIgnoreCase));
+        lock (logs)
+        {
+            Assert.DoesNotContain(logs, l => l.Contains("CONNECT_ERR[BDSWL]", StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     private sealed class RecordingProbeChannel : ISerialProbeChannel

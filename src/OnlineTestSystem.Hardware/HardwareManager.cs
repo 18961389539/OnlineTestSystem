@@ -117,7 +117,6 @@ public sealed class HardwareManager : IAsyncDisposable
     public async Task<IReadOnlyList<string>> ApplySettingsAsync(
         AppRuntimeSettings settings,
         double ratedVoltage,
-        bool connectTempHumiEvenIfDisabled = false,
         CancellationToken ct = default)
     {
         await DisconnectAllAsync();
@@ -129,11 +128,12 @@ public sealed class HardwareManager : IAsyncDisposable
         MockState.IoMap = IoChannelMapping.FromJson(settings.IoChannelMapJson);
 
         var errors = new List<Func<string>>();
-        bool includeTempHumi = settings.EnableTempHumiSensor || connectTempHumiEvenIfDisabled;
+        bool includeTempHumi = settings.EnableTempHumiSensor;
         bool includePowerSupply = settings.EnablePowerSupply;
         bool includeAcPowerSource = settings.EnableAcPowerSource;
         InitializeRuntimeParams(settings);
 
+        var appliedDevices = new HashSet<DeviceKind>();
         // 真实模式先做只读参数探测：已配置端口/波特率不对时自动纠正
         // （如模块实际在 COM2@38400，而配置仍是 COM1@9600）。全部命中时只走快路径。
         if (!UseMock)
@@ -142,18 +142,15 @@ public sealed class HardwareManager : IAsyncDisposable
             // 全量兜底扫描（端口×波特率×从站）可能拖住启动几十秒。4 秒后停止兜底扫描，
             // 未命中的设备继续按已配置端口连接（连接失败会给出明确离线原因）。
             //
-            // 调试页会用 connectTempHumiEvenIfDisabled 强制直连运行设置里未启用的温湿度传感器；
-            // 这类设备不参与自动探测（既不快连也不兜底扫描）：它本来就不是生产必需设备，
-            // 现场常常不存在，参与探测会在每次进调试页时白等满 4 秒扫描预算（实测 5.8~6.0s 卡顿）。
-            // 直连仍按已配置串口参数进行（见下方 includeTempHumi 的连接计划）。
-            bool includeTempHumiInDetection = settings.EnableTempHumiSensor;
+            // 温湿度传感器例外：只有设置启用且探测命中时才连接；未启用时既不探测也不打开串口，
+            // 启用但探测无应答时不再用“能打开端口”冒充已连接，直接按离线处理。
             int expectedDetections = 3
-                                     + (includeTempHumiInDetection ? 1 : 0)
+                                     + (includeTempHumi ? 1 : 0)
                                      + (includePowerSupply ? 1 : 0)
                                      + (includeAcPowerSource ? 1 : 0);
             var hits = await Detector.DetectAllAsync(
-                BuildPreferredParams(includeTempHumiInDetection, includePowerSupply, includeAcPowerSource),
-                includeTempHumiInDetection,
+                BuildPreferredParams(includeTempHumi, includePowerSupply, includeAcPowerSource),
+                includeTempHumi,
                 includePowerSupply,
                 includeAcPowerSource,
                 ct,
@@ -163,7 +160,7 @@ public sealed class HardwareManager : IAsyncDisposable
                 FrameLogged?.Invoke(
                     $"AUTO_DETECT: {hits.Count}/{expectedDetections} device(s) matched within the 4 s scan budget; continuing with configured ports");
             }
-            ApplyProbeResults(hits, settings, errors);
+            appliedDevices = ApplyProbeResults(hits, settings, errors);
             SyncDriverParams();
         }
 
@@ -199,7 +196,18 @@ public sealed class HardwareManager : IAsyncDisposable
         };
 
         if (includeTempHumi)
-            plan.Add(("BDSWL", DeviceKind.TempHumi, tempHumiPort, () => ActiveTempHumi.ConnectAsync(tempHumiPort, ct)));
+        {
+            if (UseMock || appliedDevices.Contains(DeviceKind.TempHumi))
+            {
+                plan.Add(("BDSWL", DeviceKind.TempHumi, tempHumiPort, () => ActiveTempHumi.ConnectAsync(tempHumiPort, ct)));
+            }
+            else
+            {
+                // 启用了但探测没有应答：不打开配置端口冒充已连接，直接按离线记录原因。
+                var portLabel = string.IsNullOrWhiteSpace(tempHumiPort) ? "-" : tempHumiPort;
+                errors.Add(() => F("HwErrTempHumiNotDetected", "{0}({1}): not detected, not connected", "BDSWL", portLabel));
+            }
+        }
         if (includePowerSupply)
             plan.Add(("PSU", DeviceKind.PowerSupply, powerSupplyPort, () => ActivePowerSupply.ConnectAsync(powerSupplyPort, ct)));
         if (includeAcPowerSource)
@@ -334,8 +342,11 @@ public sealed class HardwareManager : IAsyncDisposable
         return map;
     }
 
-    /// <summary>把探测命中的端口与参数同步到运行期配置与驱动，并回填内存中的 settings.Com*。</summary>
-    private void ApplyProbeResults(
+    /// <summary>
+    /// 把探测命中的端口与参数同步到运行期配置与驱动，并回填内存中的 settings.Com*。
+    /// 返回实际应用的设备集合（端口冲突被拒绝的命中不算）。
+    /// </summary>
+    private HashSet<DeviceKind> ApplyProbeResults(
         IReadOnlyList<SerialProbeResult> hits,
         AppRuntimeSettings settings,
         List<Func<string>>? errors = null)
@@ -343,6 +354,7 @@ public sealed class HardwareManager : IAsyncDisposable
         var claimed = new Dictionary<string, List<(DeviceKind Kind, SerialConnectionParams Params)>>(
             StringComparer.OrdinalIgnoreCase);
         var applied = new List<string>();
+        var appliedDevices = new HashSet<DeviceKind>();
         foreach (var hit in hits)
         {
             var port = hit.Parameters.PortName;
@@ -377,11 +389,13 @@ public sealed class HardwareManager : IAsyncDisposable
             // 自动探测命中的电源通讯模式回填，避免端口对了但模式仍不匹配
             if (hit.Device == DeviceKind.PowerSupply)
                 settings.PowerSupplyProtocol = hit.Parameters.Protocol;
+            appliedDevices.Add(hit.Device);
             applied.Add(hit.Describe());
             FrameLogged?.Invoke($"AUTO_DETECT[{hit.Device}]: {hit.Describe()}");
         }
         if (applied.Count > 0)
             LastAutoDetectSummary = string.Join(" | ", applied);
+        return appliedDevices;
     }
 
     private static void SetSettingsPort(AppRuntimeSettings settings, DeviceKind device, string port)
@@ -541,6 +555,8 @@ public sealed class HardwareManager : IAsyncDisposable
                         break;
 
                     case DeviceKind.TempHumi:
+                        if (_lastSettings is { EnableTempHumiSensor: false })
+                            return new DeviceReconnectResult(device, false, "disabled");
                         await TryConnectWithAutoDetectAsync(
                             DeviceKind.TempHumi, () => _realTempHumi.ConnectAsync(GetPort(DeviceKind.TempHumi), ct), ct);
                         break;

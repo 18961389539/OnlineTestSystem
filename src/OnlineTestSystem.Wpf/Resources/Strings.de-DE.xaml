@@ -488,6 +488,7 @@
     <!-- Device debug page -->
     <sys:String x:Key="LblDeviceConnected">Verbunden</sys:String>
     <sys:String x:Key="LblDeviceDisconnected">Getrennt</sys:String>
+    <sys:String x:Key="LblDeviceDisabled">Deaktiviert</sys:String>
     <sys:String x:Key="MsgDebugNeverRead">Nicht gelesen</sys:String>
     <sys:String x:Key="MsgDebugLastRead">Letzter erfolgreicher Lesevorgang: {0}</sys:String>
     <sys:String x:Key="GrpVacuumGauge">Vakuummeter</sys:String>
@@ -652,6 +653,7 @@
     <sys:String x:Key="MsgBdsReadOk">BDSWL-Lesen OK.</sys:String>
     <sys:String x:Key="MsgBdsReadFail">BDSWL-Lesen fehlgeschlagen oder Zeitüberschreitung.</sys:String>
     <sys:String x:Key="MsgBdsReadError">BDSWL-Lesefehler: {0}</sys:String>
+    <sys:String x:Key="MsgBdsDisabled">Temperatur-/Feuchtesensor ist deaktiviert. Bitte zuerst unter „System &amp; Ports“ aktivieren.</sys:String>
     <sys:String x:Key="MsgMeterReadOk">ZWD415-Lesen OK.</sys:String>
     <sys:String x:Key="MsgMeterReadFail">ZWD415-Lesen fehlgeschlagen oder Zeitüberschreitung.</sys:String>
     <sys:String x:Key="MsgMeterReadError">ZWD415-Lesefehler: {0}</sys:String>
@@ -1984,6 +1986,7 @@
     <sys:String x:Key="HwErrPortDuplicate">{0}({1}): Portkonflikt mit {2}, nicht verbunden</sys:String>
     <sys:String x:Key="HwErrProbePortConflict">{0}({1}): Erkannter Port kollidiert mit {2}, nicht übernommen</sys:String>
     <sys:String x:Key="HwErrSwitchUnitKpaFailed">Umstellung der Einheit auf kPa fehlgeschlagen</sys:String>
+    <sys:String x:Key="HwErrTempHumiNotDetected">{0}({1}): keine Geräteantwort, nicht verbunden</sys:String>
     <sys:String x:Key="RstErrBackupMissing">Sicherungsdatei existiert nicht.</sys:String>
     <sys:String x:Key="RstErrBackupEmpty">Sicherungsdatei ist leer.</sys:String>
     <sys:String x:Key="RstErrIntegrity">SQLite-Integritätsprüfung ergab „{0}“.</sys:String>

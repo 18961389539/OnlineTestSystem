@@ -489,6 +489,7 @@
     <!-- Device debug page -->
     <sys:String x:Key="LblDeviceConnected">已连接</sys:String>
     <sys:String x:Key="LblDeviceDisconnected">未连接</sys:String>
+    <sys:String x:Key="LblDeviceDisabled">未启用</sys:String>
     <sys:String x:Key="MsgDebugNeverRead">未读取</sys:String>
     <sys:String x:Key="MsgDebugLastRead">最近成功读取：{0}</sys:String>
     <sys:String x:Key="GrpVacuumGauge">负压表</sys:String>
@@ -653,6 +654,7 @@
     <sys:String x:Key="MsgBdsReadOk">BDSWL 读取成功。</sys:String>
     <sys:String x:Key="MsgBdsReadFail">BDSWL 读取失败或超时。</sys:String>
     <sys:String x:Key="MsgBdsReadError">BDSWL 读取错误：{0}</sys:String>
+    <sys:String x:Key="MsgBdsDisabled">温湿度传感器未启用，请先在「系统与端口」中启用。</sys:String>
     <sys:String x:Key="MsgMeterReadOk">ZWD415 读取成功。</sys:String>
     <sys:String x:Key="MsgMeterReadFail">ZWD415 读取失败或超时。</sys:String>
     <sys:String x:Key="MsgMeterReadError">ZWD415 读取错误：{0}</sys:String>
@@ -1990,6 +1992,7 @@
     <sys:String x:Key="HwErrPortDuplicate">{0}({1})：与 {2} 端口重复，未连接</sys:String>
     <sys:String x:Key="HwErrProbePortConflict">{0}({1})：探测端口与 {2} 冲突，未采用</sys:String>
     <sys:String x:Key="HwErrSwitchUnitKpaFailed">切换单位到 kPa 失败</sys:String>
+    <sys:String x:Key="HwErrTempHumiNotDetected">{0}({1})：未探测到设备应答，未连接</sys:String>
     <sys:String x:Key="RstErrBackupMissing">备份文件不存在。</sys:String>
     <sys:String x:Key="RstErrBackupEmpty">备份文件为空。</sys:String>
     <sys:String x:Key="RstErrIntegrity">SQLite 完整性检查返回「{0}」。</sys:String>

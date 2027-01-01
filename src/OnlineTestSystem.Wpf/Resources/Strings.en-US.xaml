@@ -489,6 +489,7 @@
     <!-- Device debug page -->
     <sys:String x:Key="LblDeviceConnected">Connected</sys:String>
     <sys:String x:Key="LblDeviceDisconnected">Disconnected</sys:String>
+    <sys:String x:Key="LblDeviceDisabled">Disabled</sys:String>
     <sys:String x:Key="MsgDebugNeverRead">Not read</sys:String>
     <sys:String x:Key="MsgDebugLastRead">Last successful read: {0}</sys:String>
     <sys:String x:Key="GrpVacuumGauge">Vacuum Gauge</sys:String>
@@ -653,6 +654,7 @@
     <sys:String x:Key="MsgBdsReadOk">BDSWL read OK.</sys:String>
     <sys:String x:Key="MsgBdsReadFail">BDSWL read failed or timed out.</sys:String>
     <sys:String x:Key="MsgBdsReadError">BDSWL read error: {0}</sys:String>
+    <sys:String x:Key="MsgBdsDisabled">Temp/humidity sensor is disabled. Enable it in System &amp; Ports first.</sys:String>
     <sys:String x:Key="MsgMeterReadOk">ZWD415 read OK.</sys:String>
     <sys:String x:Key="MsgMeterReadFail">ZWD415 read failed or timed out.</sys:String>
     <sys:String x:Key="MsgMeterReadError">ZWD415 read error: {0}</sys:String>
@@ -1990,6 +1992,7 @@ Open file now?</sys:String>
     <sys:String x:Key="HwErrPortDuplicate">{0}({1}): Duplicate port with {2}, not connected</sys:String>
     <sys:String x:Key="HwErrProbePortConflict">{0}({1}): Detected port conflicts with {2}, not applied</sys:String>
     <sys:String x:Key="HwErrSwitchUnitKpaFailed">Switch unit to kPa failed</sys:String>
+    <sys:String x:Key="HwErrTempHumiNotDetected">{0}({1}): no device response, not connected</sys:String>
     <sys:String x:Key="RstErrBackupMissing">Backup file does not exist.</sys:String>
     <sys:String x:Key="RstErrBackupEmpty">Backup file is empty.</sys:String>
     <sys:String x:Key="RstErrIntegrity">SQLite integrity check returned '{0}'.</sys:String>
