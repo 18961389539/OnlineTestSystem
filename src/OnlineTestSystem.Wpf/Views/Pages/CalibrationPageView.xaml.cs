@@ -1,5 +1,8 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Win32;
+using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Wpf.Controls;
 using OnlineTestSystem.Wpf.Services;
 using OnlineTestSystem.Wpf.ViewModels;
@@ -64,5 +67,85 @@ public partial class CalibrationPageView : UserControl
             : Loc.F("MsgCalibrationFieldInvalid",
                 "Check '{0}': the value must be a number greater than 0.", fieldLabel);
         return false;
+    }
+
+    private void OnExportCalTransferClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ExportCalTransferAsync, Loc.T("ActExportCalTransfer", "Exporting calibration transfer"));
+
+    private async Task ExportCalTransferAsync()
+    {
+        if (CalibrationCard.DataContext is not CalibrationViewModel vm) return;
+        var dialog = new SaveFileDialog
+        {
+            Filter = CalibrationTransfer.FileFilter,
+            DefaultExt = CalibrationTransfer.FileExtension,
+            FileName = $"CalTransfer_{DateTime.Now:yyyyMMdd_HHmm}{CalibrationTransfer.FileExtension}",
+            InitialDirectory = Directory.Exists(App.ExportDirectory) ? App.ExportDirectory : AppContext.BaseDirectory
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        bool ok = await vm.ExportCalibrationTransferAsync(dialog.FileName, ReportTextsProvider.SoftwareVersion);
+        if (ok) UiNotifier.Success(vm.StatusMessage);
+        else UiNotifier.Warning(vm.StatusMessage);
+    }
+
+    private void OnImportCalTransferClick(object sender, RoutedEventArgs e)
+        => AsyncHandler.Run(ImportCalTransferAsync, Loc.T("ActImportCalTransfer", "Importing calibration transfer"));
+
+    private async Task ImportCalTransferAsync()
+    {
+        if (CalibrationCard.DataContext is not CalibrationViewModel vm) return;
+        var dialog = new OpenFileDialog
+        {
+            Filter = CalibrationTransfer.FileFilter,
+            DefaultExt = CalibrationTransfer.FileExtension,
+            InitialDirectory = Directory.Exists(App.ExportDirectory) ? App.ExportDirectory : AppContext.BaseDirectory
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        CalibrationTransferPackage package;
+        try
+        {
+            package = await CalibrationTransfer.ReadAsync(dialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            UiNotifier.Warning(Loc.F("MsgCalTransferImportFailed",
+                "Importing the calibration transfer package failed: {0}", ex.Message));
+            return;
+        }
+
+        var issues = CalibrationTransfer.Validate(package);
+        if (issues.Count > 0)
+        {
+            string detail = string.Join(Environment.NewLine, issues.Select(CalibrationViewModel.DescribeTransferIssue));
+            UiNotifier.ShowDialog(
+                Window.GetWindow(this),
+                Loc.T("MsgCalTransferInvalid", "Calibration transfer package is invalid.") + Environment.NewLine + detail,
+                Loc.T("TitleValidation", "Validation"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        string profileList = string.Join(", ", package.Profiles.Select(p => p.ProfileKey));
+        string summary = Loc.F("MsgCalTransferImportConfirm",
+            "Import this calibration transfer package?\nSource station: {0}\nCreated (local): {1:yyyy-MM-dd HH:mm}\nProfiles: {2}\nChecksum: {3}\n\nLocal Box B/A coefficients and hole factors will be overwritten; local calibration certificates stay unchanged; verification is required after import.",
+            string.IsNullOrWhiteSpace(package.SourceMachine) ? "—" : package.SourceMachine,
+            package.CreatedAtUtc.ToLocalTime(),
+            profileList,
+            package.Checksum);
+        var confirm = UiNotifier.ShowDialog(
+            Window.GetWindow(this),
+            summary,
+            Loc.T("BtnImportCalTransfer", "Import calibration transfer package"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.No);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        bool ok = await vm.ImportCalibrationTransferAsync(package);
+        if (ok) UiNotifier.Success(vm.StatusMessage);
+        else UiNotifier.Warning(vm.StatusMessage);
     }
 }

@@ -73,6 +73,12 @@ public static class AuditActions
     public const string ActivateModel = "ActivateModel";
     public const string DeleteModel = "DeleteModel";
     public const string SaveCalibration = "SaveCalibration";
+    /// <summary>标定核查：只记录核查结果与偏差，不修改标定系数。</summary>
+    public const string CalibrationVerification = "CalibrationVerification";
+    /// <summary>标准样机比对：多项目比对结果与偏差，不修改标定系数。</summary>
+    public const string StandardSampleComparison = "StandardSampleComparison";
+    public const string ExportCalibrationTransfer = "ExportCalibrationTransfer";
+    public const string ImportCalibrationTransfer = "ImportCalibrationTransfer";
     public const string SaveRuntimeSettings = "SaveRuntimeSettings";
     public const string ExportConfigPackage = "ExportConfigPackage";
     public const string ImportConfigPackage = "ImportConfigPackage";
@@ -105,7 +111,8 @@ public static class AuditActions
     {
         Login, LoginFailed, Logout, SessionTimeout, ChangeOwnPassword,
         CreateUser, UpdateUser, ResetUserPassword, DeleteUser,
-        SaveModel, ActivateModel, DeleteModel, SaveCalibration, SaveRuntimeSettings,
+        SaveModel, ActivateModel, DeleteModel, SaveCalibration, CalibrationVerification, StandardSampleComparison,
+        ExportCalibrationTransfer, ImportCalibrationTransfer, SaveRuntimeSettings,
         ExportConfigPackage, ImportConfigPackage, ResetShiftStatistics, StartTrainingSession, EndTrainingSession,
         DatabaseBackup, VerifyBackupRestore, ExportDiagnostics, ClearDeviceEvents, SaveMaintenanceSettings,
         AuditRetention, ClearAudit, ReconnectDevice, DeviceSelfTest, PrintReport, PrintLabel, ExportRecords,

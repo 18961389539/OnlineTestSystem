@@ -371,6 +371,20 @@ public sealed class OnlineTestRepository
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>多套标定档与对应审计同事务提交（设备间传递包导入）。</summary>
+    public async Task SaveCalibrationProfilesWithAuditAsync(
+        IReadOnlyList<CalibrationProfile> profiles,
+        AuditEntry? audit,
+        CancellationToken ct = default)
+    {
+        using var auditWrite = await DatabaseWriteGate.EnterAuditAsync(ct);
+        await using var db = await _factory.CreateDbContextAsync(ct);
+        foreach (var profile in profiles)
+            await ApplyCalibrationAsync(db, profile, ct);
+        if (audit != null) await AuditChain.AttachAsync(db, audit, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task<AppRuntimeSettings> GetRuntimeSettingsAsync(CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
