@@ -38,7 +38,7 @@ public sealed partial class CalibrationViewModel
 
     /// <summary>试算下方的固定说明（含"哪些系数不参与本试算"）。</summary>
     public string PreviewNote => Loc.T("TipCalPreviewInert",
-        "Speed factor and closed-only vacuum factor are not part of this preview: KRpm is not referenced by any calculation, and KShutH only applies to the closed step. The per-hole vacuum factor is resolved from the sample's hole diameter.");
+        "Speed factor and closed-only vacuum factor are not part of this preview: KRpm only applies to the recorded RPM (the sample has no RPM), and KShutH only applies to the closed step. The per-hole vacuum factor is resolved from the sample's hole diameter.");
 
     /// <summary>
     /// 由宿主窗口在进入本页时喂入"最近一次全开步骤的原始读数"。

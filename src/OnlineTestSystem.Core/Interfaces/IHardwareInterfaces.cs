@@ -112,3 +112,15 @@ public interface IAcPowerSource : IAsyncDisposable
     Task<bool> ClearFaultAsync(CancellationToken ct = default);
     Task<uint?> ReadSerialNumberAsync(CancellationToken ct = default);
 }
+
+/// <summary>
+/// 转速采集设备（老程序 SDD4040 脉冲计数器等价接口）。
+/// 返回当前转速 RPM；读取失败/未连接返回 null，测试继续但记录保留上一拍值。
+/// </summary>
+public interface IRpmMeter : IAsyncDisposable
+{
+    bool IsConnected { get; }
+    Task ConnectAsync(string portName, CancellationToken ct = default);
+    Task DisconnectAsync();
+    Task<int?> ReadRpmAsync(CancellationToken ct = default);
+}

@@ -272,6 +272,8 @@ public sealed partial class TestEngine
                 TestP3 = FiniteOrNull(record.TestP3),
                 TestEta3 = FiniteOrNull(record.TestEta3),
                 ExportP = FiniteOrNull(record.ExportP),
+                MaxP2Cal = FiniteOrNull(record.MaxP2Cal),
+                MaxFlowCal = FiniteOrNull(record.MaxFlowCal),
                 ExportEfficiencyPct = FiniteOrNull(record.ExportEfficiencyPct),
                 ExportAirWatts = FiniteOrNull(record.ExportAirWatts),
                 TestVacuum = FiniteOrNull(record.TestVacuum),
@@ -279,7 +281,8 @@ public sealed partial class TestEngine
                 TestVacCurrent = FiniteOrNull(record.TestVacCurrent),
                 TestVacQ = FiniteOrNull(record.TestVacQ),
                 TestVacP2 = FiniteOrNull(record.TestVacP2),
-                TestVacEta = FiniteOrNull(record.TestVacEta)
+                TestVacEta = FiniteOrNull(record.TestVacEta),
+                Rpm = record.Rpm
             }),
             CreatedAt = DateTime.Now
         };
@@ -309,7 +312,10 @@ public sealed partial class TestEngine
             {
                 TestQ = FiniteOrNull(record.TestQ),
                 TestOpenPower = FiniteOrNull(record.TestOpenPower),
+                record.Rpm,
                 record.ExportP,
+                record.MaxP2Cal,
+                record.MaxFlowCal,
                 record.ExportEfficiencyPct,
                 record.TestVacuum,
                 record.TestValue,

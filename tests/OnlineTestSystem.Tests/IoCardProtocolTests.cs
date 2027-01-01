@@ -176,6 +176,30 @@ public class IoCardProtocolTests
     }
 
     [Fact]
+    public async Task SetChannelAsync_RetriesOnceAfterMissingResponse()
+    {
+        var frame = HhcR4I4DController.BuildWriteSingleCoilRequest(0x01, 0x0002, false);
+        var channel = new FakeChannel().Enqueue(null, frame);
+        await using var io = new HhcR4I4DController(channel);
+        await io.ConnectAsync("COM1");
+
+        Assert.True(await io.SetChannelAsync(3, false));
+        Assert.Equal(2, channel.Requests.Count);
+    }
+
+    [Fact]
+    public async Task SetChannelModeAsync_RetriesOnceAfterMissingResponse()
+    {
+        var frame = HhcR4I4DController.BuildWriteSingleRegisterRequest(0x01, 0x00A5, 0);
+        var channel = new FakeChannel().Enqueue(null, frame);
+        await using var io = new HhcR4I4DController(channel);
+        await io.ConnectAsync("COM1");
+
+        Assert.True(await io.SetChannelModeAsync(16, IoChannelMode.Normal));
+        Assert.Equal(2, channel.Requests.Count);
+    }
+
+    [Fact]
     public async Task SetChannelAsync_RejectsOutOfRangeChannel()
     {
         await using var io = new HhcR4I4DController(new FakeChannel());

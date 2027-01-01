@@ -73,8 +73,17 @@ public sealed class HhcR4I4DController : IIOController
         if (!IsConnected) return false;
 
         var frame = BuildWriteSingleCoilRequest(SlaveAddress, (ushort)(CoilStartAddress + (channel - 1)), on);
-        var resp = await _channel.SendAndReceiveBytesAsync(frame, 8, 50, 500, ct);
-        return resp != null && resp.Length >= 8 && resp.AsSpan(0, 8).SequenceEqual(frame);
+        // 工业现场 RS485 偶发丢一帧响应：写单线圈是幂等的，丢响应时稍等重试一次，避免误报气缸/继电器切换失败。
+        for (int attempt = 1; attempt <= 2; attempt++)
+        {
+            var resp = await _channel.SendAndReceiveBytesAsync(frame, 8, 50, 500, ct);
+            if (resp != null && resp.Length >= 8 && resp.AsSpan(0, 8).SequenceEqual(frame))
+                return true;
+            if (ct.IsCancellationRequested || attempt >= 2)
+                return false;
+            await Task.Delay(60, ct);
+        }
+        return false;
     }
 
     public Task<bool> SetAllOffAsync(CancellationToken ct = default) => SetAllAsync(false, ct);
@@ -87,7 +96,6 @@ public sealed class HhcR4I4DController : IIOController
         byte fill = on ? (byte)0xFF : (byte)0x00;
         var frame = BuildWriteMultipleCoilsRequest(
             SlaveAddress, CoilStartAddress, OutputChannelCount, new[] { fill, fill });
-        var resp = await _channel.SendAndReceiveBytesAsync(frame, 8, 50, 500, ct);
 
         var expectedEcho = Crc16Helper.AppendModbusCrc(new byte[]
         {
@@ -95,17 +103,33 @@ public sealed class HhcR4I4DController : IIOController
             (byte)(CoilStartAddress >> 8), (byte)(CoilStartAddress & 0xFF),
             0x00, OutputChannelCount
         });
-        bool echoOk = resp != null && resp.Length >= 8 && resp.AsSpan(0, 8).SequenceEqual(expectedEcho);
 
-        // 写应答只代表命令被接受，再用 FC01 读线圈状态做真正的确认
-        var status = await _channel.SendAndReceiveBytesAsync(
-            BuildReadCoilsRequest(SlaveAddress, CoilStartAddress, OutputChannelCount), 6, 50, 600, ct);
+        // 同 SetChannelAsync：RS485 偶发丢响应时重试一次，全开/全关命令本身幂等。
+        bool echoOk = false;
+        for (int attempt = 1; attempt <= 2 && !echoOk; attempt++)
+        {
+            var resp = await _channel.SendAndReceiveBytesAsync(frame, 8, 50, 500, ct);
+            echoOk = resp != null && resp.Length >= 8 && resp.AsSpan(0, 8).SequenceEqual(expectedEcho);
+            if (!echoOk && attempt < 2 && !ct.IsCancellationRequested)
+                await Task.Delay(60, ct);
+        }
+        if (!echoOk) return false;
+
+        // 写应答只代表命令被接受，再用 FC01 读线圈状态做真正的确认（读状态同样允许一次重试）。
         int expectedMask = on ? 0xFFFF : 0x0000;
-        bool confirmed = status != null
-                         && TryParseBitsResponse(status, SlaveAddress, 0x01, OutputChannelCount, out int mask)
-                         && mask == expectedMask;
+        bool confirmed = false;
+        for (int attempt = 1; attempt <= 2 && !confirmed; attempt++)
+        {
+            var status = await _channel.SendAndReceiveBytesAsync(
+                BuildReadCoilsRequest(SlaveAddress, CoilStartAddress, OutputChannelCount), 6, 50, 600, ct);
+            confirmed = status != null
+                        && TryParseBitsResponse(status, SlaveAddress, 0x01, OutputChannelCount, out int mask)
+                        && mask == expectedMask;
+            if (!confirmed && attempt < 2 && !ct.IsCancellationRequested)
+                await Task.Delay(60, ct);
+        }
 
-        return echoOk && confirmed;
+        return confirmed;
     }
 
     public Task<bool> SetBitmaskAsync(int bitmask, CancellationToken ct = default)
@@ -216,8 +240,17 @@ public sealed class HhcR4I4DController : IIOController
         if (!IsConnected) return false;
 
         var frame = BuildWriteSingleRegisterRequest(SlaveAddress, address, value);
-        var resp = await _channel.SendAndReceiveBytesAsync(frame, 8, 50, 500, ct);
-        return resp != null && resp.Length >= 8 && resp.AsSpan(0, 8).SequenceEqual(frame);
+        // 同单线圈写入：RS485 偶发丢响应时重试一次，FC06 写单寄存器本身幂等。
+        for (int attempt = 1; attempt <= 2; attempt++)
+        {
+            var resp = await _channel.SendAndReceiveBytesAsync(frame, 8, 50, 500, ct);
+            if (resp != null && resp.Length >= 8 && resp.AsSpan(0, 8).SequenceEqual(frame))
+                return true;
+            if (ct.IsCancellationRequested || attempt >= 2)
+                return false;
+            await Task.Delay(60, ct);
+        }
+        return false;
     }
 
     // ── 帧构造（对照手册范例）──────────────────────────────────────────

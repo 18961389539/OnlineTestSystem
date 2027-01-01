@@ -43,6 +43,9 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     [ObservableProperty] private bool _enableTempHumiSensor;
     [ObservableProperty] private bool _enablePowerSupply = true;
     [ObservableProperty] private bool _enableAcPowerSource = true;
+    /// <summary>转速采集开关与串口（老程序 [RPM]/SDD4040；暂未在设置页显式展示，保存时原样保留）。</summary>
+    public bool EnableRpmSensor { get; set; }
+    public string ComRpm { get; set; } = string.Empty;
 
     // ── 全局电压设置（旧版 AirPerformanceTestSystem 口径）────────────────
     [ObservableProperty] private double _testVoltage = 220;
@@ -200,6 +203,8 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             EnableTempHumiSensor = runtime.EnableTempHumiSensor;
             EnablePowerSupply = runtime.EnablePowerSupply;
             EnableAcPowerSource = runtime.EnableAcPowerSource;
+            EnableRpmSensor = runtime.EnableRpmSensor;
+            ComRpm = runtime.ComRpm ?? string.Empty;
             TestVoltage = runtime.TestVoltage;
             VoltageDifferenceLimitV = runtime.VoltageDifferenceLimitV;
             DcVoltageCompensation = runtime.DcVoltageCompensation;
@@ -443,6 +448,8 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         settings.EnableTempHumiSensor = EnableTempHumiSensor;
         settings.EnablePowerSupply = EnablePowerSupply;
         settings.EnableAcPowerSource = EnableAcPowerSource;
+        settings.EnableRpmSensor = EnableRpmSensor;
+        settings.ComRpm = ComRpm?.Trim() ?? string.Empty;
         settings.TestVoltage = TestVoltage;
         settings.VoltageDifferenceLimitV = VoltageDifferenceLimitV;
         settings.DcVoltageCompensation = DcVoltageCompensation;

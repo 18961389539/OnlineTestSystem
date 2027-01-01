@@ -143,6 +143,8 @@ public sealed class SpecSnapshot
     // ── 影响数值口径的算法参数（随配方走，必须冻结）──────────────────
     // 不参与判限，但直接改变算出来的 Q / 功率 / 电流 / 真空值，因此随记录冻结。
     public bool LegacyDivideMaxHBy3 { get; set; }
+    /// <summary>多孔曲线最大值是否直接取实测最大记录（老程序 UseMaxRecord）。</summary>
+    public bool UseMaxRecord { get; set; }
     public double LabelWidthMm { get; set; }
     public double LabelHeightMm { get; set; }
     public bool AutoPrintLabel { get; set; }
@@ -339,6 +341,7 @@ public sealed class SpecSnapshot
                 })
                 .ToList(),
             LegacyDivideMaxHBy3 = model.LegacyDivideMaxHBy3,
+            UseMaxRecord = model.UseMaxRecord,
             LabelWidthMm = model.LabelWidthMm,
             LabelHeightMm = model.LabelHeightMm,
             AutoPrintLabel = model.AutoPrintLabel,

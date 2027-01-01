@@ -83,7 +83,7 @@ public sealed record Zwd415Ratios(double VoltageRatio, double CurrentRatio);
 /// <summary>仪表配置寄存器汇总（<see cref="Interfaces.IZwd415Communicator.ReadConfigurationAsync"/>）。</summary>
 public sealed record Zwd415Configuration(
     Zwd415Limits AlarmLimits,
-    Zwd415Limits AnalogOutputLimits,
+    Zwd415Limits? AnalogOutputLimits,
     Zwd415Ratios Ratios,
     int CommunicationAddress,
     int BaudRateCode,
@@ -91,5 +91,5 @@ public sealed record Zwd415Configuration(
     bool EnergyAccumulating,
     int AlarmDelay,
     Zwd415AlarmTarget AlarmObject,
-    Zwd415AlarmTarget AnalogOutputObject,
+    Zwd415AlarmTarget? AnalogOutputObject,
     Zwd415MeasurementMode MeasurementMode);

@@ -168,7 +168,7 @@ public class TestEngineMockTests
             EnableOpenTest = true,
             EnableEta1Test = true,
             EnableVacTest = true,
-            // 英文版 VB6 基准：真空度 = max(3 次采样) / 3（frmMain.frm:2999-3001）
+            // 老程序口径：每孔自动读 5 次，去掉一个最大值和一个最小值后求平均
             LegacyDivideMaxHBy3 = true,
             OpenPowerLo = 100,
             OpenPowerHi = 1000,
@@ -242,9 +242,9 @@ public class TestEngineMockTests
         Assert.True(record.TestOpenEta > 0, "open efficiency must be persisted");
         Assert.True(record.TestVacPower > 0, "closed power must be persisted");
         Assert.True(record.TestVacCurrent > 0, "closed current must be persisted");
-        // 锁定 VB6 口径：全闭真空度 Mock 原始值约 16.8 kPa，除 3 后应落在 5.2~6.1
-        // 若误用原始最大值则会是 16.4~17.2，此断言可拦截口径回退
-        Assert.InRange(record.TestVacuum, 5.2, 6.1);
+        // 锁定老程序口径：5 次采样去掉最大/最小后求平均，全闭真空度 Mock 原始值约 16.8 kPa，
+        // 结果应落在 16.4~17.2（若误回退成 max/3 会落在 5.2~6.1）
+        Assert.InRange(record.TestVacuum, 16.4, 17.2);
         // 模拟测试 + 无正式落库订阅：测量判定仍为 OK，但测试无效、未保存、禁止放行，绿灯绝不能亮。
         Assert.Equal(JudgementStatus.Ok, engine.CurrentSnapshot.OverallStatus);
         Assert.True(engine.CurrentOutcome.IsSimulation);
@@ -741,7 +741,7 @@ public class TestEngineMockTests
             CancellationToken.None);
 
         Assert.NotNull(record);
-        // 关闭兼容开关后取 3 次采样最大值本身（德语版口径）
+        // 关闭老程序聚合开关后取采样最大值本身（备选口径）
         Assert.InRange(record.TestVacuum, 16.4, 17.2);
     }
 
@@ -890,10 +890,11 @@ public class TestEngineMockTests
         Assert.Equal(TestPhase.Failed, engine.CurrentSnapshot.Phase);
         Assert.Equal(JudgementStatus.NotTested, engine.CurrentSnapshot.OverallStatus);
         Assert.Contains("cancel", engine.CurrentSnapshot.StepMessage, StringComparison.OrdinalIgnoreCase);
-        Assert.True(hw.MockState.OpenCylinderOn);
+        // 安全复位 = 四路堵孔气缸全部缩回（所有孔通大气），不能落回任何步骤的气缸姿态。
+        Assert.False(hw.MockState.OpenCylinderOn);
         Assert.False(hw.MockState.EtaCylinderOn);
-        Assert.True(hw.MockState.EtaCylinder2On);
-        Assert.True(hw.MockState.EtaCylinder3On);
+        Assert.False(hw.MockState.EtaCylinder2On);
+        Assert.False(hw.MockState.EtaCylinder3On);
         Assert.False(hw.MockState.RedLightOn);
         Assert.False(hw.MockState.GreenLightOn);
     }
@@ -1030,8 +1031,8 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        // 初始化就要置全开气缸 Y3=ON，让它失败 → 测试不得开始
-        var io = new FailingIoController(hw.IO, failChannel: 3, failWhenOn: true);
+        // 初始化安全复位要把全开气缸 Y3 置 OFF（缩回），让这一路缩回失败 → 测试不得开始
+        var io = new FailingIoController(hw.IO, failChannel: 3, failWhenOn: false);
 
         var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
@@ -1079,10 +1080,11 @@ public class TestEngineMockTests
         Assert.False(engine.IsTesting);
         Assert.Equal(TestPhase.Failed, engine.CurrentSnapshot.Phase);
         Assert.True(engine.CurrentSnapshot.OutputsSafe);
-        Assert.True(hw.MockState.OpenCylinderOn);
+        // 安全复位 = 四路堵孔气缸全部缩回（所有孔通大气），不能落回任何步骤的气缸姿态。
+        Assert.False(hw.MockState.OpenCylinderOn);
         Assert.False(hw.MockState.EtaCylinderOn);
-        Assert.True(hw.MockState.EtaCylinder2On);
-        Assert.True(hw.MockState.EtaCylinder3On);
+        Assert.False(hw.MockState.EtaCylinder2On);
+        Assert.False(hw.MockState.EtaCylinder3On);
     }
 
     [Fact]
@@ -1425,8 +1427,8 @@ public class TestEngineMockTests
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
 
-        // Fail cylinder channel Y3 ON so InitCylindersAsync fails and safety reset also cannot confirm outputs safe
-        var io = new FailingIoController(hw.IO, failChannel: 3, failWhenOn: true);
+        // Fail cylinder channel Y3 OFF (retract) so InitCylindersAsync fails and safety reset also cannot confirm outputs safe
+        var io = new FailingIoController(hw.IO, failChannel: 3, failWhenOn: false);
         var engine = new TestEngine(io, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
 

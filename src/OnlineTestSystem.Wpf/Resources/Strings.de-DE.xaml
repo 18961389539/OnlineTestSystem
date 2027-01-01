@@ -308,7 +308,7 @@
     <sys:String x:Key="ChkEnableTempHumi">Temperatur-/Feuchtesensor aktivieren</sys:String>
     <sys:String x:Key="ChkEnablePowerSupply">DC-Netzteil aktivieren</sys:String>
     <sys:String x:Key="ChkEnableAcPowerSource">AC-Stromquelle aktivieren</sys:String>
-    <sys:String x:Key="ChkLegacyVacDiv3">Alt-Vakuum (÷3)</sys:String>
+    <sys:String x:Key="ChkLegacyVacDiv3">Alt-Vakuum (5 Messwerte, getrimmter Mittelwert)</sys:String>
     <sys:String x:Key="LblLanguageColon">Sprache:</sys:String>
 
     <!-- Testkaliber und Etikett pro Modell -->
@@ -317,7 +317,7 @@
     <sys:String x:Key="GrpBarcodeLabel">Barcode &amp; Etikett</sys:String>
     <sys:String x:Key="LabelScaleReference">40 mmreferenz</sys:String>
     <sys:String x:Key="LblTestCaliberHint">Diese Werte werden pro Modell gespeichert: Ein Modellwechsel wechselt das Kaliber, ohne andere Modelle zu beeinflussen.</sys:String>
-    <sys:String x:Key="TipModelLegacyVacDetail">Kompatibilität mit alter Vakuumeinheit: maximalen Vakuumwert vor der Bewertung durch 3 teilen. Aus = Rohwert verwenden.</sys:String>
+    <sys:String x:Key="TipModelLegacyVacDetail">Altprogramm-Vakuum: 5 Messwerte pro Loch, ein Maximum und ein Minimum verwerfen, dann mitteln. Aus = Rohmaximum verwenden.</sys:String>
     <sys:String x:Key="LblCalibrationProfile">Kalibrierprofil</sys:String>
     <sys:String x:Key="TipModelCalibrationDetail">Automatisch: Die programmierbare Versorgung wählt anhand der Rezept-Prüfspannung (&gt;150 V: Amend3a, ≤150 V: Amend3b) und prüft die stabile Messspannung. Ein festes Profil bindet dieses Modell an diesen Koeffizientensatz.</sys:String>
     <sys:String x:Key="CalibAuto">Automatisch (nach gemessener Spannung)</sys:String>
@@ -351,7 +351,7 @@
     <sys:String x:Key="CalPreviewEta">Wirkungsgrad</sys:String>
     <sys:String x:Key="BtnRestoreLastCalibration">Letzte Kalibrierung zurückholen</sys:String>
     <sys:String x:Key="TipCalRestoreLastDetail">Füllt das Formular mit den Faktoren, die vor der letzten Änderung dieses Profils gespeichert waren. Erst mit Bestätigen wird gespeichert.</sys:String>
-    <sys:String x:Key="TipCalPreviewInert">Drehzahl- und reiner Vakuumfaktor für geschlossen sind nicht Teil dieser Vorschau: KRpm wird von keiner Berechnung verwendet, KShutH gilt nur für den geschlossenen Schritt. Der lochbezogene Vakuumfaktor wird anhand des Lochdurchmessers der Probe ermittelt.</sys:String>
+    <sys:String x:Key="TipCalPreviewInert">Drehzahl- und reiner Vakuumfaktor für geschlossen sind nicht Teil dieser Vorschau: KRpm gilt nur für die aufgezeichnete Drehzahl (die Probe enthält keine Drehzahl), KShutH gilt nur für den geschlossenen Schritt. Der lochbezogene Vakuumfaktor wird anhand des Lochdurchmessers der Probe ermittelt.</sys:String>
     <sys:String x:Key="GrpHoleFactors">Vakuumfaktoren nach Lochgröße</sys:String>
     <sys:String x:Key="LblHoleFactorsHint">Vakuumfaktor je Lochdurchmesser (mm) konfigurieren; jeder Schritt verwendet den Faktor seines eigenen Lochs. Nicht konfigurierte Löcher verwenden 1,0 (keine Korrektur); Loch 0 (geschlossen) fällt auf den obigen Faktor „Vakuum voll geschlossen“ zurück.</sys:String>
     <sys:String x:Key="MsgHoleFactorsEmpty">Keine lochbezogenen Faktoren konfiguriert: nicht geschlossene Löcher verwenden 1,0, das geschlossene Loch den Faktor „Vakuum voll geschlossen“.</sys:String>
@@ -822,7 +822,7 @@
     <sys:String x:Key="BtnMockPowerOff">Ausschalten simulieren</sys:String>
     <sys:String x:Key="ChkAmend3a">Amend3a (&gt;150 V)</sys:String>
     <sys:String x:Key="ChkAmend3b">Amend3b (&lt;=150 V)</sys:String>
-    <sys:String x:Key="TxtLegacyVacTooltip">Englische VB6-Basis: Vakuum = max(3 Messungen) / 3 (frmMain.frm:2999-3001). Ohne Haken wird der Rohwert verwendet (deutsches Build) – alle pneumatischen Werte weichen um Faktor 3 ab.</sys:String>
+    <sys:String x:Key="TxtLegacyVacTooltip">Altprogramm-Basis: Vakuum = 5 Messwerte pro Loch, ein Maximum und ein Minimum verwerfen, dann mitteln (GetAverageTestHandP). Ohne Haken wird das Rohmaximum verwendet (Alternativkaliber).</sys:String>
     <sys:String x:Key="LangEnglish">Englisch</sys:String>
     <sys:String x:Key="LangChinese">Chinesisch</sys:String>
     <sys:String x:Key="LangGerman">Deutsch</sys:String>

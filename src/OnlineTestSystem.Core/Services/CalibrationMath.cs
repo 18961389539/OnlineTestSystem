@@ -38,8 +38,9 @@ public sealed record CalibrationApplied(
 /// 漂移比没有预览更危险。
 /// </para>
 /// <para>
-/// 每个方法都刻意保留引擎原来的 <see cref="Math.Round(double, int)"/> 位置：
-/// 先对原始量取整再乘系数（不是乘完再取整），这是 VB6 口径，改顺序会变数。
+/// 取整时机按老程序 <c>AirParaCompute</c>/<c>frmTest.InsertDetail</c>：计算全程不取整，
+/// 只在最终落库/显示（<see cref="Apply"/> 的返回值）按老数据库列的小数位取整：
+/// 风量 2 位、功率 1 位、电流 2 位、吸入功率 2 位、效率 2 位、真空度 2 位。
 /// </para>
 /// <para>
 /// 真空度/孔径系数不在这里再乘一次：它们在采样阶段按当前步骤孔板直径
@@ -48,17 +49,25 @@ public sealed record CalibrationApplied(
 /// <see cref="Apply(CalibrationProfile, CalibrationRawSample)"/> 会按孔径系数重算。
 /// </para>
 /// <para>
-/// <c>KRpm</c> 目前没有任何计算引用（数据库与界面有，引擎不用）。
+/// <c>KRpm</c> 只作用于转速记录（转速由老程序 SDD4040 后台采集），不参与风量/功率/效率换算。
 /// </para>
 /// </summary>
 public static class CalibrationMath
 {
-    /// <summary>全开风量：原始风量按配置单位取三位后再乘系数。</summary>
+    // 老程序数据库列/显示的小数位：TestQ/TestP2/TestEta/CorrectH=2，TestPower=1，TestCurrent=2。
+    public static double RoundFlow(double value) => Math.Round(value, 2);
+    public static double RoundPower(double value) => Math.Round(value, 1);
+    public static double RoundCurrent(double value) => Math.Round(value, 2);
+    public static double RoundInletPower(double value) => Math.Round(value, 2);
+    public static double RoundEfficiency(double value) => Math.Round(value, 2);
+    public static double RoundVacuum(double value) => Math.Round(value, 2);
+
+    /// <summary>全开风量：原始风量按配置单位换算后直接乘系数（中间不取整）。</summary>
     public static double ApplyFlow(CalibrationProfile profile, double flowLs, double flowM3Min, bool unitIsLiterPerSec)
         => ApplyFlow(profile, flowLs, flowM3Min,
             unitIsLiterPerSec ? FlowUnit.LiterPerSecond : FlowUnit.CubicMeterPerMinute);
 
-    /// <summary>全开风量（支持 L/s、m³/min、CFM）：先换算到配方单位取三位，再乘 KOpenQ。</summary>
+    /// <summary>全开风量（支持 L/s、m³/min、CFM）：换算到配方单位后乘 KOpenQ，不提前取整。</summary>
     public static double ApplyFlow(CalibrationProfile profile, double flowLs, double flowM3Min, FlowUnit unit)
     {
         double raw = unit switch
@@ -67,31 +76,31 @@ public static class CalibrationMath
             FlowUnit.Cfm => FlowUnitConverter.FromLitersPerSecond(flowLs, FlowUnit.Cfm),
             _ => flowLs
         };
-        return profile.KOpenQ * Math.Round(raw, 3);
+        return profile.KOpenQ * raw;
     }
 
-    /// <summary>全开功率：原始功率取三位后乘系数。</summary>
+    /// <summary>全开功率：功率直接乘系数，不提前取整。</summary>
     public static double ApplyPower(CalibrationProfile profile, double power)
-        => profile.KOpenPow * Math.Round(power, 3);
+        => profile.KOpenPow * power;
 
-    /// <summary>全开电流：原始电流取两位后乘系数。</summary>
+    /// <summary>全开电流：电流直接乘系数，不提前取整。</summary>
     public static double ApplyCurrent(CalibrationProfile profile, double current)
-        => profile.KOpenCur * Math.Round(current, 2);
+        => profile.KOpenCur * current;
 
-    /// <summary>吸入功率：原始 P2 乘系数后取三位。</summary>
+    /// <summary>吸入功率：原始 P2 乘系数，不提前取整。</summary>
     public static double ApplyInletPower(CalibrationProfile profile, double rawP2)
-        => Math.Round(profile.KP2 * rawP2, 3);
+        => profile.KP2 * rawP2;
 
-    /// <summary>效率：原始效率（未乘系数）乘系数后取三位。</summary>
+    /// <summary>效率：原始效率（未乘系数）乘系数，不提前取整。</summary>
     public static double ApplyEfficiency(CalibrationProfile profile, double rawEta)
-        => Math.Round(profile.KEta * rawEta, 3);
+        => profile.KEta * rawEta;
 
-    /// <summary>真空度：系数不参与（KShutH 已在采集阶段生效），只做两位取整。</summary>
-    public static double ApplyVacuum(double correctH) => Math.Round(correctH, 2);
+    /// <summary>真空度：系数不参与（孔径系数已在采集阶段生效），不在这里取整。</summary>
+    public static double ApplyVacuum(double correctH) => correctH;
 
-    /// <summary>真空度（按标准/配方单位）：内部 kPa 换算到 kPa 或 inH₂O 后取两位。</summary>
+    /// <summary>真空度（按标准/配方单位）：内部 kPa 换算到 kPa 或 inH₂O，不在这里取整。</summary>
     public static double ApplyVacuum(double correctHkpa, PressureUnit unit)
-        => Math.Round(FlowUnitConverter.VacuumFromKpa(correctHkpa, unit), 2);
+        => FlowUnitConverter.VacuumFromKpa(correctHkpa, unit);
 
     /// <summary>
     /// 取某孔板直径在当前标定档下的真空度系数（采样阶段用）。
@@ -150,12 +159,13 @@ public static class CalibrationMath
             }
         }
 
+        // 与老程序落库口径一致：仅在最终结果处按列小数位取整（预览因此与记录值一致）。
         return new CalibrationApplied(
-            Flow: ApplyFlow(profile, flowLs, flowM3Min, sample.FlowUnit),
-            Power: ApplyPower(profile, sample.Power),
-            Current: ApplyCurrent(profile, sample.Current),
-            InletPower: ApplyInletPower(profile, rawP2),
-            Efficiency: ApplyEfficiency(profile, rawEta),
-            Vacuum: ApplyVacuum(vacuumH));
+            Flow: RoundFlow(ApplyFlow(profile, flowLs, flowM3Min, sample.FlowUnit)),
+            Power: RoundPower(ApplyPower(profile, sample.Power)),
+            Current: RoundCurrent(ApplyCurrent(profile, sample.Current)),
+            InletPower: RoundInletPower(ApplyInletPower(profile, rawP2)),
+            Efficiency: RoundEfficiency(ApplyEfficiency(profile, rawEta)),
+            Vacuum: RoundVacuum(ApplyVacuum(vacuumH)));
     }
 }

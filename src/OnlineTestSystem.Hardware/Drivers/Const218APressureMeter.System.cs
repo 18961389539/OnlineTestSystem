@@ -20,7 +20,16 @@ public sealed partial class Const218APressureMeter
 
     /// <summary><c>SYSTem:VERSion? PM</c> 读取压力模块固件版本。</summary>
     public async Task<string?> ReadPressureModuleVersionAsync(CancellationToken ct = default)
-        => FirstLine(await QueryAsync("SYSTem:VERSion? PM", QueryTimeoutMs, ct).ConfigureAwait(false));
+    {
+        string? pm = FirstLine(await QueryAsync("SYSTem:VERSion? PM", QueryTimeoutMs, ct).ConfigureAwait(false));
+        if (pm != null) return pm;
+
+        // 部分固件（实测 DPG V4.0.2.21）不接受 PM 参数，但无参查询同时返回主程序与压力模块版本。
+        string? combined = FirstLine(await QueryAsync("SYSTem:VERSion?", QueryTimeoutMs, ct).ConfigureAwait(false));
+        if (combined == null) return null;
+        string[] parts = combined.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length >= 2 ? parts[^1] : combined;
+    }
 
     // ── 日期 / 时间 ──
 

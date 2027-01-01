@@ -117,7 +117,7 @@ public static class RecipeDiffService
         }
 
         // ── 高级口径 ────────────────────────────────────────────────────
-        AddIfChanged(changes, caliber, Loc.T("ChkLegacyVacDiv3", "Legacy vacuum ÷3"),
+        AddIfChanged(changes, caliber, Loc.T("ChkLegacyVacDiv3", "Legacy vacuum trimmed mean"),
             B(before.LegacyDivideMaxHBy3), B(after.LegacyDivideMaxHBy3));
 
         // ── 输出 / 标签 ─────────────────────────────────────────────────

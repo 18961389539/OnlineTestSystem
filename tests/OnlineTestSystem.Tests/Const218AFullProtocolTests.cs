@@ -318,6 +318,49 @@ public class Const218AFullProtocolTests
     }
 
     [Fact]
+    public async Task OverpressureAndCalibrationReminder_HandleNoOverloadAndDisabledEmptyDates()
+    {
+        var (meter, channel) = await ConnectAsync("NoOverload", "0,30,,", null, "0,\"No error\"");
+        await using var _ = meter;
+
+        IReadOnlyList<Const218AOverpressureRecord>? records = await meter.ReadOverpressureRecordsAsync();
+        Assert.NotNull(records);
+        Assert.Empty(records!);
+
+        Const218ACalibrationReminder? reminder = await meter.ReadCalibrationReminderAsync();
+        Assert.NotNull(reminder);
+        Assert.False(reminder!.Enabled);
+        Assert.Equal(30, reminder.AdvanceDays);
+        Assert.Equal(string.Empty, reminder.CalibrationDate);
+        Assert.Equal(string.Empty, reminder.NextCalibrationDate);
+    }
+
+    [Fact]
+    public async Task PressureModuleVersion_FallsBackToCombinedVersionReply()
+    {
+        var (meter, channel) = await ConnectAsync(
+            null,
+            "DPG V4.0.2.21,DPG V01.00.00");
+        await using var _ = meter;
+
+        string? version = await meter.ReadPressureModuleVersionAsync();
+
+        Assert.Equal("DPG V01.00.00", version);
+        Assert.Equal(new[] { "SYSTem:VERSion? PM", "SYSTem:VERSion?" }, channel.Commands);
+    }
+
+    [Fact]
+    public void DataloggerFileRange_ParsesUintMaxAsUnlimitedSentinel()
+    {
+        Const218ADataloggerFileRange? range = Const218APressureMeter.ParseDataloggerFileRange("0,0,4294967295");
+
+        Assert.NotNull(range);
+        Assert.Equal(0, range!.FirstIndex);
+        Assert.Equal(0, range.EndIndexExclusive);
+        Assert.Equal(-1, range.MaxFileCount);
+    }
+
+    [Fact]
     public async Task ErrorQueue_ParsesCodesAndNeverTreatsGarbageAsNoError()
     {
         var (meter, _) = await ConnectAsync("-200,\"Execution error\"");

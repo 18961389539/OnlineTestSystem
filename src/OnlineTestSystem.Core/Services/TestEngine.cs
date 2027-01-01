@@ -279,7 +279,8 @@ public sealed partial class TestEngine : IAsyncDisposable
         IPowerSupply? powerSupply = null,
         IAcPowerSource? acPowerSource = null,
         IEnumerable<ITestStep>? steps = null,
-        ITestStartGuard? startGuard = null)
+        ITestStartGuard? startGuard = null,
+        IRpmMeter? rpmMeter = null)
     {
         _io = io;
         _pressure = pressure;
@@ -287,6 +288,7 @@ public sealed partial class TestEngine : IAsyncDisposable
         _tempHumi = tempHumi;
         _powerSupply = powerSupply;
         _acPowerSource = acPowerSource;
+        _rpm = rpmMeter;
         _steps = BuildStepRegistry(steps);
         _startGuard = startGuard ?? new TestStartGuard(code => Localize?.Invoke(code));
         _supply = new SupplyController(powerSupply, acPowerSource, new AppRuntimeSettings());

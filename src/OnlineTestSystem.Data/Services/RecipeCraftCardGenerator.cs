@@ -115,7 +115,7 @@ public sealed class RecipeCraftCardGenerator
                     });
 
                     col.Item().PaddingTop(10).Text(
-                        $"{texts.Caliber}: {(model.LegacyDivideMaxHBy3 ? "÷3" : "—")}");
+                        $"{texts.Caliber}: {(model.LegacyDivideMaxHBy3 ? "5-sample trimmed mean" : "max")}");
                     col.Item().Text($"{texts.LabelSize}: {model.LabelWidthMm:0.#} × {model.LabelHeightMm:0.#} mm");
                 });
 
@@ -185,7 +185,7 @@ public sealed class RecipeCraftCardGenerator
         }
 
         r++;
-        sheet.Cell(r, 1).Value = $"{texts.Caliber}: {(model.LegacyDivideMaxHBy3 ? "÷3" : "—")}";
+        sheet.Cell(r, 1).Value = $"{texts.Caliber}: {(model.LegacyDivideMaxHBy3 ? "5-sample trimmed mean" : "max")}";
         r++;
         sheet.Cell(r, 1).Value = $"{texts.LabelSize}: {model.LabelWidthMm:0.#} × {model.LabelHeightMm:0.#} mm";
         r += 2;

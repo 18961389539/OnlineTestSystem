@@ -221,7 +221,8 @@ public partial class App : Application
         services.AddSingleton(sp =>
         {
             var hw = sp.GetRequiredService<HardwareManager>();
-            return new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource)
+            return new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource,
+                rpmMeter: hw.Rpm)
             {
                 // Core 不引用 WPF 资源；按 key 动态查当前语言字典，切换语言后立即生效。
                 Localize = key => Current?.TryFindResource(key) as string,

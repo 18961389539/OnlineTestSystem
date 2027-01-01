@@ -308,7 +308,7 @@
     <sys:String x:Key="ChkEnableTempHumi">启用温湿度气压传感器</sys:String>
     <sys:String x:Key="ChkEnablePowerSupply">启用数控直流电源</sys:String>
     <sys:String x:Key="ChkEnableAcPowerSource">启用变频电源</sys:String>
-    <sys:String x:Key="ChkLegacyVacDiv3">兼容旧版负压（÷3）</sys:String>
+    <sys:String x:Key="ChkLegacyVacDiv3">老程序真空口径（5 次去极值平均）</sys:String>
     <sys:String x:Key="LblLanguageColon">界面语言:</sys:String>
 
     <!-- 配方级测试口径与标签 -->
@@ -317,7 +317,7 @@
     <sys:String x:Key="GrpBarcodeLabel">条码与标签</sys:String>
     <sys:String x:Key="LabelScaleReference">40 mm 参考刻度</sys:String>
     <sys:String x:Key="LblTestCaliberHint">以下参数随当前机型保存：切换机型即切换口径，不影响其他机型。</sys:String>
-    <sys:String x:Key="TipModelLegacyVacDetail">兼容旧真空单位：最大真空值除以 3 后再判定；关闭则直接取最大值。</sys:String>
+    <sys:String x:Key="TipModelLegacyVacDetail">老程序真空口径：每孔自动读 5 次，去掉一个最大值和一个最小值后求平均；关闭则直接取最大值。</sys:String>
     <sys:String x:Key="LblCalibrationProfile">标定档</sys:String>
     <sys:String x:Key="TipModelCalibrationDetail">选「自动」时：程控供电按配方试验电压选档（&gt;150 V 用 Amend3a，≤150 V 用 Amend3b），供电稳定后校验实测电压；指定档名则本机型固定使用该套系数。</sys:String>
     <sys:String x:Key="CalibAuto">自动（按实测电压）</sys:String>
@@ -351,7 +351,7 @@
     <sys:String x:Key="CalPreviewEta">效率</sys:String>
     <sys:String x:Key="BtnRestoreLastCalibration">恢复上次标定</sys:String>
     <sys:String x:Key="TipCalRestoreLastDetail">从审计日志取该档位上一次保存前的系数填回表单；只填不保存，需再点「确认」才生效。</sys:String>
-    <sys:String x:Key="TipCalPreviewInert">转速系数与全闭专用系数不参与本试算：KRpm 目前未被任何计算引用，KShutH 只作用于全闭步骤；孔径真空度系数按本次试算样本的孔板直径取用。</sys:String>
+    <sys:String x:Key="TipCalPreviewInert">转速系数与全闭专用系数不参与本试算：KRpm 只作用于转速记录（本样本无转速），KShutH 只作用于全闭步骤；孔径真空度系数按本次试算样本的孔板直径取用。</sys:String>
     <sys:String x:Key="GrpHoleFactors">按孔径的真空度系数</sys:String>
     <sys:String x:Key="LblHoleFactorsHint">按孔板直径（mm）逐孔配置真空度系数，测试时按当前步骤的孔板直径取用；未配置的孔径按 1.0（不修正），孔径 0（全闭）未配置时沿用上方“全闭真空度”系数。</sys:String>
     <sys:String x:Key="MsgHoleFactorsEmpty">尚未配置按孔径系数：非全闭孔径按 1.0，全闭沿用“全闭真空度”系数。</sys:String>
@@ -828,7 +828,7 @@
     <sys:String x:Key="BtnMockPowerOff">模拟断电</sys:String>
     <sys:String x:Key="ChkAmend3a">校正3a（>150V）</sys:String>
     <sys:String x:Key="ChkAmend3b">校正3b（≤150V）</sys:String>
-    <sys:String x:Key="TxtLegacyVacTooltip">英文版 VB6 基准：真空度 = 3 次采样最大值 / 3（frmMain.frm:2999-3001）。取消勾选则使用原始最大值（德文版行为）——所有气动数值将相差 3 倍。</sys:String>
+    <sys:String x:Key="TxtLegacyVacTooltip">老程序基准：真空度 = 每孔 5 次采样去掉一个最大值和一个最小值后求平均（GetAverageTestHandP）。取消勾选则使用原始最大值（备选口径）——气动数值会明显不同。</sys:String>
     <sys:String x:Key="LangEnglish">英文</sys:String>
     <sys:String x:Key="LangChinese">中文</sys:String>
     <sys:String x:Key="LangGerman">德文</sys:String>

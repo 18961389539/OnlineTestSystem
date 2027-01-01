@@ -36,7 +36,7 @@ public sealed class EfficiencyTestStep : ITestStep
         double holeSizeMm = TestSteps.HoleSize(model, StepId);
         double holeFactor = CalibrationMath.ResolveHoleFactor(calibration, holeSizeMm);
         var samples = await context.CollectSamplesAsync(
-            3, holeFactor, applyShutH: true, cancellationToken);
+            AirParaCalculator.LegacyReadCount, holeFactor, applyShutH: true, cancellationToken);
         if (samples == null)
             return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrSample", "Sample Error - Test Fail"));
 
@@ -48,17 +48,21 @@ public sealed class EfficiencyTestStep : ITestStep
             context.TestVoltage, context.Environment.Temperature, context.Environment.Humidity,
             context.Environment.AtmosphericPressure), model.Standard);
 
-        double p2 = CalibrationMath.ApplyInletPower(calibration, res.TestP2);
+        // 老程序取整时机：计算全程不取整，最终落库/判定按列小数位取整
+        //（吸入功率/效率/风量/真空度/电流 2 位，功率 1 位）。
+        double p2 = CalibrationMath.RoundInletPower(CalibrationMath.ApplyInletPower(calibration, res.TestP2));
         // 效率分子必须用未乘 KP2 的原始 TestP2（对应 VB6 ComputeEta 读 g_AirPara.TestP2）
-        double eta = CalibrationMath.ApplyEfficiency(
-            calibration, AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power));
-        double power = Math.Round(avgElec.Power, 2);
-        double current = Math.Round(avgElec.Current, 2);
+        double eta = CalibrationMath.RoundEfficiency(CalibrationMath.ApplyEfficiency(
+            calibration, AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power)));
+        double power = CalibrationMath.RoundPower(avgElec.Power);
+        double current = CalibrationMath.RoundCurrent(avgElec.Current);
         // 效率档风量按配方单位（L/s / m³/min / CFM）换算；KOpenQ 是全开风量专属系数，不作用于效率档。
         // 真空度按标准单位（国标/欧标 kPa，美标 inH₂O）换算后记录与判定。
-        double flow = Math.Round(FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, model.FlowUnit), 2);
+        double flow = CalibrationMath.RoundFlow(
+            FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, model.FlowUnit));
         // 老程序落库的真空度是密度/电压修正后的 CorrectH（美标为 inH₂O），不是原始压力。
-        double vacuum = CalibrationMath.ApplyVacuum(res.CorrectH, model.VacuumUnit);
+        double vacuum = CalibrationMath.RoundVacuum(
+            CalibrationMath.ApplyVacuum(res.CorrectH, model.VacuumUnit));
 
         // 美标 ASTM F558 空气瓦特 = CFM × inH₂O ÷ 8.5，取各效率档最大值
         double airWatts = FlowUnitConverter.AirWatts(
@@ -67,6 +71,7 @@ public sealed class EfficiencyTestStep : ITestStep
         context.ExportAirWatts = Math.Max(context.ExportAirWatts, airWatts);
 
         AssignEfficiencyRecord(record, StepId, p2, eta, power, current, flow, vacuum);
+        context.CurvePoints.Add(new LegacyCurvePoint(holeSizeMm, flow, p2, eta));
 
         context.Measurements.AddRange(new[]
         {
@@ -140,24 +145,24 @@ public sealed class EfficiencyTestStep : ITestStep
         switch (step)
         {
             case TestSteps.Eta1:
-                record.TestP2 = Math.Round(p2, 2);
-                record.TestEta = Math.Round(eta, 2);
+                record.TestP2 = p2;
+                record.TestEta = eta;
                 record.TestPow1 = power;
                 record.TestCur1 = current;
                 record.TestQ1 = flow;
                 record.TestVacuum1 = vacuum;
                 break;
             case TestSteps.Eta2:
-                record.TestP22 = Math.Round(p2, 2);
-                record.TestEta2 = Math.Round(eta, 2);
+                record.TestP22 = p2;
+                record.TestEta2 = eta;
                 record.TestPow2 = power;
                 record.TestCur2 = current;
                 record.TestQ2 = flow;
                 record.TestVacuum2 = vacuum;
                 break;
             case TestSteps.Eta3:
-                record.TestP3 = Math.Round(p2, 2);
-                record.TestEta3 = Math.Round(eta, 2);
+                record.TestP3 = p2;
+                record.TestEta3 = eta;
                 record.TestPow3 = power;
                 record.TestCur3 = current;
                 record.TestQ3 = flow;

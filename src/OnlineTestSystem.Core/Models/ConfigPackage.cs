@@ -58,6 +58,8 @@ public sealed class ConfigSettings
     public bool EnablePowerSupply { get; set; } = true;
     public PowerSupplyProtocol PowerSupplyProtocol { get; set; } = PowerSupplyProtocol.ModbusRtu;
     public bool EnableAcPowerSource { get; set; } = true;
+    public bool EnableRpmSensor { get; set; }
+    public string ComRpm { get; set; } = string.Empty;
 
     /// <summary>全局试验电压（V）；与旧版 RATEVOLTAGE 一致，所有机型共用。</summary>
     public double TestVoltage { get; set; } = 220.0;
@@ -96,6 +98,8 @@ public sealed class ConfigSettings
         EnablePowerSupply = s.EnablePowerSupply,
         PowerSupplyProtocol = s.PowerSupplyProtocol,
         EnableAcPowerSource = s.EnableAcPowerSource,
+        EnableRpmSensor = s.EnableRpmSensor,
+        ComRpm = s.ComRpm,
         TestVoltage = s.TestVoltage,
         VoltageDifferenceLimitV = s.VoltageDifferenceLimitV,
         DcVoltageCompensation = s.DcVoltageCompensation,
@@ -123,6 +127,8 @@ public sealed class ConfigSettings
         target.EnablePowerSupply = EnablePowerSupply;
         target.PowerSupplyProtocol = PowerSupplyProtocol;
         target.EnableAcPowerSource = EnableAcPowerSource;
+        target.EnableRpmSensor = EnableRpmSensor;
+        target.ComRpm = ComRpm ?? string.Empty;
         target.TestVoltage = TestVoltage;
         target.VoltageDifferenceLimitV = VoltageDifferenceLimitV;
         target.DcVoltageCompensation = DcVoltageCompensation;

@@ -308,7 +308,7 @@
     <sys:String x:Key="ChkEnableTempHumi">Enable Temp/Humi Sensor</sys:String>
     <sys:String x:Key="ChkEnablePowerSupply">Enable DC Power Supply</sys:String>
     <sys:String x:Key="ChkEnableAcPowerSource">Enable AC Power Source</sys:String>
-    <sys:String x:Key="ChkLegacyVacDiv3">Legacy Vacuum (÷3)</sys:String>
+    <sys:String x:Key="ChkLegacyVacDiv3">Legacy Vacuum (5-sample trimmed mean)</sys:String>
     <sys:String x:Key="LblLanguageColon">Language:</sys:String>
 
     <!-- Model-level test caliber and label -->
@@ -317,7 +317,7 @@
     <sys:String x:Key="GrpBarcodeLabel">Barcode &amp; label</sys:String>
     <sys:String x:Key="LabelScaleReference">40 mm scale reference</sys:String>
     <sys:String x:Key="LblTestCaliberHint">These settings are saved per model: switching the model switches the caliber without affecting others.</sys:String>
-    <sys:String x:Key="TipModelLegacyVacDetail">Legacy vacuum unit: divide the maximum vacuum value by 3 before judging. Turn off to use the raw maximum.</sys:String>
+    <sys:String x:Key="TipModelLegacyVacDetail">Legacy vacuum aggregation: read 5 samples per hole, drop one max and one min, then average. Turn off to use the raw maximum.</sys:String>
     <sys:String x:Key="LblCalibrationProfile">Calibration profile</sys:String>
     <sys:String x:Key="TipModelCalibrationDetail">Auto: programmable supply picks by the recipe test voltage (&gt;150 V uses Amend3a, ≤150 V uses Amend3b) and verifies the stabilized measured voltage. Pick a profile to pin this model to that coefficient set.</sys:String>
     <sys:String x:Key="CalibAuto">Auto (by measured voltage)</sys:String>
@@ -351,7 +351,7 @@
     <sys:String x:Key="CalPreviewEta">Efficiency</sys:String>
     <sys:String x:Key="BtnRestoreLastCalibration">Restore last calibration</sys:String>
     <sys:String x:Key="TipCalRestoreLastDetail">Fill the form with the coefficients that were saved before the last change for this profile. Nothing is saved until you confirm.</sys:String>
-    <sys:String x:Key="TipCalPreviewInert">The speed factor and the closed-only vacuum factor are not part of this preview: KRpm is not referenced by any calculation, and KShutH only applies to the closed step. The per-hole vacuum factor is resolved from the sample's hole diameter.</sys:String>
+    <sys:String x:Key="TipCalPreviewInert">The speed factor and the closed-only vacuum factor are not part of this preview: KRpm only applies to the recorded RPM (the sample has no RPM), and KShutH only applies to the closed step. The per-hole vacuum factor is resolved from the sample's hole diameter.</sys:String>
     <sys:String x:Key="GrpHoleFactors">Vacuum factors by hole size</sys:String>
     <sys:String x:Key="LblHoleFactorsHint">Configure a vacuum factor per orifice diameter (mm); each step uses the factor for its own hole size. Unconfigured holes use 1.0 (no correction); hole 0 (closed) falls back to the "Full Closed Vacuum" factor above when not configured.</sys:String>
     <sys:String x:Key="MsgHoleFactorsEmpty">No per-hole factors configured: non-closed holes use 1.0 and the closed hole uses the "Full Closed Vacuum" factor.</sys:String>
@@ -828,7 +828,7 @@ Open file now?</sys:String>
     <sys:String x:Key="BtnMockPowerOff">Simulate Power OFF</sys:String>
     <sys:String x:Key="ChkAmend3a">Amend3a (>150V)</sys:String>
     <sys:String x:Key="ChkAmend3b">Amend3b (&lt;=150V)</sys:String>
-    <sys:String x:Key="TxtLegacyVacTooltip">English VB6 baseline: vacuum = max(3 samples) / 3 (frmMain.frm:2999-3001). Uncheck to use the raw maximum (German build behaviour) - all pneumatic values will differ by 3x.</sys:String>
+    <sys:String x:Key="TxtLegacyVacTooltip">Legacy baseline: vacuum = 5 samples per hole with one max and one min dropped, then averaged (GetAverageTestHandP). Uncheck to use the raw maximum (alternate caliber).</sys:String>
     <sys:String x:Key="LangEnglish">English</sys:String>
     <sys:String x:Key="LangChinese">Chinese</sys:String>
     <sys:String x:Key="LangGerman">German</sys:String>

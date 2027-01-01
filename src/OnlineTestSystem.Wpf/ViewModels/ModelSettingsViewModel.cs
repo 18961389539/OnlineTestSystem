@@ -551,6 +551,8 @@ public partial class ModelSettingsViewModel : ObservableObject
     partial void OnShowPlanPreviewChanged(bool value) => OnPropertyChanged(nameof(PlanToggleText));
 
     [ObservableProperty] private bool _legacyDivideMaxHBy3 = true;
+    /// <summary>多孔全曲线最大值取实测最大记录（老程序 UseMaxRecord）。</summary>
+    [ObservableProperty] private bool _useMaxRecord;
 
     // 报告与标签（随配方保存）
     [ObservableProperty] private double _labelWidthMm = 60;
@@ -798,6 +800,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         EnableEta3Test = m.EnableEta3Test;
         EnableVacTest = m.EnableVacTest;
         LegacyDivideMaxHBy3 = m.LegacyDivideMaxHBy3;
+        UseMaxRecord = m.UseMaxRecord;
         // 下拉显示配方里**真正写的**供电类型，而不是生效类型：
         // 电池产品若配成交流，生效类型是直流，但冲突必须让配方页也看得见，
         // 否则配方页说「直流、无冲突」，主界面/引擎/报告说「直流、有冲突」，同一个配方两种说法。
@@ -896,6 +899,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         EnableEta3Test = EnableEta3Test,
         EnableVacTest = EnableVacTest,
         LegacyDivideMaxHBy3 = LegacyDivideMaxHBy3,
+        UseMaxRecord = UseMaxRecord,
         PowerSupplyType = PowerSupplyTypeIndex == 1 ? PowerSupplyType.Dc : PowerSupplyType.Ac,
         UseBarcode = UseBarcode,
         PowerOffResetCurrentA = PowerOffResetCurrentA,

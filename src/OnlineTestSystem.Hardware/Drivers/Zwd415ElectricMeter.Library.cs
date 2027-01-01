@@ -113,8 +113,8 @@ public sealed partial class Zwd415ElectricMeter
     {
         Zwd415Limits? alarm = await ReadAlarmLimitsAsync(ct).ConfigureAwait(false);
         if (alarm == null) return null;
+        // 模拟量输出为选配件；未选配时读 DA 寄存器无应答/异常，不阻断其余配置读取。
         Zwd415Limits? analog = await ReadAnalogOutputLimitsAsync(ct).ConfigureAwait(false);
-        if (analog == null) return null;
         Zwd415Ratios? ratios = await ReadRatiosAsync(ct).ConfigureAwait(false);
         if (ratios == null) return null;
 
@@ -131,13 +131,12 @@ public sealed partial class Zwd415ElectricMeter
         Zwd415AlarmTarget? alarmObject = await ReadAlarmObjectAsync(ct).ConfigureAwait(false);
         if (alarmObject == null) return null;
         Zwd415AlarmTarget? analogObject = await ReadAnalogOutputObjectAsync(ct).ConfigureAwait(false);
-        if (analogObject == null) return null;
         Zwd415MeasurementMode? mode = await ReadMeasurementModeAsync(ct).ConfigureAwait(false);
         if (mode == null) return null;
 
         return new Zwd415Configuration(
             alarm, analog, ratios, address.Value, baud.Value, zeroAlarm.Value, energy.Value,
-            delay.Value, alarmObject.Value, analogObject.Value, mode.Value);
+            delay.Value, alarmObject.Value, analogObject, mode.Value);
     }
 
     // ── 报警上下限 / DA 上下限 ──
@@ -201,7 +200,22 @@ public sealed partial class Zwd415ElectricMeter
     public async Task<bool> SetBaudRateCodeAsync(int code, CancellationToken ct = default)
     {
         if (code < 0 || code >= BaudRates.Count) return false;
-        return await WriteUInt16Async(RegBaudRate, (ushort)code, ct).ConfigureAwait(false);
+        if (!await WriteUInt16Async(RegBaudRate, (ushort)code, ct).ConfigureAwait(false))
+            return false;
+
+        // 实测部分固件写入后回读会整体偏移（写 5 回读 7、写 3 回读 5）；
+        // 写后校验回读，存在稳定偏移时按偏移修正重写，避免把 9600 误存成其他波特率。
+        int? readBack = await ReadBaudRateCodeAsync(ct).ConfigureAwait(false);
+        if (readBack == code) return true;
+        if (readBack is not int actual) return false;
+
+        int offset = actual - code;
+        int corrected = code - offset;
+        if (offset == 0 || corrected < 0 || corrected >= BaudRates.Count)
+            return false;
+        if (!await WriteUInt16Async(RegBaudRate, (ushort)corrected, ct).ConfigureAwait(false))
+            return false;
+        return await ReadBaudRateCodeAsync(ct).ConfigureAwait(false) == code;
     }
 
     /// <summary>波特率代码转实际波特率（0~7 → 300~38400）。</summary>

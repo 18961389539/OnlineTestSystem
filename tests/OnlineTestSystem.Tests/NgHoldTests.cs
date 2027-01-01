@@ -47,6 +47,12 @@ public class NgHoldTests
         Assert.False(hw.MockState.PowerSupplyOutputOn);
         Assert.False(hw.MockState.GreenLightOn);
         Assert.True(hw.MockState.RedLightOn);
+        // NG 等待确认期间气缸必须是四缸全缩回的安全姿态（所有孔通气），
+        // 不能提前摆成下一步「效率1」的气缸组合（Y3/Y9/Y10 堵、Y4 通）。
+        Assert.False(hw.MockState.OpenCylinderOn);
+        Assert.False(hw.MockState.EtaCylinderOn);
+        Assert.False(hw.MockState.EtaCylinder2On);
+        Assert.False(hw.MockState.EtaCylinder3On);
         // 模拟硬件下放行原因按统一策略优先报模拟，但无论如何必须禁止放行。
         Assert.Equal(ReleaseDecision.Forbidden, hold.ReleaseDecision);
         Assert.False(run.IsCompleted);

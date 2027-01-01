@@ -89,6 +89,10 @@ namespace OnlineTestSystem.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ComRpm")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("DefaultHumidityRh")
                         .HasColumnType("REAL");
 
@@ -108,6 +112,9 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("EnablePowerSupply")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("EnableRpmSensor")
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("EnableTempHumiSensor")
@@ -964,11 +971,21 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasMaxLength(45)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CurvePointsJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("ExportP")
                         .HasColumnType("REAL");
 
                     b.Property<int>("LineNum")
                         .HasColumnType("INTEGER");
+
+                    b.Property<double>("MaxFlowCal")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("MaxP2Cal")
+                        .HasColumnType("REAL");
 
                     b.Property<int?>("MeasuredItemMask")
                         .HasColumnType("INTEGER");
@@ -1665,6 +1682,9 @@ namespace OnlineTestSystem.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("UseBarcode")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("UseMaxRecord")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("VacTime")

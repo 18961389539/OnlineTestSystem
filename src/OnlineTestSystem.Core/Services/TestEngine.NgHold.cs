@@ -130,8 +130,9 @@ public sealed partial class TestEngine
     }
 
     /// <summary>
-    /// NG 停机：切断供电（含程控电源）并复位气缸与灯。与 <see cref="AbortTestAsync"/> 同一套安全语义
-    /// （超时上限、取消传播），但保留测试上下文供人工确认后继续；返回 false 表示未能确认输出安全。
+    /// NG 停机：切断供电（含程控电源）并将气缸与灯复位到安全姿态（四缸全缩回通大气，不套用任何步骤气路）。
+    /// 与 <see cref="AbortTestAsync"/> 同一套安全语义（超时上限、取消传播），但保留测试上下文供人工确认后继续；
+    /// 返回 false 表示未能确认输出安全。
     /// </summary>
     private async Task<bool> TryStopOutputsForNgHoldAsync(CancellationToken ct)
     {

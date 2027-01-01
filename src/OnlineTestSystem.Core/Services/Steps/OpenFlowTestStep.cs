@@ -26,7 +26,7 @@ public sealed class OpenFlowTestStep : ITestStep
         double holeSizeMm = TestSteps.HoleSize(model, StepId);
         double holeFactor = CalibrationMath.ResolveHoleFactor(calibration, holeSizeMm);
         var samples = await context.CollectSamplesAsync(
-            3, holeFactor, applyShutH: true, cancellationToken);
+            AirParaCalculator.LegacyReadCount, holeFactor, applyShutH: true, cancellationToken);
         if (samples == null)
             return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrSample", "Sample Error - Test Fail"));
 
@@ -43,13 +43,18 @@ public sealed class OpenFlowTestStep : ITestStep
 
         // 系数作用点统一走 CalibrationMath：标定页的试算预览用的是同一份实现，
         // 界面另写一遍必然与实际判定漂移。
-        double qVal = CalibrationMath.ApplyFlow(calibration, res.TestQ_Ls, res.TestQ_M3Min, model.FlowUnit);
-        double pVal = CalibrationMath.ApplyPower(calibration, avgElec.Power);
-        double curVal = CalibrationMath.ApplyCurrent(calibration, avgElec.Current);
-        double vacVal = CalibrationMath.ApplyVacuum(res.CorrectH, model.VacuumUnit);
+        // 老程序取整时机：乘完/换算完再按数据库列小数位取整（风量/电流/P2/效率/真空度 2 位，功率 1 位）。
+        double qVal = CalibrationMath.RoundFlow(
+            CalibrationMath.ApplyFlow(calibration, res.TestQ_Ls, res.TestQ_M3Min, model.FlowUnit));
+        double pVal = CalibrationMath.RoundPower(CalibrationMath.ApplyPower(calibration, avgElec.Power));
+        double curVal = CalibrationMath.RoundCurrent(CalibrationMath.ApplyCurrent(calibration, avgElec.Current));
+        double vacVal = CalibrationMath.RoundVacuum(CalibrationMath.ApplyVacuum(res.CorrectH, model.VacuumUnit));
         // 全开阶段同样能算出吸入功率与效率（同一组压力/功率/孔径），以前只是没记录。
-        double openP2 = CalibrationMath.ApplyInletPower(calibration, res.TestP2);
-        double openEta = CalibrationMath.ApplyEfficiency(calibration, rawEta);
+        double openP2 = CalibrationMath.RoundInletPower(CalibrationMath.ApplyInletPower(calibration, res.TestP2));
+        double openEta = CalibrationMath.RoundEfficiency(CalibrationMath.ApplyEfficiency(calibration, rawEta));
+
+        // 多孔全曲线点：记录的是已按老程序列精度取整的落库值，与 APRecdetail 口径一致。
+        context.CurvePoints.Add(new LegacyCurvePoint(holeSizeMm, qVal, openP2, openEta));
 
         // 留存"系数生效前"的一组读数：标定页据此做 What-If，不改任何判定路径。
         // 孔径系数已乘进采样压力，这里按同一公式除回去留一份未乘孔径系数的样本，
@@ -94,12 +99,12 @@ public sealed class OpenFlowTestStep : ITestStep
         context.JudgeIf(limits, JudgeItemKeys.InletPower, openP2, limits.P2Lo, limits.P2Hi);
         context.JudgeIf(limits, JudgeItemKeys.InletEfficiency, openEta, limits.EfficLo, limits.EfficHi);
 
-        record.TestQ = Math.Round(qVal, 2);
-        record.TestOpenPower = Math.Round(pVal, 2);
-        record.TestOpenCurrent = Math.Round(curVal, 2);
+        record.TestQ = qVal;
+        record.TestOpenPower = pVal;
+        record.TestOpenCurrent = curVal;
         record.TestOpenVac = vacVal;
-        record.TestOpenP2 = Math.Round(openP2, 2);
-        record.TestOpenEta = Math.Round(openEta, 2);
+        record.TestOpenP2 = openP2;
+        record.TestOpenEta = openEta;
 
         context.Publish(context.CurrentSnapshot with
         {

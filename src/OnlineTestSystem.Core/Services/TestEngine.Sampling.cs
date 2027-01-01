@@ -651,6 +651,9 @@ public sealed partial class TestEngine
                     return null;
                 }
 
+                // 老程序 ReadDatas：每一拍正式采样把当前后台转速记入本孔 RPM 数组，最终取最后一拍。
+                CaptureRpmForSample();
+
                 var sampledAt = tick.SampledAt;
                 long elapsedMs = (long)Math.Max(0, (sampledAt.UtcDateTime - _currentTestStartedUtc).TotalMilliseconds);
                 double pressureFactor = applyShutH ? shutHFactor : 1.0;
@@ -729,11 +732,7 @@ public sealed partial class TestEngine
         // 与旧版直接取原始读数一致；否则单样本会因 MinValidSamples=2 被误判为无效。
         if (!DataQualityOptions.Enabled || ManualTestMode)
         {
-            var legacyAvg = new ElectricReading(
-                AirParaCalculator.AggregateAverage(volts),
-                AirParaCalculator.AggregateAverage(curs),
-                AirParaCalculator.AggregateAverage(pows),
-                AirParaCalculator.AggregateAverage(freqs));
+            var legacyAvg = AggregateLegacyElectric(volts, curs, pows, freqs);
             // 旧版计算口径：每孔 TestVolt 取最后一拍原始瞬时电压，而不是平均值。
             double legacyLastVoltage = volts.Count > 0 ? volts[^1] : 0;
             return new CollectedSamples(legacyAvg, pressures, legacyLastVoltage);
@@ -840,12 +839,10 @@ public sealed partial class TestEngine
         }
         _currentDataQuality.Steps.Add(stepReport);
 
-        // 处理后汇总值进入 IEC 计算与判定；原始值仍保留在 TestSample / 归档与报告中。
-        var avg = new ElectricReading(
-            voltageResult.ProcessedMean,
-            currentResult.ProcessedMean,
-            powerResult.ProcessedMean,
-            frequencyResult.ProcessedMean);
+        // 进入 IEC 计算与判定的电参数汇总按老程序 GetAverageTestHandP 口径：
+        // TestPower = 去极值平均；TestVolt/TestCurrent/TestFreq = 最后一拍原始瞬时值。
+        // DataQuality 的 ProcessedMean 仍保留在质量报告中供质量分析使用。
+        var avg = AggregateLegacyElectric(volts, curs, pows, freqs);
 
         double vacuumFactor = applyShutH ? shutHFactor : 1.0;
         List<double> processedPressures = new(rawSamples.Count);
@@ -869,4 +866,20 @@ public sealed partial class TestEngine
         double lastVoltage = rawSamples.Count > 0 ? rawSamples[^1].Elec.Voltage : 0;
         return new CollectedSamples(avg, processedPressures, lastVoltage);
     }
+
+    /// <summary>
+    /// 老程序 GetAverageTestHandP 的电参数汇总：
+    /// TestPower 与 TestH 一样做去极值平均（≤3 个直接平均，>3 个去掉一最大一最小）；
+    /// TestVolt / TestCurrent / TestFreq 取最后一拍瞬时读数（RPM 同样取最后一拍）。
+    /// </summary>
+    private static ElectricReading AggregateLegacyElectric(
+        IReadOnlyList<double> volts,
+        IReadOnlyList<double> curs,
+        IReadOnlyList<double> pows,
+        IReadOnlyList<double> freqs)
+        => new(
+            volts.Count > 0 ? volts[^1] : 0,
+            curs.Count > 0 ? curs[^1] : 0,
+            AirParaCalculator.LegacyTrimmedAverage(pows),
+            freqs.Count > 0 ? freqs[^1] : 0);
 }

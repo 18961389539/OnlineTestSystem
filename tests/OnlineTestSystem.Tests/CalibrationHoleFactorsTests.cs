@@ -135,13 +135,14 @@ public class CalibrationHoleFactorsTests
         double expectedH = 20;
         double expectedQ = AirParaCalculator.ComputeFlowLps(50, expectedH);
         double expectedP2 = expectedH * expectedQ;
+        // 老程序取整时机：最终落库/显示按列小数位取整（2 位；功率 1 位）
         Assert.Equal(Math.Round(expectedH, 2), applied.Vacuum, 6);
-        Assert.Equal(Math.Round(expectedQ, 3), applied.Flow, 6);
-        Assert.Equal(Math.Round(expectedP2, 3), applied.InletPower, 6);
-        Assert.Equal(Math.Round(expectedP2 / 100 * 100, 3), applied.Efficiency, 6);
+        Assert.Equal(Math.Round(expectedQ, 2), applied.Flow, 6);
+        Assert.Equal(Math.Round(expectedP2, 2), applied.InletPower, 6);
+        Assert.Equal(Math.Round(expectedP2 / 100 * 100, 2), applied.Efficiency, 6);
         // 功率、电流不乘孔径系数
-        Assert.Equal(Math.Round(100d, 3), applied.Power, 6);
-        Assert.Equal(Math.Round(1d, 2), applied.Current, 6);
+        Assert.Equal(100d, applied.Power, 6);
+        Assert.Equal(1d, applied.Current, 6);
     }
 
     [Fact]
@@ -167,12 +168,12 @@ public class CalibrationHoleFactorsTests
         Assert.NotNull(engine.LastRawSample);
         Assert.Equal(50, engine.LastRawSample!.HoleSizeMm);
 
-        // 预览按同一份标定档（50mm → 2.0）重算应还原引擎实际记录值
+        // 预览按同一份标定档（50mm → 2.0）重算应还原引擎实际记录值（Apply 已按落库小数位取整）
         var applied = CalibrationMath.Apply(profile, engine.LastRawSample);
         Assert.Equal(record!.TestOpenVac, applied.Vacuum, 6);
-        Assert.Equal(record.TestQ, Math.Round(applied.Flow, 2), 6);
-        Assert.Equal(record.TestOpenP2, Math.Round(applied.InletPower, 2), 6);
-        Assert.Equal(record.TestOpenEta, Math.Round(applied.Efficiency, 2), 6);
+        Assert.Equal(record.TestQ, applied.Flow, 6);
+        Assert.Equal(record.TestOpenP2, applied.InletPower, 6);
+        Assert.Equal(record.TestOpenEta, applied.Efficiency, 6);
 
         // 系数确实乘进了压力：记录真空度应约为未乘系数原始值的 2 倍
         Assert.True(record.TestOpenVac > engine.LastRawSample.CorrectH * 1.9,

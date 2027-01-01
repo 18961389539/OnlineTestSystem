@@ -47,6 +47,9 @@ public sealed class TestContext
     /// <summary>供标定页 What-If 预览使用的最近一次全开原始读数。</summary>
     public CalibrationRawSample? LastRawSample { get; set; }
 
+    /// <summary>多孔全曲线各步骤测得的曲线点（孔径/风量/吸入功率/效率），测试结束统一算最大值。</summary>
+    public List<LegacyCurvePoint> CurvePoints { get; } = new();
+
     /// <summary>最近一次采样失败原因，供步骤给出可区分的中止提示。</summary>
     public string? LastSampleFailure => GetLastSampleFailureCore();
 

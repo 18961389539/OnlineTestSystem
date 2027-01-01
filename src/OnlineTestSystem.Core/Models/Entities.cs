@@ -220,8 +220,16 @@ public class VacuumModelSetting
     public bool EnableEta3Test { get; set; }
     public bool EnableVacTest { get; set; } = true;
 
-    /// <summary>真空汇总是否沿用「最大值 ÷3」口径。</summary>
+    /// <summary>
+    /// 真空度聚合是否沿用老程序口径：每孔自动读 5 次，去掉一个最大值和一个最小值后求平均；
+    /// false 保留「取最大值」的备选口径。
+    /// </summary>
     public bool LegacyDivideMaxHBy3 { get; set; } = true;
+
+    /// <summary>
+    /// 多孔全曲线最大值是否直接取实测最大记录（老程序 UseMaxRecord）；false 按老程序最小二乘曲线拟合。
+    /// </summary>
+    public bool UseMaxRecord { get; set; }
 
     /// <summary>
     /// 产品供电类型（交流/直流）：交流走 PA63000 变频电源，直流走数控直流电源。
@@ -430,6 +438,7 @@ public class VacuumModelSetting
         EnableEta3Test = source.EnableEta3Test;
         EnableVacTest = source.EnableVacTest;
         LegacyDivideMaxHBy3 = source.LegacyDivideMaxHBy3;
+        UseMaxRecord = source.UseMaxRecord;
         PowerSupplyType = source.PowerSupplyType;
         UseBarcode = source.UseBarcode;
         PowerOffResetCurrentA = source.PowerOffResetCurrentA;
@@ -508,6 +517,13 @@ public class TestRecord
 
     public double TestOpenPower { get; set; }
     public double TestQ { get; set; }
+
+    /// <summary>多孔全曲线最大吸入功率（老程序 APRecHead.MaxP2Cal）。</summary>
+    public double MaxP2Cal { get; set; }
+    /// <summary>多孔全曲线最大风量（老程序 APRecHead.MaxFlowCal，单位同记录风量单位）。</summary>
+    public double MaxFlowCal { get; set; }
+    /// <summary>参与最大值计算的多孔曲线点（JSON：HoleSize/TestQ/TestP2/TestEta）。</summary>
+    public string CurvePointsJson { get; set; } = string.Empty;
     public double TestOpenCurrent { get; set; }
     public int Rpm { get; set; }
     public double TestVacuum { get; set; }
@@ -686,6 +702,14 @@ public class AppRuntimeSettings
 
     /// <summary>PA63000 系列变频电源是否启用。</summary>
     public bool EnableAcPowerSource { get; set; } = true;
+
+    /// <summary>
+    /// 是否启用转速采集（老程序 ConditionSet.ini [RPM] VALUE：0 关闭、非 0 启用）。
+    /// 启用后后台按老程序约 2s 周期读 SDD4040 脉冲计数，采样时记录最后一拍转速。
+    /// </summary>
+    public bool EnableRpmSensor { get; set; }
+    /// <summary>转速采集串口（老程序 ComPara.ini [COMPORT] SDD4040）。</summary>
+    public string ComRpm { get; set; } = string.Empty;
 
     // ── 全局电压设置（沿用旧版 AirPerformanceTestSystem 的处理口径）──────────
     // 旧版所有机型共用 ConditionSet.ini 的 RATEVOLTAGE / VolDiffer，

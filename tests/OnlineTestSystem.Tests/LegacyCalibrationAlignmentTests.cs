@@ -1,5 +1,6 @@
 using System.IO;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Db;
@@ -143,6 +144,54 @@ public class LegacyCalibrationAlignmentTests
     }
 
     [Fact]
+    public async Task Upgrade_FromLegacyAmendDatabase_FillsLegacyHoleFactorTables()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"ots_legacy_upgrade_{Guid.NewGuid():N}.db");
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={path}").Options;
+        try
+        {
+            await using (var db = new AppDbContext(options))
+            {
+                await db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>()
+                    .MigrateAsync("20270102000000_AddLegacyVoltageSettings");
+                db.CalibrationProfiles.AddRange(
+                    new CalibrationProfile { ProfileKey = "Amend3a", KP2 = 1.06, StandardVoltage = 223 },
+                    new CalibrationProfile { ProfileKey = "Amend3b", KP2 = 1.11, StandardVoltage = 222 });
+                await db.SaveChangesAsync();
+            }
+
+            await using (var db = new AppDbContext(options))
+            {
+                await DatabaseInitializer.InitializeAsync(db);
+            }
+
+            await using (var db = new AppDbContext(options))
+            {
+                var boxB = await db.CalibrationProfiles.AsNoTracking().SingleAsync(x => x.ProfileKey == CalibrationProfile.BoxBProfileKey);
+                var boxA = await db.CalibrationProfiles.AsNoTracking().SingleAsync(x => x.ProfileKey == CalibrationProfile.BoxAProfileKey);
+                // 旧 Amend 的标量系数保留（兼容上一版新程序），孔径系数表按旧 holes.cfg 默认值回填。
+                Assert.Equal(1.06, boxB.KP2, 6);
+                Assert.Equal(1.11, boxA.KP2, 6);
+                Assert.True(CalibrationHoleFactors.TryParse(boxB.HoleFactorsJson, out var factorsB, out _));
+                Assert.Equal(1.37, factorsB.Single(x => Math.Abs(x.HoleSizeMm - 50) < 1e-6).Factor, 6);
+                Assert.True(CalibrationHoleFactors.TryParse(boxA.HoleFactorsJson, out var factorsA, out _));
+                Assert.Equal(16, factorsA.Count);
+                Assert.Equal(
+                    CalibrationHoleFactors.Serialize(LegacyCalibrationDefaults.BoxBHoleFactors),
+                    CalibrationHoleFactors.Serialize(factorsB));
+                Assert.Equal(
+                    CalibrationHoleFactors.Serialize(LegacyCalibrationDefaults.BoxAHoleFactors),
+                    CalibrationHoleFactors.Serialize(factorsA));
+            }
+        }
+        finally
+        {
+            try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { }
+            try { if (File.Exists(path)) File.Delete(path); } catch { }
+        }
+    }
+
+    [Fact]
     public void ComputeIec_IncludesDensityAndVoltageFlowFactor_FromLegacy()
     {
         var input = new IecComputeInput(
@@ -212,6 +261,71 @@ public class LegacyCalibrationAlignmentTests
     }
 
     [Fact]
+    public async Task Engine_OpenStep_ReadsFiveSamples_AndUsesLegacyTrimmedAverageVacuum()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings
+        {
+            UseMockHardware = true,
+            EnableAcPowerSource = true,
+            TestVoltage = 220
+        };
+        var model = new VacuumModelSetting
+        {
+            ModelName = "LEGACY-AGG",
+            Standard = TestStandard.CN,
+            RotateVol = 220,
+            RatedFrequencyHz = 50,
+            FlowUnit = FlowUnit.LiterPerSecond,
+            PowerSupplyType = PowerSupplyType.Ac,
+            LegacyDivideMaxHBy3 = true,
+            EnableOpenTest = true,
+            EnableEta1Test = false,
+            EnableEta2Test = false,
+            EnableEta3Test = false,
+            EnableVacTest = false,
+            QTime = 1,
+            OpenHosize = 50,
+            NgTime = 1
+        };
+        model.EnsureStepLimits();
+        foreach (var limit in model.StepLimits)
+        {
+            limit.PowerLo = 0; limit.PowerHi = 1_000_000;
+            limit.CurLo = 0; limit.CurHi = 1_000;
+            limit.QLo = 0; limit.QHi = 1_000_000;
+            limit.VacLo = 0; limit.VacHi = 1_000_000;
+            limit.P2Lo = 0; limit.P2Hi = 1_000_000;
+            limit.EfficLo = 0; limit.EfficHi = 1_000_000;
+        }
+
+        await hw.ApplySettingsAsync(settings, settings.TestVoltage);
+        hw.MockState.CleanerPoweredOn = true;
+        var pressure = new SequencePressureMeter(10, 20, 12, 11, 9);
+        var engine = new TestEngine(
+            hw.IO, pressure, new ConstantElectricMeter(new ElectricReading(220, 3.45, 690, 50)),
+            hw.TempHumi, hw.PowerSupply, hw.AcPowerSource)
+        {
+            DataQualityOptions = new DataQualityOptions { Enabled = false }
+        };
+        engine.UpdateConfiguration(model, settings, new CalibrationProfile());
+
+        var record = await engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+
+        Assert.NotNull(record);
+        Assert.Equal(5, pressure.ReadCount);
+
+        // 老程序：5 次压力 [10,20,12,11,9] 去掉 20 和 9，取 (10+12+11)/3 = 11 kPa 参与修正
+        double prh = 0.001 * (0.44 - 60 * (2.32 + 0.212 * 20 + 0.00028 * Math.Pow(20, 3)));
+        double dM = ((101.3 + prh) / 101.3) * (293.0 / (273.0 + 20.0));
+        double expectedVac = Math.Round(11.0 * Math.Pow(dM, -0.67), 2);
+        Assert.Equal(expectedVac, record!.TestOpenVac, 6);
+    }
+
+    [Fact]
     public async Task Engine_UsRecipe_MatchesPreviewSample_UsingAstmBranch()
     {
         await using var hw = new HardwareManager();
@@ -278,5 +392,31 @@ public class LegacyCalibrationAlignmentTests
         Assert.Equal(record.TestOpenEta, Math.Round(applied.Efficiency, 2), 6);
         Assert.True(record.TestOpenVac > 0);
         Assert.True(record.TestQ > 0);
+    }
+
+    private sealed class ConstantElectricMeter(ElectricReading reading) : OnlineTestSystem.Core.Interfaces.IElectricMeter
+    {
+        public bool IsConnected => true;
+        public Task ConnectAsync(string portName, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DisconnectAsync() => Task.CompletedTask;
+        public Task<ElectricReading?> ReadAsync(CancellationToken ct = default) => Task.FromResult<ElectricReading?>(reading);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class SequencePressureMeter(params double[] values) : OnlineTestSystem.Core.Interfaces.IPressureMeter
+    {
+        private int _index;
+        public int ReadCount => _index;
+        public bool IsConnected => true;
+        public Task ConnectAsync(string portName, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DisconnectAsync() => Task.CompletedTask;
+        public Task<double?> ReadPressureAsync(CancellationToken ct = default)
+        {
+            int index = Interlocked.Increment(ref _index) - 1;
+            double value = values[Math.Min(index, values.Length - 1)];
+            return Task.FromResult<double?>(value);
+        }
+        public Task<bool> SwitchUnitAsync(PressureUnit unit, CancellationToken ct = default) => Task.FromResult(true);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

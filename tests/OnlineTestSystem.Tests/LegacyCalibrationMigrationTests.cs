@@ -28,7 +28,9 @@ public class LegacyCalibrationMigrationTests
             {
                 // 只迁到上一版（Amend3a/Amend3b 仍存在），模拟旧库升级现场。
                 await db.GetService<IMigrator>().MigrateAsync("20270102000000_AddLegacyVoltageSettings");
-                db.RuntimeSettings.Add(new AppRuntimeSettings { TestVoltage = testVoltage });
+                // 旧库升级现场只关心 Amend 标定行；不再向旧 schema 写当前模型新增的 runtime_settings 列
+                //（新增列由后续迁移 AddLegacyCurveFields / AddRpmSettings 负责）。
+                _ = testVoltage;
                 db.CalibrationProfiles.AddRange(
                     new CalibrationProfile { ProfileKey = "Amend3a", KP2 = 1.06, StandardVoltage = 223 },
                     new CalibrationProfile { ProfileKey = "Amend3b", KP2 = 1.11, StandardVoltage = 222 });

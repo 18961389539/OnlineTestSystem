@@ -468,6 +468,8 @@ public sealed partial class Const218APressureMeter
     {
         string? line = FirstLine(raw);
         if (line == null) return null;
+        if (line.Equals("NoOverload", StringComparison.OrdinalIgnoreCase))
+            return Array.Empty<Const218AOverpressureRecord>();
 
         var records = new List<Const218AOverpressureRecord>();
         foreach (string chunk in line.Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -495,11 +497,14 @@ public sealed partial class Const218APressureMeter
     {
         string? line = FirstLine(raw);
         if (line == null) return null;
-        string[] fields = SplitFields(line, ',', ';');
-        if (fields.Length < 4) return null;
+        // 关闭校准备忘时仪表会返回空日期（实测 "0,30,,"），必须保留空字段位置。
+        string[] fields = SplitFieldsPreserveEmpty(line, ',', ';');
+        if (fields.Length < 2) return null;
         if (!TryParseInt(fields[0], out int enabled) || (enabled != 0 && enabled != 1)) return null;
         if (!TryParseInt(fields[1], out int advanceDays)) return null;
-        return new Const218ACalibrationReminder(enabled == 1, advanceDays, fields[2], fields[3]);
+        string calibrationDate = fields.Length >= 3 ? fields[2].Trim().Trim('"') : string.Empty;
+        string nextCalibrationDate = fields.Length >= 4 ? fields[3].Trim().Trim('"') : string.Empty;
+        return new Const218ACalibrationReminder(enabled == 1, advanceDays, calibrationDate, nextCalibrationDate);
     }
 
     /// <summary><c>PRESsure:CALWarnInfo</c> 设置校准提醒（日期格式按仪表约定原样透传，不能含逗号）。</summary>

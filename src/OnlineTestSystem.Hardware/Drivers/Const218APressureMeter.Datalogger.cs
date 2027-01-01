@@ -57,7 +57,15 @@ public sealed partial class Const218APressureMeter
         if (fields.Length < 3) return null;
         if (!TryParseInt(fields[0], out int first)
             || !TryParseInt(fields[1], out int end)
-            || !TryParseInt(fields[2], out int max))
+            || !TryParseLong(fields[2], out long maxRaw))
+            return null;
+        // 无文件时部分固件把最大文件数返回为 0xFFFFFFFF（uint.MaxValue）或 -1，统一归为 -1。
+        int max;
+        if (maxRaw == uint.MaxValue || maxRaw == -1)
+            max = -1;
+        else if (maxRaw is >= 0 and <= int.MaxValue)
+            max = (int)maxRaw;
+        else
             return null;
         return new Const218ADataloggerFileRange(first, end, max);
     }

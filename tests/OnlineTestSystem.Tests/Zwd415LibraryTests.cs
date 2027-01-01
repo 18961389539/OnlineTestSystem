@@ -193,6 +193,34 @@ public class Zwd415LibraryTests
     }
 
     [Fact]
+    public async Task ReadConfigurationAsync_ToleratesUnsupportedAnalogOutputOption()
+    {
+        var (meter, _) = await ConnectAsync(
+            ReadResponse(2, Concat(Zwd415ElectricMeter.EncodeFloat(250), Zwd415ElectricMeter.EncodeFloat(10))),
+            null,                                                                 // no DA option: limits unanswered
+            ReadResponse(2, Concat(Zwd415ElectricMeter.EncodeFloat(1), Zwd415ElectricMeter.EncodeFloat(2))),
+            ReadResponse(2, new ushort[] { 5 }),
+            ReadResponse(2, new ushort[] { 5 }),
+            ReadResponse(2, new ushort[] { 1 }),
+            ReadResponse(2, new ushort[] { 0 }),
+            ReadResponse(2, new ushort[] { 3 }),
+            ReadResponse(2, new ushort[] { 0x0000, 0x0003 }),
+            null,                                                                 // 0x1F82 illegal address on no-DA unit
+            ReadResponse(2, new ushort[] { 2 }));
+        await using var _ = meter;
+
+        Zwd415Configuration? config = await meter.ReadConfigurationAsync();
+
+        Assert.NotNull(config);
+        Assert.Null(config!.AnalogOutputLimits);
+        Assert.Null(config.AnalogOutputObject);
+        Assert.Equal(new Zwd415Limits(250, 10), config.AlarmLimits);
+        Assert.Equal(new Zwd415Ratios(1, 2), config.Ratios);
+        Assert.Equal(5, config.CommunicationAddress);
+        Assert.Equal(Zwd415MeasurementMode.Rms, config.MeasurementMode);
+    }
+
+    [Fact]
     public async Task SetAlarmLimitsAsync_WritesHighAndLowAsOneFc10Block()
     {
         var (meter, channel) = await ConnectAsync(WriteResponse(2, Zwd415ElectricMeter.RegAlarmHigh, 4));
@@ -260,6 +288,22 @@ public class Zwd415LibraryTests
         Assert.Equal(0x03, secondRequest[1]);
         Assert.Equal(0x1F, secondRequest[2]);
         Assert.Equal(0x51, secondRequest[3]);
+    }
+
+    [Fact]
+    public async Task SetBaudRateCodeAsync_CompensatesFirmwareReadbackOffset()
+    {
+        var (meter, channel) = await ConnectAsync(
+            WriteResponse(2, Zwd415ElectricMeter.RegBaudRate, 1),
+            ReadResponse(2, new ushort[] { 7 }),   // 实测固件：写 5 回读 7
+            WriteResponse(2, Zwd415ElectricMeter.RegBaudRate, 1),
+            ReadResponse(2, new ushort[] { 5 }));  // 写 3 回读 5
+        await using var _ = meter;
+
+        Assert.True(await meter.SetBaudRateCodeAsync(5));
+        Assert.Equal(4, channel.Requests.Count);
+        Assert.Equal(0x03, channel.Requests[2][8]); // 修正后写入值 3
+        Assert.Equal(0x00, channel.Requests[2][7]);
     }
 
     [Fact]

@@ -66,11 +66,17 @@ public class AirParaCalculatorTests
     }
 
     [Fact]
-    public void AggregateVacuumH_SupportsBothLegacyAndFixedModes()
+    public void AggregateVacuumH_SupportsLegacyTrimmedAverageAndRawMaxModes()
     {
-        var samples = new[] { 10.0, 12.0, 11.0 };
-        Assert.Equal(12.0, AirParaCalculator.AggregateVacuumH(samples, legacyDivideMaxBy3: false), 6);
-        Assert.Equal(4.0, AirParaCalculator.AggregateVacuumH(samples, legacyDivideMaxBy3: true), 6);
+        // 老程序：ReadCount=5 时去掉一个最大值和一个最小值，其余求平均
+        var five = new[] { 10.0, 12.0, 11.0, 15.0, 9.0 };
+        Assert.Equal((10.0 + 12.0 + 11.0) / 3.0, AirParaCalculator.AggregateVacuumH(five, legacyDivideMaxBy3: true), 6);
+        Assert.Equal(15.0, AirParaCalculator.AggregateVacuumH(five, legacyDivideMaxBy3: false), 6);
+
+        // ≤3 个读数时直接平均
+        var three = new[] { 10.0, 12.0, 11.0 };
+        Assert.Equal(11.0, AirParaCalculator.AggregateVacuumH(three, legacyDivideMaxBy3: true), 6);
+        Assert.Equal(12.0, AirParaCalculator.AggregateVacuumH(three, legacyDivideMaxBy3: false), 6);
     }
 
     [Fact]

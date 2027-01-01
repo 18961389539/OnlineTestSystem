@@ -26,7 +26,7 @@ public sealed class VacuumTestStep : ITestStep
         // 全闭孔（孔径 0）：优先取标定档按孔径配置的 0mm 系数，未配置时回退 KShutH。
         double holeFactor = CalibrationMath.ResolveHoleFactor(calibration, TestSteps.HoleSize(model, StepId));
         var samples = await context.CollectSamplesAsync(
-            3, holeFactor, applyShutH: true, cancellationToken);
+            AirParaCalculator.LegacyReadCount, holeFactor, applyShutH: true, cancellationToken);
         if (samples == null)
             return StepResult.Failed(context.LastSampleFailure ?? context.L("ErrSample", "Sample Error - Test Fail"));
 
@@ -38,13 +38,16 @@ public sealed class VacuumTestStep : ITestStep
             context.TestVoltage, context.Environment.Temperature, context.Environment.Humidity,
             context.Environment.AtmosphericPressure), model.Standard);
 
-        double hVal = CalibrationMath.ApplyVacuum(res.CorrectH, model.VacuumUnit);
-        double vacQ = Math.Round(FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, model.FlowUnit), 2);
-        double vacP2 = CalibrationMath.ApplyInletPower(calibration, res.TestP2);
-        double vacEta = CalibrationMath.ApplyEfficiency(
-            calibration, AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power));
-        double vacPower = Math.Round(avgElec.Power, 2);
-        double vacCurrent = Math.Round(avgElec.Current, 2);
+        // 老程序取整时机：计算全程不取整，最终落库/判定按列小数位取整
+        //（真空度/风量/P2/效率/电流 2 位，功率 1 位）。
+        double hVal = CalibrationMath.RoundVacuum(CalibrationMath.ApplyVacuum(res.CorrectH, model.VacuumUnit));
+        double vacQ = CalibrationMath.RoundFlow(
+            FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, model.FlowUnit));
+        double vacP2 = CalibrationMath.RoundInletPower(CalibrationMath.ApplyInletPower(calibration, res.TestP2));
+        double vacEta = CalibrationMath.RoundEfficiency(CalibrationMath.ApplyEfficiency(
+            calibration, AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power)));
+        double vacPower = CalibrationMath.RoundPower(avgElec.Power);
+        double vacCurrent = CalibrationMath.RoundCurrent(avgElec.Current);
 
         context.Measurements.AddRange(new[]
         {
@@ -70,6 +73,8 @@ public sealed class VacuumTestStep : ITestStep
         record.TestVacQ = vacQ;
         record.TestVacP2 = vacP2;
         record.TestVacEta = vacEta;
+        // 全闭孔（孔径 0）也作为曲线末点参与老程序 order by holesize desc 的拟合/取点逻辑。
+        context.CurvePoints.Add(new LegacyCurvePoint(0, vacQ, vacP2, vacEta));
 
         context.Publish(context.CurrentSnapshot with
         {

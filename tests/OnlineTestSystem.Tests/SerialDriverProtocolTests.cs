@@ -145,6 +145,44 @@ public class SerialDriverProtocolTests
     }
 
     [Fact]
+    public async Task Zwd415_KeepsFrequencyJitterBelowHundredth()
+    {
+        var channel = new FakeSerialChannel()
+            .EnqueueBytes(BuildZwd415Frame(220.5f, 3.45f, 690.2f, 60.0027f, powerFactor: 0.98f))
+            .EnqueueBytes(BuildZwd415Frame(220.5f, 3.45f, 690.2f, 60.0025f, powerFactor: 0.98f));
+        await using var meter = new Zwd415ElectricMeter(channel);
+
+        var first = await meter.ReadAsync();
+        var second = await meter.ReadAsync();
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Equal(60.0027, first.Value.Frequency, 4);
+        Assert.Equal(60.0025, second.Value.Frequency, 4);
+        Assert.NotEqual(first.Value.Frequency, second.Value.Frequency);
+    }
+
+    [Fact]
+    public async Task Zwd415_KeepsSubHundredthCurrentAndPowerJitter()
+    {
+        var channel = new FakeSerialChannel()
+            .EnqueueBytes(BuildZwd415Frame(220.5f, 3.4411f, 690.251f, 60.0f, powerFactor: 0.98f))
+            .EnqueueBytes(BuildZwd415Frame(220.5f, 3.4422f, 690.252f, 60.0f, powerFactor: 0.98f));
+        await using var meter = new Zwd415ElectricMeter(channel);
+
+        var first = await meter.ReadAsync();
+        var second = await meter.ReadAsync();
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Equal(3.4411, first.Value.Current, 4);
+        Assert.Equal(3.4422, second.Value.Current, 4);
+        Assert.NotEqual(first.Value.Current, second.Value.Current);
+        Assert.Equal(690.251, first.Value.Power, 4);
+        Assert.Equal(690.252, second.Value.Power, 4);
+    }
+
+    [Fact]
     public async Task Zwd415_RejectsTruncatedFrame()
     {
         var frame = BuildZwd415Frame(220.5f, 3.45f, 690.2f, 50.0f);

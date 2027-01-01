@@ -120,6 +120,9 @@ public sealed class MockHardwareState
     public PressureUnit CurrentUnit { get; set; } = PressureUnit.KPa;
     public double RatedVoltage { get; set; } = 220.0;
 
+    /// <summary>模拟转速（RPM）；启用转速采集时返回该值。</summary>
+    public int Rpm { get; set; } = 26000;
+
     // 直流电源仿真状态
     public double PowerSupplyVoltageSetpoint { get; set; }
     public double PowerSupplyCurrentSetpoint { get; set; }
@@ -592,5 +595,25 @@ public sealed class MockAcPowerSource : IAcPowerSource
     public Task<uint?> ReadSerialNumberAsync(CancellationToken ct = default)
         => Task.FromResult<uint?>(63001u);
 
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+public sealed class MockRpmMeter : OnlineTestSystem.Core.Interfaces.IRpmMeter
+{
+    private readonly MockHardwareState _state;
+    public MockRpmMeter(MockHardwareState state) => _state = state;
+    public bool IsConnected { get; private set; }
+    public Task ConnectAsync(string portName, CancellationToken ct = default)
+    {
+        IsConnected = true;
+        return Task.CompletedTask;
+    }
+    public Task DisconnectAsync()
+    {
+        IsConnected = false;
+        return Task.CompletedTask;
+    }
+    public Task<int?> ReadRpmAsync(CancellationToken ct = default)
+        => Task.FromResult<int?>(_state.Rpm);
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

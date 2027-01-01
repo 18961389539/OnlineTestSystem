@@ -270,6 +270,24 @@ public static class CommunicationConfigSynchronizer
             SyncEnabled(nameof(AppRuntimeSettings.EnableAcPowerSource), settings.EnableAcPowerSource,
                 v => settings.EnableAcPowerSource = v, acPowerSource.Enabled);
 
+        // 转速采集（老程序 SDD4040）：可选设备，不在 DeviceKind 枚举内，按旧键名直接查找。
+        DeviceSerialConfig? rpm = null;
+        foreach (var pair in config.Devices)
+        {
+            if (string.Equals(pair.Key, "RPM", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(pair.Key, "SDD4040", StringComparison.OrdinalIgnoreCase))
+            {
+                rpm = pair.Value;
+                break;
+            }
+        }
+        if (rpm != null)
+        {
+            SyncPort(nameof(AppRuntimeSettings.ComRpm), settings.ComRpm, v => settings.ComRpm = v, rpm);
+            SyncEnabled(nameof(AppRuntimeSettings.EnableRpmSensor), settings.EnableRpmSensor,
+                v => settings.EnableRpmSensor = v, rpm.Enabled);
+        }
+
         changes = applied;
         return applied.Count > 0;
     }

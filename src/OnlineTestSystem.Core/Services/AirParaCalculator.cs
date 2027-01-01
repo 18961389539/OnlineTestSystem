@@ -189,11 +189,39 @@ public static class AirParaCalculator
         return (rawTestP2 / testPower) * 100.0;
     }
 
+    /// <summary>老程序自动测试每孔读取次数（frmTest.cs：ReadCount = 5；手动模式在采样入口改为 1）。</summary>
+    public const int LegacyReadCount = 5;
+
+    /// <summary>
+    /// 真空度聚合：
+    /// legacy=true 按老程序 GetAverageTestHandP：读数多于 3 个时去掉一个最大值和一个最小值再求平均
+    ///（5 次即取中间 3 个的平均），否则全部平均；legacy=false 保留原“取最大值”口径。
+    /// </summary>
     public static double AggregateVacuumH(IReadOnlyList<double> samples, bool legacyDivideMaxBy3)
     {
         if (samples.Count == 0) return 0;
-        double max = samples.Max();
-        return legacyDivideMaxBy3 ? max / 3.0 : max;
+        if (!legacyDivideMaxBy3) return samples.Max();
+        return LegacyTrimmedAverage(samples);
+    }
+
+    /// <summary>
+    /// 老程序 GetAverageTestHandP 的去极值平均：count &gt; 3 时减去一个最大值和一个最小值，
+    /// 除以 count - 2；count ≤ 3 时直接求平均（对应旧非自动模式 3 次采样）。
+    /// </summary>
+    public static double LegacyTrimmedAverage(IReadOnlyList<double> samples)
+    {
+        if (samples.Count == 0) return 0;
+        if (samples.Count <= 3) return samples.Average();
+        double sum = 0;
+        double max = samples[0];
+        double min = samples[0];
+        foreach (double value in samples)
+        {
+            sum += value;
+            if (value > max) max = value;
+            else if (value < min) min = value;
+        }
+        return (sum - max - min) / (samples.Count - 2);
     }
 
     public static double AggregateAverage(IReadOnlyList<double> samples)
@@ -209,6 +237,13 @@ public static class AirParaCalculator
 
     public static JudgementStatus JudgeRange(double value, double lo, double hi)
         => value >= lo && value <= hi ? JudgementStatus.Ok : JudgementStatus.Ng;
+
+    // 老程序多孔曲线最大值公式的入口别名，便于沿用旧测试/旧工具直接调用。
+    public static double CalculateCurveMax(double[] dX, double[] dY, int n, ref double dXm)
+        => LegacyCurveCalculator.CalculateCurveMax(dX, dY, n, ref dXm);
+
+    public static double CalculateZeroCrossX(double[] dX, double[] dY, int n)
+        => LegacyCurveCalculator.CalculateZeroCrossX(dX, dY, n);
 
     private readonly record struct AstmK1Entry(
         double HoleInch, double AH, double AB, double BH, double BB);

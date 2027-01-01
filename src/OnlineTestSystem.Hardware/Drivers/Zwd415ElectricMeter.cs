@@ -93,11 +93,12 @@ public sealed partial class Zwd415ElectricMeter : IElectricMeter, IZwd415Communi
         if (MathF.Abs(vRaw) > 1e6f || MathF.Abs(cRaw) > 1e6f || MathF.Abs(pRaw) > 1e7f || MathF.Abs(freqRaw) > 1e6f)
             return null;
 
-        double vol = Math.Round(vRaw, 2);
-        double cur = Math.Round(cRaw, 2);
-        double pow = Math.Round(pRaw, 2);
-        // 频率保留 0.01 Hz 分辨率；以前按整数取整会让稳定频率变成完全相同的样本，触发 SensorFrozen 误报。
-        double freq = Math.Round(freqRaw, 2);
+        // 统一保留 4 位小数：原始浮点在 0.0001 级仍有自然抖动；显示/报表按各自格式取位，
+        // 但数据质量冻结检测用该值，取整到 2 位小数会让稳定工频/稳定电流变成连续相同样本，触发 SensorFrozen 误报。
+        double vol = Math.Round(vRaw, 4);
+        double cur = Math.Round(cRaw, 4);
+        double pow = Math.Round(pRaw, 4);
+        double freq = Math.Round(freqRaw, 4);
 
         return new ElectricReading(vol, cur, pow, freq);
     }

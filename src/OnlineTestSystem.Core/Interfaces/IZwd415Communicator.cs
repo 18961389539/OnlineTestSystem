@@ -25,7 +25,10 @@ public interface IZwd415Communicator : IElectricMeter
 
     // ── 配置汇总 ──
 
-    /// <summary>读取全部配置寄存器（报警/DA 上下限、倍率、地址、波特率、电能状态、报警延时、对象与测量模式）。</summary>
+    /// <summary>
+    /// 读取全部配置寄存器（报警/DA 上下限、倍率、地址、波特率、电能状态、报警延时、对象与测量模式）。
+    /// 模拟量输出（DA）为选配件：本机未选配时仍返回其余配置，DA 上下限/对象字段为 null。
+    /// </summary>
     Task<Zwd415Configuration?> ReadConfigurationAsync(CancellationToken ct = default);
 
     // ── 报警上下限（0x1900 / 0x1902）与 DA 上下限（0x1A00 / 0x1A02）──

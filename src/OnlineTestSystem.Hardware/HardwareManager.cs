@@ -16,6 +16,7 @@ public sealed class HardwareManager : IAsyncDisposable
     private readonly BdswlTempHumiSensor _realTempHumi = new();
     private readonly DcPowerSupply _realPowerSupply = new();
     private readonly Pa63000AcPowerSource _realAcPowerSource = new();
+    private readonly Sdd4040RpmMeter _realRpm = new();
 
     /// <summary>每台设备当前生效的串口参数（自动探测命中后覆盖默认波特率/停止位，无需改数据库）。</summary>
     private readonly Dictionary<DeviceKind, SerialConnectionParams> _runtimeParams = new();
@@ -38,6 +39,7 @@ public sealed class HardwareManager : IAsyncDisposable
     private readonly MockTempHumiSensor _mockTempHumi;
     private readonly MockPowerSupply _mockPowerSupply;
     private readonly MockAcPowerSource _mockAcPowerSource;
+    private readonly MockRpmMeter _mockRpm;
 
     public MockHardwareState MockState { get; } = new();
     public bool UseMock { get; private set; } = true;
@@ -68,6 +70,8 @@ public sealed class HardwareManager : IAsyncDisposable
     public ITempHumiSensor TempHumi { get; }
     public IPowerSupply PowerSupply { get; }
     public IAcPowerSource AcPowerSource { get; }
+    /// <summary>转速采集（老程序 SDD4040 脉冲计数器；由 EnableRpmSensor 控制启用）。</summary>
+    public IRpmMeter Rpm { get; }
 
     public event Action<string>? FrameLogged;
 
@@ -91,6 +95,7 @@ public sealed class HardwareManager : IAsyncDisposable
         _mockTempHumi = new MockTempHumiSensor(MockState);
         _mockPowerSupply = new MockPowerSupply(MockState);
         _mockAcPowerSource = new MockAcPowerSource(MockState);
+        _mockRpm = new MockRpmMeter(MockState);
 
         _realIo.FrameLogged += msg => FrameLogged?.Invoke(msg);
         _realPressure.FrameLogged += msg => FrameLogged?.Invoke(msg);
@@ -98,6 +103,7 @@ public sealed class HardwareManager : IAsyncDisposable
         _realTempHumi.FrameLogged += msg => FrameLogged?.Invoke(msg);
         _realPowerSupply.FrameLogged += msg => FrameLogged?.Invoke(msg);
         _realAcPowerSource.FrameLogged += msg => FrameLogged?.Invoke(msg);
+        _realRpm.FrameLogged += msg => FrameLogged?.Invoke(msg);
 
         IO = new IoProxy(this);
         Pressure = new PressureProxy(this);
@@ -105,6 +111,7 @@ public sealed class HardwareManager : IAsyncDisposable
         TempHumi = new TempHumiProxy(this);
         PowerSupply = new PowerSupplyProxy(this);
         AcPowerSource = new AcPowerSourceProxy(this);
+        Rpm = new RpmProxy(this);
     }
 
     private IIOController ActiveIo => UseMock ? _mockIo : _realIo;
@@ -113,6 +120,8 @@ public sealed class HardwareManager : IAsyncDisposable
     private ITempHumiSensor ActiveTempHumi => UseMock ? _mockTempHumi : _realTempHumi;
     private IPowerSupply ActivePowerSupply => UseMock ? _mockPowerSupply : _realPowerSupply;
     private IAcPowerSource ActiveAcPowerSource => UseMock ? _mockAcPowerSource : _realAcPowerSource;
+    private IRpmMeter ActiveRpm => UseMock ? _mockRpm : _realRpm;
+    private SerialConnectionParams? _rpmRuntimeParams;
 
     public async Task<IReadOnlyList<string>> ApplySettingsAsync(
         AppRuntimeSettings settings,
@@ -123,6 +132,7 @@ public sealed class HardwareManager : IAsyncDisposable
         UseMock = settings.UseMockHardware;
         _lastSettings = settings;
         _runtimeParams.Clear();
+        _rpmRuntimeParams = null;
         LastAutoDetectSummary = string.Empty;
         MockState.RatedVoltage = ratedVoltage > 0 ? ratedVoltage : 220;
         MockState.IoMap = IoChannelMapping.FromJson(settings.IoChannelMapJson);
@@ -131,6 +141,7 @@ public sealed class HardwareManager : IAsyncDisposable
         bool includeTempHumi = settings.EnableTempHumiSensor;
         bool includePowerSupply = settings.EnablePowerSupply;
         bool includeAcPowerSource = settings.EnableAcPowerSource;
+        bool includeRpm = settings.EnableRpmSensor;
         InitializeRuntimeParams(settings);
 
         var appliedDevices = new HashSet<DeviceKind>();
@@ -258,6 +269,24 @@ public sealed class HardwareManager : IAsyncDisposable
         foreach (var (device, _, port, connect) in pending)
             await TryConnectAsync(device, port, connect, errors);
 
+        // 转速采集（老程序 SDD4040）：老程序按全局 [RPM] 开关决定是否后台采集；
+        // 未启用时不打开串口。Mock 模式始终可模拟转速。
+        if (includeRpm)
+        {
+            string rpmPort = (settings.ComRpm ?? string.Empty).Trim();
+            if (!UseMock && rpmPort.Length == 0)
+            {
+                errors.Add(() => F("HwErrPortNotConfigured", "{0}: Port not configured", "RPM"));
+            }
+            else
+            {
+                await TryConnectAsync(
+                    "RPM", UseMock ? (rpmPort.Length == 0 ? "MOCK" : rpmPort) : rpmPort,
+                    () => ActiveRpm.ConnectAsync(UseMock ? (rpmPort.Length == 0 ? "MOCK" : rpmPort) : rpmPort, ct),
+                    errors);
+            }
+        }
+
         _connectionErrorBuilders.Clear();
         _connectionErrorBuilders.AddRange(errors);
         return LastConnectionErrors;
@@ -300,6 +329,27 @@ public sealed class HardwareManager : IAsyncDisposable
             DeviceKind.PowerSupply, settings.ComPowerSupply, settings.PowerSupplyProtocol);
         _runtimeParams[DeviceKind.AcPowerSource] = ResolveConnectionParams(
             DeviceKind.AcPowerSource, settings.ComAcPowerSource);
+        _rpmRuntimeParams = settings.EnableRpmSensor
+            ? ResolveRpmConnectionParams(settings.ComRpm)
+            : null;
+    }
+
+    /// <summary>SDD4040 转速模块串口参数：communication.json 可用 "RPM" 或旧名 "SDD4040" 键。</summary>
+    private SerialConnectionParams ResolveRpmConnectionParams(string? port)
+    {
+        string trimmed = (port ?? string.Empty).Trim();
+        if (CommunicationConfig != null)
+        {
+            foreach (var pair in CommunicationConfig.Devices)
+            {
+                if (string.Equals(pair.Key, "RPM", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(pair.Key, "SDD4040", StringComparison.OrdinalIgnoreCase))
+                {
+                    return pair.Value.ToParams(DeviceKind.Electric, trimmed) with { PortName = trimmed };
+                }
+            }
+        }
+        return new SerialConnectionParams(trimmed, 9600, SlaveAddress: Sdd4040RpmMeter.DefaultSlaveAddress);
     }
 
     /// <summary>
@@ -447,6 +497,12 @@ public sealed class HardwareManager : IAsyncDisposable
             _realAcPowerSource.BaudRate = acPowerSource.BaudRate;
             _realAcPowerSource.StopBits = acPowerSource.StopBits;
             _realAcPowerSource.DeviceId = acPowerSource.SlaveAddress;
+        }
+        if (_rpmRuntimeParams != null)
+        {
+            _realRpm.BaudRate = _rpmRuntimeParams.BaudRate;
+            _realRpm.StopBits = _rpmRuntimeParams.StopBits;
+            _realRpm.SlaveAddress = _rpmRuntimeParams.SlaveAddress;
         }
     }
 
@@ -647,6 +703,7 @@ public sealed class HardwareManager : IAsyncDisposable
         await SafeDisconnectAsync("BDSWL", _realTempHumi.DisconnectAsync);
         await SafeDisconnectAsync("PSU", _realPowerSupply.DisconnectAsync);
         await SafeDisconnectAsync("HEC-1110", _realAcPowerSource.DisconnectAsync);
+        await SafeDisconnectAsync("RPM", _realRpm.DisconnectAsync);
 
         await SafeDisconnectAsync("Mock4I4D", _mockIo.DisconnectAsync);
         await SafeDisconnectAsync("Mock218A", _mockPressure.DisconnectAsync);
@@ -654,6 +711,7 @@ public sealed class HardwareManager : IAsyncDisposable
         await SafeDisconnectAsync("MockBDSWL", _mockTempHumi.DisconnectAsync);
         await SafeDisconnectAsync("MockPSU", _mockPowerSupply.DisconnectAsync);
         await SafeDisconnectAsync("MockHEC-1110", _mockAcPowerSource.DisconnectAsync);
+        await SafeDisconnectAsync("MockRPM", _mockRpm.DisconnectAsync);
     }
 
     private async Task SafeDisconnectAsync(string deviceName, Func<Task> disconnectAction)
@@ -677,6 +735,16 @@ public sealed class HardwareManager : IAsyncDisposable
         await _realTempHumi.DisposeAsync();
         await _realPowerSupply.DisposeAsync();
         await _realAcPowerSource.DisposeAsync();
+        await _realRpm.DisposeAsync();
+    }
+
+    private sealed class RpmProxy(HardwareManager owner) : IRpmMeter
+    {
+        public bool IsConnected => owner.ActiveRpm.IsConnected;
+        public Task ConnectAsync(string portName, CancellationToken ct = default) => owner.ActiveRpm.ConnectAsync(portName, ct);
+        public Task DisconnectAsync() => owner.ActiveRpm.DisconnectAsync();
+        public Task<int?> ReadRpmAsync(CancellationToken ct = default) => owner.ActiveRpm.ReadRpmAsync(ct);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class IoProxy(HardwareManager owner) : IIOController

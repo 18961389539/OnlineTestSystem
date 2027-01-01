@@ -6,9 +6,8 @@ namespace OnlineTestSystem.Tests;
 /// <summary>
 /// 标定系数换算的等价性契约。
 /// <para>
-/// 这些断言是拿<b>改造前的原始表达式</b>逐条对拍写下来的。引擎与标定页试算共用
-/// <see cref="CalibrationMath"/> 之后，任何一处改动（乘错项、少乘、取整顺序变了）
-/// 都必须让这里失败——否则界面上的预览会安静地和实际判定分家。
+/// 取整时机按老程序：计算全程不取整（乘完/换算完），只在最终落库/显示时按列小数位取整
+///（风量/电流/P2/效率/真空度 2 位，功率 1 位）。
 /// </para>
 /// </summary>
 public class CalibrationMathTests
@@ -35,45 +34,50 @@ public class CalibrationMathTests
         double qLs = 12.34567;
         double qM3 = 0.7407402;
 
-        // 改造前：KOpenQ * Math.Round(rawQ, 3)
-        Assert.Equal(profile.KOpenQ * Math.Round(qLs, 3),
+        // 中间不取整：系数直接乘原始风量
+        Assert.Equal(profile.KOpenQ * qLs,
             CalibrationMath.ApplyFlow(profile, qLs, qM3, unitIsLiterPerSec: true));
 
         // 单位开关决定用哪个原始量
-        Assert.Equal(profile.KOpenQ * Math.Round(qM3, 3),
+        Assert.Equal(profile.KOpenQ * qM3,
             CalibrationMath.ApplyFlow(profile, qLs, qM3, unitIsLiterPerSec: false));
     }
 
     [Fact]
-    public void ApplyFlow_RoundsRawValueBeforeMultiplying_NotAfter()
+    public void ApplyFlow_DoesNotRoundBeforeMultiplying()
     {
-        // 取整顺序是 VB6 口径的一部分：先取整再乘 ≠ 乘完再取整。
-        // 这条用例专门钉死顺序，防止有人"顺手优化"成 round(product)。
+        // 老程序只在落库/显示时取整：先乘再在最终结果处取整，不得先 round 原始量。
         var profile = Profile(kOpenQ: 1.5);
         double raw = 1.23456;
 
         double applied = CalibrationMath.ApplyFlow(profile, raw, raw * 0.06, unitIsLiterPerSec: true);
 
-        Assert.Equal(1.5 * 1.235, applied, 10);
-        Assert.NotEqual(Math.Round(1.5 * raw, 3), applied);
+        Assert.Equal(1.5 * raw, applied, 12);
+        Assert.NotEqual(1.5 * Math.Round(raw, 3), applied);
+        Assert.Equal(1.85, CalibrationMath.RoundFlow(applied), 10);
     }
 
     [Fact]
-    public void ApplyPower_And_Current_KeepTheirOwnDecimalPlaces()
+    public void ApplyPower_And_Current_DoNotRoundBeforeMultiplying()
     {
         var profile = Profile(kOpenPow: 2.0, kOpenCur: 0.5);
+        double rawPower = 123.4567;
+        double rawCurrent = 1.2345;
 
-        // 功率取三位、电流取两位——两者位数不同是历史口径，不能统一
-        Assert.Equal(2.0 * Math.Round(123.4567, 3), CalibrationMath.ApplyPower(profile, 123.4567));
-        Assert.Equal(0.5 * Math.Round(1.2345, 2), CalibrationMath.ApplyCurrent(profile, 1.2345));
+        Assert.Equal(2.0 * rawPower, CalibrationMath.ApplyPower(profile, rawPower), 12);
+        Assert.Equal(0.5 * rawCurrent, CalibrationMath.ApplyCurrent(profile, rawCurrent), 12);
+
+        // 最终落库小数位：功率 1 位、电流 2 位
+        Assert.Equal(246.9, CalibrationMath.RoundPower(2.0 * rawPower), 10);
+        Assert.Equal(0.62, CalibrationMath.RoundCurrent(0.5 * rawCurrent), 10);
     }
 
     [Fact]
-    public void ApplyInletPower_MultipliesThenRounds()
+    public void ApplyInletPower_MultipliesWithoutIntermediateRounding()
     {
         var profile = Profile(kP2: 1.05);
-        // 改造前：Math.Round(KP2 * TestP2, 3)
-        Assert.Equal(Math.Round(1.05 * 345.6789, 3), CalibrationMath.ApplyInletPower(profile, 345.6789));
+        Assert.Equal(1.05 * 345.6789, CalibrationMath.ApplyInletPower(profile, 345.6789), 12);
+        Assert.Equal(362.96, CalibrationMath.RoundInletPower(1.05 * 345.6789), 10);
     }
 
     [Fact]
@@ -81,19 +85,20 @@ public class CalibrationMathTests
     {
         var profile = Profile(kEta: 1.12);
         double rawEta = 42.12345;
-        Assert.Equal(Math.Round(1.12 * rawEta, 3), CalibrationMath.ApplyEfficiency(profile, rawEta));
+        Assert.Equal(1.12 * rawEta, CalibrationMath.ApplyEfficiency(profile, rawEta), 12);
+        Assert.Equal(47.18, CalibrationMath.RoundEfficiency(1.12 * rawEta), 10);
     }
 
     [Fact]
-    public void ApplyVacuum_IgnoresCoefficients()
+    public void ApplyVacuum_IgnoresCoefficients_AndDoesNotRound()
     {
-        // 真空度不乘任何系数：KShutH 在采集阶段已经作用过，再乘一次就重复修正。
-        Assert.Equal(Math.Round(88.888, 2), CalibrationMath.ApplyVacuum(88.888));
-        Assert.Equal(Math.Round(88.888, 2), CalibrationMath.ApplyVacuum(88.888));
+        // 真空度不乘任何系数：孔径系数在采集阶段已作用；取整只在最终落库时做。
+        Assert.Equal(88.888, CalibrationMath.ApplyVacuum(88.888), 12);
+        Assert.Equal(88.89, CalibrationMath.RoundVacuum(88.888), 10);
     }
 
     [Fact]
-    public void Apply_ComposesAllSixValuesConsistently()
+    public void Apply_ComposesAllSixValues_WithLegacyFinalRounding()
     {
         var profile = Profile(kOpenQ: 1.1, kOpenPow: 1.2, kOpenCur: 0.9, kP2: 1.05, kEta: 1.02);
         var sample = new CalibrationRawSample(
@@ -108,28 +113,34 @@ public class CalibrationMathTests
 
         var applied = CalibrationMath.Apply(profile, sample);
 
-        Assert.Equal(CalibrationMath.ApplyFlow(profile, sample.Flow_Ls, sample.Flow_M3Min, FlowUnit.LiterPerSecond), applied.Flow);
-        Assert.Equal(CalibrationMath.ApplyPower(profile, sample.Power), applied.Power);
-        Assert.Equal(CalibrationMath.ApplyCurrent(profile, sample.Current), applied.Current);
-        Assert.Equal(CalibrationMath.ApplyInletPower(profile, sample.RawP2), applied.InletPower);
-        Assert.Equal(CalibrationMath.ApplyEfficiency(profile, sample.RawEta), applied.Efficiency);
-        Assert.Equal(CalibrationMath.ApplyVacuum(sample.CorrectH), applied.Vacuum);
+        Assert.Equal(CalibrationMath.RoundFlow(
+            CalibrationMath.ApplyFlow(profile, sample.Flow_Ls, sample.Flow_M3Min, FlowUnit.LiterPerSecond)), applied.Flow);
+        Assert.Equal(CalibrationMath.RoundPower(
+            CalibrationMath.ApplyPower(profile, sample.Power)), applied.Power);
+        Assert.Equal(CalibrationMath.RoundCurrent(
+            CalibrationMath.ApplyCurrent(profile, sample.Current)), applied.Current);
+        Assert.Equal(CalibrationMath.RoundInletPower(
+            CalibrationMath.ApplyInletPower(profile, sample.RawP2)), applied.InletPower);
+        Assert.Equal(CalibrationMath.RoundEfficiency(
+            CalibrationMath.ApplyEfficiency(profile, sample.RawEta)), applied.Efficiency);
+        Assert.Equal(CalibrationMath.RoundVacuum(
+            CalibrationMath.ApplyVacuum(sample.CorrectH)), applied.Vacuum);
     }
 
     [Fact]
-    public void DefaultProfile_IsIdentity_ExceptForRounding()
+    public void DefaultProfile_IsIdentity_ExceptFinalColumnRounding()
     {
-        // 全是 1.0 的档位只应做取整，不应改变数量级：这也是"默认不修正"的语义。
+        // 全是 1.0 的档位只应在落库/显示时按列小数位取整，不改变数量级：这也是"默认不修正"的语义。
         var profile = Profile();
-        var sample = new CalibrationRawSample(10, 0.6, 100, 1, 50, 20, 30, FlowUnit.LiterPerSecond);
+        var sample = new CalibrationRawSample(10.1234, 0.607404, 100.4567, 1.2345, 50.4567, 20.5678, 30.5678, FlowUnit.LiterPerSecond);
 
         var applied = CalibrationMath.Apply(profile, sample);
 
-        Assert.Equal(Math.Round(sample.Flow_Ls, 3), applied.Flow, 10);
-        Assert.Equal(Math.Round(sample.Power, 3), applied.Power, 10);
-        Assert.Equal(Math.Round(sample.Current, 2), applied.Current, 10);
-        Assert.Equal(Math.Round(sample.RawP2, 3), applied.InletPower, 10);
-        Assert.Equal(Math.Round(sample.RawEta, 3), applied.Efficiency, 10);
-        Assert.Equal(Math.Round(sample.CorrectH, 2), applied.Vacuum, 10);
+        Assert.Equal(10.12, applied.Flow, 10);
+        Assert.Equal(100.5, applied.Power, 10);
+        Assert.Equal(1.23, applied.Current, 10);
+        Assert.Equal(50.46, applied.InletPower, 10);
+        Assert.Equal(20.57, applied.Efficiency, 10);
+        Assert.Equal(30.57, applied.Vacuum, 10);
     }
 }

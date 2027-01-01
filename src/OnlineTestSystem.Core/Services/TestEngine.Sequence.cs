@@ -89,6 +89,7 @@ public sealed partial class TestEngine
             env = EnvironmentPolicyEvaluator.WithAssessment(env, envAssessment);
             BeginTestRunData(recId, barcodeAtStart, startedAt, env);
             BeginDataQualityRun();
+            StartRpmSampling(ct);
 
             // 真正要动硬件之前先落 Journal：强杀进程后，重启界面才能说清「上次有一台测到一半」。
             // Journal 写失败只记日志，不阻断正式测试（正式结果仍有待补存文件兜底）。
@@ -302,8 +303,28 @@ public sealed partial class TestEngine
                             _lastSampleFailure ?? L("ErrCylinderInit", "Cylinder Init Error - Test Fail"), ct);
                         return null;
                     }
+                    // 重新上电同样必须等电源建立并做 <1V/电压偏差检查：
+                    // 否则下一步稳定等待的首个采样会读到程控电源软启动期间的 0A，被误判为产品掉电。
+                    if (!await VerifyPowerOnVoltageAsync(ct))
+                    {
+                        await AbortTestAsync(
+                            _lastSampleFailure ?? L("ErrPowerOnNoVoltage",
+                                "Power-on failed: no voltage detected - Test Aborted"), ct);
+                        return null;
+                    }
                 }
             }
+
+            // 转速：老程序记录最后一拍后台转速（标定档 KRpm=1 时与老程序原始转速一致）。
+            record.Rpm = ResolveFinalRpm(calib.KRpm);
+
+            // 多孔全曲线最大值：按老程序 ComputeMaxValues / GetMaxAirFlowByCurve 口径，
+            // 对本轮所有已测步骤（全开/效率1-3/全闭）的落库值排序后拟合或取实测最大。
+            var curveMax = LegacyCurveCalculator.Compute(context.CurvePoints, _model.UseMaxRecord);
+            record.MaxP2Cal = curveMax.MaxP2Cal;
+            record.MaxFlowCal = curveMax.MaxFlowCal;
+            record.CurvePointsJson = LegacyCurveCalculator.SerializePoints(
+                context.CurvePoints.OrderByDescending(x => x.HoleSize));
 
             var judgements = context.Judgements;
             double exportP = context.ExportP, exportEta = context.ExportEta;
@@ -658,6 +679,7 @@ public sealed partial class TestEngine
         }
         finally
         {
+            await StopRpmSamplingAsync();
             // 走到这里还没收口：测量中被打断或是异常路径。只对 Running 打 Aborted；
             // ResultPending 必须原样保留，里面的结果快照是恢复的唯一依据。
             if (journalRecId != null && !journalCompleted && !journalResultPending)

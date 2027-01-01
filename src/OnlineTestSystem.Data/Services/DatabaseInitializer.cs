@@ -568,8 +568,36 @@ public static class DatabaseInitializer
                && !await RowExistsAsync(conn, "calibration_profiles", "ProfileKey", "Amend3b", ct)),
         // 旧库升级后 BoxA/BoxB 的孔径系数表还是空串时，由迁移回填旧 holes.cfg 默认表；
         // 新库 EnsureCreated 由播种逻辑直接写入，不依赖本迁移。
-        ("SeedLegacyHoleFactors", (conn, ct) => Task.FromResult(true))
+        ("SeedLegacyHoleFactors", (conn, ct) => NoEmptyBoxHoleFactorsAsync(conn, ct)),
+        // 多孔全曲线最大值字段与老程序 UseMaxRecord 开关
+        ("AddLegacyCurveFields", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "testrecord", "MaxP2Cal", ct)
+            && await ColumnExistsAsync(conn, "testrecord", "MaxFlowCal", ct)
+            && await ColumnExistsAsync(conn, "testrecord", "CurvePointsJson", ct)
+            && await ColumnExistsAsync(conn, "vacuumset", "UseMaxRecord", ct)),
+        // 转速采集设置（老程序 [RPM] 开关 / SDD4040 串口）
+        ("AddRpmSettings", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "runtime_settings", "EnableRpmSensor", ct)
+            && await ColumnExistsAsync(conn, "runtime_settings", "ComRpm", ct))
     };
+
+    private static async Task<bool> NoEmptyBoxHoleFactorsAsync(
+        System.Data.Common.DbConnection connection, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT COUNT(*) FROM \"calibration_profiles\" WHERE \"ProfileKey\" IN ('BoxA','BoxB') " +
+            "AND (\"HoleFactorsJson\" IS NULL OR \"HoleFactorsJson\" = '');";
+        try
+        {
+            return Convert.ToInt64(await command.ExecuteScalarAsync(ct)) == 0;
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            // 表尚未建立（更早的迁移尚未执行）：按已满足处理，后续迁移会继续执行并建表。
+            return true;
+        }
+    }
 
     private static async Task<bool> IndexExistsAsync(
         System.Data.Common.DbConnection connection,

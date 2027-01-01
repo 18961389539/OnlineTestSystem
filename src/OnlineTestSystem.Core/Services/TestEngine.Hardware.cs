@@ -34,10 +34,16 @@ public sealed partial class TestEngine
     }
 
     /// <summary>
-    /// 初始化气缸与红绿灯（对应 VB6 initCylinder，frmMain.frm:2096-2106）。
+    /// 复位气缸与红绿灯到安全姿态：灯全灭、供电继电器全断、四路堵孔气缸全部缩回（所有孔通大气）。
     /// 通道号按 <see cref="IoChannelMapping"/> 取（默认 Y3 全开、Y4 效率1、Y9 效率2、Y10 效率3、Y6 绿灯、Y7 红灯）。
-    /// 四路气缸全部成功才返回 true；任一路失败说明气路状态不可信，测试不得开始。
-    /// 复位姿态 = Eta1（留效率1孔，其余三孔堵住），与旧版 initCylinder 的 (全开=伸, 效率=缩) 等价。
+    /// 四路气缸全部成功才返回 true；任一路失败说明气路状态不可信，测试不得开始 / 输出不安全。
+    /// <para>
+    /// 注意：安全姿态不能套用任何一个测试步骤的气缸组合。以前这里沿用旧版 initCylinder 的
+    /// Eta1 姿态（Y3 堵、Y4 通、Y9/Y10 堵），与「效率1」步骤的组合完全相同，
+    /// 导致 NG 停机等待确认或采样中止时，气缸在测试尚未收尾时就提前摆成了下一步（效率1）的姿态，
+    /// 现场看起来像测试没完成就执行了下一步动作。现在改为与启动零点校准一致的四缸全缩回：
+    /// 所有孔同时通气泄压，不指向任何测试步骤；真正的步骤气路由各步骤开始时自行下发。
+    /// </para>
     /// </summary>
     private async Task<bool> ResetCylindersAndLightsAsync(CancellationToken ct)
     {
@@ -48,10 +54,10 @@ public sealed partial class TestEngine
         // 任何上电前先确认两路供电继电器断开（上电时按供电类型再合对应一路，先断后合）。
         ok &= await TrySetChannelAsync(_ioMap.AcSupply, false, ct);
         ok &= await TrySetChannelAsync(_ioMap.DcSupply, false, ct);
-        ok &= await TrySetChannelAsync(_ioMap.OpenCylinder, true, ct);
+        ok &= await TrySetChannelAsync(_ioMap.OpenCylinder, false, ct);
         ok &= await TrySetChannelAsync(_ioMap.EtaCylinder, false, ct);
-        ok &= await TrySetChannelAsync(_ioMap.EtaCylinder2, true, ct);
-        ok &= await TrySetChannelAsync(_ioMap.EtaCylinder3, true, ct);
+        ok &= await TrySetChannelAsync(_ioMap.EtaCylinder2, false, ct);
+        ok &= await TrySetChannelAsync(_ioMap.EtaCylinder3, false, ct);
         return ok;
     }
 
