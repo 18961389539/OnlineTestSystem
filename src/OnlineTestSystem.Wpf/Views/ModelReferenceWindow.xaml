@@ -50,11 +50,12 @@
                        Foreground="{DynamicResource Brush.TextSecondary}" />
 
             <Grid Grid.Row="2" Margin="20,0,20,4">
+                <!-- 步骤/位置/样本数列加宽：德文「Test voll geöffnet」「Wirkungsgradtest」与表头「Stichprobe」在 110% 缩放下不再截断或贴在一起 -->
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="30" />
-                    <ColumnDefinition Width="120" />
-                    <ColumnDefinition Width="150" />
-                    <ColumnDefinition Width="60" />
+                    <ColumnDefinition Width="136" />
+                    <ColumnDefinition Width="160" />
+                    <ColumnDefinition Width="80" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
@@ -94,9 +95,9 @@
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="30" />
-                                    <ColumnDefinition Width="120" />
-                                    <ColumnDefinition Width="150" />
-                                    <ColumnDefinition Width="60" />
+                                    <ColumnDefinition Width="136" />
+                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="80" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
@@ -104,11 +105,13 @@
                                 <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                           HorizontalAlignment="Left" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" Text="{Binding StepLabel}" VerticalAlignment="Center"
-                                           FontSize="{DynamicResource FontSize.Caption}"
-                                           Foreground="{DynamicResource Brush.TextPrimary}" />
+                                           FontSize="{DynamicResource FontSize.Caption}" Margin="0,0,6,0"
+                                           Foreground="{DynamicResource Brush.TextPrimary}"
+                                           ToolTip="{Binding StepLabel}" />
                                 <TextBlock Grid.Column="2" Text="{Binding ItemLabel}" VerticalAlignment="Center"
-                                           FontSize="{DynamicResource FontSize.Caption}"
-                                           Foreground="{DynamicResource Brush.TextSecondary}" />
+                                           FontSize="{DynamicResource FontSize.Caption}" Margin="0,0,6,0"
+                                           Foreground="{DynamicResource Brush.TextSecondary}"
+                                           ToolTip="{Binding ItemLabel}" />
                                 <TextBlock Grid.Column="3" Text="{Binding Count}" VerticalAlignment="Center"
                                            FontSize="{DynamicResource FontSize.Caption}"
                                            FontFamily="{DynamicResource FontFamily.Numeric}"

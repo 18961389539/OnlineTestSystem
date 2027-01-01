@@ -665,26 +665,28 @@ public class SystemSettingsPageTests : IDisposable
             page.Arrange(new Rect(0, 0, 1360, 820));
             page.UpdateLayout();
             var root = Assert.IsType<Grid>(page.FindName("RootLayout"));
-            Assert.Equal(216, root.ColumnDefinitions[0].Width.Value);
+            // 第四轮：德语分类名/概览值更长，宽屏两侧列加宽到 252/276
+            Assert.Equal(252, root.ColumnDefinitions[0].Width.Value);
             Assert.Equal(12, root.ColumnDefinitions[1].Width.Value);
-            Assert.Equal(244, root.ColumnDefinitions[4].Width.Value);
+            Assert.Equal(276, root.ColumnDefinitions[4].Width.Value);
 
             // 1024 宽屏窗口扣除边距后约 996：两侧收紧，中间区仍保有可用宽度
+            // （德语长词下两侧列比旧版宽 40/36px，中间区仍 > 500px，1024x600 走查图排版正常）
             page.Measure(new Size(996, 560));
             page.Arrange(new Rect(0, 0, 996, 560));
             page.UpdateLayout();
-            Assert.Equal(176, root.ColumnDefinitions[0].Width.Value);
+            Assert.Equal(228, root.ColumnDefinitions[0].Width.Value);
             Assert.Equal(8, root.ColumnDefinitions[1].Width.Value);
-            Assert.Equal(200, root.ColumnDefinitions[4].Width.Value);
-            Assert.True(root.ColumnDefinitions[2].ActualWidth >= 560,
+            Assert.Equal(236, root.ColumnDefinitions[4].Width.Value);
+            Assert.True(root.ColumnDefinitions[2].ActualWidth >= 500,
                 $"center width was {root.ColumnDefinitions[2].ActualWidth:0.#}");
 
             // 中等宽度（如 1100）走中间档
             page.Measure(new Size(1100, 700));
             page.Arrange(new Rect(0, 0, 1100, 700));
             page.UpdateLayout();
-            Assert.Equal(196, root.ColumnDefinitions[0].Width.Value);
-            Assert.Equal(220, root.ColumnDefinitions[4].Width.Value);
+            Assert.Equal(248, root.ColumnDefinitions[0].Width.Value);
+            Assert.Equal(264, root.ColumnDefinitions[4].Width.Value);
 
             // 1024×600 下 6 个分类都能正常布局且不超出页面宽度
             page.Measure(new Size(996, 560));

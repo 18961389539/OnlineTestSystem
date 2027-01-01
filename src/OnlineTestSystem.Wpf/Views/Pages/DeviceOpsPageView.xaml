@@ -115,8 +115,13 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Ellipse Width="8" Height="8" Margin="0,0,7,0" VerticalAlignment="Center">
+                                    <!-- 状态点 + 设备名用 Auto/* 两列：横向 StackPanel 下 TextWrapping 不生效，德文长设备名会被直接裁掉 -->
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Grid.Column="0" Width="8" Height="8" Margin="0,0,7,0" VerticalAlignment="Center">
                                             <Ellipse.Style>
                                                 <Style TargetType="Ellipse">
                                                     <Setter Property="Fill" Value="{DynamicResource Brush.Fail}" />
@@ -137,11 +142,11 @@
                                                 </Style>
                                             </Ellipse.Style>
                                         </Ellipse>
-                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold"
                                                    FontSize="{DynamicResource FontSize.Caption}"
                                                    Foreground="{DynamicResource Brush.TextPrimary}"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
+                                                   TextWrapping="Wrap" />
+                                    </Grid>
                                     <Grid Margin="15,2,0,0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />

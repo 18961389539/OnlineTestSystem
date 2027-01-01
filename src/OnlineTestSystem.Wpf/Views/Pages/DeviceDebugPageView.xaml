@@ -881,27 +881,39 @@
                                                HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                             </Border>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                <TextBlock Text="{DynamicResource LblTemperature}" Style="{StaticResource FieldLabel}" Width="88" />
-                                <TextBox Text="{Binding Temperature}" Style="{StaticResource ReadOnlyNumericField}" Width="110"
+                            <!-- 温湿度/气压三行用同一 Grid：标签列 Auto 可容纳德文「Luftfeuchtigkeit」，数值框起点保持对齐 -->
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblTemperature}" Style="{StaticResource FieldLabel}"
+                                           MinWidth="88" Margin="0,3,8,0" />
+                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Temperature}" Style="{StaticResource ReadOnlyNumericField}"
+                                         Margin="0,0,0,6"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblTemperature}"
                                          controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadOnlyDetail}" />
-                                <TextBlock Text="°C" Margin="8,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                <TextBlock Text="{DynamicResource LblHumidity}" Style="{StaticResource FieldLabel}" Width="88" />
-                                <TextBox Text="{Binding Humidity}" Style="{StaticResource ReadOnlyNumericField}" Width="110"
+                                <TextBlock Grid.Row="0" Grid.Column="2" Text="°C" Margin="8,0,0,6" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource LblHumidity}" Style="{StaticResource FieldLabel}"
+                                           MinWidth="88" Margin="0,3,8,0" />
+                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Humidity}" Style="{StaticResource ReadOnlyNumericField}"
+                                         Margin="0,0,0,6"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblHumidity}"
                                          controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadOnlyDetail}" />
-                                <TextBlock Text="%RH" Margin="8,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                <TextBlock Text="{DynamicResource LblBaroPressure}" Style="{StaticResource FieldLabel}" Width="88" />
-                                <TextBox Text="{Binding AtmosphericPressure}" Style="{StaticResource ReadOnlyNumericField}" Width="110"
+                                <TextBlock Grid.Row="1" Grid.Column="2" Text="%RH" Margin="8,0,0,6" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource LblBaroPressure}" Style="{StaticResource FieldLabel}"
+                                           MinWidth="88" Margin="0,3,8,0" />
+                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding AtmosphericPressure}" Style="{StaticResource ReadOnlyNumericField}"
                                          controls:ToolTipAssistant.Title="{DynamicResource LblBaroPressure}"
                                          controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadOnlyDetail}" />
-                                <TextBlock Text="kPa" Margin="8,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
+                                <TextBlock Grid.Row="2" Grid.Column="2" Text="kPa" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </Grid>
                             <Button Content="{DynamicResource BtnReadTempHumi}" Height="36" Padding="12,0" HorizontalAlignment="Left"
                                     Style="{StaticResource DialogButton}" Command="{Binding ReadTempHumiCommand}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnReadTempHumi}"

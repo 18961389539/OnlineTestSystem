@@ -280,29 +280,30 @@
 
                                 <TextBlock Text="{DynamicResource QaAlertJumpTo}" Style="{StaticResource FieldLabel}"
                                            Margin="0,12,0,6" />
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Height="36" Padding="10,0" Margin="0,0,6,0"
+                                <!-- WrapPanel：德文按钮文案更长时自动换行，第三个按钮不再被右面板裁掉 -->
+                                <WrapPanel>
+                                    <Button Height="36" Padding="10,0" Margin="0,0,6,4"
                                             Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource QaTabCapability}"
                                             controls:ToolTipAssistant.Title="{DynamicResource QaTabCapability}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipQaJumpCapabilityDetail}"
                                             Command="{Binding OpenAlertCapabilityCommand}"
                                             IsEnabled="{Binding HasSelectedAlert, FallbackValue=False}" />
-                                    <Button Height="36" Padding="10,0"
+                                    <Button Height="36" Padding="10,0" Margin="0,0,6,4"
                                             Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource QaTabInsights}"
                                             controls:ToolTipAssistant.Title="{DynamicResource QaTabInsights}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipQaJumpInsightsDetail}"
                                             Command="{Binding OpenAlertInsightsCommand}"
                                             IsEnabled="{Binding HasSelectedAlert, FallbackValue=False}" />
-                                    <Button Height="36" Padding="10,0" Margin="6,0,0,0"
+                                    <Button Height="36" Padding="10,0" Margin="0,0,0,4"
                                             Style="{StaticResource DialogButton}"
                                             Content="{DynamicResource QaViewRecords}"
                                             controls:ToolTipAssistant.Title="{DynamicResource QaViewRecords}"
                                             controls:ToolTipAssistant.Detail="{DynamicResource TipQaDrillAlertDetail}"
                                             Command="{Binding DrillDownAlertHistoryCommand}"
                                             IsEnabled="{Binding HasSelectedAlert, FallbackValue=False}" />
-                                </StackPanel>
+                                </WrapPanel>
                             </StackPanel>
                         </Border>
                     </Grid>

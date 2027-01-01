@@ -554,8 +554,9 @@
                             <Path Data="{DynamicResource Icon.TestBench}" Width="20" Height="20" Stretch="Uniform"
                                   HorizontalAlignment="Center"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-                            <TextBlock Text="{DynamicResource NavTestBench}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="16" HorizontalAlignment="Center" Margin="0,5,0,0">
+                                <TextBlock Text="{DynamicResource NavTestBench}" FontSize="{DynamicResource FontSize.CaptionSmall}" />
+                            </Viewbox>
                         </StackPanel>
                     </Button>
 
@@ -571,8 +572,9 @@
                             <Path Data="{DynamicResource Icon.History}" Width="20" Height="20" Stretch="Uniform"
                                   HorizontalAlignment="Center"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-                            <TextBlock Text="{DynamicResource NavHistory}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="16" HorizontalAlignment="Center" Margin="0,5,0,0">
+                                <TextBlock Text="{DynamicResource NavHistory}" FontSize="{DynamicResource FontSize.CaptionSmall}" />
+                            </Viewbox>
                         </StackPanel>
                     </Button>
 
@@ -586,8 +588,9 @@
                             <Path Data="{DynamicResource Icon.Settings}" Width="20" Height="20" Stretch="Uniform"
                                   HorizontalAlignment="Center"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-                            <TextBlock Text="{DynamicResource NavModels}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="16" HorizontalAlignment="Center" Margin="0,5,0,0">
+                                <TextBlock Text="{DynamicResource NavModels}" FontSize="{DynamicResource FontSize.CaptionSmall}" />
+                            </Viewbox>
                         </StackPanel>
                     </Button>
 
@@ -601,8 +604,9 @@
                             <Path Data="{DynamicResource Icon.Calibration}" Width="20" Height="20" Stretch="Uniform"
                                   HorizontalAlignment="Center"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-                            <TextBlock Text="{DynamicResource NavCalibration}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="16" HorizontalAlignment="Center" Margin="0,5,0,0">
+                                <TextBlock Text="{DynamicResource NavCalibration}" FontSize="{DynamicResource FontSize.CaptionSmall}" />
+                            </Viewbox>
                         </StackPanel>
                     </Button>
 
@@ -616,8 +620,9 @@
                             <Path Data="{DynamicResource Icon.Debug}" Width="20" Height="20" Stretch="Uniform"
                                   HorizontalAlignment="Center"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-                            <TextBlock Text="{DynamicResource NavDeviceDebug}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="16" HorizontalAlignment="Center" Margin="0,5,0,0">
+                                <TextBlock Text="{DynamicResource NavDeviceDebug}" FontSize="{DynamicResource FontSize.CaptionSmall}" />
+                            </Viewbox>
                         </StackPanel>
                     </Button>
 
@@ -631,8 +636,9 @@
                             <Path Data="{DynamicResource Icon.System}" Width="20" Height="20" Stretch="Uniform"
                                   HorizontalAlignment="Center"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-                            <TextBlock Text="{DynamicResource NavSystemShort}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="16" HorizontalAlignment="Center" Margin="0,5,0,0">
+                                <TextBlock Text="{DynamicResource NavSystemShort}" FontSize="{DynamicResource FontSize.CaptionSmall}" />
+                            </Viewbox>
                         </StackPanel>
                     </Button>
 
@@ -646,8 +652,9 @@
                             <Path Data="{DynamicResource Icon.DeviceOps}" Width="20" Height="20" Stretch="Uniform"
                                   HorizontalAlignment="Center"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-                            <TextBlock Text="{DynamicResource NavDeviceOps}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="16" HorizontalAlignment="Center" Margin="0,5,0,0">
+                                <TextBlock Text="{DynamicResource NavDeviceOps}" FontSize="{DynamicResource FontSize.CaptionSmall}" />
+                            </Viewbox>
                         </StackPanel>
                     </Button>
 
@@ -661,8 +668,9 @@
                             <Path Data="{DynamicResource Icon.Report}" Width="20" Height="20" Stretch="Uniform"
                                   HorizontalAlignment="Center"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-                            <TextBlock Text="{DynamicResource NavDatabaseMaintenance}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="16" HorizontalAlignment="Center" Margin="0,5,0,0">
+                                <TextBlock Text="{DynamicResource NavDatabaseMaintenance}" FontSize="{DynamicResource FontSize.CaptionSmall}" />
+                            </Viewbox>
                         </StackPanel>
                     </Button>
 
@@ -678,8 +686,9 @@
                             <Path Data="{DynamicResource Icon.Quality}" Width="20" Height="20" Stretch="Uniform"
                                   HorizontalAlignment="Center"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-                            <TextBlock Text="{DynamicResource NavQuality}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Margin="0,5,0,0" HorizontalAlignment="Center" />
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="16" HorizontalAlignment="Center" Margin="0,5,0,0">
+                                <TextBlock Text="{DynamicResource NavQuality}" FontSize="{DynamicResource FontSize.CaptionSmall}" />
+                            </Viewbox>
                         </StackPanel>
                     </Button>
 
@@ -909,31 +918,34 @@
                                                                VerticalAlignment="Center"
                                                                FontSize="12" FontWeight="Bold"
                                                                Foreground="{DynamicResource Brush.TextMuted}" />
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0">
-                                                            <Ellipse.Style>
-                                                                <Style TargetType="Ellipse">
-                                                                    <Setter Property="Fill" Value="{DynamicResource Brush.TextMuted}" />
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding Readiness.Overall}" Value="Ready">
-                                                                            <Setter Property="Fill" Value="{DynamicResource Brush.Pass}" />
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding Readiness.Overall}" Value="Attention">
-                                                                            <Setter Property="Fill" Value="{DynamicResource Brush.Warning}" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Ellipse.Style>
-                                                        </Ellipse>
-                                                        <TextBlock Text="{DynamicResource ReadyTitle}"
-                                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                                   FontWeight="SemiBold" VerticalAlignment="Center"
-                                                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                    <!-- 标题与状态分两行：垂直 StackPanel 给子项有限宽度，德文「Teilweise unbekannt」等长状态可完整换行，不与右侧展开箭头抢宽度 -->
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0">
+                                                                <Ellipse.Style>
+                                                                    <Style TargetType="Ellipse">
+                                                                        <Setter Property="Fill" Value="{DynamicResource Brush.TextMuted}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Readiness.Overall}" Value="Ready">
+                                                                                <Setter Property="Fill" Value="{DynamicResource Brush.Pass}" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Readiness.Overall}" Value="Attention">
+                                                                                <Setter Property="Fill" Value="{DynamicResource Brush.Warning}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Ellipse.Style>
+                                                            </Ellipse>
+                                                            <TextBlock Text="{DynamicResource ReadyTitle}"
+                                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                       FontWeight="SemiBold" VerticalAlignment="Center"
+                                                                       Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                        </StackPanel>
                                                         <TextBlock Text="{Binding Readiness.OverallText}"
                                                                    FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                                   Margin="6,0,0,0" VerticalAlignment="Center"
+                                                                   Margin="15,2,0,0"
                                                                    Foreground="{DynamicResource Brush.TextSecondary}"
-                                                                   TextTrimming="CharacterEllipsis" />
+                                                                   TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Button>
@@ -1002,26 +1014,30 @@
                                             </TextBlock>
                                             <!-- 旧版主界面 AutoTest / ManualTest：手动模式开测时人工输入一次电参数，
                                                  不使用电参数仪也不自动上电；测试进行中禁止切换。 -->
-                                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
-                                                        VerticalAlignment="Center"
-                                                        controls:ToolTipAssistant.Title="{DynamicResource ChkManualTestMode}"
-                                                        controls:ToolTipAssistant.Detail="{DynamicResource TipManualTestMode}">
-                                                <ToggleButton x:Name="TglManualTestMode"
+                                            <Grid Margin="0,8,0,0" VerticalAlignment="Center"
+                                                  controls:ToolTipAssistant.Title="{DynamicResource ChkManualTestMode}"
+                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipManualTestMode}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <ToggleButton x:Name="TglManualTestMode" Grid.Column="0"
                                                               Style="{StaticResource ModernSwitchStyle}"
                                                               IsChecked="{Binding IsManualTestMode, Mode=TwoWay}"
                                                               IsEnabled="{Binding CanChangeTestMode}"
                                                               Margin="0,0,8,0" VerticalAlignment="Center" />
-                                                <StackPanel VerticalAlignment="Center">
+                                                <!-- 用 Grid 的 * 列约束说明文字宽度，满足 TextWrapping 换行条件（横向 StackPanel 下不换行、直接裁切） -->
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                     <TextBlock Text="{DynamicResource ChkManualTestMode}"
                                                                FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                               FontWeight="SemiBold"
+                                                               FontWeight="SemiBold" TextWrapping="Wrap"
                                                                Foreground="{DynamicResource Brush.TextPrimary}" />
                                                     <TextBlock Text="{DynamicResource TipManualTestModeShort}"
                                                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                                Foreground="{DynamicResource Brush.TextMuted}"
                                                                TextWrapping="Wrap" />
                                                 </StackPanel>
-                                            </StackPanel>
+                                            </Grid>
                                     </StackPanel>
                                     <WrapPanel Margin="0,7,0,0">
                                         <StackPanel Orientation="Horizontal" Margin="0,0,6,0"
@@ -1380,8 +1396,13 @@
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </Border.Style>
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Border Width="20" Height="20" CornerRadius="10" Margin="0,0,8,0"
+                                                        <!-- 标题列用 * 约束宽度：德文「Voll geschlossener Test」等长步骤名自动换行，不再被裁成省略号 -->
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10" Margin="0,0,8,0"
                                                                     VerticalAlignment="Center">
                                                                 <Border.Style>
                                                                     <Style TargetType="Border">
@@ -1420,11 +1441,11 @@
                                                                     </TextBlock.Style>
                                                                 </TextBlock>
                                                             </Border>
-                                                            <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSize.Caption}"
+                                                            <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="{DynamicResource FontSize.Caption}"
                                                                        FontWeight="SemiBold" VerticalAlignment="Center"
                                                                        TextWrapping="Wrap"
                                                                        Foreground="{DynamicResource Brush.TextPrimary}" />
-                                                        </StackPanel>
+                                                        </Grid>
                                                     </Border>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>

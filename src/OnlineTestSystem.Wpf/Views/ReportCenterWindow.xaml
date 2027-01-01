@@ -45,12 +45,12 @@
                             BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
                             CornerRadius="{StaticResource Radius.Md}" Padding="14,12" Margin="0,0,0,12">
                         <Grid>
-                            <!-- 标签列 152px：容纳「产品 / 标准件 SN」及英/德文长标签，不再被右侧输入框压住 -->
+                            <!-- 标签列 176px：容纳「产品 / 标准件 SN」及德文「Produkt-/Referenz-SN」（110% 缩放）不再被截成省略号 -->
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="152" />
+                                <ColumnDefinition Width="176" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="20" />
-                                <ColumnDefinition Width="152" />
+                                <ColumnDefinition Width="176" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>

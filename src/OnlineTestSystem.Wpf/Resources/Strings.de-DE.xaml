@@ -1688,7 +1688,7 @@
     <sys:String x:Key="QaColPercent">Anteil</sys:String>
     <sys:String x:Key="QaColCumulative">Kumuliert</sys:String>
     <sys:String x:Key="QaColModel">Modell</sys:String>
-    <sys:String x:Key="QaColSpec">Spezifikationsversion</sys:String>
+    <sys:String x:Key="QaColSpec">Spez.-Version</sys:String>
     <sys:String x:Key="QaSpecFrom">Ab {0:MM-dd HH:mm}</sys:String>
     <sys:String x:Key="QaColSamples">Stichproben</sys:String>
     <sys:String x:Key="QaColMean">Mittelwert</sys:String>
@@ -1814,7 +1814,7 @@
     <sys:String x:Key="QaAlertJumpTo">Mit diesem Modell fortfahren</sys:String>
     <sys:String x:Key="QaAck">Bestätigen</sys:String>
     <sys:String x:Key="QaResolve">Beheben</sys:String>
-    <sys:String x:Key="QaViewRecords">Datensätze anzeigen</sys:String>
+    <sys:String x:Key="QaViewRecords">Datensätze</sys:String>
     <sys:String x:Key="TipQaDrillBucketDetail">Historische Datensätze dieser OK-Rate-Gruppe öffnen.</sys:String>
     <sys:String x:Key="TipQaDrillNgReasonDetail">NG-Datensätze für diese Grenzwertabweichung öffnen.</sys:String>
     <sys:String x:Key="TipQaDrillCapabilityDetail">Datensätze dieser Prozessfähigkeit und Spezifikationsversion öffnen.</sys:String>
@@ -3041,9 +3041,9 @@
     <sys:String x:Key="SysVoltageSectionDesc">Logik der Altversion: Eine Prüfspannung gilt für alle Rezepte; bei der Startabweichung erscheint ein Bestätigungsdialog; die Probenahme wird wegen Spannungsabweichung nicht abgebrochen.</sys:String>
     <sys:String x:Key="LblGlobalTestVoltage">Prüfspannung</sys:String>
     <sys:String x:Key="TipGlobalTestVoltageDetail">Globale Prüfspannung in V (RATEVOLTAGE); wird für Sollwert und IEC-Spannungskorrektur verwendet und gilt für alle Rezepte.</sys:String>
-    <sys:String x:Key="LblVoltageDifferenceLimit">Spannungsdifferenz-Grenze</sys:String>
+    <sys:String x:Key="LblVoltageDifferenceLimit">Spannungsdifferenz</sys:String>
     <sys:String x:Key="TipVoltageDifferenceLimitDetail">Ab dieser Differenz (V) zwischen Mess- und Prüfspannung wird gefragt, ob der Test fortgesetzt wird (VolDiffer, Standard 5 V).</sys:String>
-    <sys:String x:Key="LblDcVoltageCompensation">DC-Spannungskompensation</sys:String>
+    <sys:String x:Key="LblDcVoltageCompensation">DC-Kompensation</sys:String>
     <sys:String x:Key="TipDcVoltageCompensationDetail">Statische Kompensation zur Prüfspannung für den DC-Sollwert (DCVCompensation); Sollwert = Prüfspannung + Kompensation.</sys:String>
     <sys:String x:Key="LblDcVoltageDecimalPlaces">DC-Nachkommastellen</sys:String>
     <sys:String x:Key="TipDcVoltageDecimalPlacesDetail">Nachkommastellen beim Schreiben des DC-Spannungssollwerts (0-6, DCVDecimalPlaces).</sys:String>

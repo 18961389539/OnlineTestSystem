@@ -100,11 +100,16 @@
                        TextWrapping="Wrap" FontSize="{DynamicResource FontSize.Caption}"
                        Foreground="{DynamicResource Brush.TextMuted}" />
 
+            <!-- 提示文案与按钮分列（* / Auto）：按按钮实际宽度让位，德文「Abbrechen / Importieren」更宽时不再压住文字 -->
             <Grid Grid.Row="5" Margin="0,14,0,0">
-                <TextBlock Text="{DynamicResource CfgBackupHint}" VerticalAlignment="Center"
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{DynamicResource CfgBackupHint}" VerticalAlignment="Center"
                            FontSize="{DynamicResource FontSize.CaptionSmall}"
-                           Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,0,180,0" />
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                           Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,0,12,0" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Content="{DynamicResource BtnCancel}" Height="38" MinWidth="96" Padding="16,0"
                             Margin="0,0,10,0" Style="{StaticResource DialogButton}"
                             Click="OnCancelClick" IsCancel="True" />

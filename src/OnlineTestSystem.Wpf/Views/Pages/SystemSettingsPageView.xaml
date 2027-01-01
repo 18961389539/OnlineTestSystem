@@ -70,7 +70,8 @@
             <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <!-- 德文等长分类名（Geräte & Schnittstellen）在窄导航列内自动换行，不截成省略号 -->
+            <Setter Property="TextWrapping" Value="Wrap" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />
@@ -134,11 +135,11 @@
     <!-- 页面身份由主窗口顶栏承担；内容区直接三分栏，保存/放弃固定在右列底部（窄屏时列宽由代码后置收紧） -->
     <Grid x:Name="RootLayout">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="NavColumn" Width="216" />
+                <ColumnDefinition x:Name="NavColumn" Width="252" />
                 <ColumnDefinition x:Name="NavGapColumn" Width="12" />
                 <ColumnDefinition x:Name="CenterColumn" Width="*" MinWidth="320" />
                 <ColumnDefinition x:Name="OverviewGapColumn" Width="12" />
-                <ColumnDefinition x:Name="OverviewColumn" Width="244" />
+                <ColumnDefinition x:Name="OverviewColumn" Width="276" />
             </Grid.ColumnDefinitions>
 
             <!-- ===== 左列：设置分类导航 ===== -->
@@ -171,7 +172,7 @@
                                 <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="{DynamicResource SysCatModeTitle}" Style="{StaticResource SysCategoryTitleText}" />
                                     <TextBlock Text="{DynamicResource SysCatModeSub}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Grid>
                         </ListBoxItem>
@@ -190,7 +191,7 @@
                                 <StackPanel Grid.Column="1" Margin="10,0,4,0" VerticalAlignment="Center">
                                     <TextBlock Text="{DynamicResource SysCatPortsTitle}" Style="{StaticResource SysCategoryTitleText}" />
                                     <TextBlock Text="{DynamicResource SysCatPortsSub}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
                                 <Ellipse Grid.Column="2" Width="8" Height="8" VerticalAlignment="Center"
                                          Fill="{DynamicResource Brush.Warning}"
@@ -211,7 +212,7 @@
                                 <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="{DynamicResource SysCatPowerTitle}" Style="{StaticResource SysCategoryTitleText}" />
                                     <TextBlock Text="{DynamicResource SysCatPowerSub}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Grid>
                         </ListBoxItem>
@@ -229,7 +230,7 @@
                                 <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="{DynamicResource SysCatAppearanceTitle}" Style="{StaticResource SysCategoryTitleText}" />
                                     <TextBlock Text="{DynamicResource SysCatAppearanceSub}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Grid>
                         </ListBoxItem>
@@ -247,7 +248,7 @@
                                 <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="{DynamicResource SysCatPrintingTitle}" Style="{StaticResource SysCategoryTitleText}" />
                                     <TextBlock Text="{DynamicResource SysCatPrintingSub}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Grid>
                         </ListBoxItem>
@@ -265,7 +266,7 @@
                                 <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="{DynamicResource SysCatMaintenanceTitle}" Style="{StaticResource SysCategoryTitleText}" />
                                     <TextBlock Text="{DynamicResource SysCatMaintenanceSub}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Grid>
                         </ListBoxItem>
@@ -882,7 +883,7 @@
                                                Visibility="{Binding HasIoChannelConflict, Converter={StaticResource BoolToVisibilityConverter}}"  AutomationProperties.LiveSetting="Polite" />
                                     <UniformGrid Columns="2">
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                            <TextBlock Text="{DynamicResource IoFuncDcSupply}" Width="86" VerticalAlignment="Center"
+                                            <TextBlock Text="{DynamicResource IoFuncDcSupply}" Width="160" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncDcSupply}" />
@@ -903,7 +904,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                            <TextBlock Text="{DynamicResource IoFuncAcSupply}" Width="86" VerticalAlignment="Center"
+                                            <TextBlock Text="{DynamicResource IoFuncAcSupply}" Width="160" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncAcSupply}" />
@@ -924,7 +925,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                            <TextBlock Text="{DynamicResource IoFuncOpenCylinder}" Width="86" VerticalAlignment="Center"
+                                            <TextBlock Text="{DynamicResource IoFuncOpenCylinder}" Width="160" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncOpenCylinder}" />
@@ -945,7 +946,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                            <TextBlock Text="{DynamicResource IoFuncEtaCylinder}" Width="86" VerticalAlignment="Center"
+                                            <TextBlock Text="{DynamicResource IoFuncEtaCylinder}" Width="160" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncEtaCylinder}" />
@@ -966,7 +967,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                            <TextBlock Text="{DynamicResource IoFuncEtaCylinder2}" Width="86" VerticalAlignment="Center"
+                                            <TextBlock Text="{DynamicResource IoFuncEtaCylinder2}" Width="160" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncEtaCylinder2}" />
@@ -987,7 +988,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                            <TextBlock Text="{DynamicResource IoFuncEtaCylinder3}" Width="86" VerticalAlignment="Center"
+                                            <TextBlock Text="{DynamicResource IoFuncEtaCylinder3}" Width="160" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncEtaCylinder3}" />
@@ -1008,7 +1009,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                            <TextBlock Text="{DynamicResource IoFuncYellowLight}" Width="86" VerticalAlignment="Center"
+                                            <TextBlock Text="{DynamicResource IoFuncYellowLight}" Width="160" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncYellowLight}" />
@@ -1029,7 +1030,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                            <TextBlock Text="{DynamicResource IoFuncGreenLight}" Width="86" VerticalAlignment="Center"
+                                            <TextBlock Text="{DynamicResource IoFuncGreenLight}" Width="160" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncGreenLight}" />
@@ -1050,7 +1051,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                            <TextBlock Text="{DynamicResource IoFuncRedLight}" Width="86" VerticalAlignment="Center"
+                                            <TextBlock Text="{DynamicResource IoFuncRedLight}" Width="160" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncRedLight}" />
@@ -1071,7 +1072,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                            <TextBlock Text="{DynamicResource IoFuncBuzzer}" Width="86" VerticalAlignment="Center"
+                                            <TextBlock Text="{DynamicResource IoFuncBuzzer}" Width="160" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncBuzzer}" />
@@ -1092,7 +1093,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                            <TextBlock Text="{DynamicResource IoFuncEmergencyStop}" Width="86" VerticalAlignment="Center"
+                                            <TextBlock Text="{DynamicResource IoFuncEmergencyStop}" Width="160" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncEmergencyStop}" />
@@ -1113,7 +1114,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                            <TextBlock Text="{DynamicResource IoFuncLeftStart}" Width="86" VerticalAlignment="Center"
+                                            <TextBlock Text="{DynamicResource IoFuncLeftStart}" Width="160" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncLeftStart}" />
@@ -1134,7 +1135,7 @@
                                             </ComboBox>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                            <TextBlock Text="{DynamicResource IoFuncRightStart}" Width="86" VerticalAlignment="Center"
+                                            <TextBlock Text="{DynamicResource IoFuncRightStart}" Width="160" VerticalAlignment="Center"
                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                        Foreground="{DynamicResource Brush.TextSecondary}"
                                                        TextTrimming="CharacterEllipsis" ToolTip="{DynamicResource IoFuncRightStart}" />
@@ -1310,10 +1311,10 @@
                                         <StackPanel Margin="0,8,0,0">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="112" />
+                                                    <ColumnDefinition Width="124" />
                                                     <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="24" />
-                                                    <ColumnDefinition Width="112" />
+                                                    <ColumnDefinition Width="18" />
+                                                    <ColumnDefinition Width="124" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <Grid.RowDefinitions>
@@ -1373,10 +1374,10 @@
                                         </Expander.Header>
                                         <Grid Margin="0,8,0,0">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="112" />
+                                                <ColumnDefinition Width="124" />
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="24" />
-                                                <ColumnDefinition Width="112" />
+                                                <ColumnDefinition Width="18" />
+                                                <ColumnDefinition Width="124" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <Grid.RowDefinitions>
@@ -1413,10 +1414,10 @@
                                                        Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,0,0,8" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="112" />
+                                                    <ColumnDefinition Width="124" />
                                                     <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="24" />
-                                                    <ColumnDefinition Width="112" />
+                                                    <ColumnDefinition Width="18" />
+                                                    <ColumnDefinition Width="124" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <Grid.RowDefinitions>
@@ -1609,19 +1610,14 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- 概览头 -->
-                    <Grid Grid.Row="0" Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="{DynamicResource SysOverviewTitle}" Style="{StaticResource CardTitle}" Margin="0" />
-                            <TextBlock Text="{DynamicResource SysOverviewSubtitle}" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                       Foreground="{DynamicResource Brush.TextMuted}" Margin="0,2,0,0" />
-                        </StackPanel>
-                        <Border Grid.Column="1" BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}"
-                                Padding="8,3" VerticalAlignment="Top">
+                    <!-- 概览头：标题/副标题/状态徽标竖排，德文「Verbindungsübersicht」在紧凑列宽下不再被徽标挤到折字 -->
+                    <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="{DynamicResource SysOverviewTitle}" Style="{StaticResource CardTitle}" Margin="0"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{DynamicResource SysOverviewSubtitle}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                        <Border BorderThickness="1" CornerRadius="{StaticResource Radius.Sm}"
+                                Padding="8,3" Margin="0,6,0,0" HorizontalAlignment="Left">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="Background" Value="{DynamicResource Brush.PassSurface}" />
@@ -1661,7 +1657,7 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </Border>
-                    </Grid>
+                    </StackPanel>
 
                     <!-- 可滚动摘要内容 -->
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -1770,14 +1766,12 @@
                                 <TextBlock Grid.Column="0" Text="{DynamicResource SysOverviewThemeLabel}" Style="{StaticResource OverviewRowLabel}" />
                                 <TextBlock Grid.Column="1" Text="{Binding CurrentThemeText}" Style="{StaticResource OverviewRowValue}" />
                             </Grid>
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{DynamicResource SysOverviewPrinterLabel}" Style="{StaticResource OverviewRowLabel}" Margin="0,0,8,0" />
-                                <TextBlock Grid.Column="1" Text="{Binding CurrentPrinterText}" Style="{StaticResource OverviewRowValue}" />
-                            </Grid>
+                            <!-- 标签打印机：长标签（Etikettendrucker）+ 长取值（Beim Drucken fragen）在窄概览列改为上下两行，避免两侧同时省略 -->
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock Text="{DynamicResource SysOverviewPrinterLabel}" Style="{StaticResource OverviewRowLabel}" />
+                                <TextBlock Text="{Binding CurrentPrinterText}" Style="{StaticResource OverviewRowValue}"
+                                           HorizontalAlignment="Left" TextWrapping="Wrap" TextTrimming="None" Margin="0,2,0,0" />
+                            </StackPanel>
 
                             <TextBlock Text="{DynamicResource SysSaveHint}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                        Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Margin="0,4,0,8" />
@@ -1795,16 +1789,22 @@
                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                        FontWeight="SemiBold" Foreground="{DynamicResource Brush.WarningText}" />
                         </Border>
-                        <Button Style="{StaticResource DialogPrimaryButton}" Height="44"
+                        <Button Style="{StaticResource DialogPrimaryButton}" MinHeight="44" Padding="8,6"
                                 HorizontalAlignment="Stretch" Click="OnSaveSystemSettingsClick"
                                 IsEnabled="{Binding CanSaveSettings}"
                                 controls:ToolTipAssistant.Title="{DynamicResource BtnSaveSystem}"
                                 controls:ToolTipAssistant.Detail="{DynamicResource TipSysSaveDetail}">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Data="{DynamicResource Icon.Check}" Width="14" Height="14" Stretch="Uniform"
+                            <!-- 图标 + * 列文案：德文「Systemeinstellungen speichern」在紧凑侧栏内换行而不是被裁掉 -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Path Grid.Column="0" Data="{DynamicResource Icon.Check}" Width="14" Height="14" Stretch="Uniform"
                                       Fill="White" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                <TextBlock Text="{DynamicResource BtnSaveSystem}" VerticalAlignment="Center" />
-                            </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{DynamicResource BtnSaveSystem}" VerticalAlignment="Center"
+                                           TextWrapping="Wrap" TextAlignment="Center" />
+                            </Grid>
                         </Button>
                         <Button Style="{StaticResource DialogButton}" Height="44" Margin="0,8,0,0"
                                 HorizontalAlignment="Stretch"

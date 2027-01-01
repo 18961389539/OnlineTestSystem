@@ -519,13 +519,18 @@
                             BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
                             CornerRadius="{StaticResource Radius.Md}"
                             Visibility="{Binding ShowActiveModelImpactHint, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <StackPanel Orientation="Horizontal">
-                            <Path Data="{DynamicResource Icon.Warning}" Width="15" Height="15" Stretch="Uniform"
+                        <!-- Auto/* 两列让提示文案在可用宽度内真正换行（横向 StackPanel 下 TextWrapping 不生效） -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Path Grid.Column="0" Data="{DynamicResource Icon.Warning}" Width="15" Height="15" Stretch="Uniform"
                                   Fill="{DynamicResource Brush.Warning}" Margin="0,1,10,0" VerticalAlignment="Top" />
-                            <TextBlock Text="{DynamicResource MsgActiveModelImpactHint}" TextWrapping="Wrap"
+                            <TextBlock Grid.Column="1" Text="{DynamicResource MsgActiveModelImpactHint}" TextWrapping="Wrap"
                                        FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource Brush.WarningText}" VerticalAlignment="Center" />
-                        </StackPanel>
+                        </Grid>
                     </Border>
 
                     <!-- 实时业务校验摘要：一次列出全部待修正项，点击定位到出错控件。
@@ -2079,10 +2084,12 @@
                                     <!-- 单位标签与单选并排：和下面「报警时长」用同一套行式排布，省掉一整行高度。 -->
                                     <Grid Margin="0,0,0,4">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="130" />
+                                            <!-- 标签列 Auto+MinWidth：德文「Durchflusseinheit」在 110% 缩放下不再被 130px 截断 -->
+                                            <ColumnDefinition Width="Auto" MinWidth="130" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{DynamicResource LblFlowUnit}" Style="{StaticResource FormRowLabel}"
+                                                   Margin="0,0,10,0"
                                                    controls:ToolTipAssistant.Title="{DynamicResource LblFlowUnit}"
                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipModelFlowUnitDetail}" />
                                         <StackPanel Grid.Column="1" Orientation="Horizontal"

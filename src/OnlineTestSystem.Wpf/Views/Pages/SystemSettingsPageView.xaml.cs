@@ -50,29 +50,31 @@ public partial class SystemSettingsPageView : UserControl, ISectionFocusHost
         double nav;
         double gap;
         double overview;
+        // 德语分类名（Geräte & Schnittstellen）与概览值（Beim Drucken fragen）比中文长约 40%，
+        // 宽屏/紧凑两档两侧固定列同步加宽，中间表单仍保有充足宽度（1366 下约 800px）。
         if (width >= MediumWidthThreshold)
         {
-            nav = 216;
+            nav = 252;
             gap = 12;
-            overview = 244;
+            overview = 276;
         }
         else if (width >= CompactWidthThreshold)
         {
-            nav = 196;
+            nav = 248;
             gap = 10;
-            overview = 220;
+            overview = 264;
         }
         else if (width >= 860)
         {
-            nav = 176;
+            nav = 228;
             gap = 8;
-            overview = 200;
+            overview = 236;
         }
         else
         {
-            nav = 160;
+            nav = 200;
             gap = 6;
-            overview = 176;
+            overview = 208;
         }
 
         if (Math.Abs(NavColumn.Width.Value - nav) > 0.1) NavColumn.Width = new GridLength(nav);

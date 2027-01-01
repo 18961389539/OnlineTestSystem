@@ -57,17 +57,18 @@
                         <DataGrid.Columns>
                             <!-- 列宽按真机 110% 字号与真实数据（如 1.245 m³/min、Cpk 103.86）收敛：
                                  均值/上下限/Cp·Cpk·Pp·Ppk 留足数字与单位宽度，11 列在 1360 宽卡片内一屏放下，不再必须横向滚动 -->
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColModel]}" Width="116"
+                            <!-- 文本列改 Auto + MinWidth：中文仍按最小宽度紧凑排布，英/德文长表头（Stichproben、Position）自动撑开不截断 -->
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColModel]}" Width="Auto" MinWidth="92"
                                                 Binding="{Binding ModelName}" ElementStyle="{StaticResource QaCell}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSpec]}" Width="130"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSpec]}" Width="Auto" MinWidth="130"
                                                 Binding="{Binding SpecText}" ElementStyle="{StaticResource QaCell}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColItem]}" Width="110"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColItem]}" Width="Auto" MinWidth="120"
                                                 Binding="{Binding ItemLabel}" ElementStyle="{StaticResource QaCell}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSamples]}" Width="62"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColSamples]}" Width="Auto" MinWidth="78"
                                                 Binding="{Binding CountText}" ElementStyle="{StaticResource QaCellNum}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColMean]}" Width="118"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColMean]}" Width="Auto" MinWidth="92"
                                                 Binding="{Binding MeanText}" ElementStyle="{StaticResource QaCellNum}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColLimits]}" Width="136"
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColLimits]}" Width="Auto" MinWidth="112"
                                                 Binding="{Binding LimitsText}" ElementStyle="{StaticResource QaCellNum}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCp]}" Width="72"
                                                 Binding="{Binding CpText}" ElementStyle="{StaticResource QaCellNum}">
@@ -101,10 +102,11 @@
                                     </Style>
                                 </DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColStatus]}" Width="Auto" MinWidth="130">
+                            <!-- 状态列限宽 160 + WrapPanel：德文「Unzureichend + Wenige Daten」两枚徽标上下排，把宽度让给最右的操作按钮 -->
+                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColStatus]}" Width="Auto" MinWidth="130" MaxWidth="160">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <WrapPanel VerticalAlignment="Center">
                                             <Border CornerRadius="{StaticResource Radius.Sm}" Padding="8,2" Margin="0,0,8,0">
                                                 <Border.Style>
                                                     <Style TargetType="Border">
@@ -153,11 +155,11 @@
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource Brush.WarningText}" />
                                             </Border>
-                                        </StackPanel>
+                                        </WrapPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaViewRecords]}" Width="96">
+                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaViewRecords]}" Width="Auto" MinWidth="96">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Button Height="36" Padding="10,0"
