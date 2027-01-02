@@ -266,7 +266,8 @@ public class StandardSupportTests
 
         const double rawPressureKpa = 10.0;
         var engine = new TestEngine(
-            hw.IO, new FixedPressureMeter(rawPressureKpa), hw.Electric,
+            hw.IO, new FixedPressureMeter(rawPressureKpa),
+            new FixedElectricMeter(new ElectricReading(230, 3.45, 690, 50)),
             hw.TempHumi, hw.PowerSupply, hw.AcPowerSource)
         {
             DataQualityOptions = new DataQualityOptions { Enabled = false }
@@ -293,6 +294,15 @@ public class StandardSupportTests
         public Task DisconnectAsync() => Task.CompletedTask;
         public Task<double?> ReadPressureAsync(CancellationToken ct = default) => Task.FromResult<double?>(pressureKpa);
         public Task<bool> SwitchUnitAsync(PressureUnit unit, CancellationToken ct = default) => Task.FromResult(true);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class FixedElectricMeter(ElectricReading reading) : IElectricMeter
+    {
+        public bool IsConnected => true;
+        public Task ConnectAsync(string portName, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DisconnectAsync() => Task.CompletedTask;
+        public Task<ElectricReading?> ReadAsync(CancellationToken ct = default) => Task.FromResult<ElectricReading?>(reading);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 

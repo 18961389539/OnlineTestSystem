@@ -7,7 +7,7 @@ namespace OnlineTestSystem.Tests;
 
 /// <summary>
 /// 多孔全曲线最大值计算（老程序 ComputeMaxValues/GetMaxAirFlowByCurve）
-/// 与电参数采样聚合（老程序 GetAverageTestHandP）。
+/// 与电参数采样聚合（老程序 GetAverageTestHandP；落库功率按标准 7.3.7.5 修正为 P1）。
 /// </summary>
 public class LegacyCurveAndAggregationTests
 {

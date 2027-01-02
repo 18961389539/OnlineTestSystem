@@ -10,9 +10,10 @@ using OnlineTestSystem.Hardware;
 namespace OnlineTestSystem.Tests;
 
 /// <summary>
-/// 必须与老程序（oldsrc/AirPerformanceTestSystem）对齐的四个口径：
+/// 与老程序（oldsrc/AirPerformanceTestSystem）对齐的标定/孔表口径，以及现行标准公式回归：
 /// 1) 孔径真空度系数（旧 HoleHK / holes.cfg）；2) 标量系数旧程序等价于全 1；
-/// 3) IEC 风量包含 Dm^0.17 × VrvVm^0.67；4) A 箱/美标走完整 ASTM 公式。
+/// 3) IEC 60312-1 / GB/T 38048.2 7.3.7.5：B 法风量无额外密度/电压因子，效率用修正后 P1；
+/// 4) A 箱/美标走 ASTM F558-21 公式（表 1 K1、AP=0.117354·Q·hs、Ps=Cp·P）。
 /// </summary>
 public class LegacyCalibrationAlignmentTests
 {
