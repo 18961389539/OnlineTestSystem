@@ -58,10 +58,13 @@ internal static class Program
 
     private static int Show(string[] args)
     {
+        string v3 = MachineCodeProvider.GetLocalMachineCodeV3();
         string v2 = MachineCodeProvider.GetLocalMachineCodeV2();
         string v1 = MachineCodeProvider.GetLocalMachineCode();
-        Console.WriteLine($"本机机器码: {v2}");
-        if (!MachineCodeProvider.MachineCodesEqual(v2, v1))
+        Console.WriteLine($"本机机器码(V3，推荐用于新授权): {v3}");
+        if (!MachineCodeProvider.MachineCodesEqual(v3, v2))
+            Console.WriteLine($"机器码(V2，用于核对既有授权): {v2}");
+        if (!MachineCodeProvider.MachineCodesEqual(v3, v1) && !MachineCodeProvider.MachineCodesEqual(v2, v1))
             Console.WriteLine($"旧版机器码(V1，仅用于核对旧授权): {v1}");
 
         // 显式传路径只认该文件；否则按 当前目录 → 默认数据目录（%ProgramData%\OnlineTestSystem）查找。
@@ -70,7 +73,15 @@ internal static class Program
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
             "OnlineTestSystem");
         string licensePath = MachineBindingVerifier.ResolveLicensePath(configured, Environment.CurrentDirectory, defaultDataRoot);
-        MachineLicenseValidationResult result = MachineBindingVerifier.VerifyFile(licensePath, machineCode: null);
+        IReadOnlyList<string> statePaths = MachineBindingVerifier.GetLicenseStatePaths(defaultDataRoot);
+        MachineLicenseValidationResult result = MachineBindingVerifier.VerifyFile(
+            licensePath,
+            machineCode: null,
+            today: null,
+            statePath: statePaths.Count > 0 ? statePaths[0] : null,
+            publicKeyPem: null,
+            additionalStatePaths: statePaths.Count > 1 ? statePaths.Skip(1).ToArray() : null,
+            useRegistryState: true);
         Console.WriteLine($"授权文件: {licensePath}");
         Console.WriteLine(result.IsValid
             ? $"校验通过: {result.Message} Holder={result.Payload?.Holder} Expires={result.Payload?.ExpiresAt?.ToString("yyyy-MM-dd") ?? "never"}"
@@ -197,10 +208,19 @@ internal static class Program
                 publicKey = File.ReadAllText(Path.GetFullPath(args[++i]), Encoding.UTF8);
         }
 
-        string json = File.ReadAllText(licensePath, Encoding.UTF8);
-        MachineLicenseValidationResult result = MachineLicenseCodec.VerifyAny(
-            json, MachineCodeProvider.GetLocalCandidateCodes(), publicKey);
-        Console.WriteLine($"本机机器码: {MachineCodeProvider.GetLocalMachineCodeV2()}");
+        string defaultDataRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "OnlineTestSystem");
+        IReadOnlyList<string> statePaths = MachineBindingVerifier.GetLicenseStatePaths(defaultDataRoot);
+        MachineLicenseValidationResult result = MachineBindingVerifier.VerifyFile(
+            licensePath,
+            machineCode: null,
+            today: null,
+            statePath: statePaths.Count > 0 ? statePaths[0] : null,
+            publicKeyPem: publicKey,
+            additionalStatePaths: statePaths.Count > 1 ? statePaths.Skip(1).ToArray() : null,
+            useRegistryState: true);
+        Console.WriteLine($"本机机器码(V3): {MachineCodeProvider.GetLocalMachineCodeV3()}");
         if (result.IsValid)
         {
             Console.WriteLine($"VALID: {result.Message} Holder={result.Payload?.Holder} " +

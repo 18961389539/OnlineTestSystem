@@ -1622,6 +1622,9 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<double>("OpenPowerLo")
                         .HasColumnType("REAL");
 
+                    b.Property<double>("OrificePlateThicknessMm")
+                        .HasColumnType("REAL");
+
                     b.Property<double>("P2Hi")
                         .HasColumnType("REAL");
 

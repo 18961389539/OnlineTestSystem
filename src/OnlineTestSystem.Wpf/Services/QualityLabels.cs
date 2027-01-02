@@ -16,6 +16,15 @@ public static class QualityLabels
         QualityStatisticsKeys.ItemP2 => Loc.T("QaItemP2", "Suction power"),
         QualityStatisticsKeys.ItemEfficiency => Loc.T("QaItemEfficiency", "Efficiency"),
         QualityStatisticsKeys.ItemVacuum => Loc.T("QaItemVacuum", "Full Closed Vacuum"),
+        QualityStatisticsKeys.ItemOpenVacuum => Loc.T("QaItemOpenVacuum", "Open vacuum"),
+        QualityStatisticsKeys.ItemOpenP2 => Loc.T("QaItemOpenP2", "Open suction power"),
+        QualityStatisticsKeys.ItemOpenEta => Loc.T("QaItemOpenEta", "Open efficiency"),
+        QualityStatisticsKeys.ItemAirWatts => Loc.T("QaItemAirWatts", "Air watts"),
+        QualityStatisticsKeys.ItemVacPower => Loc.T("QaItemVacPower", "Closed input power"),
+        QualityStatisticsKeys.ItemVacCurrent => Loc.T("QaItemVacCurrent", "Closed current"),
+        QualityStatisticsKeys.ItemVacQ => Loc.T("QaItemVacQ", "Closed air flow"),
+        QualityStatisticsKeys.ItemVacP2 => Loc.T("QaItemVacP2", "Closed suction power"),
+        QualityStatisticsKeys.ItemVacEta => Loc.T("QaItemVacEta", "Closed efficiency"),
         QualityStatisticsKeys.UnknownReason => Loc.T("QaItemUnknown", "Unidentified"),
         _ => Loc.T("QaItemOther", "Other item")
     };

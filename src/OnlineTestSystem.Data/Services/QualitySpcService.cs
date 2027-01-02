@@ -82,13 +82,10 @@ public class QualitySpcService
         foreach (var record in formal)
         {
             var snapshot = SpecSnapshot.TryParse(record.SpecSnapshotJson);
-            var items = new Dictionary<string, MeasuredItem>(StringComparer.Ordinal);
-            foreach (var item in _builder.BuildMeasuredItems(record))
-            {
-                if (item.MeasurementStatus != MeasurementStatus.Measured) continue;
-                if (!item.IsValidData || !double.IsFinite(item.Value)) continue;
-                items[item.Key] = item;
-            }
+            // 受监控项 = 该记录快照下有效实测且参与判定的全部项（含分步/派生项）；老快照兼容回退 6 项。
+            var items = new Dictionary<string, MeasuredItem>(
+                QualityItemSnapshot.BuildMonitoredItemMap(record, snapshot, _builder),
+                StringComparer.OrdinalIgnoreCase);
 
             string recordStandard = snapshot != null && !string.IsNullOrWhiteSpace(snapshot.Standard)
                 ? snapshot.StandardKey
@@ -144,9 +141,8 @@ public class QualitySpcService
         SpcOptions opt,
         List<SpcTrendWarning> warnings)
     {
-        var snapshot = rows.Select(x => x.Snapshot).FirstOrDefault(x => x != null);
-
-        var series = new Dictionary<string, List<Sample>>(StringComparer.Ordinal);
+        var series = new Dictionary<string, List<Sample>>(StringComparer.OrdinalIgnoreCase);
+        var sampleItems = new Dictionary<string, MeasuredItem>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
         {
             foreach (var (itemKey, item) in row.Items)
@@ -155,24 +151,26 @@ public class QualitySpcService
                 {
                     list = new List<Sample>(rows.Count);
                     series[itemKey] = list;
+                    sampleItems[itemKey] = item;
                 }
                 list.Add(new Sample(row.Record.AddTime, row.Record.RecId, item.Value));
             }
         }
 
         var items = new List<SpcItemAnalysis>();
-        foreach (string itemKey in QualityStatisticsKeys.ItemOrder)
+        foreach (string itemKey in OrderedItemKeys(series.Keys))
         {
             if (!series.TryGetValue(itemKey, out var samples) || samples.Count < 2) continue;
 
             double? lsl = null, usl = null;
-            if (snapshot != null && TryGetLimits(itemKey, snapshot, out double lo, out double hi) && hi > lo)
+            var sampleItem = sampleItems[itemKey];
+            if (sampleItem.HasLimits && sampleItem.Hi > sampleItem.Lo)
             {
-                lsl = lo;
-                usl = hi;
+                lsl = sampleItem.Lo;
+                usl = sampleItem.Hi;
             }
 
-            string unit = UnitFor(itemKey, snapshot);
+            string unit = sampleItem.Unit;
             items.Add(BuildItem(itemKey, unit, samples, lsl, usl, opt, key, versionLabel, warnings));
         }
 
@@ -206,8 +204,39 @@ public class QualitySpcService
         string versionLabel,
         List<SpcTrendWarning> warnings)
     {
-        var capability = BuildCapability(samples, lsl, usl);
-        var normality = BuildNormality(samples);
+        var values = new double[samples.Count];
+        for (int i = 0; i < samples.Count; i++) values[i] = samples[i].Value;
+
+        var normality = QualityCapabilityCalculator.AnalyzeNormality(values);
+        var computed = QualityCapabilityCalculator.Compute(
+            values, lsl, usl, opt.SigmaMethod, opt.SubgroupSize, normality);
+        var capability = new SpcCapabilitySummary(
+            Count: computed.Count,
+            Mean: computed.Mean,
+            SigmaWithin: computed.SigmaWithin,
+            SigmaOverall: computed.SigmaOverall,
+            Lsl: computed.Lsl,
+            Usl: computed.Usl,
+            Cp: computed.Cp,
+            Cpk: computed.Cpk,
+            Pp: computed.Pp,
+            Ppk: computed.Ppk,
+            HasSpecLimits: computed.HasAnyLimit,
+            HasEnoughSamples: computed.Count >= SpcThresholds.RecommendedSamples,
+            RecommendedSamples: SpcThresholds.RecommendedSamples)
+        {
+            Method = computed.Method,
+            CpLower = computed.CpLower,
+            CpUpper = computed.CpUpper,
+            CpkLower = computed.CpkLower,
+            CpkUpper = computed.CpkUpper,
+            PpLower = computed.PpLower,
+            PpUpper = computed.PpUpper,
+            PpkLower = computed.PpkLower,
+            PpkUpper = computed.PpkUpper,
+            NonNormalPp = computed.NonNormalPp,
+            NonNormalPpk = computed.NonNormalPpk
+        };
 
         var (individual, individualViolations) = BuildIndividualChart(samples, itemKey);
         var (movingRange, mrViolations) = BuildMovingRangeChart(samples, itemKey);
@@ -245,153 +274,6 @@ public class QualitySpcService
             Ewma: ewma,
             Cusum: cusum,
             Violations: violations);
-    }
-
-    // ── 能力与正态性 ─────────────────────────────────────────────────────────
-
-    private static SpcCapabilitySummary BuildCapability(IReadOnlyList<Sample> samples, double? lsl, double? usl)
-    {
-        int n = samples.Count;
-        double mean = samples.Average(x => x.Value);
-        double sumSq = 0;
-        foreach (var sample in samples) sumSq += (sample.Value - mean) * (sample.Value - mean);
-        double sigmaOverall = n > 1 ? Math.Sqrt(sumSq / (n - 1)) : 0;
-
-        double mrSum = 0;
-        for (int i = 1; i < n; i++) mrSum += Math.Abs(samples[i].Value - samples[i - 1].Value);
-        double mrBar = n > 1 ? mrSum / (n - 1) : 0;
-        double sigmaWithin = mrBar > 0 ? mrBar / SpcThresholds.MovingRangeD2 : 0;
-
-        bool hasSpec = lsl.HasValue && usl.HasValue && usl.Value > lsl.Value;
-        double? cp = null, cpk = null, pp = null, ppk = null;
-        if (hasSpec)
-        {
-            double width = usl!.Value - lsl!.Value;
-            double margin = Math.Min(usl.Value - mean, mean - lsl.Value);
-            if (sigmaWithin > 1e-12)
-            {
-                cp = Math.Round(width / (6 * sigmaWithin), 3);
-                cpk = Math.Round(margin / (3 * sigmaWithin), 3);
-            }
-            if (sigmaOverall > 1e-12)
-            {
-                pp = Math.Round(width / (6 * sigmaOverall), 3);
-                ppk = Math.Round(margin / (3 * sigmaOverall), 3);
-            }
-        }
-
-        return new SpcCapabilitySummary(
-            Count: n,
-            Mean: mean,
-            SigmaWithin: sigmaWithin,
-            SigmaOverall: sigmaOverall,
-            Lsl: lsl,
-            Usl: usl,
-            Cp: cp,
-            Cpk: cpk,
-            Pp: pp,
-            Ppk: ppk,
-            HasSpecLimits: hasSpec,
-            HasEnoughSamples: n >= SpcThresholds.RecommendedSamples,
-            RecommendedSamples: SpcThresholds.RecommendedSamples);
-    }
-
-    private static SpcNormalitySummary BuildNormality(IReadOnlyList<Sample> samples)
-    {
-        int n = samples.Count;
-        var values = samples.Select(x => x.Value).OrderBy(x => x).ToList();
-        double mean = values.Average();
-        double s = n > 1 ? Math.Sqrt(values.Sum(v => (v - mean) * (v - mean)) / (n - 1)) : 0;
-
-        double skewness = 0, kurtosis = 0;
-        if (n >= 3 && s > 1e-12)
-        {
-            double m3 = 0, m4 = 0;
-            foreach (double v in values)
-            {
-                double z = (v - mean) / s;
-                m3 += z * z * z;
-                m4 += z * z * z * z;
-            }
-            skewness = n / ((n - 1.0) * (n - 2.0)) * m3;
-            if (n >= 4)
-            {
-                kurtosis = n * (n + 1.0) / ((n - 1.0) * (n - 2.0) * (n - 3.0)) * m4
-                           - 3.0 * (n - 1.0) * (n - 1.0) / ((n - 2.0) * (n - 3.0));
-            }
-        }
-
-        bool enough = n >= SpcThresholds.MinNormalitySamples;
-        if (n < 8 || s <= 1e-12)
-        {
-            return new SpcNormalitySummary(
-                n,
-                Math.Round(skewness, 3),
-                Math.Round(kurtosis, 3),
-                0,
-                1,
-                SpcNormalityVerdict.NotEvaluated,
-                enough,
-                SpcThresholds.MinNormalitySamples);
-        }
-
-        // Anderson-Darling（均值与标准差由样本估计 → A2* 修正 + Stephens 近似 p 值）
-        double ad = 0;
-        for (int i = 0; i < n; i++)
-        {
-            double zLow = (values[i] - mean) / s;
-            double zHigh = (values[n - 1 - i] - mean) / s;
-            double cdfLow = Math.Clamp(NormalCdf(zLow), 1e-300, 1 - 1e-16);
-            double cdfHigh = Math.Clamp(NormalCdf(zHigh), 1e-300, 1 - 1e-16);
-            ad += (2 * (i + 1) - 1.0) * (Math.Log(cdfLow) + Math.Log(1 - cdfHigh));
-        }
-        double a2 = -n - ad / n;
-        double a2Star = a2 * (1 + 0.75 / n + 2.25 / (n * n));
-        double p = AndersonDarlingPValue(a2Star);
-
-        var verdict = !enough
-            ? SpcNormalityVerdict.NotEvaluated
-            : p >= 0.05
-                ? SpcNormalityVerdict.Normal
-                : p >= 0.01
-                    ? SpcNormalityVerdict.Suspect
-                    : SpcNormalityVerdict.NonNormal;
-
-        return new SpcNormalitySummary(
-            n,
-            Math.Round(skewness, 3),
-            Math.Round(kurtosis, 3),
-            Math.Round(a2Star, 3),
-            Math.Round(p, 4),
-            verdict,
-            enough,
-            SpcThresholds.MinNormalitySamples);
-    }
-
-    private static double AndersonDarlingPValue(double a2Star)
-    {
-        double p;
-        if (a2Star < 0.2)
-            p = 1 - Math.Exp(-13.436 + 101.14 * a2Star - 223.73 * a2Star * a2Star);
-        else if (a2Star < 0.34)
-            p = 1 - Math.Exp(-8.318 + 42.796 * a2Star - 59.938 * a2Star * a2Star);
-        else if (a2Star < 0.6)
-            p = Math.Exp(0.9177 - 4.279 * a2Star - 1.38 * a2Star * a2Star);
-        else
-            p = Math.Exp(1.2937 - 5.709 * a2Star + 0.0186 * a2Star * a2Star);
-        return Math.Clamp(p, 0, 1);
-    }
-
-    /// <summary>标准正态分布函数（Abramowitz-Stegun 7.1.26，误差 &lt; 1e-7）。</summary>
-    private static double NormalCdf(double z)
-    {
-        double t = 1.0 / (1.0 + 0.2316419 * Math.Abs(z));
-        double density = 0.3989422804014327 * Math.Exp(-z * z / 2.0);
-        double tail = density * t * (0.319381530
-                                      + t * (-0.356563782
-                                              + t * (1.781477937
-                                                     + t * (-1.821255978 + t * 1.330274429))));
-        return z >= 0 ? 1 - tail : tail;
     }
 
     // ── I-MR ────────────────────────────────────────────────────────────────
@@ -931,8 +813,11 @@ public class QualitySpcService
         GroupKey key,
         string versionLabel)
     {
-        // 「当前仍在规格范围内」需要规格限支撑；没有规格限的旧记录不生成此类预警。
-        if (!lsl.HasValue || !usl.HasValue || usl.Value <= lsl.Value) return null;
+        // 「当前仍在规格范围内」需要至少一侧规格限支撑；双侧规格要求上限大于下限。
+        bool hasLower = lsl.HasValue;
+        bool hasUpper = usl.HasValue;
+        if (!hasLower && !hasUpper) return null;
+        if (hasLower && hasUpper && usl!.Value <= lsl!.Value) return null;
 
         int n = samples.Count;
         if (n < opt.MinBaselineSamples + MinRecentForTrend) return null;
@@ -975,7 +860,7 @@ public class QualitySpcService
         for (int i = baselineCount; i < n; i++)
         {
             double value = samples[i].Value;
-            if (value < lsl.Value || value > usl.Value)
+            if ((hasLower && value < lsl!.Value) || (hasUpper && value > usl!.Value))
             {
                 stillInSpec = false;
                 break;
@@ -1103,11 +988,12 @@ public class QualitySpcService
                 double? deltaPercentOfWidth = null;
                 if (dayMean.HasValue && nightMean.HasValue)
                 {
-                    var limits = rows
-                        .Select(x => x.Snapshot)
-                        .FirstOrDefault(x => x != null);
-                    if (limits != null && TryGetLimits(itemKey, limits, out double lo, out double hi) && hi > lo)
-                        deltaPercentOfWidth = Math.Round((nightMean.Value - dayMean.Value) / (hi - lo) * 100.0, 1);
+                    var sampleItem = rows
+                        .Select(row => row.Items.TryGetValue(itemKey, out var item) ? item : null)
+                        .FirstOrDefault(item => item != null);
+                    if (sampleItem is { HasLimits: true } && sampleItem.Hi > sampleItem.Lo)
+                        deltaPercentOfWidth = Math.Round(
+                            (nightMean.Value - dayMean.Value) / (sampleItem.Hi - sampleItem.Lo) * 100.0, 1);
                 }
 
                 deltas.Add(new SpcShiftDelta(itemKey, dayMean, nightMean, deltaPercentOfWidth));
@@ -1190,7 +1076,7 @@ public class QualitySpcService
         if (n < 4) return null;
         double clipped = Math.Clamp(r, -0.999999, 0.999999);
         double z = Math.Atanh(clipped) * Math.Sqrt(n - 3);
-        return Math.Clamp(2 * (1 - NormalCdf(Math.Abs(z))), 0, 1);
+        return Math.Clamp(2 * (1 - QualityCapabilityCalculator.NormalCdf(Math.Abs(z))), 0, 1);
     }
 
     // ── 分组 NG Pareto ───────────────────────────────────────────────────────
@@ -1241,32 +1127,17 @@ public class QualitySpcService
 
     // ── 公共辅助 ─────────────────────────────────────────────────────────────
 
-    private static bool TryGetLimits(string itemKey, SpecSnapshot snapshot, out double lsl, out double usl)
+    /// <summary>按规范项序排列测量项键，未知项排在最后按名称排序。</summary>
+    private static IEnumerable<string> OrderedItemKeys(IEnumerable<string> keys)
     {
-        (lsl, usl) = itemKey switch
-        {
-            QualityStatisticsKeys.ItemFlow => (snapshot.QLo, snapshot.QHi),
-            QualityStatisticsKeys.ItemPower => (snapshot.OpenPowerLo, snapshot.OpenPowerHi),
-            QualityStatisticsKeys.ItemCurrent => (snapshot.OpenCurrentLo, snapshot.OpenCurrentHi),
-            QualityStatisticsKeys.ItemP2 => (snapshot.P2Lo, snapshot.P2Hi),
-            QualityStatisticsKeys.ItemEfficiency => (snapshot.EtaLo, snapshot.EtaHi),
-            QualityStatisticsKeys.ItemVacuum => (snapshot.VacuumLo, snapshot.VacuumHi),
-            _ => (0, 0)
-        };
-        return true;
+        var order = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < QualityStatisticsKeys.ItemOrder.Length; i++)
+            order[QualityStatisticsKeys.ItemOrder[i]] = i;
+        return keys
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(key => order.TryGetValue(key, out int index) ? index : int.MaxValue)
+            .ThenBy(key => key, StringComparer.OrdinalIgnoreCase);
     }
-
-    private static string UnitFor(string itemKey, SpecSnapshot? snapshot) => itemKey switch
-    {
-        QualityStatisticsKeys.ItemFlow => snapshot?.FlowUnit ?? "L/s",
-        QualityStatisticsKeys.ItemPower or QualityStatisticsKeys.ItemP2 => "W",
-        QualityStatisticsKeys.ItemCurrent => "A",
-        QualityStatisticsKeys.ItemEfficiency => "%",
-        QualityStatisticsKeys.ItemVacuum => snapshot != null
-            ? TestStandardCatalog.VacuumUnitLabel(TestStandardCatalog.Parse(snapshot.Standard))
-            : "kPa",
-        _ => string.Empty
-    };
 
     private static SpcOptions Normalize(SpcOptions? options)
     {

@@ -36,7 +36,8 @@ public sealed class VacuumTestStep : ITestStep
         var res = AirParaCalculator.Compute(new IecComputeInput(
             0, samples.Value.LastVoltage, avgElec.Current, avgElec.Power, avgH,
             context.RatedVoltage, context.Environment.Temperature, context.Environment.Humidity,
-            context.Environment.AtmosphericPressure), model.Standard);
+            context.Environment.AtmosphericPressure,
+            OrificePlateThicknessMm: model.OrificePlateThicknessMm), model.Standard);
 
         // 落库/判定按列小数位取整（真空度/风量/P2/效率/电流 2 位，功率 1 位）。
         double hVal = CalibrationMath.RoundVacuum(CalibrationMath.ApplyVacuum(res.CorrectH, model.VacuumUnit));

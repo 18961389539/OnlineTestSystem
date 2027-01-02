@@ -1,0 +1,205 @@
+<UserControl x:Class="OnlineTestSystem.Wpf.Views.Controls.QualityCurveView"
+             Tag="QaTabPurposeCurve"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:OnlineTestSystem.Wpf"
+             xmlns:controls="clr-namespace:OnlineTestSystem.Wpf.Controls">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OnlineTestSystem.Wpf;component/Resources/QualityStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="0,12,0,0">
+            <TextBlock Text="{DynamicResource QaTabPurposeCurve}" Style="{StaticResource QualityTabPurpose}" />
+
+            <!-- 错误 / 计算中 / 空数据 -->
+            <Border Background="{DynamicResource Brush.DangerSurface}"
+                    BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Md}" Padding="12,8" Margin="0,0,0,10"
+                    Visibility="{Binding HasError, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource Brush.DangerText}"
+                           FontWeight="SemiBold" TextWrapping="Wrap" />
+            </Border>
+
+            <Border Background="{DynamicResource Brush.InfoSurface}"
+                    BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Md}" Padding="12,8" Margin="0,0,0,10"
+                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding BusyText}" Foreground="{DynamicResource Brush.InfoDeep}"
+                               FontWeight="SemiBold" />
+                    <ProgressBar IsIndeterminate="True" Height="3" Margin="0,8,0,0"
+                                 Background="{DynamicResource Brush.Divider}"
+                                 Foreground="{DynamicResource Brush.Info}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Padding="20"
+                    Visibility="{Binding HasData, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
+                <controls:EmptyStateView Icon="{DynamicResource Icon.Quality}"
+                                         Title="{DynamicResource QaCurveEmptyTitle}"
+                                         Description="{Binding EmptyHint}" />
+            </Border>
+
+            <StackPanel Visibility="{Binding HasData, Converter={StaticResource BoolToVisibilityConverter}}">
+                <!-- 分组与总览 -->
+                <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{DynamicResource QaCurveGroup}" Style="{StaticResource QaFilterLabel}" />
+                            <ComboBox ItemsSource="{Binding GroupOptions}" SelectedItem="{Binding SelectedGroup}"
+                                      DisplayMemberPath="Display" Width="460" Height="36"
+                                      VerticalContentAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding SummaryText}" Style="{StaticResource QualityHint}"
+                                   Margin="0,8,0,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding GroupSummaryText}" Style="{StaticResource QualityHint}"
+                                   Margin="0,4,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 各孔位曲线点统计 -->
+                <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource QaCurveHolesTitle}" Style="{StaticResource QualitySectionTitle}" />
+                        <TextBlock Text="{DynamicResource QaCurveHolesHint}" Style="{StaticResource QualityHint}"
+                                   TextWrapping="Wrap" Margin="0,4,0,8" />
+                        <DataGrid ItemsSource="{Binding Holes}" Style="{StaticResource QualityGrid}"
+                                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  CanUserSortColumns="True" SelectionMode="Single"
+                                  Visibility="{Binding HasHoles, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveHoleCol]}"
+                                                    Binding="{Binding HoleText}" Width="110" ElementStyle="{StaticResource QualityCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveStepCol]}"
+                                                    Binding="{Binding StepText}" Width="110" ElementStyle="{StaticResource QualityCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveCountCol]}"
+                                                    Binding="{Binding CountText}" Width="74" ElementStyle="{StaticResource QualityCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveFlowCol]}"
+                                                    Binding="{Binding FlowText}" Width="*" MinWidth="140" ElementStyle="{StaticResource QualityCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveP2Col]}"
+                                                    Binding="{Binding P2Text}" Width="*" MinWidth="160" ElementStyle="{StaticResource QualityCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveEtaCol]}"
+                                                    Binding="{Binding EtaText}" Width="*" MinWidth="140" ElementStyle="{StaticResource QualityCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveVacuumCol]}"
+                                                    Binding="{Binding VacuumText}" Width="*" MinWidth="150" ElementStyle="{StaticResource QualityCellNum}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 孔位分项过程能力 -->
+                <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12"
+                        Visibility="{Binding HasCapabilities, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource QaCurveCapsTitle}" Style="{StaticResource QualitySectionTitle}" />
+                        <TextBlock Text="{DynamicResource QaCurveCapsHint}" Style="{StaticResource QualityHint}"
+                                   TextWrapping="Wrap" Margin="0,4,0,8" />
+                        <DataGrid ItemsSource="{Binding Capabilities}" Style="{StaticResource QualityGrid}"
+                                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  CanUserSortColumns="True" SelectionMode="Single">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveHoleCol]}"
+                                                    Binding="{Binding HoleText}" Width="105" ElementStyle="{StaticResource QualityCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveStepCol]}"
+                                                    Binding="{Binding StepText}" Width="100" ElementStyle="{StaticResource QualityCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveMetricCol]}"
+                                                    Binding="{Binding MetricLabel}" Width="115" ElementStyle="{StaticResource QualityCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveCountCol]}"
+                                                    Binding="{Binding CountText}" Width="66" ElementStyle="{StaticResource QualityCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveMeanCol]}"
+                                                    Binding="{Binding MeanText}" Width="100" ElementStyle="{StaticResource QualityCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveLimitsCol]}"
+                                                    Binding="{Binding LimitsText}" Width="130" ElementStyle="{StaticResource QualityCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCp]}"
+                                                    Binding="{Binding CpText}" Width="68" ElementStyle="{StaticResource QualityCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCpk]}"
+                                                    Binding="{Binding CpkText}" Width="68">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource QualityCellNum}">
+                                            <Setter Property="ToolTip" Value="{Binding Tooltip}" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColPp]}"
+                                                    Binding="{Binding PpText}" Width="68" ElementStyle="{StaticResource QualityCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColPpk]}"
+                                                    Binding="{Binding PpkText}" Width="68">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource QualityCellNum}">
+                                            <Setter Property="ToolTip" Value="{Binding Tooltip}" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 曲线级特征统计 -->
+                <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12"
+                        Visibility="{Binding HasFeatures, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource QaCurveFeaturesTitle}" Style="{StaticResource QualitySectionTitle}" />
+                        <TextBlock Text="{DynamicResource QaCurveFeaturesHint}" Style="{StaticResource QualityHint}"
+                                   TextWrapping="Wrap" Margin="0,4,0,8" />
+                        <DataGrid ItemsSource="{Binding Features}" Style="{StaticResource QualityGrid}"
+                                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  CanUserSortColumns="True" SelectionMode="Single">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveFeatureCol]}"
+                                                    Binding="{Binding FeatureLabel}" Width="*" MinWidth="170" ElementStyle="{StaticResource QualityCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveCountCol]}"
+                                                    Binding="{Binding CountText}" Width="72" ElementStyle="{StaticResource QualityCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveMeanCol]}"
+                                                    Binding="{Binding MeanText}" Width="120" ElementStyle="{StaticResource QualityCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveStdCol]}"
+                                                    Binding="{Binding StdText}" Width="120" ElementStyle="{StaticResource QualityCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveRangeCol]}"
+                                                    Binding="{Binding RangeText}" Width="*" MinWidth="150" ElementStyle="{StaticResource QualityCellNum}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveP5P95Col]}"
+                                                    Binding="{Binding PercentileText}" Width="*" MinWidth="150" ElementStyle="{StaticResource QualityCellNum}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 异常曲线清单 -->
+                <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12"
+                        Visibility="{Binding HasAnomalies, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource QaCurveAnomaliesTitle}" Style="{StaticResource QualitySectionTitle}" />
+                        <TextBlock Text="{DynamicResource QaCurveAnomaliesHint}" Style="{StaticResource QualityHint}"
+                                   TextWrapping="Wrap" Margin="0,4,0,8" />
+                        <DataGrid ItemsSource="{Binding Anomalies}" Style="{StaticResource QualityGrid}"
+                                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  CanUserSortColumns="True" SelectionMode="Single">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveTimeCol]}"
+                                                    Binding="{Binding TimeText}" Width="105" ElementStyle="{StaticResource QualityCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveSnCol]}"
+                                                    Binding="{Binding Sn}" Width="150" ElementStyle="{StaticResource QualityCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveRecIdCol]}"
+                                                    Binding="{Binding RecId}" Width="110" ElementStyle="{StaticResource QualityCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveKindCol]}"
+                                                    Binding="{Binding KindText}" Width="130" ElementStyle="{StaticResource QualityCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaCurveDetailCol]}"
+                                                    Binding="{Binding DetailText}" Width="*" MinWidth="280">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource QualityCell}">
+                                            <Setter Property="ToolTip" Value="{Binding TechnicalMessage}" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

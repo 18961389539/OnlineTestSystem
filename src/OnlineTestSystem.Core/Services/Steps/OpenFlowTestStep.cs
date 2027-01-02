@@ -37,7 +37,8 @@ public sealed class OpenFlowTestStep : ITestStep
             holeSizeMm,
             samples.Value.LastVoltage, avgElec.Current, avgElec.Power, avgH,
             context.RatedVoltage, context.Environment.Temperature, context.Environment.Humidity,
-            context.Environment.AtmosphericPressure), model.Standard);
+            context.Environment.AtmosphericPressure,
+            OrificePlateThicknessMm: model.OrificePlateThicknessMm), model.Standard);
 
         // 标准 7.3.7.5：η = P2 / P1（P1 为修正后输入功率 CorrectPow）。
         double rawEta = AirParaCalculator.RecomputeEta(res.TestP2, res.CorrectPow);
@@ -54,6 +55,13 @@ public sealed class OpenFlowTestStep : ITestStep
         double openP2 = CalibrationMath.RoundInletPower(CalibrationMath.ApplyInletPower(calibration, res.TestP2));
         double openEta = CalibrationMath.RoundEfficiency(CalibrationMath.ApplyEfficiency(calibration, rawEta));
 
+        // 美标 ASTM F558-21 9.3 空气功率 AP = 0.117354 × CFM × inH₂O：
+        // 全开档同样是一个孔板工况点，计入最大空气功率，不能只统计效率档。
+        double openAirWatts = FlowUnitConverter.AirWatts(
+            FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, FlowUnit.Cfm),
+            FlowUnitConverter.VacuumFromKpa(res.CorrectH, PressureUnit.InH2O));
+        context.ExportAirWatts = Math.Max(context.ExportAirWatts, openAirWatts);
+
         // 多孔全曲线点：记录的是已按老程序列精度取整的落库值，与 APRecdetail 口径一致。
         context.CurvePoints.Add(new LegacyCurvePoint(holeSizeMm, qVal, openP2, openEta));
 
@@ -64,7 +72,8 @@ public sealed class OpenFlowTestStep : ITestStep
         var rawSampleRes = AirParaCalculator.Compute(new IecComputeInput(
             holeSizeMm, samples.Value.LastVoltage, avgElec.Current, avgElec.Power, rawAvgH,
             context.RatedVoltage, context.Environment.Temperature, context.Environment.Humidity,
-            context.Environment.AtmosphericPressure), model.Standard);
+            context.Environment.AtmosphericPressure,
+            OrificePlateThicknessMm: model.OrificePlateThicknessMm), model.Standard);
         context.LastRawSample = new CalibrationRawSample(
             Flow_Ls: rawSampleRes.TestQ_Ls,
             Flow_M3Min: rawSampleRes.TestQ_M3Min,
@@ -82,7 +91,8 @@ public sealed class OpenFlowTestStep : ITestStep
             AstmBtInHg: rawSampleRes.AstmBtInHg,
             RecordedAt: DateTime.Now,
             ModelName: model.ModelName,
-            SerialNumber: record.Sn);
+            SerialNumber: record.Sn,
+            OrificePlateThicknessMm: model.OrificePlateThicknessMm);
 
         // 先记录逐项实测值：仅测量模式下不产生判定（JudgeIf 返回 NotTested），
         // 测量区仍需要展示这些数字，不能因为没判定就显示空行。

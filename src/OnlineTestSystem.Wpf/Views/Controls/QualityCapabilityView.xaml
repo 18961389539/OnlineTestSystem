@@ -79,7 +79,12 @@
                                 </DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColCpk]}" Width="72"
-                                                Binding="{Binding CpkText}" ElementStyle="{StaticResource QaCellNum}">
+                                                Binding="{Binding CpkText}">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource QaCellNum}">
+                                        <Setter Property="ToolTip" Value="{Binding CpkTooltip}" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
                                 <DataGridTextColumn.HeaderStyle>
                                     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                         <Setter Property="ToolTip" Value="{DynamicResource QaTipCpk}" />
@@ -95,7 +100,12 @@
                                 </DataGridTextColumn.HeaderStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:LocalizedStrings.Instance}, Path=[QaColPpk]}" Width="72"
-                                                Binding="{Binding PpkText}" ElementStyle="{StaticResource QaCellNum}">
+                                                Binding="{Binding PpkText}">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource QaCellNum}">
+                                        <Setter Property="ToolTip" Value="{Binding PpkTooltip}" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
                                 <DataGridTextColumn.HeaderStyle>
                                     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                         <Setter Property="ToolTip" Value="{DynamicResource QaTipPpk}" />
@@ -154,6 +164,15 @@
                                                 <TextBlock Text="{DynamicResource QaSampleWarnShort}"
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource Brush.WarningText}" />
+                                            </Border>
+                                            <Border VerticalAlignment="Center" CornerRadius="{StaticResource Radius.Sm}"
+                                                    Background="{DynamicResource Brush.InfoSurface}"
+                                                    BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                                                    Padding="6,1" Margin="6,0,0,0" ToolTip="{Binding NonNormalTipText}"
+                                                    Visibility="{Binding HasNonNormalNote, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                <TextBlock Text="{DynamicResource QaCapNonNormalBadge}"
+                                                           FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Brush.InfoDeep}" />
                                             </Border>
                                         </WrapPanel>
                                     </DataTemplate>

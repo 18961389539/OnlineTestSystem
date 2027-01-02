@@ -268,6 +268,9 @@ public partial class MainViewModel : ObservableObject
     /// <summary>请求引擎启动一次测试（产品开测前不带电，由操作员显式启动）。</summary>
     public void RequestStart()
     {
+        // 授权多点校验：开测前先做一次真实授权校验，失败则提示并退出（引擎 RequestStart 还会再校验一次）。
+        if (!App.EnsureLicenseValidForAction()) return;
+
         // 磁盘不足时禁止开测：结果既写不进库、也可能写不进待补存队列，
         // 继续生产只会产出无法追溯的数据。必须明确报警，而不是静默降级。
         if (_diskGuard != null)
@@ -565,7 +568,8 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<WorkflowStepItem> WorkflowSteps { get; } = new();
     public ObservableCollection<WaveformSample> WaveformSamples { get; } = new();
-    private const int MaxWaveformPoints = 50;
+    // 自适应稳定采样最快约 150ms 一拍，120 点可覆盖约 18 秒的连续窗口（老 50 点只有 7.5 秒）。
+    private const int MaxWaveformPoints = 120;
 
     // ── 耗时明细：总耗时 + 智能化摘要（自适应节省 / 稳定超时 / 最耗时瓶颈）──
     [ObservableProperty] private string _durationCaption = string.Empty;
@@ -907,6 +911,13 @@ public partial class MainViewModel : ObservableObject
         ModelNameText = ActiveModel.ModelName;
         FlowUnitText = FlowUnitConverter.Label(ActiveModel.FlowUnit);
         VacuumUnitText = ActiveModel.VacuumUnitLabel;
+        // 风量/真空度曲线数值带配方单位：切换配方后旧曲线与新单位不再对应，直接清空等待下一次测试。
+        if (WaveformSamples.Count > 0)
+        {
+            WaveformSamples.Clear();
+            _lastAppliedLiveFlow = null;
+            _lastAppliedLiveVacuum = null;
+        }
 
         // 配方一换，就绪灯里的"当前机种/条码/自动打印"三项都要跟着变
         RefreshReadiness();

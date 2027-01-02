@@ -258,5 +258,6 @@ public sealed partial class QualityStatsViewModel
         if (value == 3) _ = EnsureInsightsAsync();
         if (value == 4) _ = EnsureAdvancedAsync();
         if (value == 5) _ = EnsureSpcAsync();
+        if (value == 6) _ = EnsureCurveAsync();
     }
 }

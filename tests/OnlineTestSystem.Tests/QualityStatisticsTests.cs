@@ -353,7 +353,8 @@ public class QualityStatisticsTests : IDisposable
         Assert.Equal(3, health.NgRecords);
         Assert.Equal(1, health.LocatedNgRecords);
         Assert.Equal(2, health.UnlocatedNgRecords);
-        Assert.Equal(4, health.CapabilitySeries);
+        // 2 条有效快照记录 × 7 个受监控项（Open: Q/OpenPower/OpenCurrent/OpenVacuum；Vac: Vacuum/VacPower/VacCurrent）
+        Assert.Equal(7, health.CapabilitySeries);
         Assert.Equal(0, health.SufficientCapabilitySeries);
         Assert.Equal(75.0, health.TraceabilityPercent);
         Assert.Equal(50.0, health.SnapshotPercent);

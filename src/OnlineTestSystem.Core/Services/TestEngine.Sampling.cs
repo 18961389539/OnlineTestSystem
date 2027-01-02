@@ -63,6 +63,28 @@ public sealed partial class TestEngine
         => ExceptionDispatchInfo.Capture(error).Throw();
 
     /// <summary>
+    /// 把一拍空气参数计算结果换算成主页实时曲线使用的风量/真空度（当前配方单位，与最终判定/记录同口径）：
+    /// 全开步骤风量乘 KOpenQ（与全开测量一致），效率档风量按公式直接换算；真空度取密度/电压修正后的 CorrectH。
+    /// 全闭无孔板时风量恒为 0。
+    /// </summary>
+    private (double Flow, double Vacuum) BuildLiveFlowVacuum(
+        IecComputeResult result, double holeSizeMm)
+    {
+        double flow = 0;
+        if (holeSizeMm > 0.1)
+        {
+            double rawFlow = string.Equals(_currentStepId, TestSteps.Open, StringComparison.OrdinalIgnoreCase)
+                ? CalibrationMath.ApplyFlow(_activeCalibration, result.TestQ_Ls, result.TestQ_M3Min, _model.FlowUnit)
+                : FlowUnitConverter.FromLitersPerSecond(result.TestQ_Ls, _model.FlowUnit);
+            flow = CalibrationMath.RoundFlow(rawFlow);
+        }
+
+        double vacuum = CalibrationMath.RoundVacuum(
+            CalibrationMath.ApplyVacuum(result.CorrectH, _model.VacuumUnit));
+        return (flow, vacuum);
+    }
+
+    /// <summary>
     /// 待机温湿度刷新周期：环境量本身变化很慢，按配置的 2~5s 慢周期读串口；
     /// 但必须小于环境质量监视器的「时间戳过期」阈值（留 20% 余量），否则观测间隔会被误判成数据过期。
     /// </summary>
@@ -380,7 +402,10 @@ public sealed partial class TestEngine
                     TotalSteps = _totalSteps,
                     StepProgress = (i + 1.0) / waitSec,
                     StepRemainingSeconds = waitSec - i - 1,
-                    LiveElectric = elecNow
+                    LiveElectric = elecNow,
+                    // 固定稳定等待按旧口径不读压力表，实时风量/真空度留空（曲线留缺口，不沿用上一步旧值）
+                    LiveFlow = null,
+                    LiveVacuum = null
                 });
             }
             finally
@@ -512,17 +537,21 @@ public sealed partial class TestEngine
                 double flowLs = 0;
                 double efficiencyPct = 0;
                 double inletPowerW = 0;
+                // 即使全闭（hole = 0）也计算一次，供主页真空度曲线使用修正后的 CorrectH；
+                // 风量/吸入功率/效率仍只在有孔板时进入稳定判定（与原来一致）。
+                var res = AirParaCalculator.Compute(new IecComputeInput(
+                    hole, elecNow.Voltage, elecNow.Current, elecNow.Power, pressureKpa,
+                    _model.EffectiveTestVoltage,
+                    _activeEnvironment.Temperature, _activeEnvironment.Humidity,
+                    _activeEnvironment.AtmosphericPressure,
+                    OrificePlateThicknessMm: _model.OrificePlateThicknessMm), _model.Standard);
                 if (hole > 0.1)
                 {
-                    var res = AirParaCalculator.Compute(new IecComputeInput(
-                        hole, elecNow.Voltage, elecNow.Current, elecNow.Power, pressureKpa,
-                        _model.EffectiveTestVoltage,
-                        _activeEnvironment.Temperature, _activeEnvironment.Humidity,
-                        _activeEnvironment.AtmosphericPressure), _model.Standard);
                     flowLs = res.TestQ_Ls;
                     inletPowerW = res.TestP2;
                     efficiencyPct = res.TestEta;
                 }
+                var (liveFlow, liveVacuum) = BuildLiveFlowVacuum(res, hole);
 
                 var stabilitySample = new StabilitySample(
                     elecNow.Voltage, elecNow.Current, elecNow.Power, pressureKpa, flowLs, efficiencyPct);
@@ -574,7 +603,9 @@ public sealed partial class TestEngine
                     TotalSteps = _totalSteps,
                     StepProgress = progress,
                     StepRemainingSeconds = (int)Math.Ceiling(remainingMs / 1000.0),
-                    LiveElectric = elecNow
+                    LiveElectric = elecNow,
+                    LiveFlow = liveFlow,
+                    LiveVacuum = liveVacuum
                 });
 
                 bool tailStable = pendingTail.Count >= tailSize
@@ -810,17 +841,24 @@ public sealed partial class TestEngine
                 double formalEta = 0;
                 double formalInletPower = 0;
                 double formalHole = TestSteps.HoleSize(_model, step);
+                // 全闭步骤也计算一次，供实时真空度曲线取修正后的 CorrectH。
+                var formalRes = AirParaCalculator.Compute(new IecComputeInput(
+                    formalHole, elecNow.Voltage, elecNow.Current, elecNow.Power, pressure,
+                    _model.EffectiveTestVoltage,
+                    _activeEnvironment.Temperature, _activeEnvironment.Humidity,
+                    _activeEnvironment.AtmosphericPressure,
+                    OrificePlateThicknessMm: _model.OrificePlateThicknessMm), _model.Standard);
                 if (formalHole > 0.1)
                 {
-                    var formalRes = AirParaCalculator.Compute(new IecComputeInput(
-                        formalHole, elecNow.Voltage, elecNow.Current, elecNow.Power, pressure,
-                        _model.EffectiveTestVoltage,
-                        _activeEnvironment.Temperature, _activeEnvironment.Humidity,
-                        _activeEnvironment.AtmosphericPressure), _model.Standard);
                     formalFlow = formalRes.TestQ_Ls;
                     formalInletPower = formalRes.TestP2;
                     formalEta = formalRes.TestEta;
                 }
+                var (liveFlow, liveVacuum) = BuildLiveFlowVacuum(formalRes, formalHole);
+                // 正式采样只有 5 拍 200ms，原来仅落原始数据不推界面；这里同步发布轻量实时帧，
+                // 让主页实时曲线在固定稳定等待结束后的正式采样段也能画出风量/真空度。
+                PublishLive(elecNow, DateTimeOffset.Now, true, CurrentSnapshot.ElapsedSeconds,
+                    liveFlow, liveVacuum, notify: IsLiveDisplayActive);
 
                 var recorded = RecordTestSample(
                     "Formal", i + 1, elapsedMs,

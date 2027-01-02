@@ -9,7 +9,8 @@ namespace OnlineTestSystem.Data.Services;
 /// </summary>
 public sealed class SpcWindowState
 {
-    public const int CurrentSchemaVersion = 1;
+    /// <summary>投影结构版本：测量项集合由固定 6 项改为动态字典后必须递增，旧缓存自动重建。</summary>
+    public const int CurrentSchemaVersion = 2;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
     public string ScopeKey { get; set; } = string.Empty;

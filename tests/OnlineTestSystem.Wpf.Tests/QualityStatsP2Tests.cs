@@ -43,11 +43,12 @@ public class QualityStatsP2Tests(WpfDispatcherFixture ui)
             Assert.Equal("QaTabPurposeInsights", ReadPurposeKey(new QualityInsightsView()));
             Assert.Equal("QaTabPurposeAdvanced", ReadPurposeKey(new QualityAdvancedView()));
             Assert.Equal("QaTabPurposeSpc", ReadPurposeKey(new QualitySpcView()));
+            Assert.Equal("QaTabPurposeCurve", ReadPurposeKey(new QualityCurveView()));
 
             foreach (string key in new[]
                      {
                          "QaTabPurposeOverview", "QaTabPurposeAlerts", "QaTabPurposeCapability",
-                         "QaTabPurposeInsights", "QaTabPurposeAdvanced", "QaTabPurposeSpc"
+                         "QaTabPurposeInsights", "QaTabPurposeAdvanced", "QaTabPurposeSpc", "QaTabPurposeCurve"
                      })
             {
                 Assert.False(string.IsNullOrWhiteSpace(Loc.T(key, string.Empty)), $"缺少文案键 {key}");

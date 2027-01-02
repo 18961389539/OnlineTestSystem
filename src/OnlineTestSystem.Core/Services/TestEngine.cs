@@ -166,6 +166,8 @@ public sealed partial class TestEngine : IAsyncDisposable
     private ElectricReading _latestLiveElectric;
     private DateTimeOffset? _latestLiveUpdatedAt;
     private bool? _latestLiveAvailable;
+    private double? _latestLiveFlow;
+    private double? _latestLiveVacuum;
     private readonly object _handlerGate = new();
     private readonly object _publishGate = new();
     private Action<TestSnapshot>? _snapshotUpdatedHandlers;
@@ -400,6 +402,14 @@ public sealed partial class TestEngine : IAsyncDisposable
     public void RequestStart()
     {
         if (Volatile.Read(ref _startRequested) == 1) return;
+
+        // 授权多点校验之一：真正开测前再次执行完整校验（读文件 + 验签 + 机器码 + 时钟状态）。
+        if (!LicenseGuard.Check(out MachineLicenseValidationResult licenseResult))
+        {
+            LogMessage?.Invoke($"[Start] {StartBlockCodes.LicenseInvalid}: {licenseResult.ReasonCode} {licenseResult.Message}");
+            PublishRejection(StartCheckResult.Deny(StartBlockCodes.LicenseInvalid, licenseResult.Message));
+            return;
+        }
 
         // 所有入口（含后台 IO 启动按钮）都在此刷新启动上下文；宿主钩子失败不阻断启动判定。
         var prepare = PrepareStartRequest;
@@ -673,12 +683,16 @@ public sealed partial class TestEngine : IAsyncDisposable
         bool liveExplicitlyChanged =
             !snapshot.LiveElectric.Equals(CurrentSnapshot.LiveElectric)
             || snapshot.LiveElectricUpdatedAt != CurrentSnapshot.LiveElectricUpdatedAt
-            || snapshot.IsLiveElectricAvailable != CurrentSnapshot.IsLiveElectricAvailable;
+            || snapshot.IsLiveElectricAvailable != CurrentSnapshot.IsLiveElectricAvailable
+            || snapshot.LiveFlow != CurrentSnapshot.LiveFlow
+            || snapshot.LiveVacuum != CurrentSnapshot.LiveVacuum;
         if (liveExplicitlyChanged)
         {
             _latestLiveElectric = snapshot.LiveElectric;
             _latestLiveUpdatedAt = snapshot.LiveElectricUpdatedAt;
             _latestLiveAvailable = snapshot.IsLiveElectricAvailable;
+            _latestLiveFlow = snapshot.LiveFlow;
+            _latestLiveVacuum = snapshot.LiveVacuum;
             Interlocked.Increment(ref _liveRevision);
         }
 
@@ -692,6 +706,8 @@ public sealed partial class TestEngine : IAsyncDisposable
             LiveElectric = _latestLiveElectric,
             LiveElectricUpdatedAt = _latestLiveUpdatedAt,
             IsLiveElectricAvailable = _latestLiveAvailable,
+            LiveFlow = _latestLiveFlow,
+            LiveVacuum = _latestLiveVacuum,
             LiveRevision = Volatile.Read(ref _liveRevision),
             IsEmergencyStopActive = IsEmergencyStopActive,
             ElapsedMilliseconds = elapsedMs,
@@ -728,12 +744,25 @@ public sealed partial class TestEngine : IAsyncDisposable
         bool? isAvailable,
         int elapsedSeconds,
         bool notify = true)
+        => PublishLive(electric, updatedAt, isAvailable, elapsedSeconds, null, null, notify);
+
+    private void PublishLive(
+        ElectricReading electric,
+        DateTimeOffset? updatedAt,
+        bool? isAvailable,
+        int elapsedSeconds,
+        double? flow,
+        double? vacuum,
+        bool notify = true)
     {
         _latestLiveElectric = electric;
         _latestLiveUpdatedAt = updatedAt;
         _latestLiveAvailable = isAvailable;
+        _latestLiveFlow = flow;
+        _latestLiveVacuum = vacuum;
         var live = new LiveSnapshot(
-            electric, updatedAt, elapsedSeconds, isAvailable, Interlocked.Increment(ref _liveRevision));
+            electric, updatedAt, elapsedSeconds, isAvailable, Interlocked.Increment(ref _liveRevision),
+            flow, vacuum);
         if (!notify) return;
         var handlers = Volatile.Read(ref _liveUpdatedCache);
         for (int i = 0; i < handlers.Length; i++)

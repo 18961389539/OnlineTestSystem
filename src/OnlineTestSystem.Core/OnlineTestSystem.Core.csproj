@@ -4,4 +4,12 @@
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- 核心公式原生实现（x64 Windows DLL，源码与构建脚本见 native\OnlineTestSystem.Native）；
+         随引用项目一起复制到输出目录，并会被单文件发布打包进 exe（IncludeNativeLibrariesForSelfExtract）。 -->
+    <None Include="..\..\native\OnlineTestSystem.Native\OnlineTestSystem.Native.dll" Link="OnlineTestSystem.Native.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>

@@ -105,6 +105,14 @@ public sealed partial class TestEngine
                 reasonCode = ProductReleasePolicy.ReasonCodeFor(outcome, decision);
             }
 
+            // 授权多点校验之一：产品放行前再次校验授权；无效则强制禁止放行（不点绿灯/不写 PLC/MES）。
+            if (!LicenseGuard.Check(out MachineLicenseValidationResult licenseResult))
+            {
+                decision = ReleaseDecision.Forbidden;
+                reasonCode = ReleaseReasonCodes.LicenseInvalid;
+                LogMessage?.Invoke($"[Release] License invalid [{licenseResult.ReasonCode}]: {licenseResult.Message}; release forbidden.");
+            }
+
             effectiveOutcome = outcome;
             bool allow = decision == ReleaseDecision.Allowed;
 

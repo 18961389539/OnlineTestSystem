@@ -331,6 +331,92 @@ public class AdaptiveStabilityTests
     }
 
     [Fact]
+    public async Task Engine_AdaptiveStability_PublishesLiveFlowAndVacuumInSnapshots()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = BuildModel(10);
+        model.AdaptiveStabilityEnabled = true;
+        model.AdaptiveMinWaitMs = 100;
+        model.AdaptiveMaxWaitMs = 5000;
+        model.AdaptiveWindowSize = 3;
+        model.AdaptiveStableWindows = 2;
+        model.AdaptiveSamplingIntervalMs = 20;
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        var electric = new SequenceElectricMeter(() => new ElectricReading(220, 3.45, 690, 50));
+        var pressure = new SequencePressureMeter(() => 10.0);
+        var engine = new TestEngine(hw.IO, pressure, electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
+        engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b());
+
+        var flows = new List<double>();
+        var vacuums = new List<double>();
+        var gate = new object();
+        engine.SnapshotUpdated += snapshot =>
+        {
+            if (snapshot.LiveFlow is not { } flow || snapshot.LiveVacuum is not { } vacuum) return;
+            lock (gate)
+            {
+                flows.Add(flow);
+                vacuums.Add(vacuum);
+            }
+        };
+
+        var record = await engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+
+        Assert.NotNull(record);
+        Assert.NotEmpty(flows);
+        Assert.All(flows, flow => Assert.True(flow > 0));
+        Assert.All(vacuums, vacuum => Assert.True(vacuum > 0));
+    }
+
+    [Fact]
+    public async Task Engine_FixedWait_PublishesLiveFlowAndVacuumDuringFormalSampling()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = BuildModel(1);
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        var electric = new SequenceElectricMeter(() => new ElectricReading(220, 3.45, 690, 50));
+        var pressure = new SequencePressureMeter(() => 10.0);
+        var engine = new TestEngine(hw.IO, pressure, electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource)
+        {
+            DataQualityOptions = new DataQualityOptions { Enabled = false }
+        };
+        engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b());
+
+        var liveFrames = new List<LiveSnapshot>();
+        var gate = new object();
+        engine.LiveUpdated += frame =>
+        {
+            lock (gate) liveFrames.Add(frame);
+        };
+
+        var record = await engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+
+        Assert.NotNull(record);
+        // 固定稳定等待仍只读电表（不增加真空表读取次数）；5 拍正式采样各发布一帧带风量/真空度的实时帧。
+        Assert.Equal(5, pressure.ReadCount);
+        Assert.Equal(5, liveFrames.Count);
+        Assert.All(liveFrames, frame =>
+        {
+            Assert.NotNull(frame.Flow);
+            Assert.NotNull(frame.Vacuum);
+            Assert.True(frame.Flow > 0);
+            Assert.True(frame.Vacuum > 0);
+        });
+    }
+
+    [Fact]
     public async Task Engine_AdaptiveStability_StopsOnlyAfterLastFiveSamplesAreAlsoStable()
     {
         await using var hw = new HardwareManager();

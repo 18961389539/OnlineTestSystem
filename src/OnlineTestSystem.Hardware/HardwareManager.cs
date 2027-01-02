@@ -549,7 +549,26 @@ public sealed class HardwareManager : IAsyncDisposable
     public async Task<DeviceReconnectResult> ReconnectAsync(DeviceKind device, CancellationToken ct = default)
     {
         if (UseMock)
-            return new DeviceReconnectResult(device, true, "mock");
+        {
+            try
+            {
+                string port = GetPort(device);
+                switch (device)
+                {
+                    case DeviceKind.Io: await _mockIo.ConnectAsync(port, ct); break;
+                    case DeviceKind.Pressure: await _mockPressure.ConnectAsync(port, ct); break;
+                    case DeviceKind.Electric: await _mockElectric.ConnectAsync(port, ct); break;
+                    case DeviceKind.TempHumi: await _mockTempHumi.ConnectAsync(port, ct); break;
+                    case DeviceKind.PowerSupply: await _mockPowerSupply.ConnectAsync(port, ct); break;
+                    case DeviceKind.AcPowerSource: await _mockAcPowerSource.ConnectAsync(port, ct); break;
+                }
+                return new DeviceReconnectResult(device, IsConnected(device), "mock");
+            }
+            catch (Exception ex)
+            {
+                return new DeviceReconnectResult(device, false, ex.Message);
+            }
+        }
 
         if (_lastSettings == null)
             return new DeviceReconnectResult(device, false, "settings not applied");

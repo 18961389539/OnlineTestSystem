@@ -285,6 +285,13 @@ public class StandardSupportTests
         double expectedVac = Math.Round(
             rawPressureKpa * Math.Pow(dM, -0.67) * Math.Pow(180.0 / 230.0, 1.33), 2);
         Assert.Equal(expectedVac, record!.TestOpenVac, 6);
+        // 快照分别冻结：Vrv = 配方额定电压 180V，试验电压（电源设定）= 全局 230V；报告额定电压展示 Vrv。
+        var spec = SpecSnapshot.TryParse(record.SpecSnapshotJson)!;
+        Assert.Equal(180, spec.RatedVoltage, 6);
+        Assert.Equal(230, spec.TestVoltage, 6);
+        Assert.Equal(SpecSnapshot.CurrentFormulaVersion, spec.FormulaVersion);
+        var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
+        Assert.Equal(180, report.TestVoltage);
     }
 
     private sealed class FixedPressureMeter(double pressureKpa) : IPressureMeter
@@ -547,16 +554,18 @@ public class StandardSupportTests
 
         var spec = SpecSnapshot.TryParse(record!.SpecSnapshotJson)!;
         Assert.True(spec.IsBatteryProduct);
-        Assert.Null(spec.RatedVoltageMin);
-        Assert.Null(spec.RatedVoltageMax);
+        // 配方额定电压范围随快照冻结；Vrv 取范围中值 24V，与全局试验电压 24V 一致。
+        Assert.Equal(21.6, spec.RatedVoltageMin);
+        Assert.Equal(26.4, spec.RatedVoltageMax);
+        Assert.Equal(24, spec.RatedVoltage, 6);
         Assert.Equal(24, spec.TestVoltage);
         Assert.Equal("PSU", spec.Supply!.Device);
         Assert.True(spec.Supply.BatterySubstitute);
 
         var report = new TestReportDataBuilder().Build(record, ReportTexts.Default);
         Assert.True(report.IsBatteryProduct);
-        Assert.Null(report.RatedVoltageMin);
-        Assert.Null(report.RatedVoltageMax);
+        Assert.Equal(21.6, report.RatedVoltageMin);
+        Assert.Equal(26.4, report.RatedVoltageMax);
         Assert.Equal(24, report.TestVoltage);
         Assert.Contains("PSU battery substitute", report.SupplySummary);
     }

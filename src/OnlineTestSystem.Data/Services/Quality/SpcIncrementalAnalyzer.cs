@@ -137,7 +137,13 @@ public sealed class SpcIncrementalAnalyzer
             {
                 var versionRecords = versionGroup.ToList();
                 var sample = versionRecords[0];
-                foreach (var itemKey in QualityStatisticsKeys.ItemOrder)
+                var itemKeys = versionRecords
+                    .Where(x => x.Items != null)
+                    .SelectMany(x => x.Items!.Keys)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(ItemSortIndex)
+                    .ThenBy(key => key, StringComparer.OrdinalIgnoreCase);
+                foreach (var itemKey in itemKeys)
                 {
                     var series = BuildSeries(versionRecords, itemKey);
                     if (series.Count < settings.MinSamples) continue;
@@ -451,6 +457,14 @@ public sealed class SpcIncrementalAnalyzer
         return (bestLength, bestEnd);
     }
 
+    private static int ItemSortIndex(string key)
+    {
+        int index = Array.FindIndex(
+            QualityStatisticsKeys.ItemOrder,
+            k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
+        return index >= 0 ? index : int.MaxValue;
+    }
+
     internal static List<(DateTime Time, double Value)> BuildSeries(
         IReadOnlyList<SpcRecordProjection> records,
         string itemKey)
@@ -464,16 +478,19 @@ public sealed class SpcIncrementalAnalyzer
         return series;
     }
 
-    internal static string UnitFor(string itemKey, SpcRecordProjection sample)
-        => itemKey switch
-        {
-            QualityStatisticsKeys.ItemFlow => sample.FlowUnit,
-            QualityStatisticsKeys.ItemPower or QualityStatisticsKeys.ItemP2 => "W",
-            QualityStatisticsKeys.ItemCurrent => "A",
-            QualityStatisticsKeys.ItemEfficiency => "%",
-            QualityStatisticsKeys.ItemVacuum => sample.VacuumUnit,
-            _ => string.Empty
-        };
+    internal static string UnitFor(string itemKey, SpcRecordProjection sample) => itemKey switch
+    {
+        QualityStatisticsKeys.ItemFlow or QualityStatisticsKeys.ItemVacQ => sample.FlowUnit,
+        QualityStatisticsKeys.ItemVacuum or QualityStatisticsKeys.ItemOpenVacuum => sample.VacuumUnit,
+        QualityStatisticsKeys.ItemPower or QualityStatisticsKeys.ItemP2
+            or QualityStatisticsKeys.ItemOpenP2 or QualityStatisticsKeys.ItemVacPower
+            or QualityStatisticsKeys.ItemVacP2 => "W",
+        QualityStatisticsKeys.ItemCurrent or QualityStatisticsKeys.ItemVacCurrent => "A",
+        QualityStatisticsKeys.ItemEfficiency or QualityStatisticsKeys.ItemOpenEta
+            or QualityStatisticsKeys.ItemVacEta => "%",
+        QualityStatisticsKeys.ItemAirWatts => "AW",
+        _ => string.Empty
+    };
 
     public static AlertRuleSettings Normalize(AlertRuleSettings? settings)
     {

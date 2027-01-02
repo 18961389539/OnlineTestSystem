@@ -89,12 +89,19 @@ public sealed class ConfigPackageService
         };
     }
 
+    private static void ThrowIfLicenseInvalid()
+    {
+        if (!LicenseGuard.Check(out MachineLicenseValidationResult result))
+            throw new InvalidOperationException($"License invalid [{result.ReasonCode}]: {result.Message}");
+    }
+
     public async Task<string> ExportAsync(
         string path,
         string appVersion,
         string? note = null,
         CancellationToken ct = default)
     {
+        ThrowIfLicenseInvalid();
         var package = await BuildAsync(appVersion, note, ct);
         await WriteAsync(package, path, ct);
         return path;
@@ -212,6 +219,9 @@ public sealed class ConfigPackageService
                 || (model.EnableEta3Test && model.PHosize3 <= 0))
                 issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelHoles, name));
 
+            if (!double.IsFinite(model.OrificePlateThicknessMm) || model.OrificePlateThicknessMm <= 0)
+                issues.Add(new ConfigValidationIssue(ConfigErrorCodes.ModelOrificeThickness, name));
+
             // 旧版电压口径：试验电压来自全局设置（RATEVOLTAGE），不再按配方电压拦截导入。
 
             if (model.LabelWidthMm is < 20 or > 150 || model.LabelHeightMm is < 15 or > 150)
@@ -328,6 +338,7 @@ public sealed class ConfigPackageService
         string currentAppVersion,
         CancellationToken ct = default)
     {
+        ThrowIfLicenseInvalid();
         Normalize(package);
         var issues = Validate(package);
         if (issues.Count > 0)

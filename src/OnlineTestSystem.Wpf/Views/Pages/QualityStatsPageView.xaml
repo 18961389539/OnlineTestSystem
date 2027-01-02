@@ -246,6 +246,12 @@
                          controls:ToolTipAssistant.Detail="{DynamicResource TipQaTabSpcDetail}">
                     <insights:QualitySpcView DataContext="{Binding Spc}" />
                 </TabItem>
+
+                <TabItem Header="{DynamicResource QaTabCurve}"
+                         controls:ToolTipAssistant.Title="{DynamicResource QaTabCurve}"
+                         controls:ToolTipAssistant.Detail="{DynamicResource TipQaTabCurveDetail}">
+                    <insights:QualityCurveView DataContext="{Binding Curve}" />
+                </TabItem>
             </TabControl>
         </Grid>
 </UserControl>

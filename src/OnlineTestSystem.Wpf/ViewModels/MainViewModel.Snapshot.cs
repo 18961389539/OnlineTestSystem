@@ -33,6 +33,8 @@ public partial class MainViewModel
 
     private EnvironmentReading? _lastAppliedEnvironment;
     private ElectricReading? _lastAppliedElectric;
+    private double? _lastAppliedLiveFlow;
+    private double? _lastAppliedLiveVacuum;
     private long _lastMeterTextSecond = long.MinValue;
     private int _lastAppliedElapsedSeconds = -1;
     private string? _lastAppliedInletLimitStep;
@@ -86,6 +88,7 @@ public partial class MainViewModel
     private static bool LiveContentEquals(in LiveSnapshot a, in LiveSnapshot b)
     {
         if (!a.Electric.Equals(b.Electric)) return false;
+        if (a.Flow != b.Flow || a.Vacuum != b.Vacuum) return false;
         if (a.ElapsedSeconds != b.ElapsedSeconds) return false;
         if (a.IsAvailable != b.IsAvailable) return false;
         if (a.UpdatedAt is null) return b.UpdatedAt is null;
@@ -179,7 +182,13 @@ public partial class MainViewModel
         _lastAppliedSnapshot = snap;
         // 耗时明细的实时秒数：新测试开始清零，其余帧取快照与实时帧的较大值，避免旧值回退。
         if (snap.Phase == TestPhase.StartingStep && previousSnapshot?.Phase != TestPhase.StartingStep)
+        {
             _liveElapsedSeconds = 0;
+            // 新测试开始清空上一台的实时曲线，避免上一台功率/风量/真空度与本台拼在同一张图上。
+            WaveformSamples.Clear();
+            _lastAppliedLiveFlow = null;
+            _lastAppliedLiveVacuum = null;
+        }
         else if (snap.ElapsedSeconds > _liveElapsedSeconds)
             _liveElapsedSeconds = snap.ElapsedSeconds;
         // 必须早于 CurrentPhase 赋值：其变更通知会重算 CanContinueAfterNgHold。
@@ -271,7 +280,9 @@ public partial class MainViewModel
                 snap.LiveElectricUpdatedAt,
                 snap.ElapsedSeconds,
                 snap.IsLiveElectricAvailable,
-                snap.LiveRevision);
+                snap.LiveRevision,
+                snap.LiveFlow,
+                snap.LiveVacuum);
             ApplyLive(snapLive);
             MarkLiveApplied(snapLive);
         }
@@ -347,7 +358,9 @@ public partial class MainViewModel
     /// <summary>应用高频实时量：原始值没变就不格式化字符串、不赋值、不重算硬件连接状态。</summary>
     private void ApplyLive(LiveSnapshot live)
     {
-        if (_lastAppliedElectric is not { } lastElectric || !lastElectric.Equals(live.Electric))
+        bool electricChanged = _lastAppliedElectric is not { } lastElectric || !lastElectric.Equals(live.Electric);
+        bool flowVacuumChanged = _lastAppliedLiveFlow != live.Flow || _lastAppliedLiveVacuum != live.Vacuum;
+        if (electricChanged)
         {
             _lastAppliedElectric = live.Electric;
             string voltage = live.Electric.Voltage.ToString("0.00");
@@ -358,7 +371,14 @@ public partial class MainViewModel
             if (RtPower != power) RtPower = power;
             string frequency = live.Electric.Frequency.ToString("0");
             if (RtFrequency != frequency) RtFrequency = frequency;
-            AppendWaveformSample(live.Electric);
+        }
+
+        // 电参数或风量/真空度任一变化都要追加一个波形点：采样阶段电参数可能短暂不变而压力在变。
+        if (electricChanged || flowVacuumChanged)
+        {
+            _lastAppliedLiveFlow = live.Flow;
+            _lastAppliedLiveVacuum = live.Vacuum;
+            AppendWaveformSample(live.Electric, live.Flow, live.Vacuum);
         }
 
         if (live.ElapsedSeconds != _lastAppliedElapsedSeconds)
@@ -392,11 +412,11 @@ public partial class MainViewModel
         }
     }
 
-    private void AppendWaveformSample(ElectricReading reading)
+    private void AppendWaveformSample(ElectricReading reading, double? flow, double? vacuum)
     {
         if (WaveformSamples.Count >= MaxWaveformPoints)
             WaveformSamples.RemoveAt(0);
-        WaveformSamples.Add(new WaveformSample(reading.Power, reading.Current));
+        WaveformSamples.Add(new WaveformSample(reading.Power, flow, vacuum));
     }
 
     /// <summary>语言切换后重算由 C# 拼接的状态文案（顶栏连接状态、流程步骤标题）。</summary>

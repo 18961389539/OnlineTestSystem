@@ -230,6 +230,32 @@ public sealed record CapabilityRow(
     string? SpecVersionKey = null)
 {
     public bool HasLimits => Lsl.HasValue && Usl.HasValue;
+
+    /// <summary>至少存在一侧规格限（单边规格也能计算 Cpk/Ppk）。</summary>
+    public bool HasAnyLimit => Lsl.HasValue || Usl.HasValue;
+
+    public bool HasLowerLimit => Lsl.HasValue;
+
+    public bool HasUpperLimit => Usl.HasValue;
+
+    /// <summary>能力指数计算方法；非正态时为百分位法，此时 Cp/Cpk 留空、Pp/Ppk 为百分位结果。</summary>
+    public CapabilityMethod Method { get; init; } = CapabilityMethod.Normal;
+
+    public bool IsNonNormalPercentile => Method == CapabilityMethod.NonNormalPercentile;
+
+    /// <summary>95% 置信区间（仅正态口径、n ≥ 2 时提供；非正态百分位法不提供）。</summary>
+    public double? CpLower { get; init; }
+    public double? CpUpper { get; init; }
+    public double? CpkLower { get; init; }
+    public double? CpkUpper { get; init; }
+    public double? PpLower { get; init; }
+    public double? PpUpper { get; init; }
+    public double? PpkLower { get; init; }
+    public double? PpkUpper { get; init; }
+
+    /// <summary>非正态百分位指数（ISO 22514-2）；仅当 Anderson-Darling 判定非正态且样本足够时提供。</summary>
+    public double? NonNormalPp { get; init; }
+    public double? NonNormalPpk { get; init; }
 }
 
 /// <summary>节拍统计：只统计相邻两台之间的「正常间隔」，超过阈值视为停线单独计。</summary>
@@ -448,9 +474,51 @@ public static class QualityStatisticsKeys
     public const string ItemEfficiency = "Eta";
     public const string ItemVacuum = "Vacuum";
 
-    /// <summary>能力分析的固定项序，与报告行的顺序一致。</summary>
+    // 分步/派生测量项：与 TestReportDataBuilder.BuildMeasuredItems 的 Key 一一对应。
+    public const string ItemOpenVacuum = "OpenVacuum";
+    public const string ItemOpenP2 = "OpenP2";
+    public const string ItemOpenEta = "OpenEta";
+    public const string ItemAirWatts = "AirWatts";
+    public const string ItemVacPower = "VacPower";
+    public const string ItemVacCurrent = "VacCurrent";
+    public const string ItemVacQ = "VacQ";
+    public const string ItemVacP2 = "VacP2";
+    public const string ItemVacEta = "VacEta";
+
+    /// <summary>
+    /// 质量统计/SPC 的规范项序，与 TestReportDataBuilder 产出顺序及 TestRecordItemIndex 位序一致。
+    /// 具体某条记录有哪些项由记录的规格快照决定，遍历时缺失的项直接跳过。
+    /// </summary>
     public static readonly string[] ItemOrder =
+    {
+        ItemFlow, ItemPower, ItemCurrent, ItemOpenVacuum, ItemOpenP2, ItemOpenEta,
+        ItemP2, ItemEfficiency, ItemAirWatts,
+        ItemVacuum, ItemVacPower, ItemVacCurrent, ItemVacQ, ItemVacP2, ItemVacEta
+    };
+
+    /// <summary>v3 之前固定统计的 6 个旧核心项（快照缺少分步限值时兼容回退用）。</summary>
+    public static readonly string[] LegacyCoreItemOrder =
     {
         ItemFlow, ItemPower, ItemCurrent, ItemP2, ItemEfficiency, ItemVacuum
     };
+}
+
+/// <summary>过程能力指数的计算方法。</summary>
+public enum CapabilityMethod
+{
+    /// <summary>正态口径：Cp/Cpk 用组内 σ，Pp/Ppk 用整体 σ。</summary>
+    Normal = 0,
+
+    /// <summary>非正态（Anderson-Darling p&lt;0.01）：改用 ISO 22514-2 百分位法计算 Pp/Ppk。</summary>
+    NonNormalPercentile = 1
+}
+
+/// <summary>组内 σ 的估计方式。</summary>
+public enum CapabilitySigmaMethod
+{
+    /// <summary>移动极差法（MRbar / d2，d2 = 1.128），单值流默认口径。</summary>
+    MovingRange = 0,
+
+    /// <summary>按连续子组估计（Rbar / d2(n)，尾组不足整组舍去）。</summary>
+    Subgroup = 1
 }

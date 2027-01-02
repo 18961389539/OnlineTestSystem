@@ -88,6 +88,34 @@ public class SnapshotRefreshViewModelTests(WpfDispatcherFixture ui)
         });
 
     [Fact]
+    public Task LiveFlowAndVacuum_AppendWaveformSamples_EvenWhenElectricUnchanged()
+        => ui.RunAsync(async () =>
+        {
+            var (vm, _, _) = await CreateViewModelAsync();
+            var electric = new ElectricReading(220, 3.45, 690, 50);
+
+            vm.OnLiveUpdated(new LiveSnapshot(electric, BaseTime, 0, true, 1, 45.2, 1.8));
+            await FlushUiAsync();
+            Assert.Single(vm.WaveformSamples);
+            Assert.Equal(45.2, vm.WaveformSamples[0].Flow);
+            Assert.Equal(1.8, vm.WaveformSamples[0].Vacuum);
+
+            // 电参数不变但风量/真空度变化：仍要追加采样点，实时曲线才会继续前进。
+            vm.OnLiveUpdated(new LiveSnapshot(
+                electric, BaseTime.AddMilliseconds(150), 0, true, 2, 46.1, 1.9));
+            await FlushUiAsync();
+            Assert.Equal(2, vm.WaveformSamples.Count);
+            Assert.Equal(46.1, vm.WaveformSamples[^1].Flow);
+            Assert.Equal(1.9, vm.WaveformSamples[^1].Vacuum);
+
+            // 内容完全相同的一帧不重复追加。
+            vm.OnLiveUpdated(new LiveSnapshot(
+                electric, BaseTime.AddMilliseconds(300), 0, true, 3, 46.1, 1.9));
+            await FlushUiAsync();
+            Assert.Equal(2, vm.WaveformSamples.Count);
+        });
+
+    [Fact]
     public Task StructuralSnapshot_SkipsUnchangedEnvironmentAndNgRebuild()
         => ui.RunAsync(async () =>
         {

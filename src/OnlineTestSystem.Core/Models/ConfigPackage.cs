@@ -6,13 +6,10 @@ public static class ConfigPackageConstants
 {
     public const string SchemaName = "OnlineTestSystem.ConfigPackage";
     /// <summary>
-    /// v10：当前配置包格式。全局电压设置（试验电压 / 电压差阈值 / 直流补偿 / 直流小数位）
-    /// + 统一标定系数（移除 Amend3a/Amend3b 两档，固定 ProfileKey=Default）；
-    /// 移除电源启用开关字段（直流/交流电源始终参与，供电类型由配方决定）；
-    /// 移除环境仪表启用开关字段（温湿度气压传感器始终参与，是否启用由配方环境数据要求决定）。
+    /// v12：当前配置包格式。在 v11 基础上为配方新增孔板厚度 OrificePlateThicknessMm（默认 2.0 mm）。
     /// 旧版配置包按当前版本严格拒绝。
     /// </summary>
-    public const int CurrentSchemaVersion = 11;
+    public const int CurrentSchemaVersion = 12;
     public const string FileExtension = ".otspkg";
     public const string FileFilter = "Config package (*.otspkg)|*.otspkg|JSON (*.json)|*.json";
 }

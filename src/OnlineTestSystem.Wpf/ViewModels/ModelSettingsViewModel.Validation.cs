@@ -81,6 +81,14 @@ public partial class ModelSettingsViewModel
                 SectionKeys.ModelBasic, field: nameof(CurrentLimitA));
         }
 
+        // 孔板厚度参与国标/欧标 B 法风量系数，必须为正数。
+        if (!double.IsFinite(OrificePlateThicknessMm) || OrificePlateThicknessMm <= 0)
+        {
+            Add(issues, Loc.T("ValOrificePlateThickness",
+                    "Orifice plate thickness must be greater than 0 mm."),
+                SectionKeys.ModelBasic, field: nameof(OrificePlateThicknessMm));
+        }
+
         // 环境允许范围（v3.7）：非法范围会让引擎无法判断「实际超限」还是「传感器故障」。
         if (!double.IsFinite(EnvTempMinC) || !double.IsFinite(EnvTempMaxC)
             || EnvTempMinC >= EnvTempMaxC

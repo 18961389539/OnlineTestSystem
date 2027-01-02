@@ -15,7 +15,8 @@ public sealed record IecComputeInput(
     double RoomTempC,
     double RoomHumiRh,
     double RoomPressKpa,
-    bool ApplyVoltageCorrection = true);
+    bool ApplyVoltageCorrection = true,
+    double OrificePlateThicknessMm = AirParaCalculator.DefaultOrificePlateThicknessMm);
 
 /// <summary>
 /// 空气参数计算结果。
@@ -39,7 +40,11 @@ public sealed record IecComputeResult(
 
 public static class AirParaCalculator
 {
-    public const double StainlessSteelPlateThicknessMm = 2.0;
+    /// <summary>孔板厚度默认值（mm），与老程序 OrificePlateThick_IEC 默认值 2 一致。</summary>
+    public const double DefaultOrificePlateThicknessMm = 2.0;
+
+    /// <summary>历史常量名，保留兼容；等同于 <see cref="DefaultOrificePlateThicknessMm"/>。</summary>
+    public const double StainlessSteelPlateThicknessMm = DefaultOrificePlateThicknessMm;
 
     // ASTM F558-21 9.1~9.3 常数。
     public const double AstmKpaToInHg = 3.3864;
@@ -76,7 +81,7 @@ public static class AirParaCalculator
         double correctH = input.TestH * f * Math.Pow(vrvVm, 1.33);
 
         // 7.3.7.3 B 法：风量直接由修正后的真空度 h 按孔板公式计算，无额外密度/电压因子。
-        double testQ = ComputeFlowLps(input.HoleSizeMm, correctH);
+        double testQ = ComputeFlowLps(input.HoleSizeMm, correctH, input.OrificePlateThicknessMm);
 
         double testP2 = correctH * testQ;
         // 7.3.7.5 修正输入功率 P1；标准效率 η = P2 / P1（均取修正后数值）。
@@ -141,66 +146,39 @@ public static class AirParaCalculator
             AstmBtInHg: btInHg);
     }
 
-    /// <summary>美标 ASTM 风量（L/s）：Q(CFM) = 21.844 × 孔径(inch)² × K1 × √CorrectH(inH₂O)。</summary>
+    /// <summary>美标 ASTM 风量（L/s）：Q(CFM) = 21.844 × 孔径(inch)² × K1 × √CorrectH(inH₂O)。（原生实现）</summary>
     public static double ComputeAstmFlowLps(double holeSizeMm, double correctHInH2O, double k1)
-    {
-        if (!(holeSizeMm > 0.1) || !double.IsFinite(correctHInH2O) || correctHInH2O <= 0) return 0;
-        double holeInch = holeSizeMm / MmPerInch;
-        double qCfm = AstmFlowConstant * holeInch * holeInch * k1 * Math.Sqrt(correctHInH2O);
-        return qCfm / FlowUnitConverter.LiterPerSecondToCfm;
-    }
+        => NativeAirPara.AstmFlowLps(holeSizeMm, correctHInH2O, k1);
 
-    /// <summary>美标 ASTM 吸入功率（W）：P2 = 0.117354 × Q(CFM) × CorrectH(inH₂O)。</summary>
+    /// <summary>美标 ASTM 吸入功率（W）：P2 = 0.117354 × Q(CFM) × CorrectH(inH₂O)。（原生实现）</summary>
     public static double ComputeAstmP2W(double flowLps, double correctHInH2O)
-        => AstmPowerConstant * (flowLps * FlowUnitConverter.LiterPerSecondToCfm) * correctHInH2O;
+        => NativeAirPara.AstmP2W(flowLps, correctHInH2O);
 
     /// <summary>
     /// ASTM F558-21 表 1 孔板流量系数 K1：
     /// K1 = (A·r² − B)/(r² − C)，r = (0.4912·Bt − 0.03607·h)/(0.4912·Bt)，
     /// 其中 Bt 为试验站气压（inHg），h 为未修正真空度（inH₂O）；按最接近的标准孔径取 A/B/C。
+    /// （原生实现）
     /// </summary>
     public static double ResolveAstmK1(double holeSizeMm, double testHInH2O, double btInHg)
-    {
-        if (!(btInHg > 0) || !double.IsFinite(btInHg) || !double.IsFinite(testHInH2O)) return 0;
+        => NativeAirPara.AstmK1(holeSizeMm, testHInH2O, btInHg);
 
-        double holeInch = holeSizeMm / MmPerInch;
-        AstmK1Entry entry = AstmK1Table[0];
-        double best = double.MaxValue;
-        foreach (AstmK1Entry candidate in AstmK1Table)
-        {
-            double delta = Math.Abs(candidate.HoleInch - holeInch);
-            if (delta < best)
-            {
-                best = delta;
-                entry = candidate;
-            }
-        }
-
-        double atmosphericInH2O = 0.4912 * btInHg;
-        double r = (atmosphericInH2O - 0.03607 * testHInH2O) / atmosphericInH2O;
-        double r2 = r * r;
-        double denominator = r2 - entry.C;
-        return Math.Abs(denominator) < 1e-12 ? 0 : (entry.A * r2 - entry.B) / denominator;
-    }
-
-    /// <summary>由已修正真空度 CorrectH（kPa）与孔板直径（mm）计算风量（L/s），不含密度/电压修正因子。</summary>
-    public static double ComputeFlowLps(double holeSizeMm, double correctH)
-    {
-        if (!(holeSizeMm > 0.1) || !double.IsFinite(correctH) || correctH < 0)
-            return 0;
-        double alfa = 0.595 + 0.0776 * StainlessSteelPlateThicknessMm / holeSizeMm - 0.0017 * correctH;
-        return alfa * 0.032 * holeSizeMm * holeSizeMm * Math.Sqrt(correctH);
-    }
+    /// <summary>
+    /// 由已修正真空度 CorrectH（kPa）、孔板直径 d（mm）与孔板厚度 s（mm）计算风量（L/s），
+    /// 不含密度/电压修正因子。（原生实现）
+    /// </summary>
+    public static double ComputeFlowLps(
+        double holeSizeMm,
+        double correctH,
+        double orificePlateThicknessMm = DefaultOrificePlateThicknessMm)
+        => NativeAirPara.FlowLps(holeSizeMm, correctH, orificePlateThicknessMm);
 
     /// <summary>
     /// 效率 η = P2 / P1 × 100（P1 为标准修正后的输入功率 CorrectPow）。
-    /// ⚠️ 必须传未乘 KP2 的原始 TestP2（KP2 只作用于显示/判定的吸入功率，不改效率分子）。
+    /// ⚠️ 必须传未乘 KP2 的原始 TestP2（KP2 只作用于显示/判定的吸入功率，不改效率分子）。（原生实现）
     /// </summary>
     public static double RecomputeEta(double rawTestP2, double correctedInputPower)
-    {
-        if (correctedInputPower <= 0) return 0;
-        return (rawTestP2 / correctedInputPower) * 100.0;
-    }
+        => NativeAirPara.RecomputeEta(rawTestP2, correctedInputPower);
 
     /// <summary>老程序自动测试每孔读取次数（frmTest.cs：ReadCount = 5；手动模式在采样入口改为 1）。</summary>
     public const int LegacyReadCount = 5;
@@ -257,28 +235,4 @@ public static class AirParaCalculator
 
     public static double CalculateZeroCrossX(double[] dX, double[] dY, int n)
         => LegacyCurveCalculator.CalculateZeroCrossX(dX, dY, n);
-
-    private readonly record struct AstmK1Entry(
-        double HoleInch, double A, double B, double C);
-
-    // ASTM F558-21 表 1 Orifice Flow Coefficient Equations (K1)：
-    // K1 = (A·r² − B)/(r² − C)，15 个标准孔径（2.500 in ~ 0.250 in）。
-    private static readonly AstmK1Entry[] AstmK1Table =
-    {
-        new(2.5,   0.5660, 0.59024, 1.0400),
-        new(2.25,  0.5709, 0.5878,  1.0279),
-        new(2.0,   0.5757, 0.5853,  1.0157),
-        new(1.75,  0.5695, 0.5839,  1.0235),
-        new(1.5,   0.5719, 0.5820,  1.0165),
-        new(1.375, 0.5680, 0.5826,  1.0235),
-        new(1.25,  0.5717, 0.5814,  1.0152),
-        new(1.125, 0.5675, 0.5819,  1.0225),
-        new(1.0,   0.5687, 0.5785,  1.0146),
-        new(0.875, 0.5740, 0.5841,  1.0158),
-        new(0.75,  0.5715, 0.5807,  1.0138),
-        new(0.625, 0.5692, 0.5767,  1.0104),
-        new(0.5,   0.5694, 0.5786,  1.0138),
-        new(0.375, 0.5553, 0.5754,  1.0263),
-        new(0.25,  0.5575, 0.5955,  1.0468)
-    };
 }

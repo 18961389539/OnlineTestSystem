@@ -33,9 +33,6 @@ public class QualityStatisticsService
     public const int RecommendedCapabilitySamples = 30;
     public const double DefaultIdleThresholdSeconds = 600;
 
-    /// <summary>移动极差法常数：MRbar / d2，d2(2) = 1.128。</summary>
-    private const double MovingRangeConstant = 1.128;
-
     /// <summary>与 <see cref="QualityAnalysisShared.IsOk(string?)"/> 等价的 SQL 判定值（忽略大小写）。</summary>
     private const string OkValueLower = "ok";
 
@@ -873,154 +870,109 @@ public class QualityStatisticsService
         DateTime? specFrom)
     {
         var values = new Dictionary<string, List<double>>(StringComparer.Ordinal);
+        var sampleItems = new Dictionary<string, MeasuredItem>(StringComparer.Ordinal);
         foreach (var context in records)
         {
-            // NG 记录的测量项已在 NG 原因里构建过，直接复用；其余记录在这里构建一次。
-            var items = measured != null && measured.TryGetValue(context.Record, out var cached)
-                ? cached
-                : _builder.BuildMeasuredItems(context.Record, context.Snapshot);
-            foreach (var item in items)
+            foreach (var item in GetMonitoredItems(context, measured).Values)
             {
                 if (!values.TryGetValue(item.Key, out var list))
                 {
                     list = new List<double>();
                     values[item.Key] = list;
+                    sampleItems[item.Key] = item;
                 }
                 list.Add(item.Value);
             }
         }
 
-        foreach (var key in QualityStatisticsKeys.ItemOrder)
+        foreach (var (key, list) in OrderedItemSeries(values))
         {
-            if (!values.TryGetValue(key, out var list) || list.Count < 2) continue;
-            if (!TryGetLimits(key, snapshot, out double lsl, out double usl)) continue;
-
-            string unit = key switch
-            {
-                QualityStatisticsKeys.ItemFlow => snapshot.FlowUnit,
-                QualityStatisticsKeys.ItemPower or QualityStatisticsKeys.ItemP2 => "W",
-                QualityStatisticsKeys.ItemCurrent => "A",
-                QualityStatisticsKeys.ItemEfficiency => "%",
-                QualityStatisticsKeys.ItemVacuum => TestStandardCatalog.VacuumUnitLabel(
-                    TestStandardCatalog.Parse(snapshot.Standard)),
-                _ => string.Empty
-            };
-            rows.Add(ComputeCapability(
-                modelName,
-                key,
+            if (list.Count < 2) continue;
+            var sample = sampleItems[key];
+            // 限值与单位直接取记录冻结的分步判定结果（BuildMeasuredItems），
+            // 不再使用旧的全局 6 项限值；单边规格由计算器处理。
+            var result = QualityCapabilityCalculator.Compute(
                 list,
-                lsl,
-                usl,
-                specFrom,
-                unit,
-                SnapshotKey(snapshot)));
+                sample.Lo,
+                sample.Hi,
+                CapabilitySigmaMethod.MovingRange);
+
+            rows.Add(new CapabilityRow(
+                ModelName: modelName,
+                ItemKey: key,
+                Count: list.Count,
+                Mean: Math.Round(result.Mean, 4),
+                StdDevOverall: Math.Round(result.SigmaOverall, 4),
+                SigmaWithin: Math.Round(result.SigmaWithin, 4),
+                Lsl: result.Lsl,
+                Usl: result.Usl,
+                Cp: result.Cp,
+                Cpk: result.Cpk,
+                Pp: result.Pp,
+                Ppk: result.Ppk,
+                EnoughSamples: list.Count >= RecommendedCapabilitySamples,
+                Unit: sample.Unit,
+                SpecFrom: specFrom,
+                SpecVersionKey: SnapshotKey(snapshot))
+            {
+                Method = result.Method,
+                CpLower = result.CpLower,
+                CpUpper = result.CpUpper,
+                CpkLower = result.CpkLower,
+                CpkUpper = result.CpkUpper,
+                PpLower = result.PpLower,
+                PpUpper = result.PpUpper,
+                PpkLower = result.PpkLower,
+                PpkUpper = result.PpkUpper,
+                NonNormalPp = result.NonNormalPp,
+                NonNormalPpk = result.NonNormalPpk
+            });
         }
     }
 
-    /// <summary>规格版本键：只取影响判定的限值组合、启用步骤与算法口径，避免 JSON 字段顺序造成同版本被拆开。</summary>
+    /// <summary>
+    /// 规格版本键：只要影响「测量值口径 / 判定口径」的快照字段（含分步限值、判定项、孔径、
+    /// 标定档/箱型、试验电压、算法口径、标准与单位、稳定判定参数）不同，就必须单独成组。
+    /// </summary>
     internal static string SnapshotKey(SpecSnapshot snapshot)
-        => string.Join('|',
-            snapshot.Steps,
-            // 执行顺序不同 = 测量时的热机/气路状态不同，整列数值会系统性平移；
-            // 不单独成组的话，两种流程的数据会混进同一个 Cpk，σ 被抬高。
-            snapshot.StepOrderKey,
-            snapshot.QLo.ToString("R", CultureInfo.InvariantCulture),
-            snapshot.QHi.ToString("R", CultureInfo.InvariantCulture),
-            snapshot.OpenPowerLo.ToString("R", CultureInfo.InvariantCulture),
-            snapshot.OpenPowerHi.ToString("R", CultureInfo.InvariantCulture),
-            snapshot.OpenCurrentLo.ToString("R", CultureInfo.InvariantCulture),
-            snapshot.OpenCurrentHi.ToString("R", CultureInfo.InvariantCulture),
-            snapshot.P2Lo.ToString("R", CultureInfo.InvariantCulture),
-            snapshot.P2Hi.ToString("R", CultureInfo.InvariantCulture),
-            snapshot.EtaLo.ToString("R", CultureInfo.InvariantCulture),
-            snapshot.EtaHi.ToString("R", CultureInfo.InvariantCulture),
-            snapshot.VacuumLo.ToString("R", CultureInfo.InvariantCulture),
-            snapshot.VacuumHi.ToString("R", CultureInfo.InvariantCulture),
-            // 口径（真空 ÷3 / DC 阈值与倍率）不同 = 测量值不可比，必须单独成组；
-            // 否则 /3 与 max 两组数据会被算进同一个 Cpk，σ 直接失真。
-            snapshot.AlgorithmCaliberKey,
-            // 适用标准与风量单位（CFM vs L/s）不同 = 量级与判定口径都不同，不能混进同一组
-            snapshot.StandardKey,
-            snapshot.FlowUnitKey);
+        => QualitySpecVersion.KeyOf(snapshot);
 
-    private static CapabilityRow ComputeCapability(
-        string modelName,
-        string itemKey,
-        IReadOnlyList<double> values,
-        double lsl,
-        double usl,
-        DateTime? specFrom,
-        string unit,
-        string specVersionKey)
+    private IReadOnlyDictionary<string, MeasuredItem> GetMonitoredItems(
+        RecordContext context,
+        IReadOnlyDictionary<TestRecord, IReadOnlyList<MeasuredItem>>? fullCache)
     {
-        int n = values.Count;
-        double mean = values.Average();
+        var snapshot = context.Snapshot;
+        if (snapshot == null) return EmptyItems;
 
-        double sumSq = 0;
-        for (int i = 0; i < n; i++) sumSq += (values[i] - mean) * (values[i] - mean);
-        double stdOverall = n > 1 ? Math.Sqrt(sumSq / (n - 1)) : 0;
+        if (!snapshot.HasStepLimits)
+            return QualityItemSnapshot.BuildMonitoredItemMap(context.Record, snapshot, _builder);
 
-        double mrSum = 0;
-        int mrCount = 0;
-        for (int i = 1; i < n; i++)
+        IReadOnlyList<MeasuredItem> source = fullCache != null && fullCache.TryGetValue(context.Record, out var cached)
+            ? cached
+            : _builder.BuildMeasuredItems(context.Record, snapshot);
+
+        var result = new Dictionary<string, MeasuredItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in source)
         {
-            mrSum += Math.Abs(values[i] - values[i - 1]);
-            mrCount++;
+            if (!QualityItemSnapshot.IsMonitored(item)) continue;
+            result[item.Key] = item with { Unit = QualityItemSnapshot.UnitFor(item.Key, snapshot, item.Unit) };
         }
-        double sigmaWithin = mrCount > 0 ? (mrSum / mrCount) / MovingRangeConstant : 0;
-
-        double width = usl - lsl;
-        double margin = Math.Min(usl - mean, mean - lsl);
-
-        double? cp = null, cpk = null, pp = null, ppk = null;
-        if (sigmaWithin > 1e-9)
-        {
-            cp = Math.Round(width / (6 * sigmaWithin), 3);
-            cpk = Math.Round(margin / (3 * sigmaWithin), 3);
-        }
-        if (stdOverall > 1e-9)
-        {
-            pp = Math.Round(width / (6 * stdOverall), 3);
-            ppk = Math.Round(margin / (3 * stdOverall), 3);
-        }
-
-        return new CapabilityRow(
-            ModelName: modelName,
-            ItemKey: itemKey,
-            Count: n,
-            Mean: Math.Round(mean, 4),
-            StdDevOverall: Math.Round(stdOverall, 4),
-            SigmaWithin: Math.Round(sigmaWithin, 4),
-            Lsl: lsl,
-            Usl: usl,
-            Cp: cp,
-            Cpk: cpk,
-            Pp: pp,
-            Ppk: ppk,
-            EnoughSamples: n >= RecommendedCapabilitySamples,
-            Unit: unit,
-            SpecFrom: specFrom,
-            SpecVersionKey: specVersionKey);
+        return result;
     }
 
-    private static bool TryGetLimits(
-        string itemKey,
-        SpecSnapshot snapshot,
-        out double lsl,
-        out double usl)
-    {
-        (lsl, usl) = itemKey switch
-        {
-            QualityStatisticsKeys.ItemFlow => (snapshot.QLo, snapshot.QHi),
-            QualityStatisticsKeys.ItemPower => (snapshot.OpenPowerLo, snapshot.OpenPowerHi),
-            QualityStatisticsKeys.ItemCurrent => (snapshot.OpenCurrentLo, snapshot.OpenCurrentHi),
-            QualityStatisticsKeys.ItemP2 => (snapshot.P2Lo, snapshot.P2Hi),
-            QualityStatisticsKeys.ItemEfficiency => (snapshot.EtaLo, snapshot.EtaHi),
-            QualityStatisticsKeys.ItemVacuum => (snapshot.VacuumLo, snapshot.VacuumHi),
-            _ => (0, 0)
-        };
+    private static readonly IReadOnlyDictionary<string, MeasuredItem> EmptyItems =
+        new Dictionary<string, MeasuredItem>();
 
-        return true;
+    /// <summary>按规范项序输出测量项序列，未知项排在最后按名称排序。</summary>
+    private static IEnumerable<KeyValuePair<string, List<double>>> OrderedItemSeries(
+        IReadOnlyDictionary<string, List<double>> values)
+    {
+        var order = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < QualityStatisticsKeys.ItemOrder.Length; i++)
+            order[QualityStatisticsKeys.ItemOrder[i]] = i;
+        return values
+            .OrderBy(pair => order.TryGetValue(pair.Key, out int index) ? index : int.MaxValue)
+            .ThenBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase);
     }
 
     // ── 节拍 ───────────────────────────────────────────────────────────────
@@ -1127,21 +1079,16 @@ public class QualityStatisticsService
                          .Where(x => x.Snapshot != null)
                          .GroupBy(x => SnapshotKey(x.Snapshot!)))
             {
-                var snapshot = version.First().Snapshot!;
                 var counts = new Dictionary<string, int>(StringComparer.Ordinal);
                 foreach (var context in version.OrderBy(x => x.Record.AddTime))
                 {
-                    var items = measured.TryGetValue(context.Record, out var cached)
-                        ? cached
-                        : _builder.BuildMeasuredItems(context.Record, context.Snapshot);
-                    foreach (var item in items)
+                    foreach (var item in GetMonitoredItems(context, measured).Values)
                         counts[item.Key] = counts.GetValueOrDefault(item.Key) + 1;
                 }
 
-                foreach (var key in QualityStatisticsKeys.ItemOrder)
+                foreach (var count in counts.Values)
                 {
-                    if (!counts.TryGetValue(key, out int count) || count < 2) continue;
-                    if (!TryGetLimits(key, snapshot, out _, out _)) continue;
+                    if (count < 2) continue;
                     series++;
                     if (count >= RecommendedCapabilitySamples) sufficient++;
                 }

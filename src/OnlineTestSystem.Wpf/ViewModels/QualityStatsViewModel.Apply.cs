@@ -189,13 +189,19 @@ public sealed partial class QualityStatsViewModel
                 ItemLabel = ItemLabel(row.ItemKey),
                 CountText = row.Count.ToString(CultureInfo.InvariantCulture),
                 MeanText = $"{row.Mean.ToString("0.###", CultureInfo.InvariantCulture)} {row.Unit}".TrimEnd(),
-                LimitsText = row.HasLimits
-                    ? $"{row.Lsl:0.###} ~ {row.Usl:0.###} {row.Unit}".TrimEnd()
-                    : "—",
+                LimitsText = FormatLimits(row),
                 CpText = FormatIndex(row.Cp),
                 CpkText = FormatIndex(row.Cpk),
                 PpText = FormatIndex(row.Pp),
                 PpkText = FormatIndex(row.Ppk),
+                CpkTooltip = FormatCiTooltip(Loc.T("QaCapCpkCiTip", "Cpk 95% confidence interval: {0}"), row.CpkLower, row.CpkUpper),
+                PpkTooltip = FormatCiTooltip(Loc.T("QaCapPpkCiTip", "Ppk 95% confidence interval: {0}"), row.PpkLower, row.PpkUpper),
+                HasNonNormalNote = row.NonNormalPpk.HasValue,
+                NonNormalTipText = row.NonNormalPpk.HasValue
+                    ? Loc.F("QaCapNonNormalTip",
+                        "Anderson-Darling indicates significant non-normality; normal Cpk/Ppk are for reference only. Percentile Ppk = {0}",
+                        FormatIndex(row.NonNormalPpk))
+                    : string.Empty,
                 SampleWarning = !row.EnoughSamples,
                 SampleWarningText = row.EnoughSamples
                     ? string.Empty
@@ -229,6 +235,24 @@ public sealed partial class QualityStatsViewModel
 
         CapabilityCountText = Loc.F("QaCapabilityCount", "{0} item(s)", summary.Capability.Count);
         HasCapability = Capability.Count > 0;
+    }
+
+    private static string FormatLimits(CapabilityRow row)
+    {
+        if (row.HasLimits)
+            return $"{row.Lsl:0.###} ~ {row.Usl:0.###} {row.Unit}".TrimEnd();
+        if (row.HasUpperLimit)
+            return $"≤ {row.Usl:0.###} {row.Unit}".TrimEnd();
+        if (row.HasLowerLimit)
+            return $"≥ {row.Lsl:0.###} {row.Unit}".TrimEnd();
+        return "—";
+    }
+
+    private static string FormatCiTooltip(string template, double? lower, double? upper)
+    {
+        if (!lower.HasValue || !upper.HasValue) return string.Empty;
+        string range = $"{lower.Value.ToString("0.000", CultureInfo.InvariantCulture)} ~ {upper.Value.ToString("0.000", CultureInfo.InvariantCulture)}";
+        return template.Contains("{0}") ? string.Format(CultureInfo.InvariantCulture, template, range) : template;
     }
 
     private void ApplyDataHealth(QualityDataHealth health)

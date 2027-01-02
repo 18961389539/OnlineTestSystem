@@ -46,6 +46,12 @@ public class VacuumModelSetting
     public double PHosize3 { get; set; } = 23;
     public double OpenHosize { get; set; } = 50;
 
+    /// <summary>
+    /// 孔板厚度 s（mm）：国标/欧标 B 法孔板风量系数 α = 0.595 + 0.0776·s/d − 0.0017·h 使用；
+    /// 默认 2.0 mm（老程序固定值），美标 ASTM 分支不使用此参数。
+    /// </summary>
+    public double OrificePlateThicknessMm { get; set; } = 2.0;
+
     public int QTime { get; set; } = 5;
     public int EtaTime { get; set; } = 5;
     public int EtaTime2 { get; set; } = 10;
@@ -381,6 +387,7 @@ public class VacuumModelSetting
         PHosize2 = source.PHosize2;
         PHosize3 = source.PHosize3;
         OpenHosize = source.OpenHosize;
+        OrificePlateThicknessMm = source.OrificePlateThicknessMm;
         QTime = source.QTime;
         EtaTime = source.EtaTime;
         EtaTime2 = source.EtaTime2;
@@ -653,6 +660,7 @@ public class CalibrationProfile
     public double KOpenPow { get; set; } = 1.0;
     public double KShutH { get; set; } = 1.0;
     public double KRpm { get; set; } = 1.0;
+    /// <summary>标定档记录的参考电压（报告/审计留痕用）；实时电压修正的 Vrv 取配方额定电压，不读此字段。</summary>
     public double StandardVoltage { get; set; } = 220;
 
     /// <summary>

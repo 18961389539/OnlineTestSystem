@@ -117,6 +117,7 @@ public partial class MainViewModel
         ReleaseReasonCodes.SaveFailed => Loc.T("ReleaseReasonSaveFailed", "数据保存失败，禁止放行；可重试保存。"),
         ReleaseReasonCodes.SavePending => Loc.T("ReleaseReasonSavePending", "数据尚未保存成功，禁止放行。"),
         ReleaseReasonCodes.ReleaseOutputFailed => Loc.T("ReleaseReasonReleaseOutputFailed", "放行输出（绿灯/PLC）写入未确认，已撤回放行并禁止放行。"),
+        ReleaseReasonCodes.LicenseInvalid => Loc.T("ReleaseReasonLicenseInvalid", "授权校验未通过，禁止放行。"),
         _ => string.Empty
     };
 

@@ -99,6 +99,7 @@ public sealed record ConfigErrorTarget(WorkbenchPage Page, string SectionKey, st
             ConfigErrorCodes.ModelLimits => Package(),
             ConfigErrorCodes.ModelTimes => Package(),
             ConfigErrorCodes.ModelHoles => Package(),
+            ConfigErrorCodes.ModelOrificeThickness => Package(),
             ConfigErrorCodes.ModelVoltage => Package(),
             ConfigErrorCodes.LabelSize => Package(),
             ConfigErrorCodes.CalibrationKey => Package(),
@@ -134,6 +135,7 @@ public sealed record ConfigErrorTarget(WorkbenchPage Page, string SectionKey, st
             nameof(VacuumModelSetting.RotateVol) => SectionKeys.ModelBasic,
             nameof(VacuumModelSetting.RatedVoltageMin) => SectionKeys.ModelBasic,
             nameof(VacuumModelSetting.RatedVoltageMax) => SectionKeys.ModelBasic,
+            nameof(VacuumModelSetting.OrificePlateThicknessMm) => SectionKeys.ModelBasic,
             nameof(VacuumModelSetting.CalibrationProfileKey) => SectionKeys.ModelBasic,
             nameof(VacuumModelSetting.LegacyDivideMaxHBy3) => SectionKeys.ModelOutput,
             _ => SectionKeys.ModelSteps

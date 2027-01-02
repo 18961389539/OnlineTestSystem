@@ -80,6 +80,7 @@ public static class StartBlockCodes
     public const string BarcodeInvalid = "StartBlockedBarcodeInvalid";
     public const string BarcodeMatchInvalid = "StartBlockedBarcodeMatchInvalid";
     public const string DiskSpaceBlocked = "StartBlockedDiskSpace";
+    public const string LicenseInvalid = "StartBlockedLicense";
 }
 
 public sealed record StartCheckResult(bool Allowed, string ReasonCode = StartBlockCodes.None, string Message = "")

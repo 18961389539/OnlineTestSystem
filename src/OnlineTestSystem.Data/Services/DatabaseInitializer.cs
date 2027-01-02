@@ -598,8 +598,30 @@ public static class DatabaseInitializer
             && !await ColumnExistsAsync(conn, "runtime_settings", "EnableAcPowerSource", ct)),
         // 移除环境仪表启用开关：runtime_settings 的 EnableTempHumiSensor 列已删除
         ("RemoveTempHumiEnableSwitch", async (conn, ct) =>
-            !await ColumnExistsAsync(conn, "runtime_settings", "EnableTempHumiSensor", ct))
+            !await ColumnExistsAsync(conn, "runtime_settings", "EnableTempHumiSensor", ct)),
+        // 孔板厚度：配方表新增 OrificePlateThicknessMm 列（默认 2.0 mm）
+        ("AddRecipeOrificePlateThickness", async (conn, ct) =>
+            await ColumnExistsAsync(conn, "vacuumset", "OrificePlateThicknessMm", ct)),
+        // 规格版本键口径升级：旧派生列（非 v2: 前缀）视为尚未升级，迁移会清空并交给后台回填
+        ("RecomputeSpecVersionKeys", (conn, ct) => NoLegacySpecVersionKeysAsync(conn, ct))
     };
+
+    private static async Task<bool> NoLegacySpecVersionKeysAsync(
+        System.Data.Common.DbConnection connection, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT COUNT(*) FROM \"testrecord\" " +
+            "WHERE \"SpecVersionKey\" IS NOT NULL AND \"SpecVersionKey\" NOT LIKE 'v2:%';";
+        try
+        {
+            return Convert.ToInt64(await command.ExecuteScalarAsync(ct)) == 0;
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            return true;
+        }
+    }
 
     private static async Task<bool> NoEmptyBoxHoleFactorsAsync(
         System.Data.Common.DbConnection connection, CancellationToken ct)

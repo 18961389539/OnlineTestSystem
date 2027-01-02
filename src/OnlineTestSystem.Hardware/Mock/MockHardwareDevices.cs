@@ -110,6 +110,7 @@ public sealed class MockHardwareState
     };
     public bool RedLightOn { get => IsOutputOn(IoMap.RedLight); set => SetOutput(IoMap.RedLight, value); }
     public bool GreenLightOn { get => IsOutputOn(IoMap.GreenLight); set => SetOutput(IoMap.GreenLight, value); }
+    public bool YellowLightOn { get => IsOutputOn(IoMap.YellowLight); set => SetOutput(IoMap.YellowLight, value); }
 
     public bool Input1Active { get => IsInputActive(1); set => SetInput(1, value); }
     public bool Input2Active { get => IsInputActive(2); set => SetInput(2, value); }

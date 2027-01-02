@@ -85,6 +85,10 @@ public sealed class CapabilityItemView
     public string CpkText { get; set; } = string.Empty;
     public string PpText { get; set; } = string.Empty;
     public string PpkText { get; set; } = string.Empty;
+    public string CpkTooltip { get; set; } = string.Empty;
+    public string PpkTooltip { get; set; } = string.Empty;
+    public string NonNormalTipText { get; set; } = string.Empty;
+    public bool HasNonNormalNote { get; set; }
     public string StatusText { get; set; } = string.Empty;
     public bool IsCapable { get; set; }
     public bool IsMarginal { get; set; }
@@ -290,6 +294,9 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
     /// <summary>“SPC 过程监控”标签的视图模型；未注入服务时为 null（单元测试/设计器）。</summary>
     public QualitySpcViewModel? Spc { get; }
 
+    /// <summary>“空气性能曲线”标签的视图模型；未注入服务时为 null（单元测试/设计器）。</summary>
+    public QualityCurveViewModel? Curve { get; }
+
     public QualityStatsViewModel(OnlineTestRepository repo, QualityStatisticsService service)
         : this(repo, service, null, null, null, null)
     {
@@ -303,7 +310,8 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         QualityInsightService? insightService = null,
         QualityAdvancedAnalysisService? advancedService = null,
         QualitySpcService? spcService = null,
-        QualityTargetStore? targetStore = null)
+        QualityTargetStore? targetStore = null,
+        QualityCurveService? curveService = null)
     {
         _repo = repo;
         _service = service;
@@ -313,6 +321,7 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         Insights = insightService != null ? new QualityInsightsViewModel(insightService) : null;
         Advanced = advancedService != null ? new QualityAdvancedViewModel(advancedService) : null;
         Spc = spcService != null ? new QualitySpcViewModel(spcService) : null;
+        Curve = curveService != null ? new QualityCurveViewModel(curveService) : null;
 
         RestoreTargets();
         RebuildCapabilityLegend();
@@ -429,6 +438,7 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
         Insights?.RefreshLocalizedText();
         Advanced?.RefreshLocalizedText();
         Spc?.RefreshLocalizedText();
+        Curve?.RefreshLocalizedText();
     }
 
     private void RebuildGroupOptions()
@@ -512,10 +522,12 @@ public partial class QualityStatsViewModel : ObservableObject, IDisposable
             Insights?.Invalidate(query);
             Advanced?.Invalidate(query);
             Spc?.Invalidate(query);
+            Curve?.Invalidate(query);
             if (SelectedTabIndex == 2) await EnsureCapabilityAsync();
             if (SelectedTabIndex == 3) await EnsureInsightsAsync();
             if (SelectedTabIndex == 4) await EnsureAdvancedAsync();
             if (SelectedTabIndex == 5) await EnsureSpcAsync();
+            if (SelectedTabIndex == 6) await EnsureCurveAsync();
         }
         catch (OperationCanceledException)
         {

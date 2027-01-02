@@ -199,6 +199,7 @@ public class ConfigPackageTests : IDisposable
             QHi = 1,
             PHosize = 0,
             OpenHosize = 0,
+            OrificePlateThicknessMm = 0,
             RotateVol = 0,
             QTime = 0
         };
@@ -212,6 +213,7 @@ public class ConfigPackageTests : IDisposable
         var issues = ConfigPackageService.Validate(badPackage);
         Assert.Contains(issues, x => x.Code == "CfgErrModelLimits");
         Assert.Contains(issues, x => x.Code == "CfgErrModelHoles");
+        Assert.Contains(issues, x => x.Code == "CfgErrModelOrificeThickness");
         Assert.Contains(issues, x => x.Code == "CfgErrModelVoltage");
         Assert.Contains(issues, x => x.Code == "CfgErrModelTimes");
     }

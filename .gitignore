@@ -27,6 +27,10 @@ TestResults/
 # 机器绑定授权按设备签发，由部署时放到目标机，不进仓库也不随发布包分发
 license.json
 
+# 混淆发布产物与名称映射（本地/CI 生成；Mapping.txt 含原始名称，严禁外发）
+artifacts/obfuscated/
+artifacts/obfuscated-mapping/
+
 # 系统文件
 Thumbs.db
 .DS_Store

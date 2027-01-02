@@ -52,6 +52,20 @@ public sealed partial class QualityStatsViewModel
         }
     }
 
+    private async Task EnsureCurveAsync()
+    {
+        if (Curve == null) return;
+
+        try
+        {
+            await Curve.EnsureLoadedAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Quality curve analysis load failed");
+        }
+    }
+
     partial void OnTargetYieldChanged(double value)
     {
         if (_restoringTargets) return;

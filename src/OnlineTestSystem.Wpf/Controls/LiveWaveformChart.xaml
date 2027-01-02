@@ -8,13 +8,9 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- 标题与峰值图例分列两栏：右栏变窄时标题省略号截断，不再和图例叠字 -->
-        <Grid Grid.Row="0" Margin="0,0,0,6">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+        <!-- 标题与三系列最新值图例分两行：右栏变窄时图例可换行，不与标题挤在一起 -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,6">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Path Data="{DynamicResource Icon.Pulse}" Width="14" Height="14" Stretch="Uniform"
                       Fill="{DynamicResource Brush.Info}" Margin="0,0,6,0" VerticalAlignment="Center" />
                 <TextBlock Text="{DynamicResource LblLiveWaveform}"
@@ -22,16 +18,27 @@
                            Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" />
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource Brush.Info}" Margin="0,0,4,0" />
-                <TextBlock x:Name="TxtPowerPeak" Text="0 W" FontFamily="{DynamicResource FontFamily.Numeric}"
-                           FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}"
-                           Margin="0,0,10,0" />
-                <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource Brush.Fail}" Margin="0,0,4,0" />
-                <TextBlock x:Name="TxtCurrentPeak" Text="0 A" FontFamily="{DynamicResource FontFamily.Numeric}"
-                           FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
-            </StackPanel>
-        </Grid>
+            <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                    <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource Brush.Info}"
+                            Margin="0,0,4,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="TxtPowerValue" Text="0.0 W" FontFamily="{DynamicResource FontFamily.Numeric}"
+                               FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                    <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource Brush.Pass}"
+                            Margin="0,0,4,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="TxtFlowValue" Text="—" FontFamily="{DynamicResource FontFamily.Numeric}"
+                               FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource Brush.Warning}"
+                            Margin="0,0,4,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="TxtVacuumValue" Text="—" FontFamily="{DynamicResource FontFamily.Numeric}"
+                               FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                </StackPanel>
+            </WrapPanel>
+        </StackPanel>
 
         <Border Grid.Row="1" Background="{DynamicResource Brush.SurfaceMuted}"
                 BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
@@ -50,8 +57,9 @@
 
                 <Canvas x:Name="PlotCanvas" ClipToBounds="True" IsHitTestVisible="False">
                     <Path x:Name="PowerAreaPath" Opacity="0.16" Stretch="None" IsHitTestVisible="False" />
-                    <Polyline x:Name="PowerLine" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
-                    <Polyline x:Name="CurrentLine" StrokeThickness="1.5" StrokeDashArray="3 2" StrokeLineJoin="Round" IsHitTestVisible="False" />
+                    <Path x:Name="PowerLine" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
+                    <Path x:Name="FlowLine" StrokeThickness="1.75" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
+                    <Path x:Name="VacuumLine" StrokeThickness="1.75" StrokeDashArray="4 2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
                 </Canvas>
 
                 <!-- 空态提示：待机时不再只剩网格线，明确告诉操作员曲线会在测试开始后出现 -->

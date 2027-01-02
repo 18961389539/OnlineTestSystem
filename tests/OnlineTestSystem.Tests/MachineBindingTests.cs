@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using OnlineTestSystem.Core.Services;
 
@@ -398,5 +399,216 @@ public class MachineBindingTests
         }, key);
         var newAccepted = MachineLicenseCodec.VerifyAny(newJson, new[] { strengthened }, publicPem, Today);
         Assert.True(newAccepted.IsValid, newAccepted.Message);
+    }
+
+    // ── V3 机器码（在 V2 基础上加入 CPU / BIOS / 整机信息）──────────────────
+
+    [Fact]
+    public void MachineCodeV3_DependsOnCpuAndBiosFactors_AndFallsBackToV2WhenUuidMissing()
+    {
+        const string guid = "guid-123";
+        const string volume = "1A2B3C4D";
+        const string uuid = "00112233445566778899AABBCCDDEEFF";
+        string v2 = MachineCodeProvider.ComputeMachineCodeV2(guid, volume, uuid);
+        string v3 = MachineCodeProvider.ComputeMachineCodeV3(
+            guid, volume, uuid, "Intel64 Family 6|GenuineIntel", "AMI", "5.011", "Lenovo", "ThinkCentre", "SN-001");
+        string sameNormalized = MachineCodeProvider.ComputeMachineCodeV3(
+            guid, volume, uuid, "  intel64   family 6|genuineintel ", "ami", "5.011", "lenovo", "thinkcentre", "sn-001");
+        string diffCpu = MachineCodeProvider.ComputeMachineCodeV3(
+            guid, volume, uuid, "AMD64 Family 25|AuthenticAMD", "AMI", "5.011", "Lenovo", "ThinkCentre", "SN-001");
+        string diffBios = MachineCodeProvider.ComputeMachineCodeV3(
+            guid, volume, uuid, "Intel64 Family 6|GenuineIntel", "AMI", "5.012", "Lenovo", "ThinkCentre", "SN-001");
+        string diffSystem = MachineCodeProvider.ComputeMachineCodeV3(
+            guid, volume, uuid, "Intel64 Family 6|GenuineIntel", "AMI", "5.011", "Lenovo", "ThinkCentre", "SN-002");
+
+        Assert.Equal(v3, sameNormalized);
+        Assert.NotEqual(v2, v3);
+        Assert.NotEqual(v3, diffCpu);
+        Assert.NotEqual(v3, diffBios);
+        Assert.NotEqual(v3, diffSystem);
+        Assert.Matches("^[0-9A-F]{4}(-[0-9A-F]{4}){4}$", v3);
+
+        // 传入无效 SMBIOS UUID 时，V3 与 V2 一样退回 V1（V2 同样无法使用该 UUID）。
+        Assert.Equal(
+            MachineCodeProvider.ComputeMachineCodeV2(guid, volume, "00000000000000000000000000000000"),
+            MachineCodeProvider.ComputeMachineCodeV3(
+                guid, volume, "00000000000000000000000000000000", "CPU", "AMI", "5.011", "Lenovo", "PC", "SN"));
+        Assert.Equal(
+            MachineCodeProvider.ComputeMachineCode(guid, volume),
+            MachineCodeProvider.ComputeMachineCodeV3(
+                guid, volume, "00000000000000000000000000000000", "CPU", "AMI", "5.011", "Lenovo", "PC", "SN"));
+    }
+
+    [Fact]
+    public void ExtractSmbiosInfo_ParsesBiosAndSystemStrings_WithRealStringSetLayout()
+    {
+        byte[] uuid = Convert.FromHexString("00112233445566778899AABBCCDDEEFF");
+        byte[] raw = BuildRawSmbiosWithStrings(uuid,
+            biosVendor: "American Megatrends Inc.", biosVersion: "5.011",
+            manufacturer: "LENOVO", product: "ThinkCentre M720", serial: "PF12345");
+
+        SmbiosSystemInfo? info = MachineCodeProvider.ExtractSmbiosInfo(raw);
+        Assert.NotNull(info);
+        Assert.Equal("00112233445566778899AABBCCDDEEFF", info!.Uuid);
+        Assert.Equal("American Megatrends Inc.", info.BiosVendor);
+        Assert.Equal("5.011", info.BiosVersion);
+        Assert.Equal("LENOVO", info.SystemManufacturer);
+        Assert.Equal("ThinkCentre M720", info.SystemProduct);
+        Assert.Equal("PF12345", info.SystemSerial);
+        Assert.Equal(info.Uuid, MachineCodeProvider.ExtractSmbiosUuid(raw));
+    }
+
+    private static byte[] BuildRawSmbiosWithStrings(
+        byte[] uuid, string biosVendor, string biosVersion,
+        string manufacturer, string product, string serial)
+    {
+        var table = new List<byte>();
+        // Type 0：len=0x18，4 个字符串索引 + 16 字节保留；字符串集 Vendor/Version/ReleaseDate。
+        table.AddRange(new byte[] { 0, 0x18, 0, 0, 1, 2, 3, 0 });
+        table.AddRange(new byte[16]);
+        table.AddRange(Encoding.ASCII.GetBytes(biosVendor + "\0" + biosVersion + "\0" + "03/26/2026\0\0"));
+        // Type 1：len=0x1B（27），Manufacturer/Product/Version/Serial 索引 + UUID + 唤醒类型等。
+        table.AddRange(new byte[] { 1, 0x1B, 1, 0, 1, 2, 0, 3 });
+        table.AddRange(uuid);
+        table.AddRange(new byte[3]); // WakeUpType + SKU + Family 索引（占位）
+        table.AddRange(Encoding.ASCII.GetBytes(manufacturer + "\0" + product + "\0" + serial + "\0\0"));
+        table.AddRange(new byte[] { 127, 4, 0, 0, 0, 0 });
+
+        var raw = new List<byte> { 2, 3, 2, 0 };
+        raw.AddRange(BitConverter.GetBytes(table.Count));
+        raw.AddRange(table);
+        return raw.ToArray();
+    }
+
+    // ── 授权状态多副本 + HMAC 篡改检测 ────────────────────────────────────
+
+    [Fact]
+    public void ClockGuard_MultiPath_WritesAllCopies_AndDetectsTamperedCopyOrRollback()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"ots-clock-multi-{Guid.NewGuid():N}");
+        string a = Path.Combine(dir, "license-state.json");
+        string b = Path.Combine(dir, "State", "license-clock.json");
+        string[] paths = { a, b };
+        var today = new DateOnly(2027, 1, 2);
+        try
+        {
+            LicenseClockGuard.Record(today, paths, includeRegistry: false);
+            Assert.True(File.Exists(a));
+            Assert.True(File.Exists(b));
+            var state = LicenseClockGuard.Resolve(today, paths, includeRegistry: false);
+            Assert.Equal(today, state.LastSeen);
+            Assert.False(state.RollbackDetected);
+            Assert.False(state.TamperDetected);
+
+            // 删除其中一份副本不能回退记录的日期。
+            File.Delete(a);
+            var oneLeft = LicenseClockGuard.Resolve(new DateOnly(2026, 12, 25), paths, includeRegistry: false);
+            Assert.Equal(today, oneLeft.LastSeen);
+            Assert.True(oneLeft.RollbackDetected);
+            Assert.False(oneLeft.TamperDetected);
+
+            // 写回后篡改一份副本：任何有效副本被篡改都会标记 TamperDetected。
+            LicenseClockGuard.Record(today, paths, includeRegistry: false);
+            string json = File.ReadAllText(b).Replace("2027-01-02", "2030-01-01");
+            File.WriteAllText(b, json);
+            var tampered = LicenseClockGuard.Resolve(new DateOnly(2027, 1, 2), paths, includeRegistry: false);
+            Assert.True(tampered.TamperDetected);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void VerifyFile_ExpiringLicense_RejectsTamperedStateCopy_ButPermanentIgnores()
+    {
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        string publicPem = key.ExportSubjectPublicKeyInfoPem();
+        const string machine = "1111-2222-3333-4444-5555";
+        string dir = Path.Combine(Path.GetTempPath(), $"ots-tamper-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string expiringPath = Path.Combine(dir, "expiring.json");
+            File.WriteAllText(expiringPath, MachineLicenseCodec.CreateSignedLicense(new MachineLicensePayload
+            {
+                MachineCode = machine,
+                IssuedAt = new DateOnly(2026, 1, 1),
+                ExpiresAt = new DateOnly(2027, 12, 31)
+            }, key));
+            string permanentPath = Path.Combine(dir, "permanent.json");
+            File.WriteAllText(permanentPath, MachineLicenseCodec.CreateSignedLicense(new MachineLicensePayload
+            {
+                MachineCode = machine,
+                IssuedAt = new DateOnly(2026, 1, 1)
+            }, key));
+            string stateA = Path.Combine(dir, "license-state.json");
+            string stateB = Path.Combine(dir, "State", "license-clock.json");
+            var extra = new[] { stateB };
+            var today = new DateOnly(2027, 1, 2);
+
+            var first = MachineBindingVerifier.VerifyFile(
+                expiringPath, machine, today, stateA, publicPem, additionalStatePaths: extra, useRegistryState: false);
+            Assert.True(first.IsValid, first.Message);
+            Assert.True(File.Exists(stateB));
+
+            // 篡改其中一个副本：有效期授权 fail-closed，返回 StateTampered。
+            File.WriteAllText(stateB, "{broken json");
+            var tampered = MachineBindingVerifier.VerifyFile(
+                expiringPath, machine, today, stateA, publicPem, additionalStatePaths: extra, useRegistryState: false);
+            Assert.False(tampered.IsValid);
+            Assert.Equal(MachineLicenseValidationResult.StateTampered, tampered.ReasonCode);
+
+            // 永久授权不受状态篡改影响。
+            var permanent = MachineBindingVerifier.VerifyFile(
+                permanentPath, machine, today, stateA, publicPem, additionalStatePaths: extra, useRegistryState: false);
+            Assert.True(permanent.IsValid, permanent.Message);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void LicenseGuard_RevalidatesAtRuntime_AndFailsWhenLicenseRemovedOrTampered()
+    {
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        string publicPem = key.ExportSubjectPublicKeyInfoPem();
+        string machine = MachineCodeProvider.GetLocalCandidateCodes()[0];
+        string dir = Path.Combine(Path.GetTempPath(), $"ots-guard-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string licensePath = Path.Combine(dir, "license.json");
+            File.WriteAllText(licensePath, MachineLicenseCodec.CreateSignedLicense(new MachineLicensePayload
+            {
+                MachineCode = machine,
+                IssuedAt = new DateOnly(2026, 1, 1),
+                ExpiresAt = new DateOnly(2099, 12, 31)
+            }, key));
+            string statePath = Path.Combine(dir, "license-state.json");
+            LicenseGuard.Configure(new LicenseGuardOptions
+            {
+                LicensePath = licensePath,
+                StatePaths = new[] { statePath },
+                UseRegistryState = false,
+                PublicKeyPem = publicPem
+            });
+
+            Assert.True(LicenseGuard.Check(out var ok), ok.Message);
+            Assert.True(File.Exists(statePath));
+
+            // 运行中删除授权文件：下一次巡检/操作闸门立即失败。
+            File.Delete(licensePath);
+            Assert.False(LicenseGuard.Check(out var missing));
+            Assert.Equal(MachineLicenseValidationResult.Missing, missing.ReasonCode);
+        }
+        finally
+        {
+            LicenseGuard.Reset();
+            try { Directory.Delete(dir, recursive: true); } catch { }
+        }
     }
 }

@@ -72,6 +72,37 @@ public class ReportAndLabelTests
     }
 
     [Fact]
+    public void SpecSnapshot_FreezesOrificePlateThicknessAndSeparatesCaliberKey()
+    {
+        var defaultModel = Model();
+        var thickModel = Model();
+        thickModel.OrificePlateThicknessMm = 3.5;
+
+        var defaultSnap = SpecSnapshot.From(defaultModel, new CalibrationProfile { ProfileKey = "BoxB" });
+        var thickSnap = SpecSnapshot.From(thickModel, new CalibrationProfile { ProfileKey = "BoxB" });
+        var legacy = SpecSnapshot.TryParse("""{"ModelName":"OLD","LegacyDivideMaxHBy3":true}""")!;
+
+        Assert.Equal(2.0, defaultSnap.OrificePlateThicknessMm);
+        Assert.Equal(3.5, thickSnap.OrificePlateThicknessMm);
+        Assert.Equal(2.0, legacy.OrificePlateThicknessMm);
+        Assert.NotEqual(defaultSnap.AlgorithmCaliberKey, thickSnap.AlgorithmCaliberKey);
+        Assert.Equal(3.5, SpecSnapshot.TryParse(thickSnap.ToJson())!.OrificePlateThicknessMm);
+    }
+
+    [Fact]
+    public void SpecSnapshot_AlgorithmCaliberKey_SeparatesLegacyAndStandardFormulaVersions()
+    {
+        var legacy = SpecSnapshot.TryParse("""{"ModelName":"OLD","LegacyDivideMaxHBy3":true}""")!;
+        var current = SpecSnapshot.From(
+            new VacuumModelSetting { ModelName = "NEW", LegacyDivideMaxHBy3 = true },
+            new CalibrationProfile { ProfileKey = "Amend3a" });
+
+        Assert.Equal(string.Empty, legacy.FormulaVersion);
+        Assert.Equal(SpecSnapshot.CurrentFormulaVersion, current.FormulaVersion);
+        Assert.NotEqual(legacy.AlgorithmCaliberKey, current.AlgorithmCaliberKey);
+    }
+
+    [Fact]
     public void SpecSnapshot_TryParse_ReturnsNullForBrokenJson()
     {
         Assert.Null(SpecSnapshot.TryParse("not json"));

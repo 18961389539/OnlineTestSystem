@@ -73,8 +73,8 @@ public sealed partial class TestEngine
     }
 
     /// <summary>
-    /// 复位气缸与红绿灯到安全姿态：灯全灭、供电继电器全断、四路堵孔气缸全部缩回（所有孔通大气）。
-    /// 通道号按 <see cref="IoChannelMapping"/> 取（默认 Y3 全开、Y4 效率1、Y9 效率2、Y10 效率3、Y6 绿灯、Y7 红灯）。
+    /// 复位气缸与三色灯到安全姿态：黄/绿/红灯全灭、供电继电器全断、四路堵孔气缸全部缩回（所有孔通大气）。
+    /// 通道号按 <see cref="IoChannelMapping"/> 取（默认 Y3 全开、Y4 效率1、Y9 效率2、Y10 效率3、Y5 黄灯、Y6 绿灯、Y7 红灯）。
     /// 四路气缸全部成功才返回 true；任一路失败说明气路状态不可信，测试不得开始 / 输出不安全。
     /// <para>
     /// 注意：安全姿态不能套用任何一个测试步骤的气缸组合。以前这里沿用旧版 initCylinder 的
@@ -88,10 +88,11 @@ public sealed partial class TestEngine
     {
         _redLightCts?.Cancel();
         await DeassertReleaseAsync(CancellationToken.None);
-        // 红/绿灯、供电继电器与四路气缸一次性批量下发：真机驱动用 FC0F 多线圈合并为一个帧（先读回现状避免误动未列出的通道）；
+        // 三色灯、供电继电器与四路气缸一次性批量下发：真机驱动用 FC0F 多线圈合并为一个帧（先读回现状避免误动未列出的通道）；
         // 兼容实现/测试替身逐路执行，语义与原来逐路 TrySetChannelAsync 完全一致（全部都要尝试，不短路）。
-        var changes = new List<(int Channel, bool On)>(8)
+        var changes = new List<(int Channel, bool On)>(9)
         {
+            (_ioMap.YellowLight, false),
             (_ioMap.RedLight, false),
             (_ioMap.GreenLight, false)
         };
@@ -113,7 +114,7 @@ public sealed partial class TestEngine
     }
 
     /// <summary>
-    /// 开测初始化：气缸与红绿灯复位后，按配方供电类型启动对应程控电源。
+    /// 开测初始化：气缸与三色灯复位后点亮黄灯表示自动测试进行中，再按配方供电类型启动对应程控电源。
     /// 启用待机检测且待机供电已经就绪时沿用当前输出与闭合继电器，不切断再重启电源。
     /// </summary>
     private async Task<bool> InitCylindersAsync(CancellationToken ct, bool keepStandbySupply = false)
@@ -121,6 +122,8 @@ public sealed partial class TestEngine
         bool keepStandby = keepStandbySupply && CanKeepStandbySupplyForTestStart();
         _lastInitKeptStandbySupply = keepStandby;
         if (!await ResetCylindersAndLightsAsync(ct, includeSupplyRelays: !keepStandby)) return false;
+        // 自动测试过程中黄灯常亮；测试收尾由放行评估切换为绿灯/红灯/黄灯保持，中止或急停由复位流程全灭。
+        await TrySetChannelAsync(_ioMap.YellowLight, true, ct).ConfigureAwait(false);
         if (ManualTestMode)
         {
             // 旧版手动测试模式：不自动上电（不启动程控电源，也不闭合交流/直流供电继电器）。

@@ -1876,7 +1876,9 @@
                                         </Border>
                                     </UniformGrid>
 
-                                    <controls:LiveWaveformChart Grid.Row="2" Samples="{Binding WaveformSamples}" />
+                                    <controls:LiveWaveformChart Grid.Row="2" Samples="{Binding WaveformSamples}"
+                                                                FlowUnit="{Binding FlowUnitText}"
+                                                                VacuumUnit="{Binding VacuumUnitText}" />
                                 </Grid>
                             </Border>
 

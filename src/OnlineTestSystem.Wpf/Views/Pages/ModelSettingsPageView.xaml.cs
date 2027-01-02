@@ -816,7 +816,8 @@ public partial class ModelSettingsPageView : UserControl
             Standard: Loc.T("LblStandard", "Standard"),
             Frequency: Loc.T("LblRatedFrequency", "Rated frequency"),
             Supply: Loc.T("LblPowerSupplyType", "Power supply type"),
-            VoltageTolerance: Loc.T("LblVoltageTolerance", "Voltage tolerance"));
+            VoltageTolerance: Loc.T("LblVoltageTolerance", "Voltage tolerance"),
+            OrificeThickness: Loc.T("LblOrificePlateThickness", "Orifice plate thickness"));
     }
 
     private static string SafeFileName(string value)

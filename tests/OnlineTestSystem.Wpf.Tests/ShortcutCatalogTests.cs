@@ -40,17 +40,18 @@ public class ShortcutCatalogTests(WpfDispatcherFixture ui)
     }
 
     [Fact]
-    public void QualityTabs_CoverAllSixTabs()
+    public void QualityTabs_CoverAllTabs()
     {
-        // 质量页有 6 个页签（总览/预警/能力/深入/专项/SPC），Ctrl+6 不能漏。
+        // 质量页有 7 个页签（总览/预警/能力/深入/专项/SPC/空气性能曲线），Ctrl+7 不能漏。
         var quality = ShortcutCatalog.All.Single(d => d.Id == ShortcutIds.QualityTabs);
         var keys = quality.Keys.Select(ShortcutCatalog.Normalize).ToList();
 
-        Assert.Equal(6, keys.Count);
+        Assert.Equal(7, keys.Count);
         Assert.Contains(Key.D6, keys);
-        Assert.True(ShortcutCatalog.TryMatch(ShortcutScope.Quality, Key.D6, ModifierKeys.Control, out var matched));
+        Assert.Contains(Key.D7, keys);
+        Assert.True(ShortcutCatalog.TryMatch(ShortcutScope.Quality, Key.D7, ModifierKeys.Control, out var matched));
         Assert.Equal(ShortcutIds.QualityTabs, matched.Id);
-        Assert.Contains("6", quality.GestureText, StringComparison.Ordinal);
+        Assert.Contains("7", quality.GestureText, StringComparison.Ordinal);
     }
 
     [Fact]

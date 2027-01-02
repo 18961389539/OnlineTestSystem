@@ -80,6 +80,9 @@ public static class ConfigErrorCodes
     /// <summary>配方孔板孔径非法。</summary>
     public const string ModelHoles = "CfgErrModelHoles";
 
+    /// <summary>配方孔板厚度非法。</summary>
+    public const string ModelOrificeThickness = "CfgErrModelOrificeThickness";
+
     /// <summary>配方额定电压非法。</summary>
     public const string ModelVoltage = "CfgErrModelVoltage";
 

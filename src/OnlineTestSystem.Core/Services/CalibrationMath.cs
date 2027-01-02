@@ -25,7 +25,9 @@ public sealed record CalibrationRawSample(
     // 样本来源信息（可选，旧记录/测试可不传）：试算预览据此标注出处并与当前所选箱型比对。
     DateTime? RecordedAt = null,
     string? ModelName = null,
-    string? SerialNumber = null);
+    string? SerialNumber = null,
+    // 采集时的孔板厚度（mm）：试算预览按同一厚度重算风量，旧样本缺省按 2.0 mm。
+    double OrificePlateThicknessMm = AirParaCalculator.DefaultOrificePlateThicknessMm);
 
 /// <summary>按某个标定档换算后的结果（与测试记录里落库的口径一致，含各自的小数位）。</summary>
 public sealed record CalibrationApplied(
@@ -149,7 +151,8 @@ public static class CalibrationMath
                 }
                 else
                 {
-                    flowLs = AirParaCalculator.ComputeFlowLps(holeSizeMm, vacuumH) * sample.FlowCorrectionFactor;
+                    flowLs = AirParaCalculator.ComputeFlowLps(
+                        holeSizeMm, vacuumH, sample.OrificePlateThicknessMm) * sample.FlowCorrectionFactor;
                     rawP2 = vacuumH * flowLs;
                 }
                 flowM3Min = flowLs * 0.06;

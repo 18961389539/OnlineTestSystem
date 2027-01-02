@@ -145,6 +145,8 @@ public sealed class SpecSnapshot
     public bool LegacyDivideMaxHBy3 { get; set; }
     /// <summary>多孔曲线最大值是否直接取实测最大记录（老程序 UseMaxRecord）。</summary>
     public bool UseMaxRecord { get; set; }
+    /// <summary>测试时的孔板厚度（mm）；历史快照缺省按 2.0 mm。</summary>
+    public double OrificePlateThicknessMm { get; set; } = 2.0;
     public double LabelWidthMm { get; set; }
     public double LabelHeightMm { get; set; }
     public bool AutoPrintLabel { get; set; }
@@ -166,7 +168,10 @@ public sealed class SpecSnapshot
     public double? RatedVoltageMin { get; set; }
     public double? RatedVoltageMax { get; set; }
 
-    /// <summary>本次试验电压（范围中值或单值额定电压）。</summary>
+    /// <summary>标准 7.3.7.5 电压修正使用的额定电压 Vrv（范围中值或单值额定电压，V）。</summary>
+    public double RatedVoltage { get; set; }
+
+    /// <summary>本次试验电压：全局电源设定值（旧版 RATEVOLTAGE，V）；不一定是 Vrv。</summary>
     public double TestVoltage { get; set; }
 
     /// <summary>测试供电方式与闭环监控结果。</summary>
@@ -187,9 +192,19 @@ public sealed class SpecSnapshot
     [JsonIgnore]
     public PressureUnit VacuumUnit => TestStandardCatalog.VacuumUnit(TestStandardCatalog.Parse(Standard));
 
-    /// <summary>口径的稳定比较键。统计分组与变更对比都走这里。</summary>
+    /// <summary>
+    /// 计算公式版本：标准公式（IEC 62885-2 7.3.7.5 / ASTM F558-21）与老程序口径的数值不可比，
+    /// 必须单独成组；历史快照为空串，按老程序口径处理。
+    /// </summary>
+    public string FormulaVersion { get; set; } = string.Empty;
+
+    /// <summary>当前标准公式版本标识。</summary>
+    public const string CurrentFormulaVersion = "IEC62885-2-7.3.7.5|ASTM-F558-21";
+
+    /// <summary>口径的稳定比较键（真空聚合口径 + 公式版本 + 孔板厚度）。统计分组与变更对比都走这里。</summary>
     [JsonIgnore]
-    public string AlgorithmCaliberKey => LegacyDivideMaxHBy3.ToString();
+    public string AlgorithmCaliberKey
+        => $"{LegacyDivideMaxHBy3}|{FormulaVersion}|{OrificePlateThicknessMm.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}";
 
     /// <summary>执行顺序的稳定比较键。统计分组与变更对比都走这里。</summary>
     [JsonIgnore]
@@ -316,6 +331,7 @@ public sealed class SpecSnapshot
                     {
                         Step = step,
                         JudgedItems = string.IsNullOrWhiteSpace(limit.JudgedItems) ? null : limit.JudgedItems,
+                        HoleSizeMm = TestSteps.HoleSize(model, step),
                         PowerLo = limit.PowerLo,
                         PowerHi = limit.PowerHi,
                         CurLo = limit.CurLo,
@@ -333,6 +349,7 @@ public sealed class SpecSnapshot
                 .ToList(),
             LegacyDivideMaxHBy3 = model.LegacyDivideMaxHBy3,
             UseMaxRecord = model.UseMaxRecord,
+            OrificePlateThicknessMm = model.OrificePlateThicknessMm,
             LabelWidthMm = model.LabelWidthMm,
             LabelHeightMm = model.LabelHeightMm,
             AutoPrintLabel = model.AutoPrintLabel,
@@ -341,15 +358,13 @@ public sealed class SpecSnapshot
             RatedFrequencyHz = model.RatedFrequencyHz,
             VoltageTolerancePct = model.VoltageTolerancePct,
             IsBatteryProduct = model.IsBatteryProduct,
-            // 旧版口径：试验电压是全局单值（RATEVOLTAGE），不再使用配方额定电压范围；
-            // 只有未传入全局电压的演示/兼容路径才继续读配方字段。
-            RatedVoltageMin = testVoltageOverride.HasValue
-                ? null
-                : (model.HasRatedVoltageRange ? model.RatedVoltageMin : null),
-            RatedVoltageMax = testVoltageOverride.HasValue
-                ? null
-                : (model.HasRatedVoltageRange ? model.RatedVoltageMax : null),
+            // TestVoltage 是全局电源设定值（旧版 RATEVOLTAGE）；标准 7.3.7.5 的 Vrv 取配方额定电压，
+            // 二者分别冻结，报告与追溯才解释得清电压修正用的是哪个值。
+            RatedVoltageMin = model.HasRatedVoltageRange ? model.RatedVoltageMin : null,
+            RatedVoltageMax = model.HasRatedVoltageRange ? model.RatedVoltageMax : null,
+            RatedVoltage = model.EffectiveTestVoltage,
             TestVoltage = testVoltageOverride ?? model.EffectiveTestVoltage,
+            FormulaVersion = CurrentFormulaVersion,
             AdaptiveStability = AdaptiveStabilitySnapshot.From(model)
         };
     }
@@ -399,6 +414,13 @@ public sealed class SpecStepLimit
     /// <summary>该步骤实际参与判定的指标（逗号分隔）。null = 用步骤默认能力。</summary>
     public string? JudgedItems { get; set; }
 
+    /// <summary>
+    /// 该步骤使用的孔板直径（mm，0 = 全闭无孔板）。随记录冻结：
+    /// 孔径改变会直接改变风量、吸入功率与效率，质量统计分组必须把它计入规格版本。
+    /// 历史快照缺省为 0（未知），旧记录仍按同一旧口径成组。
+    /// </summary>
+    public double HoleSizeMm { get; set; }
+
     public double PowerLo { get; set; }
     public double PowerHi { get; set; }
     public double CurLo { get; set; }
@@ -417,4 +439,28 @@ public sealed class SpecStepLimit
         => string.IsNullOrWhiteSpace(JudgedItems)
             ? TestSteps.Judges(Step, itemKey)
             : TestSteps.ParseItems(JudgedItems).Contains(itemKey, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>按指标标识取本步骤快照的下限。</summary>
+    public double GetLower(string itemKey) => itemKey switch
+    {
+        JudgeItemKeys.Power => PowerLo,
+        JudgeItemKeys.Current => CurLo,
+        JudgeItemKeys.Flow => QLo,
+        JudgeItemKeys.Vacuum => VacLo,
+        JudgeItemKeys.InletPower => P2Lo,
+        JudgeItemKeys.InletEfficiency => EfficLo,
+        _ => 0
+    };
+
+    /// <summary>按指标标识取本步骤快照的上限。</summary>
+    public double GetUpper(string itemKey) => itemKey switch
+    {
+        JudgeItemKeys.Power => PowerHi,
+        JudgeItemKeys.Current => CurHi,
+        JudgeItemKeys.Flow => QHi,
+        JudgeItemKeys.Vacuum => VacHi,
+        JudgeItemKeys.InletPower => P2Hi,
+        JudgeItemKeys.InletEfficiency => EfficHi,
+        _ => 0
+    };
 }

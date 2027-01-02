@@ -109,8 +109,8 @@ public static class ShortcutCatalog
                 "Esc", "ShortcutCloseDetail"),
 
             new(ShortcutIds.QualityTabs, ShortcutScope.Quality, ModifierKeys.Control,
-                [Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6],
-                "Ctrl + 1~6", "ShortcutQualityTabs"),
+                [Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D7],
+                "Ctrl + 1~7", "ShortcutQualityTabs"),
 
             new(ShortcutIds.HelpSearch, ShortcutScope.Help, ModifierKeys.Control, [Key.F],
                 "Ctrl + F", "ShortcutHelpSearch"),

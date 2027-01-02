@@ -22,6 +22,9 @@ public partial class App : Application
 {
     private SingleInstanceLock? _instanceLock;
     private CancellationTokenSource? _backfillCts;
+    private System.Windows.Threading.DispatcherTimer? _licenseWatchdog;
+    private int _licenseWatchdogBusy;
+    private static int _licenseFailureHandled;
     public IServiceProvider Services { get; private set; } = null!;
 
     /// <summary>本机唯一的数据根目录；数据库、日志、导出、备份、Journal/原始数据都在其下。</summary>
@@ -209,6 +212,7 @@ public partial class App : Application
             new QualityTargetStore(Path.Combine(storage.StateDirectory, "QualityTargets.json")));
         services.AddSingleton<QualityAdvancedAnalysisService>();
         services.AddSingleton<QualitySpcService>();
+        services.AddSingleton<QualityCurveService>();
         services.AddSingleton(new AuditAnchorStore(storage.AuditAnchorPath));
         services.AddSingleton<AuditService>();
         services.AddSingleton<AuditIntegrityService>();
@@ -328,6 +332,7 @@ public partial class App : Application
             // 设备健康监控与后台维护：都不阻塞主界面
             Services.GetRequiredService<DeviceHealthMonitor>().Start();
             Services.GetRequiredService<DatabaseMaintenanceService>().Start();
+            StartLicenseWatchdog(config);
             await RunStartupMaintenanceAsync();
         }
         catch (Exception ex)
@@ -757,7 +762,7 @@ public partial class App : Application
         MessageBox.Show(
             Loc.F("MsgMachineCodeOnly",
                 "Machine code: {0}\n\nSend this code to the administrator to issue license.json.\n(Press Ctrl+C to copy this dialog.)",
-                MachineCodeProvider.GetLocalMachineCodeV2()),
+                MachineCodeProvider.GetLocalMachineCodeV3()),
             Loc.T("TitleMachineBinding", "Machine Binding"),
             MessageBoxButton.OK,
             MessageBoxImage.Information);
@@ -769,28 +774,35 @@ public partial class App : Application
     /// </summary>
     private bool EnforceMachineBinding(IConfiguration config, string dataRoot)
     {
-        string machineCode = MachineCodeProvider.GetLocalMachineCodeV2();
+        string machineCode = MachineCodeProvider.GetLocalMachineCodeV3();
         string configured = (config["MachineBinding:LicensePath"] ?? string.Empty).Trim();
         string licensePath = MachineBindingVerifier.ResolveLicensePath(configured, AppContext.BaseDirectory, dataRoot);
-        string statePath = Path.Combine(dataRoot, MachineBindingVerifier.DefaultStateFileName);
+        IReadOnlyList<string> statePaths = MachineBindingVerifier.GetLicenseStatePaths(dataRoot);
 
-        MachineLicenseValidationResult result = MachineBindingVerifier.VerifyFile(
-            licensePath, machineCode: null, today: null, statePath: statePath);
+        // 初始化运行时守卫：后续由主界面/引擎/放行/周期巡检重复执行同一套真实校验。
+        LicenseGuard.Configure(new LicenseGuardOptions
+        {
+            LicensePath = licensePath,
+            StatePaths = statePaths,
+            UseRegistryState = true
+        });
+        MachineLicenseValidationResult result = LicenseGuard.Validate();
         if (result.IsValid)
         {
             Log.Information(
-                "Machine binding valid: MachineCode={MachineCode} LicenseId={LicenseId} Holder={Holder} Expires={Expires} LicensePath={LicensePath}",
+                "Machine binding valid: MachineCode={MachineCode} LicenseId={LicenseId} Holder={Holder} Expires={Expires} LicensePath={LicensePath} StateFiles={StateFiles}",
                 machineCode,
                 result.Payload?.LicenseId,
                 result.Payload?.Holder,
                 result.Payload?.ExpiresAt?.ToString("yyyy-MM-dd") ?? "never",
-                licensePath);
+                licensePath,
+                string.Join("; ", statePaths));
             return true;
         }
 
         Log.Warning(
-            "Machine binding rejected: MachineCode={MachineCode} Reason={Reason} LicensePath={LicensePath} StatePath={StatePath} Detail={Detail}",
-            machineCode, result.ReasonCode, licensePath, statePath, result.Message);
+            "Machine binding rejected: MachineCode={MachineCode} Reason={Reason} LicensePath={LicensePath} StatePaths={StatePaths} Detail={Detail}",
+            machineCode, result.ReasonCode, licensePath, string.Join("; ", statePaths), result.Message);
         MessageBox.Show(
             Loc.F("MsgMachineBindingInvalid",
                 "This program is bound to a specific computer and this computer failed license verification.\n\nMachine code: {0}\nReason: {1}\nLicense file: {2}\n\nRequest license.json with this machine code and place it next to the program or in the data directory (default %ProgramData%\\OnlineTestSystem).",
@@ -804,6 +816,81 @@ public partial class App : Application
         return false;
     }
 
+    /// <summary>
+    /// 周期巡检授权（默认 300 秒，可用 appsettings.json 的 MachineBinding:RecheckSeconds 调整，范围 30~3600 秒）。
+    /// 运行中授权被删除/替换/过期/篡改时钟状态时，下一次巡检即拒绝并退出。
+    /// </summary>
+    private void StartLicenseWatchdog(IConfiguration config)
+    {
+        int seconds = int.TryParse(config["MachineBinding:RecheckSeconds"], out int configured) && configured > 0
+            ? configured
+            : 300;
+        seconds = Math.Clamp(seconds, 30, 3600);
+        _licenseWatchdog = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(seconds)
+        };
+        _licenseWatchdog.Tick += (_, _) =>
+        {
+            if (Interlocked.Exchange(ref _licenseWatchdogBusy, 1) == 1) return;
+            try
+            {
+                if (LicenseGuard.Check(out MachineLicenseValidationResult result)) return;
+                HandleLicenseInvalidDuringRun(result);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _licenseWatchdogBusy, 0);
+            }
+        };
+        _licenseWatchdog.Start();
+        Log.Information("License watchdog started: RecheckSeconds={Seconds}", seconds);
+    }
+
+    /// <summary>
+    /// 供关键操作（开始测试、导出/导入等）调用的授权闸门：未配置时放行（测试/工具），
+    /// 已配置但校验失败时提示并请求退出，返回 false。
+    /// </summary>
+    public static bool EnsureLicenseValidForAction()
+    {
+        if (!LicenseGuard.IsConfigured) return true;
+        if (LicenseGuard.Check(out MachineLicenseValidationResult result)) return true;
+        HandleLicenseInvalidDuringRun(result);
+        return false;
+    }
+
+    private static void HandleLicenseInvalidDuringRun(MachineLicenseValidationResult result)
+    {
+        Log.Warning(
+            "License runtime check failed: Reason={Reason} Detail={Detail}",
+            result.ReasonCode, result.Message);
+        Application? app = Current;
+        if (app == null) return;
+        if (Interlocked.Exchange(ref _licenseFailureHandled, 1) == 1) return;
+
+        void Fail()
+        {
+            try
+            {
+                app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                MessageBox.Show(
+                    Loc.F("MsgMachineBindingLost",
+                        "License verification failed during operation.\n\nReason: {0}\n\nPlease contact the administrator and restart the program.",
+                        LicenseReasonText(result.ReasonCode)),
+                    Loc.T("TitleMachineBinding", "Machine Binding"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            finally
+            {
+                app.Shutdown(2);
+            }
+        }
+
+        if (app.Dispatcher.CheckAccess()) Fail();
+        else app.Dispatcher.BeginInvoke(Fail);
+    }
+
     private static string LicenseReasonText(string reasonCode) => reasonCode switch
     {
         MachineLicenseValidationResult.Missing => Loc.T("LicReasonMissing", "License file license.json was not found"),
@@ -813,6 +900,8 @@ public partial class App : Application
         MachineLicenseValidationResult.Expired => Loc.T("LicReasonExpired", "License has expired"),
         MachineLicenseValidationResult.ClockRollback => Loc.T("LicReasonClockRollback",
             "The system date is earlier than the last recorded run date; the expiring license was rejected. Correct the system clock and retry"),
+        MachineLicenseValidationResult.StateTampered => Loc.T("LicReasonStateTampered",
+            "License clock state is corrupted or tampered with; the expiring license was rejected"),
         MachineLicenseValidationResult.UnsupportedVersion => Loc.T("LicReasonUnsupportedVersion", "License version is not supported"),
         _ => reasonCode
     };
@@ -854,6 +943,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        try { _licenseWatchdog?.Stop(); _licenseWatchdog = null; } catch { }
         try { _backfillCts?.Cancel(); } catch { }
         var lifetime = Services?.GetService<ApplicationLifetimeService>();
         if (lifetime is { IsPrepared: false })

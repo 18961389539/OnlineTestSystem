@@ -30,7 +30,8 @@ public sealed record RecipeCraftCardTexts(
     string Standard = "Standard",
     string Frequency = "Frequency",
     string Supply = "Supply",
-    string VoltageTolerance = "Voltage tolerance");
+    string VoltageTolerance = "Voltage tolerance",
+    string OrificeThickness = "Orifice plate thickness");
 
 /// <summary>
 /// 单配方工艺卡：把步骤流程、孔板、分步限值与口径排版成一页可张贴/签字的确认单。
@@ -231,7 +232,8 @@ public sealed class RecipeCraftCardGenerator
     /// <summary>适用标准（方法名）与风量单位：现场按工艺卡核对测试口径。</summary>
     private static string StandardLine(VacuumModelSetting model, RecipeCraftCardTexts texts)
         => $"{texts.Standard}: {TestStandardCatalog.Get(model.Standard).MethodName}    " +
-           $"{texts.FlowUnit}: {FlowUnitConverter.Label(model.FlowUnit)}";
+           $"{texts.FlowUnit}: {FlowUnitConverter.Label(model.FlowUnit)}    " +
+           $"{texts.OrificeThickness}: {model.OrificePlateThicknessMm:0.##} mm";
 
     /// <summary>供电设备与电压容差。</summary>
     private static string SupplyLine(VacuumModelSetting model, RecipeCraftCardTexts texts, double testVoltage)

@@ -103,6 +103,7 @@ public static class ReleaseReasonCodes
     public const string BarcodeCancelled = "BarcodeCancelled";
     public const string BarcodeNotConfirmed = "BarcodeNotConfirmed";
     public const string CalibrationExpired = "CalibrationExpired";
+    public const string LicenseInvalid = "LicenseInvalid";
     public const string TestInvalid = "TestInvalid";
     public const string ValidityPendingReview = "ValidityPendingReview";
     public const string SaveFailed = "SaveFailed";

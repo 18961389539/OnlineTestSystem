@@ -114,6 +114,14 @@
             <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
         </Style>
 
+        <!-- 调试页紧凑按钮：设备表格/预设/趋势工具条使用，避免 DialogButton 默认 96 最小宽度撑爆布局 -->
+        <Style x:Key="CompactDebugButton" TargetType="Button" BasedOn="{StaticResource DialogButton}">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+        </Style>
+
         <!-- 程控电源设定值输入框：Tag=True 表示校验失败，红色描边提示（按钮同时禁用） -->
         <Style x:Key="SetpointBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Height" Value="36" />
@@ -150,13 +158,23 @@
                 <!-- 设备状态总览：一眼确认六台设备在线/离线/停用 -->
                 <Border x:Name="DeviceStatusStrip" Style="{StaticResource Card}" Padding="10,8" Margin="0,0,0,10">
                     <DockPanel>
-                        <!-- 统一的重连入口：接好线/换口后一次恢复所有离线设备（替代逐个点「连接板卡」/「读取」） -->
-                        <Button x:Name="BtnReconnectAll" DockPanel.Dock="Right" Content="{DynamicResource BtnReconnectAll}"
-                                Height="36" MinWidth="112" Padding="12,0" Margin="8,0,0,0"
-                                Style="{StaticResource DialogButton}"
-                                Command="{Binding ReconnectAllCommand}"
-                                controls:ToolTipAssistant.Title="{DynamicResource BtnReconnectAll}"
-                                controls:ToolTipAssistant.Detail="{DynamicResource TipDebugReconnectAllDetail}" />
+                        <!-- 顶部操作区：实时刷新开关 + 统一重连入口（接好线/换口后一次恢复所有离线设备） -->
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <ToggleButton x:Name="BtnDebugRealtimePolling" Style="{StaticResource ModernSwitchStyle}"
+                                          IsChecked="{Binding IsRealtimePollingEnabled, Mode=TwoWay}"
+                                          VerticalAlignment="Center"
+                                          controls:ToolTipAssistant.Title="{DynamicResource ChkDebugRealtimePolling}"
+                                          controls:ToolTipAssistant.Detail="{DynamicResource TipDebugRealtimePollingDetail}" />
+                            <TextBlock Text="{DynamicResource ChkDebugRealtimePolling}" VerticalAlignment="Center"
+                                       Margin="8,0,12,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextPrimary}" />
+                            <Button x:Name="BtnReconnectAll" Content="{DynamicResource BtnReconnectAll}"
+                                    Height="36" MinWidth="112" Padding="12,0"
+                                    Style="{StaticResource DialogButton}"
+                                    Command="{Binding ReconnectAllCommand}"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnReconnectAll}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipDebugReconnectAllDetail}" />
+                        </StackPanel>
                         <ItemsControl ItemsSource="{Binding DeviceStatusItems}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -196,6 +214,109 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </DockPanel>
+                </Border>
+
+                <!-- 设备连接与串口：单设备独立重连/断开/读取 + 串口参数 + 最近读取耗时/错误 -->
+                <Border x:Name="DeviceConnectionCard" Style="{StaticResource Card}" Padding="12,10" Margin="0,0,0,10">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <Button x:Name="BtnCopySiteInfo" DockPanel.Dock="Right" Content="{DynamicResource BtnCopySiteInfo}"
+                                    Style="{StaticResource CompactDebugButton}"
+                                    Command="{Binding CopySiteInfoCommand}"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnCopySiteInfo}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipDebugCopySiteInfo}" />
+                            <TextBlock Text="{DynamicResource GrpDeviceConnections}" Style="{StaticResource CardTitle}"
+                                       Margin="0" VerticalAlignment="Center"
+                                       controls:ToolTipAssistant.Title="{DynamicResource GrpDeviceConnections}"
+                                       controls:ToolTipAssistant.Detail="{DynamicResource TipDebugDeviceConnections}" />
+                        </DockPanel>
+                        <Grid Margin="0,0,0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="74" />
+                                <ColumnDefinition Width="86" />
+                                <ColumnDefinition Width="1.7*" />
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="58" />
+                                <ColumnDefinition Width="1.3*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{DynamicResource ColDebugDevice}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                            <TextBlock Grid.Column="1" Text="{DynamicResource ColDebugStatus}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                            <TextBlock Grid.Column="2" Text="{DynamicResource ColDebugSerial}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                            <TextBlock Grid.Column="3" Text="{DynamicResource ColDebugLastRead}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                            <TextBlock Grid.Column="4" Text="{DynamicResource ColDebugDuration}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                            <TextBlock Grid.Column="5" Text="{DynamicResource ColDebugError}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" />
+                            <TextBlock Grid.Column="6" Text="{DynamicResource ColDebugActions}" FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Right" />
+                        </Grid>
+                        <ItemsControl x:Name="DeviceConnectionsList" ItemsSource="{Binding DeviceConnections}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0" Padding="0,3">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="86" />
+                                                <ColumnDefinition Width="1.7*" />
+                                                <ColumnDefinition Width="150" />
+                                                <ColumnDefinition Width="58" />
+                                                <ColumnDefinition Width="1.3*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"
+                                                       VerticalAlignment="Center" />
+                                            <Border Grid.Column="1" Style="{StaticResource DeviceConnectionBadge}" Tag="{Binding IsConnected}"
+                                                    CornerRadius="{StaticResource Radius.Sm}" Padding="6,1" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
+                                            </Border>
+                                            <TextBlock Grid.Column="2" Text="{Binding PortText}" ToolTip="{Binding PortText}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                            <TextBlock Grid.Column="3" Text="{Binding LastReadText}" ToolTip="{Binding LastReadText}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                            <TextBlock Grid.Column="4" Text="{Binding DurationText}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}" Foreground="{DynamicResource Brush.TextSecondary}"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="5" Text="{Binding LastErrorText}" ToolTip="{Binding LastErrorText}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}" TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" Margin="0,0,8,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasError}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <StackPanel Grid.Column="6" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <Button Content="{DynamicResource BtnDeviceRead}" Style="{StaticResource CompactDebugButton}"
+                                                        Margin="0,0,4,0"
+                                                        Command="{Binding DataContext.ReadDeviceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding Device}"
+                                                        controls:ToolTipAssistant.Title="{DynamicResource BtnDeviceRead}"
+                                                        controls:ToolTipAssistant.Detail="{DynamicResource TipDebugDeviceRead}" />
+                                                <Button Content="{DynamicResource BtnDeviceReconnect}" Style="{StaticResource CompactDebugButton}"
+                                                        Margin="0,0,4,0"
+                                                        Command="{Binding DataContext.ReconnectDeviceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding Device}"
+                                                        controls:ToolTipAssistant.Title="{DynamicResource BtnDeviceReconnect}"
+                                                        controls:ToolTipAssistant.Detail="{DynamicResource TipDebugDeviceReconnect}" />
+                                                <Button Content="{DynamicResource BtnDeviceDisconnect}" Style="{StaticResource CompactDebugButton}"
+                                                        Command="{Binding DataContext.DisconnectDeviceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding Device}"
+                                                        controls:ToolTipAssistant.Title="{DynamicResource BtnDeviceDisconnect}"
+                                                        controls:ToolTipAssistant.Detail="{DynamicResource TipDebugDeviceDisconnect}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                 </Border>
 
                 <!-- 调试安全警示 + 全部关闭：放在首屏最上方，任何页面滚动位置都能直接点到 -->
@@ -658,6 +779,62 @@
                             </StackPanel>
                         </UniformGrid>
 
+                        <!-- 按功能名称测试 IO：按接线功能直接切换对应输出通道 -->
+                        <TextBlock Text="{DynamicResource GrpIoFunctionTest}" Style="{StaticResource CardTitle}" Margin="0,10,0,6"
+                                   controls:ToolTipAssistant.Title="{DynamicResource GrpIoFunctionTest}"
+                                   controls:ToolTipAssistant.Detail="{DynamicResource TipDebugIoFunctionTest}" />
+                        <ItemsControl x:Name="IoFunctionList" ItemsSource="{Binding IoFunctionItems}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,14,6">
+                                        <ToggleButton Style="{StaticResource ModernSwitchStyle}"
+                                                      IsChecked="{Binding IsOn, Mode=OneWay}"
+                                                      IsEnabled="{Binding DataContext.IsIoConnected, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                      Command="{Binding DataContext.ToggleIoFunctionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                      CommandParameter="{Binding Key}"
+                                                      controls:ToolTipAssistant.Title="{DynamicResource GrpIoFunctionTest}"
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipDebugIoFunctionTest}" />
+                                        <TextBlock Text="{Binding DisplayText}" VerticalAlignment="Center" Margin="6,0,0,0"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextPrimary}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- 输入变化记录：X1~X8 每次开/关跳变的时间、映射功能与状态 -->
+                        <DockPanel Margin="0,6,0,4">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="BtnExportInputEvents" Content="{DynamicResource BtnExportInputEvents}"
+                                        Style="{StaticResource CompactDebugButton}" Margin="0,0,4,0"
+                                        Command="{Binding ExportInputEventsCsvCommand}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnExportInputEvents}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipDebugInputEvents}" />
+                                <Button x:Name="BtnClearInputEvents" Content="{DynamicResource BtnClearInputEvents}"
+                                        Style="{StaticResource CompactDebugButton}"
+                                        Command="{Binding ClearInputEventsCommand}" />
+                            </StackPanel>
+                            <TextBlock Text="{DynamicResource GrpInputEvents}" Style="{StaticResource CardTitle}"
+                                       Margin="0" VerticalAlignment="Center"
+                                       controls:ToolTipAssistant.Title="{DynamicResource GrpInputEvents}"
+                                       controls:ToolTipAssistant.Detail="{DynamicResource TipDebugInputEvents}" />
+                        </DockPanel>
+                        <ListBox x:Name="InputEventsList" ItemsSource="{Binding InputEvents}" Height="84"
+                                 FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                 BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource Brush.TextSecondary}" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
                         <TextBlock Text="{DynamicResource TipCalChannelDisabledHint}" Margin="0,8,0,0" TextWrapping="Wrap"
                                    FontSize="{DynamicResource FontSize.CaptionSmall}"
                                    Foreground="{DynamicResource Brush.TextMuted}"
@@ -681,6 +858,41 @@
 
                         <TextBlock x:Name="SupplyPlanText" Text="{Binding SupplyPlanText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
                                    Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                        <!-- 电源调试增强：输出定时自动断电 + 常用预设 -->
+                        <WrapPanel Margin="0,0,0,8" VerticalAlignment="Center">
+                            <TextBlock Text="{DynamicResource LblSupplyAutoOff}" Style="{StaticResource FieldLabel}"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox x:Name="SupplyAutoOffBox" Width="96" Height="30" Margin="0,0,14,6"
+                                      ItemsSource="{Binding SupplyAutoOffOptions}" DisplayMemberPath="Label"
+                                      SelectedItem="{Binding SelectedSupplyAutoOff, Mode=TwoWay}"
+                                      controls:ToolTipAssistant.Title="{DynamicResource LblSupplyAutoOff}"
+                                      controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSupplyAutoOff}" />
+                            <Button x:Name="BtnPresetPsu12" Content="{DynamicResource BtnPresetPsu12}" Style="{StaticResource CompactDebugButton}"
+                                    Command="{Binding ApplySupplyPresetCommand}" CommandParameter="psu12" Margin="0,0,4,6"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnPresetPsu12}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSupplyPreset}" />
+                            <Button x:Name="BtnPresetPsu24" Content="{DynamicResource BtnPresetPsu24}" Style="{StaticResource CompactDebugButton}"
+                                    Command="{Binding ApplySupplyPresetCommand}" CommandParameter="psu24" Margin="0,0,4,6"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnPresetPsu24}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSupplyPreset}" />
+                            <Button x:Name="BtnPresetPsu48" Content="{DynamicResource BtnPresetPsu48}" Style="{StaticResource CompactDebugButton}"
+                                    Command="{Binding ApplySupplyPresetCommand}" CommandParameter="psu48" Margin="0,0,10,6"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnPresetPsu48}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSupplyPreset}" />
+                            <Button x:Name="BtnPresetAc22050" Content="{DynamicResource BtnPresetAc22050}" Style="{StaticResource CompactDebugButton}"
+                                    Command="{Binding ApplySupplyPresetCommand}" CommandParameter="ac220_50" Margin="0,0,4,6"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnPresetAc22050}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSupplyPreset}" />
+                            <Button x:Name="BtnPresetAc23050" Content="{DynamicResource BtnPresetAc23050}" Style="{StaticResource CompactDebugButton}"
+                                    Command="{Binding ApplySupplyPresetCommand}" CommandParameter="ac230_50" Margin="0,0,4,6"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnPresetAc23050}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSupplyPreset}" />
+                            <Button x:Name="BtnPresetAc22060" Content="{DynamicResource BtnPresetAc22060}" Style="{StaticResource CompactDebugButton}"
+                                    Command="{Binding ApplySupplyPresetCommand}" CommandParameter="ac220_60" Margin="0,0,0,6"
+                                    controls:ToolTipAssistant.Title="{DynamicResource BtnPresetAc22060}"
+                                    controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSupplyPreset}" />
+                        </WrapPanel>
 
                         <!-- 正在开启/关闭电源时的进度提示（变频电源软启动需要等待约 2 秒） -->
                         <TextBlock x:Name="SupplyOperationText" Text="{Binding SupplyOperationText}"
@@ -722,6 +934,10 @@
                                         controls:ToolTipAssistant.Detail="{DynamicResource TipDebugToggleSupplyDetail}" />
                             </Grid>
                         </Border>
+                        <TextBlock x:Name="PsuDeviationText" Text="{Binding PsuDeviationText}"
+                                   Visibility="{Binding HasPsuDeviation, Converter={StaticResource BoolToVisibilityConverter}}"
+                                   Foreground="{DynamicResource Brush.DangerText}" FontWeight="SemiBold"
+                                   FontSize="{DynamicResource FontSize.CaptionSmall}" TextWrapping="Wrap" Margin="0,4,0,0" />
                         <WrapPanel Margin="0,6,0,0">
                             <StackPanel Margin="0,0,12,0">
                                 <TextBlock Text="{DynamicResource LblSupplyVoltage}" FontSize="{DynamicResource FontSize.CaptionSmall}"
@@ -782,6 +998,10 @@
                                         controls:ToolTipAssistant.Detail="{DynamicResource TipDebugToggleSupplyDetail}" />
                             </Grid>
                         </Border>
+                        <TextBlock x:Name="AcDeviationText" Text="{Binding AcDeviationText}"
+                                   Visibility="{Binding HasAcDeviation, Converter={StaticResource BoolToVisibilityConverter}}"
+                                   Foreground="{DynamicResource Brush.DangerText}" FontWeight="SemiBold"
+                                   FontSize="{DynamicResource FontSize.CaptionSmall}" TextWrapping="Wrap" Margin="0,4,0,0" />
                         <WrapPanel Margin="0,6,0,0">
                             <StackPanel Margin="0,0,12,0">
                                 <TextBlock Text="{DynamicResource LblSupplyVoltage}" FontSize="{DynamicResource FontSize.CaptionSmall}"
@@ -865,6 +1085,41 @@
                                     Command="{Binding ReadPressureCommand}"
                                     controls:ToolTipAssistant.Title="{DynamicResource BtnReadVacuum}"
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadPressureDetail}" />
+                            <!-- 仪表快捷诊断：读取固件/身份信息，确认通大气后零点清零 -->
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button x:Name="BtnPressureInfo" Content="{DynamicResource BtnPressureInfo}"
+                                        Style="{StaticResource CompactDebugButton}" Margin="0,0,6,0"
+                                        Command="{Binding ReadPressureInfoCommand}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnPressureInfo}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipDebugPressureInfo}" />
+                                <Button x:Name="BtnPressureZero" Content="{DynamicResource BtnPressureZero}"
+                                        Style="{StaticResource CompactDebugButton}"
+                                        Command="{Binding ArmPressureZeroCommand}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnPressureZero}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipDebugPressureZero}" />
+                            </WrapPanel>
+                            <TextBlock x:Name="PressureInfoText" Text="{Binding PressureInfoText}"
+                                       Visibility="{Binding HasPressureInfo, Converter={StaticResource BoolToVisibilityConverter}}"
+                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            <TextBlock x:Name="PressureZeroResultText" Text="{Binding PressureZeroResultText}"
+                                       Visibility="{Binding HasPressureZeroResult, Converter={StaticResource BoolToVisibilityConverter}}"
+                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <StackPanel x:Name="PressureZeroConfirmPanel" Margin="0,6,0,0"
+                                        Visibility="{Binding IsPressureZeroConfirmVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock Text="{DynamicResource MsgDebugPressureZeroConfirm}"
+                                           Foreground="{DynamicResource Brush.DangerText}" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Button x:Name="BtnConfirmPressureZero" Content="{DynamicResource BtnConfirmPressureZero}"
+                                            Style="{StaticResource DialogDangerButton}" Height="32" Padding="10,0" Margin="0,0,6,0"
+                                            Command="{Binding ConfirmPressureZeroCommand}" />
+                                    <Button x:Name="BtnCancelPressureZero" Content="{DynamicResource BtnCancel}"
+                                            Style="{StaticResource CompactDebugButton}"
+                                            Command="{Binding CancelPressureZeroCommand}" />
+                                </StackPanel>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 
@@ -985,6 +1240,53 @@
                                     controls:ToolTipAssistant.Detail="{DynamicResource TipCalReadElectricDetail}"
                                     Command="{Binding ReadElectricCommand}" />
                         </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 实时趋势与调试会话录制 -->
+                <Border x:Name="TrendSessionCard" Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource GrpTrendSession}" Style="{StaticResource CardTitle}"
+                                   controls:ToolTipAssistant.Title="{DynamicResource GrpTrendSession}"
+                                   controls:ToolTipAssistant.Detail="{DynamicResource TipDebugTrend}" />
+                        <WrapPanel Margin="0,0,0,8" VerticalAlignment="Center">
+                            <TextBlock Text="{DynamicResource LblTrendMetric}" Style="{StaticResource FieldLabel}"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox x:Name="TrendMetricBox" Width="176" Height="30" Margin="0,0,10,0"
+                                      ItemsSource="{Binding TrendMetrics}" DisplayMemberPath="Label"
+                                      SelectedItem="{Binding SelectedTrendMetric, Mode=TwoWay}" />
+                            <Button x:Name="BtnExportTrendCsv" Content="{DynamicResource BtnExportTrendCsv}"
+                                    Style="{StaticResource CompactDebugButton}" Margin="0,0,6,0"
+                                    Command="{Binding ExportTrendCsvCommand}" />
+                            <Button x:Name="BtnClearTrend" Content="{DynamicResource BtnClearTrend}"
+                                    Style="{StaticResource CompactDebugButton}"
+                                    Command="{Binding ClearTrendCommand}" />
+                        </WrapPanel>
+                        <controls:DebugTrendChart x:Name="DebugTrendChart" Height="160" Values="{Binding TrendValues}" />
+                        <TextBlock x:Name="TrendStatsText" Text="{Binding TrendStatsText}"
+                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                   Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,5,0,0" TextWrapping="Wrap" />
+
+                        <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,10,0,10" />
+
+                        <WrapPanel VerticalAlignment="Center">
+                            <ToggleButton x:Name="BtnSessionRecording" Style="{StaticResource ModernSwitchStyle}"
+                                          IsChecked="{Binding IsSessionRecording, Mode=TwoWay}" VerticalAlignment="Center"
+                                          controls:ToolTipAssistant.Title="{DynamicResource ChkSessionRecording}"
+                                          controls:ToolTipAssistant.Detail="{DynamicResource TipDebugSession}" />
+                            <TextBlock Text="{DynamicResource ChkSessionRecording}" VerticalAlignment="Center"
+                                       Margin="6,0,10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextPrimary}" />
+                            <TextBlock x:Name="SessionSummaryText" Text="{Binding SessionSummaryText}" VerticalAlignment="Center"
+                                       Margin="0,0,12,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                       Foreground="{DynamicResource Brush.TextSecondary}" />
+                            <Button x:Name="BtnExportSessionCsv" Content="{DynamicResource BtnExportSessionCsv}"
+                                    Style="{StaticResource CompactDebugButton}" Margin="0,0,6,0"
+                                    Command="{Binding ExportSessionCsvCommand}" />
+                            <Button x:Name="BtnClearSession" Content="{DynamicResource BtnClearSession}"
+                                    Style="{StaticResource CompactDebugButton}"
+                                    Command="{Binding ClearSessionCommand}" />
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>

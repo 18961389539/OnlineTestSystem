@@ -95,7 +95,8 @@ public sealed record SpcOptions(
     double CusumH = SpcThresholds.DefaultCusumH,
     double TrendWarningPercent = SpcThresholds.DefaultTrendWarningPercent,
     int TrendRecentWindow = SpcThresholds.DefaultTrendRecentWindow,
-    int MinBaselineSamples = SpcThresholds.MinTrendBaselineSamples)
+    int MinBaselineSamples = SpcThresholds.MinTrendBaselineSamples,
+    CapabilitySigmaMethod SigmaMethod = CapabilitySigmaMethod.MovingRange)
 {
     public static SpcOptions Default { get; } = new();
 }
@@ -166,6 +167,27 @@ public sealed record SpcCapabilitySummary(
     int RecommendedSamples)
 {
     public bool HasAnyIndex => Cp.HasValue || Cpk.HasValue || Pp.HasValue || Ppk.HasValue;
+
+    /// <summary>至少有一侧规格限（单边规格也给出 Cpk/Ppk）。</summary>
+    public bool HasAnyLimit => Lsl.HasValue || Usl.HasValue;
+
+    public CapabilityMethod Method { get; init; } = CapabilityMethod.Normal;
+
+    public bool IsNonNormalPercentile => Method == CapabilityMethod.NonNormalPercentile;
+
+    /// <summary>95% 置信区间（仅正态口径、n ≥ 2 时提供）。</summary>
+    public double? CpLower { get; init; }
+    public double? CpUpper { get; init; }
+    public double? CpkLower { get; init; }
+    public double? CpkUpper { get; init; }
+    public double? PpLower { get; init; }
+    public double? PpUpper { get; init; }
+    public double? PpkLower { get; init; }
+    public double? PpkUpper { get; init; }
+
+    /// <summary>非正态百分位指数（ISO 22514-2）；仅当 Anderson-Darling 判定非正态且样本足够时提供。</summary>
+    public double? NonNormalPp { get; init; }
+    public double? NonNormalPpk { get; init; }
 }
 
 /// <summary>正态性检验结论。</summary>

@@ -193,6 +193,8 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private double _openCurLo;
     [ObservableProperty] private double _openCurHi;
     [ObservableProperty] private double _openHosize;
+    /// <summary>孔板厚度（mm）：国标/欧标 B 法风量系数使用，默认 2.0 mm；随配方保存。</summary>
+    [ObservableProperty] private double _orificePlateThicknessMm = AirParaCalculator.DefaultOrificePlateThicknessMm;
     [ObservableProperty] private int _ngTime = 2;
 
     [ObservableProperty] private double _qLo;
@@ -1044,6 +1046,9 @@ public partial class ModelSettingsViewModel : ObservableObject
         OpenCurLo = m.OpenCurLo;
         OpenCurHi = m.OpenCurHi;
         OpenHosize = m.OpenHosize;
+        OrificePlateThicknessMm = double.IsFinite(m.OrificePlateThicknessMm) && m.OrificePlateThicknessMm > 0
+            ? m.OrificePlateThicknessMm
+            : AirParaCalculator.DefaultOrificePlateThicknessMm;
         NgTime = m.NgTime;
         QLo = m.QLo;
         QHi = m.QHi;
@@ -1163,6 +1168,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         OpenCurLo = OpenCurLo,
         OpenCurHi = OpenCurHi,
         OpenHosize = OpenHosize,
+        OrificePlateThicknessMm = OrificePlateThicknessMm,
         NgTime = NgTime,
         QLo = QLo,
         QHi = QHi,

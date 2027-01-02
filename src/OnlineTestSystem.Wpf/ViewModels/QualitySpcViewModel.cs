@@ -707,7 +707,7 @@ public partial class QualitySpcViewModel : ObservableObject
 
         // 能力与规格限（口径一：规格限）
         var cap = item.Capability;
-        CapabilityText = cap.HasAnyIndex
+        string capabilityBase = cap.HasAnyIndex
             ? Loc.F(
                 "QaSpcCapability",
                 "Cp {0} · Cpk {1} · Pp {2} · Ppk {3}",
@@ -716,6 +716,21 @@ public partial class QualitySpcViewModel : ObservableObject
                 FormatIndex(cap.Pp),
                 FormatIndex(cap.Ppk))
             : Loc.T("QaSpcCapabilityNone", "No spec limits: Cp/Cpk/Pp/Ppk cannot be computed.");
+        if (cap.CpkLower.HasValue && cap.CpkUpper.HasValue)
+        {
+            capabilityBase += " · " + Loc.F(
+                "QaSpcCapabilityCi",
+                "Cpk 95% CI {0}",
+                $"{FormatIndex(cap.CpkLower)} ~ {FormatIndex(cap.CpkUpper)}");
+        }
+        if (cap.NonNormalPpk.HasValue)
+        {
+            capabilityBase += " · " + Loc.F(
+                "QaSpcNonNormalPercentile",
+                "non-normal percentile Ppk {0}",
+                FormatIndex(cap.NonNormalPpk));
+        }
+        CapabilityText = capabilityBase;
 
         SpecLimitText = item.Lsl.HasValue && item.Usl.HasValue
             ? Loc.F(
@@ -724,7 +739,19 @@ public partial class QualitySpcViewModel : ObservableObject
                 item.Lsl.Value,
                 item.Usl.Value,
                 unit)
-            : Loc.T("QaSpcSpecLimitMissing", "No spec limits (legacy record without snapshot); capability is not available.");
+            : item.Lsl.HasValue
+                ? Loc.F(
+                    "QaSpcSpecLimitLower",
+                    "LSL {0:0.###} {1} — one-sided spec (lower bound only), from the frozen recipe snapshot.",
+                    item.Lsl.Value,
+                    unit)
+                : item.Usl.HasValue
+                    ? Loc.F(
+                        "QaSpcSpecLimitUpper",
+                        "USL {0:0.###} {1} — one-sided spec (upper bound only), from the frozen recipe snapshot.",
+                        item.Usl.Value,
+                        unit)
+                    : Loc.T("QaSpcSpecLimitMissing", "No spec limits (legacy record without snapshot); capability is not available.");
 
         // 控制限（口径二：过程自身波动）
         var individual = item.Individual;

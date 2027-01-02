@@ -19,7 +19,10 @@ public class TestEngineReleaseIntegrationTests
         var ioMap = IoChannelMapping.Default;
 
         bool greenDuringSaveCallback = true;
+        bool yellowDuringSaveCallback = false;
         bool sawGreenWhileRunning = false;
+        bool sawYellowWhileRunning = false;
+        bool sawYellowOffWhileRunning = false;
         var plc = new RecordingPlcRelease();
         var mes = new RecordingMesUpload();
         gate.PlcReleaseSignal = plc;
@@ -33,12 +36,23 @@ public class TestEngineReleaseIntegrationTests
                 if (rig.Hw.MockState.IsOutputOn(ioMap.GreenLight))
                     sawGreenWhileRunning = true;
             }
+
+            // StartingStep 的首个快照在开测初始化（点亮黄灯）之前发布，从稳压阶段起必须始终黄灯亮。
+            if (s.Phase is TestPhase.WaitingStabilize or TestPhase.Sampling
+                or TestPhase.SwitchingStep or TestPhase.Finalizing)
+            {
+                if (rig.Hw.MockState.YellowLightOn)
+                    sawYellowWhileRunning = true;
+                else
+                    sawYellowOffWhileRunning = true;
+            }
         };
 
         gate.TestCompletedAsync += record =>
         {
-            // 此刻数据库保存回调正在执行：绿灯绝不能已经亮起。
+            // 此刻数据库保存回调正在执行：绿灯绝不能已经亮起，测试尚未放行前黄灯保持亮。
             greenDuringSaveCallback = rig.Hw.MockState.GreenLightOn;
+            yellowDuringSaveCallback = rig.Hw.MockState.YellowLightOn;
             return Task.CompletedTask; // 无 GetRecordSaveStatus 覆盖时视为回调持久化成功
         };
 
@@ -48,8 +62,12 @@ public class TestEngineReleaseIntegrationTests
         Assert.Equal("OK", record.TestValue);
         Assert.False(greenDuringSaveCallback);
         Assert.False(sawGreenWhileRunning);
+        Assert.True(yellowDuringSaveCallback);
+        Assert.True(sawYellowWhileRunning);
+        Assert.False(sawYellowOffWhileRunning);
         Assert.True(rig.Hw.MockState.GreenLightOn);
         Assert.False(rig.Hw.MockState.RedLightOn);
+        Assert.False(rig.Hw.MockState.YellowLightOn);
 
         // 四维快照：测量 OK、有效、已保存、允许放行。
         var snap = gate.CurrentSnapshot;
@@ -61,6 +79,40 @@ public class TestEngineReleaseIntegrationTests
         Assert.Contains(true, plc.Writes);
         Assert.True(plc.LastReleaseState);
         Assert.Equal(1, mes.UploadCount);
+    }
+
+    [Fact]
+    public async Task CancelledTest_TurnsYellowLightOffWithOtherLights()
+    {
+        await using var rig = await ReleaseRig.CreateAsync();
+        var gate = rig.Engine;
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        gate.SnapshotUpdated += s =>
+        {
+            if (s.Phase == TestPhase.WaitingStabilize)
+                running.TrySetResult();
+        };
+
+        using var cts = new CancellationTokenSource();
+        rig.Hw.MockState.CleanerPoweredOn = true;
+        var run = gate.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            cts.Token);
+
+        await running.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(rig.Hw.MockState.YellowLightOn);
+        Assert.False(rig.Hw.MockState.GreenLightOn);
+        Assert.False(rig.Hw.MockState.RedLightOn);
+
+        cts.Cancel();
+        var record = await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Null(record);
+        Assert.Equal(TestPhase.Failed, gate.CurrentSnapshot.Phase);
+        Assert.False(rig.Hw.MockState.YellowLightOn);
+        Assert.False(rig.Hw.MockState.GreenLightOn);
+        Assert.False(rig.Hw.MockState.RedLightOn);
     }
 
     [Fact]

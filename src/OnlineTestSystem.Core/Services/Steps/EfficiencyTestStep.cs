@@ -46,7 +46,8 @@ public sealed class EfficiencyTestStep : ITestStep
         var res = AirParaCalculator.Compute(new IecComputeInput(
             holeSizeMm, samples.Value.LastVoltage, avgElec.Current, avgElec.Power, avgH,
             context.RatedVoltage, context.Environment.Temperature, context.Environment.Humidity,
-            context.Environment.AtmosphericPressure), model.Standard);
+            context.Environment.AtmosphericPressure,
+            OrificePlateThicknessMm: model.OrificePlateThicknessMm), model.Standard);
 
         // 落库/判定按列小数位取整（吸入功率/效率/风量/真空度/电流 2 位，功率 1 位）。
         double p2 = CalibrationMath.RoundInletPower(CalibrationMath.ApplyInletPower(calibration, res.TestP2));

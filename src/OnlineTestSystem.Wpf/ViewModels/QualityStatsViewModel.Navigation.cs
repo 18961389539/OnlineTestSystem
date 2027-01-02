@@ -102,6 +102,9 @@ public sealed partial class QualityStatsViewModel
     private void ShowSpcTab() => SelectedTabIndex = 5;
 
     [RelayCommand]
+    private void ShowCurveTab() => SelectedTabIndex = 6;
+
+    [RelayCommand]
     private void OpenAlertCapability() => NavigateToAlertContext(2);
 
     [RelayCommand]

@@ -62,6 +62,8 @@ public static class TestConfigurationValidator
         ValidateStartGuardParameters(model);
         ValidateAdaptiveStability(model);
         ValidateVerdictPreconditions(model);
+        // 孔板厚度参与国标/欧标 B 法风量系数；小于等于 0 或非有限值会让风量失真。
+        ValidatePositive(model.OrificePlateThicknessMm, nameof(model.OrificePlateThicknessMm), model.ModelName);
 
         // 步骤专属参数只在该步骤启用时才有意义：未启用时 0 是合法占位；
         // 启用时必须由页面或配置导入提供有效值。

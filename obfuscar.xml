@@ -1,0 +1,76 @@
+<?xml version="1.0"?>
+<Obfuscator>
+  <!--
+    发布混淆配置（Obfuscar）。
+    · 只混淆本项目自己的 4 个程序集，第三方 NuGet 包保持不动。
+    · KeepPublicApi=true：公共类型/公共成员保持原名，保证 WPF XAML 绑定、EF Core 映射、
+      System.Text.Json 序列化、依赖注入与现有 license.json（签名载荷不含类型名）不受影响。
+    · 私有/内部实现（internal/private 类型、方法、属性、字段、事件）重命名，
+      字符串常量加密，方法体做轻量控制流优化。
+    · SkipType 必须写在对应 <Module> 内部，否则不生效。
+    · 输入目录由 scripts/obfuscate.ps1 通过生成的临时配置覆盖，一般不需要手改这里。
+  -->
+  <Var name="InPath" value="src\OnlineTestSystem.Wpf\bin\Release\net8.0-windows" />
+  <Var name="OutPath" value="artifacts\obfuscated" />
+
+  <Var name="KeepPublicApi" value="true" />
+  <Var name="HidePrivateApi" value="true" />
+  <Var name="RenameProperties" value="true" />
+  <Var name="RenameEvents" value="true" />
+  <Var name="RenameFields" value="true" />
+  <Var name="UseUnicodeNames" value="false" />
+  <Var name="ReuseNames" value="true" />
+  <Var name="HideStrings" value="true" />
+  <Var name="OptimizeMethods" value="true" />
+  <Var name="SuppressIldasm" value="true" />
+  <Var name="RegenerateDebugInfo" value="false" />
+  <Var name="XmlMapping" value="false" />
+
+  <AssemblySearchPath path="$(InPath)" />
+  <AssemblySearchPath path="C:\Program Files\dotnet\shared\Microsoft.WindowsDesktop.App\8.0.34" />
+  <AssemblySearchPath path="C:\Program Files\dotnet\shared\Microsoft.NETCore.App\8.0.34" />
+
+  <Module file="$(InPath)\OnlineTestSystem.Core.dll">
+    <!--
+      System.Text.Json 会按属性名/构造参数名读写这些 private 类型；
+      重命名会破坏外部文件格式（license.json、license-state.json）或持久化 JSON 兼容性。
+    -->
+    <SkipType name="OnlineTestSystem.Core.Services.MachineLicenseCodec/Envelope"
+              skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="OnlineTestSystem.Core.Services.LicenseClockGuard/ClockStateFile"
+              skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="OnlineTestSystem.Core.Services.LegacyCalibrationDefaults/LegacyHolesDto"
+              skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+    <!-- 匿名类型会被 JsonSerializer.Serialize(new { ... }) 直接写入数据库/日志，属性名即 JSON 键名 -->
+    <SkipType name="*AnonymousType*"
+              skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+  </Module>
+
+  <Module file="$(InPath)\OnlineTestSystem.Data.dll">
+    <SkipType name="OnlineTestSystem.Data.Services.Quality.SpcStateStore/JournalEntry"
+              skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="*AnonymousType*"
+              skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+  </Module>
+
+  <Module file="$(InPath)\OnlineTestSystem.Hardware.dll">
+    <SkipType name="*AnonymousType*"
+              skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+  </Module>
+
+  <Module file="$(InPath)\OnlineTestSystem.Wpf.dll">
+    <!-- 用户界面偏好（窗口位置、历史列宽、配方视图、标定预览快照）以 JSON 持久化在 State 目录 -->
+    <SkipType name="OnlineTestSystem.Wpf.Views.MainWindow/WindowPlacement"
+              skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="OnlineTestSystem.Wpf.Views.Pages.HistoryPageView/HistoryColumnState"
+              skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="OnlineTestSystem.Wpf.Views.Pages.HistoryPageView/HistoryGridLayout"
+              skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="OnlineTestSystem.Wpf.Views.Pages.ModelSettingsPageView/RecipeViewPreferences"
+              skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="OnlineTestSystem.Wpf.ViewModels.CalibrationViewModel/SnapshotDto"
+              skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+    <SkipType name="*AnonymousType*"
+              skipMethods="true" skipFields="true" skipProperties="true" skipEvents="true" />
+  </Module>
+</Obfuscator>

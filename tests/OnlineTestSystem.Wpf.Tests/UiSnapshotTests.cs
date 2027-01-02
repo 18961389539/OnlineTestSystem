@@ -244,7 +244,7 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             // 注意：首帧测量前不要提前泵 Dispatcher/对未挂载页面 UpdateLayout，
             // 否则离屏场景下含星号列的 DataGrid 可能按 20px 默认列宽完成首次布局（真实窗口有宿主不会走这条路径）。
             var page = new QualityStatsPageView { DataContext = vm };
-            string[] tabNames = ["conclusion", "alerts", "capability", "insights", "advanced", "spc"];
+            string[] tabNames = ["conclusion", "alerts", "capability", "insights", "advanced", "spc", "curve"];
             for (int tab = 0; tab < tabNames.Length; tab++)
             {
                 // 演示库没有真实设备数据，预警 / 过程能力页签默认是空态；走查时注入合成的非空行，
@@ -296,6 +296,7 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
                 if (tab == 3 && vm.Insights != null) await vm.Insights.EnsureLoadedAsync();
                 if (tab == 4 && vm.Advanced != null) await vm.Advanced.EnsureLoadedAsync();
                 if (tab == 5 && vm.Spc != null) await vm.Spc.EnsureLoadedAsync();
+                if (tab == 6 && vm.Curve != null) await vm.Curve.EnsureLoadedAsync();
                 string name = tab == 0 ? "05-quality-conclusion.png" : $"05-quality-{tabNames[tab]}.png";
                 double height = tab is 3 or 4 ? 1900 : tab == 0 ? 1200 : 900;
                 Render(page, Path.Combine(outDir, name), measureHeight: height);

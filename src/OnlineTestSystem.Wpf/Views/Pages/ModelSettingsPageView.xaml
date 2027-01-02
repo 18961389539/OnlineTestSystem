@@ -744,7 +744,33 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2">
+                                <!-- 孔板厚度（mm）：参与国标/欧标 B 法孔板风量系数 α = 0.595 + 0.0776·s/d − 0.0017·h；
+                                     默认 2.0 mm（老程序固定值），美标 ASTM 分支不使用。 -->
+                                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,14,0">
+                                    <TextBlock Text="{DynamicResource LblOrificePlateThickness}" Style="{StaticResource FormRowLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="OrificePlateThicknessBox" Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource LblOrificePlateThickness}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelOrificePlateThicknessDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="OrificePlateThicknessMm" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="1" Text="mm" Style="{StaticResource FieldLabel}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="3">
                                     <TextBlock Text="{DynamicResource LblTestBox}" Style="{StaticResource FormRowLabel}" />
                                     <!-- 旧程序口径：配方选择 IEC62885-2（B 箱）或 ASTM F558（A 箱），测试使用该箱型标定档。 -->
                                     <ComboBox Height="36" VerticalContentAlignment="Center"

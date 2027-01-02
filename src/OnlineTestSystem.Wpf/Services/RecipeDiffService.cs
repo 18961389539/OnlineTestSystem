@@ -75,6 +75,8 @@ public static class RecipeDiffService
             after.CurrentLimitA > 0 ? $"{N(after.CurrentLimitA)} A" : $"{N(after.EffectiveCurrentLimitA)} A");
         AddIfChanged(changes, basic, Loc.T("LblBatteryProduct", "Battery product"),
             B(before.IsBatteryProduct), B(after.IsBatteryProduct));
+        AddIfChanged(changes, basic, Loc.T("LblOrificePlateThickness", "Orifice plate thickness"),
+            $"{N(before.OrificePlateThicknessMm)} mm", $"{N(after.OrificePlateThicknessMm)} mm");
 
         // ── 步骤顺序 ────────────────────────────────────────────────────
         string beforeOrder = string.Join(" → ", before.EffectiveStepOrder.Select(StepLabel));

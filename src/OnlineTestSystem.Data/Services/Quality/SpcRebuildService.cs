@@ -17,7 +17,7 @@ public sealed record SpcRefreshResult(SpcWindowState State, bool Rebuilt, int Ro
 /// </summary>
 public sealed class SpcRebuildService
 {
-    public const string CurrentAnalyzerVersion = "spc-incremental-v1";
+    public const string CurrentAnalyzerVersion = "spc-incremental-v2";
 
     private readonly IDbContextFactory<AppDbContext> _factory;
 
@@ -46,13 +46,23 @@ public sealed class SpcRebuildService
                 VerdictReasonCode = x.VerdictReasonCode,
                 Standard = x.Standard,
                 SpecSnapshotJson = x.SpecSnapshotJson,
+                Unit = x.Unit,
                 TestQ = x.TestQ,
                 TestOpenPower = x.TestOpenPower,
                 TestOpenCurrent = x.TestOpenCurrent,
+                TestOpenVac = x.TestOpenVac,
+                TestOpenP2 = x.TestOpenP2,
+                TestOpenEta = x.TestOpenEta,
                 ExportP = x.ExportP,
                 ExportEfficiencyPct = x.ExportEfficiencyPct,
                 ExportEta = x.ExportEta,
-                TestVacuum = x.TestVacuum
+                ExportAirWatts = x.ExportAirWatts,
+                TestVacuum = x.TestVacuum,
+                TestVacPower = x.TestVacPower,
+                TestVacCurrent = x.TestVacCurrent,
+                TestVacQ = x.TestVacQ,
+                TestVacP2 = x.TestVacP2,
+                TestVacEta = x.TestVacEta
             });
 
     public async Task<List<SpcRecordProjection>> LoadProjectionsAsync(

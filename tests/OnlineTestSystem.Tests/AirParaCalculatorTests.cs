@@ -42,6 +42,41 @@ public class AirParaCalculatorTests
     }
 
     [Fact]
+    public void ComputeFlowLps_UsesOrificePlateThickness()
+    {
+        const double hole = 50;
+        const double h = 10;
+        double q2 = AirParaCalculator.ComputeFlowLps(hole, h);
+        double q3 = AirParaCalculator.ComputeFlowLps(hole, h, 3.0);
+        double expectedQ2 = (0.595 + 0.0776 * 2.0 / hole - 0.0017 * h) * 0.032 * hole * hole * Math.Sqrt(h);
+        double expectedQ3 = (0.595 + 0.0776 * 3.0 / hole - 0.0017 * h) * 0.032 * hole * hole * Math.Sqrt(h);
+
+        Assert.Equal(expectedQ2, q2, 12);
+        Assert.Equal(expectedQ3, q3, 12);
+        Assert.NotEqual(q2, q3);
+        // 非正或非有限厚度不产生 NaN 风量。
+        Assert.Equal(0, AirParaCalculator.ComputeFlowLps(hole, h, 0));
+        Assert.Equal(0, AirParaCalculator.ComputeFlowLps(hole, h, -1));
+        Assert.Equal(0, AirParaCalculator.ComputeFlowLps(hole, h, double.NaN));
+    }
+
+    [Fact]
+    public void ComputeIec_ThreadsOrificePlateThicknessIntoFlow()
+    {
+        IecComputeInput Input(double thickness) => new(
+            HoleSizeMm: 50, TestVolt: 220, TestCurrent: 3.45, TestPower: 690, TestH: 1.85,
+            RatedVoltage: 220, RoomTempC: 20, RoomHumiRh: 60, RoomPressKpa: 101.3,
+            OrificePlateThicknessMm: thickness);
+
+        var baseline = AirParaCalculator.ComputeIec(Input(AirParaCalculator.DefaultOrificePlateThicknessMm));
+        var thicker = AirParaCalculator.ComputeIec(Input(3.5));
+
+        Assert.Equal(baseline.CorrectH, thicker.CorrectH, 12);
+        Assert.True(thicker.TestQ_Ls > baseline.TestQ_Ls);
+        Assert.Equal(thicker.CorrectH * thicker.TestQ_Ls, thicker.TestP2, 9);
+    }
+
+    [Fact]
     public void ComputeIec_WithoutVoltageCorrection_IgnoresVrvVm()
     {
         IecComputeInput Input(double rated, double test, bool applyVoltage) => new(

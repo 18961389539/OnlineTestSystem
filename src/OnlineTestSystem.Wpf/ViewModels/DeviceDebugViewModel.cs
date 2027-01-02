@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Diagnostics;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
@@ -38,6 +39,8 @@ public partial class DeviceDebugViewModel : ObservableObject
     private readonly HardwareManager _hw;
     private readonly SemaphoreSlim _opGate = new(1, 1);
     private CancellationTokenSource? _pageCts;
+    private CancellationTokenSource? _realtimeCts;
+    private Task? _realtimeLoopTask;
     private AppRuntimeSettings _settings = new();
     private VacuumModelSetting _model = new();
     private PressureUnit _pressureUnit = PressureUnit.KPa;
@@ -84,6 +87,7 @@ public partial class DeviceDebugViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ToggleChannelCommand))]
     [NotifyCanExecuteChangedFor(nameof(SetChannelOnCommand))]
     [NotifyCanExecuteChangedFor(nameof(SetChannelOffCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleIoFunctionCommand))]
     private bool _isIoConnected;
 
     [ObservableProperty] private int _selectedChannel = 1;
@@ -107,6 +111,21 @@ public partial class DeviceDebugViewModel : ObservableObject
     [ObservableProperty] private IReadOnlyList<DebugDeviceStatusItem> _deviceStatusItems = Array.Empty<DebugDeviceStatusItem>();
 
     /// <summary>
+    /// 实时刷新开关：开启后按 <see cref="RealtimePollInterval"/> 周期读取全部仪表与 IO 状态。
+    /// 只读取、不自动重连、不弹操作提示；离开页面或关闭开关即停止。
+    /// </summary>
+    [ObservableProperty] private bool _isRealtimePollingEnabled;
+
+    /// <summary>实时刷新周期；测试可缩短以验证轮询与停止行为。</summary>
+    internal TimeSpan RealtimePollInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+    partial void OnIsRealtimePollingEnabledChanged(bool value)
+    {
+        if (value) StartRealtimePolling();
+        else StopRealtimePolling();
+    }
+
+    /// <summary>
     /// 任一硬件操作进行中。所有会访问串口/IO 的命令共用一把互斥锁：
     /// 进行中禁用其它会驱动硬件的按钮，避免重复点击/并发下发设定值。
     /// </summary>
@@ -124,6 +143,12 @@ public partial class DeviceDebugViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SetChannelOnCommand))]
     [NotifyCanExecuteChangedFor(nameof(SetChannelOffCommand))]
     [NotifyCanExecuteChangedFor(nameof(ToggleSupplyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReconnectDeviceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DisconnectDeviceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReadDeviceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleIoFunctionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReadPressureInfoCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConfirmPressureZeroCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -343,6 +368,9 @@ public partial class DeviceDebugViewModel : ObservableObject
         PressureLastReadText = neverRead;
         EnvironmentLastReadText = neverRead;
         ElectricLastReadText = neverRead;
+        InitializeConnectionItems();
+        InitializeSupplyExtras();
+        InitializeTrend();
         ApplyIoMapping(IoChannelMapping.Default);
         RefreshStatus();
         ValidateSupplySetpoints();
@@ -352,8 +380,13 @@ public partial class DeviceDebugViewModel : ObservableObject
 
     public async Task InitializeAsync()
     {
-        // 新一次进入页面：先取消并释放上一轮的页面级取消源，再创建本轮取消源，
-        // 让离开页面（CleanupAsync）可以立刻取消进行中的首轮后台读取。
+        // 新一次进入页面：先停掉上一轮可能残留的实时刷新，再取消并释放上一轮的页面级取消源，
+        // 然后创建本轮取消源，让离开页面（CleanupAsync）可以立刻取消进行中的首轮后台读取。
+        IsRealtimePollingEnabled = false;
+        StopRealtimePolling();
+        IsSessionRecording = false;
+        IsPressureZeroConfirmVisible = false;
+        CancelSupplyAutoOffTimer();
         _pageCts?.Cancel();
         _pageCts?.Dispose();
         _pageCts = new CancellationTokenSource();
@@ -397,8 +430,13 @@ public partial class DeviceDebugViewModel : ObservableObject
     /// </summary>
     public async Task<IReadOnlyList<string>> CleanupAsync()
     {
-        // 先取消仍在进行的页面级后台读取（首轮电源读数），再排队获取互斥锁执行关断：
+        // 先停掉实时刷新并取消仍在进行的页面级后台读取（首轮电源读数），再排队获取互斥锁执行关断：
         // 读取会尽快放弃并释放锁，避免每轮串口往返拖慢离开流程。
+        IsRealtimePollingEnabled = false;
+        StopRealtimePolling();
+        IsSessionRecording = false;
+        IsPressureZeroConfirmVisible = false;
+        CancelSupplyAutoOffTimer();
         try { _pageCts?.Cancel(); } catch (ObjectDisposedException) { /* 已被新一轮初始化替换 */ }
         await _opGate.WaitAsync();
         IsBusy = true;
@@ -507,6 +545,7 @@ public partial class DeviceDebugViewModel : ObservableObject
         OnPropertyChanged(nameof(HasPsuSetpointError));
         OnPropertyChanged(nameof(HasAcSetpointError));
         ToggleSupplyCommand.NotifyCanExecuteChanged();
+        UpdateSupplyDeviationTexts();
     }
 
     // ── 硬件操作互斥锁：同一时刻只允许一个硬件操作占用串口/IO ──────────
@@ -529,9 +568,11 @@ public partial class DeviceDebugViewModel : ObservableObject
 
     private async Task RunExclusiveAsync(Func<Task> action)
     {
-        if (!await _opGate.WaitAsync(0))
-            return;
+        // 实时刷新只短暂占用互斥锁且不置 IsBusy；用户操作到来时先置 IsBusy（立即禁用其它按钮，
+        // 防止连点），再等当前这一拍刷新释放锁后执行，避免点击被静默丢弃。
+        if (IsBusy) return;
         IsBusy = true;
+        await _opGate.WaitAsync();
         try
         {
             await action();
@@ -540,6 +581,197 @@ public partial class DeviceDebugViewModel : ObservableObject
         {
             IsBusy = false;
             _opGate.Release();
+            CaptureSample();
+        }
+    }
+
+    // ── 实时刷新 ───────────────────────────────────────────────────────
+
+    private void StartRealtimePolling()
+    {
+        StopRealtimePolling();
+        _realtimeCts = new CancellationTokenSource();
+        var token = _realtimeCts.Token;
+        // 开启实时刷新时展开输入通道，让 X1~X8 与输出状态同屏可见。
+        AreInputChannelsExpanded = true;
+        _realtimeLoopTask = RealtimePollLoopAsync(token);
+    }
+
+    private void StopRealtimePolling()
+    {
+        var cts = _realtimeCts;
+        _realtimeCts = null;
+        _realtimeLoopTask = null;
+        if (cts == null) return;
+        try { cts.Cancel(); } catch (ObjectDisposedException) { }
+        cts.Dispose();
+    }
+
+    private async Task RealtimePollLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    await PollAllInstrumentsOnceAsync(ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch
+                {
+                    // 单轮刷新异常不能让实时刷新静默停摆，下一拍继续重试。
+                }
+                await Task.Delay(RealtimePollInterval, ct);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // 关闭开关/离开页面：正常退出。
+        }
+    }
+
+    /// <summary>
+    /// 读取全部已连接仪表一次：IO 输入输出、218A 负压、BDSWL 温湿度/气压、ZWD415 电参数、
+    /// PSU 与 HEC-1110 读数。不自动重连、不弹操作提示；与用户操作共用互斥锁，忙时跳过本拍。
+    /// </summary>
+    internal async Task PollAllInstrumentsOnceAsync(CancellationToken ct = default)
+    {
+        if (IsBusy) return;
+        if (!await _opGate.WaitAsync(0, ct)) return;
+        try
+        {
+            await SafePollAsync(() => ReadIoStateCoreAsync(
+                announce: false, autoConnect: false, expandInputs: false, ct: ct), ct);
+            await SafePollAsync(() => PollPressureAsync(ct), ct);
+            await SafePollAsync(() => PollTempHumiAsync(ct), ct);
+            await SafePollAsync(() => PollElectricAsync(ct), ct);
+            await SafePollAsync(() => RefreshSupplyReadoutCoreAsync(ct), ct);
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                RefreshStatus();
+                CaptureSample();
+            }
+            _opGate.Release();
+        }
+    }
+
+    private static async Task SafePollAsync(Func<Task> read, CancellationToken ct)
+    {
+        try
+        {
+            await read();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // 单台仪表读取失败/抛异常不阻断其余仪表刷新，状态栏按实际连接状态显示。
+        }
+    }
+
+    private async Task PollPressureAsync(CancellationToken ct)
+    {
+        if (!_hw.Pressure.IsConnected) return;
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var val = await _hw.Pressure.ReadPressureAsync(ct);
+            if (ct.IsCancellationRequested) return;
+            if (val.HasValue)
+            {
+                _pressureKpa = val.Value;
+                PressureValue = val.Value.ToString("0.000");
+                RecordReadSuccess(DeviceKind.Pressure, sw);
+            }
+            else
+            {
+                RecordReadFailure(DeviceKind.Pressure, ReadFailureMessage(), sw);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            RecordReadFailure(DeviceKind.Pressure, ex.Message, sw);
+        }
+    }
+
+    private async Task PollTempHumiAsync(CancellationToken ct)
+    {
+        if (!_hw.TempHumi.IsConnected) return;
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var val = await _hw.TempHumi.ReadAsync(ct);
+            if (ct.IsCancellationRequested) return;
+            if (val.HasValue)
+            {
+                _temperatureC = val.Value.Temperature;
+                _humidityPct = val.Value.Humidity;
+                _atmosphericPressureKpa = val.Value.AtmosphericPressure;
+                Temperature = val.Value.Temperature.ToString("0.0");
+                Humidity = val.Value.Humidity.ToString("0.0");
+                AtmosphericPressure = val.Value.AtmosphericPressure.ToString("0.00");
+                RecordReadSuccess(DeviceKind.TempHumi, sw);
+            }
+            else
+            {
+                RecordReadFailure(DeviceKind.TempHumi, ReadFailureMessage(), sw);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            RecordReadFailure(DeviceKind.TempHumi, ex.Message, sw);
+        }
+    }
+
+    private async Task PollElectricAsync(CancellationToken ct)
+    {
+        if (!_hw.Electric.IsConnected) return;
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var val = await _hw.Electric.ReadAsync(ct);
+            if (ct.IsCancellationRequested) return;
+            if (val.HasValue)
+            {
+                _voltageV = val.Value.Voltage;
+                _currentA = val.Value.Current;
+                _powerW = val.Value.Power;
+                _frequencyHz = val.Value.Frequency;
+                Voltage = val.Value.Voltage.ToString("0.00");
+                Current = val.Value.Current.ToString("0.00");
+                Power = val.Value.Power.ToString("0.00");
+                Frequency = val.Value.Frequency.ToString("0");
+                RecordReadSuccess(DeviceKind.Electric, sw);
+            }
+            else
+            {
+                RecordReadFailure(DeviceKind.Electric, ReadFailureMessage(), sw);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            RecordReadFailure(DeviceKind.Electric, ex.Message, sw);
         }
     }
 
@@ -618,6 +850,7 @@ public partial class DeviceDebugViewModel : ObservableObject
             new DebugDeviceStatusItem("PSU", IsPowerSupplyConnected ? connected : disconnected, IsPowerSupplyConnected, false),
             new DebugDeviceStatusItem("HEC-1110", IsAcPowerSourceConnected ? connected : disconnected, IsAcPowerSourceConnected, false)
         };
+        RefreshDeviceConnectionItems(connected, disconnected);
     }
 
     // ── 全部重新连接 ──────────────────────────────────────────────────
@@ -655,7 +888,7 @@ public partial class DeviceDebugViewModel : ObservableObject
         bool ioJustConnected = !ioWasConnected && _hw.IO.IsConnected;
         if (ioJustConnected) ResetChannelStates();
         RefreshStatus();
-        if (ioJustConnected) await ReadIoStateCoreAsync();
+        if (ioJustConnected) await ReadIoStateCoreAsync(announce: false, autoConnect: false, expandInputs: false);
         if (_hw.PowerSupply.IsConnected || _hw.AcPowerSource.IsConnected)
             await RefreshSupplyReadoutCoreAsync();
 
@@ -766,17 +999,37 @@ public partial class DeviceDebugViewModel : ObservableObject
             PowerSupplyOutputState = DebugChannelState.Unknown;
             return null;
         }
-        var psu = await _hw.PowerSupply.ReadAsync(ct);
-        if (psu.HasValue)
+        var sw = Stopwatch.StartNew();
+        try
         {
-            PowerSupplyOutputOn = psu.Value.IsOutputOn;
-            PowerSupplyOutputState = psu.Value.IsOutputOn ? DebugChannelState.On : DebugChannelState.Off;
-            PowerSupplyReadout = $"{psu.Value.OutputVoltage:0.00} V / {psu.Value.OutputCurrent:0.00} A / {(psu.Value.IsOutputOn ? "ON" : "OFF")}";
-            return true;
+            var psu = await _hw.PowerSupply.ReadAsync(ct);
+            if (psu.HasValue)
+            {
+                _psuVoltageV = psu.Value.OutputVoltage;
+                _psuCurrentA = psu.Value.OutputCurrent;
+                _psuOutputOn = psu.Value.IsOutputOn;
+                PowerSupplyOutputOn = psu.Value.IsOutputOn;
+                PowerSupplyOutputState = psu.Value.IsOutputOn ? DebugChannelState.On : DebugChannelState.Off;
+                PowerSupplyReadout = $"{psu.Value.OutputVoltage:0.00} V / {psu.Value.OutputCurrent:0.00} A / {(psu.Value.IsOutputOn ? "ON" : "OFF")}";
+                RecordReadSuccess(DeviceKind.PowerSupply, sw);
+                return true;
+            }
+            RecordReadFailure(DeviceKind.PowerSupply, ReadFailureMessage(), sw);
+            PowerSupplyOutputState = DebugChannelState.Unknown;
+            PowerSupplyReadout = "ERR";
+            return false;
         }
-        PowerSupplyOutputState = DebugChannelState.Unknown;
-        PowerSupplyReadout = "ERR";
-        return false;
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            RecordReadFailure(DeviceKind.PowerSupply, ex.Message, sw);
+            PowerSupplyOutputState = DebugChannelState.Unknown;
+            PowerSupplyReadout = "ERR";
+            throw;
+        }
     }
 
     private async Task<bool?> ReadAcOnceAsync(CancellationToken ct = default)
@@ -787,17 +1040,38 @@ public partial class DeviceDebugViewModel : ObservableObject
             AcPowerSourceOutputState = DebugChannelState.Unknown;
             return null;
         }
-        var ac = await _hw.AcPowerSource.ReadAsync(ct);
-        if (ac.HasValue)
+        var sw = Stopwatch.StartNew();
+        try
         {
-            AcPowerSourceOutputOn = ac.Value.IsOutputOn;
-            AcPowerSourceOutputState = ac.Value.IsOutputOn ? DebugChannelState.On : DebugChannelState.Off;
-            AcPowerSourceReadout = $"{ac.Value.VoltageRms:0.0} V / {ac.Value.Frequency:0.0} Hz / {ac.Value.CurrentRms:0.00} A / {(ac.Value.IsOutputOn ? "ON" : "OFF")}";
-            return true;
+            var ac = await _hw.AcPowerSource.ReadAsync(ct);
+            if (ac.HasValue)
+            {
+                _acVoltageV = ac.Value.VoltageRms;
+                _acFrequencyHz = ac.Value.Frequency;
+                _acCurrentA = ac.Value.CurrentRms;
+                _acOutputOn = ac.Value.IsOutputOn;
+                AcPowerSourceOutputOn = ac.Value.IsOutputOn;
+                AcPowerSourceOutputState = ac.Value.IsOutputOn ? DebugChannelState.On : DebugChannelState.Off;
+                AcPowerSourceReadout = $"{ac.Value.VoltageRms:0.0} V / {ac.Value.Frequency:0.0} Hz / {ac.Value.CurrentRms:0.00} A / {(ac.Value.IsOutputOn ? "ON" : "OFF")}";
+                RecordReadSuccess(DeviceKind.AcPowerSource, sw);
+                return true;
+            }
+            RecordReadFailure(DeviceKind.AcPowerSource, ReadFailureMessage(), sw);
+            AcPowerSourceOutputState = DebugChannelState.Unknown;
+            AcPowerSourceReadout = "ERR";
+            return false;
         }
-        AcPowerSourceOutputState = DebugChannelState.Unknown;
-        AcPowerSourceReadout = "ERR";
-        return false;
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            RecordReadFailure(DeviceKind.AcPowerSource, ex.Message, sw);
+            AcPowerSourceOutputState = DebugChannelState.Unknown;
+            AcPowerSourceReadout = "ERR";
+            throw;
+        }
     }
 
     /// <summary>
@@ -824,7 +1098,12 @@ public partial class DeviceDebugViewModel : ObservableObject
         }
         if (psuTask.Status == TaskStatus.RanToCompletion) psu = psuTask.Result;
         if (acTask.Status == TaskStatus.RanToCompletion) ac = acTask.Result;
-        if (!ct.IsCancellationRequested) RefreshDeviceConnectionStatuses();
+        if (!ct.IsCancellationRequested)
+        {
+            UpdateSupplyDeviationTexts();
+            EnsureSupplyAutoOffTimer();
+            RefreshDeviceConnectionStatuses();
+        }
         return (psu, ac);
     }
 
@@ -851,9 +1130,17 @@ public partial class DeviceDebugViewModel : ObservableObject
                     ? await _hw.PowerSupply.SetOutputAsync(false)
                     : await _hw.AcPowerSource.SetOutputAsync(false);
                 if (off)
-                    SetNotice(Loc.T("MsgSupplyOffOk", "Programmable supply output OFF."), DebugNoticeSeverity.Success);
+                {
+                    string offMessage = Loc.T("MsgSupplyOffOk", "Programmable supply output OFF.");
+                    SetNotice(offMessage, DebugNoticeSeverity.Success);
+                    RecordOperation($"{deviceName}: {offMessage}");
+                }
                 else
-                    SetNotice(Loc.T("MsgSupplyOnFailed", "Programmable supply control failed."), DebugNoticeSeverity.Error);
+                {
+                    string failMessage = Loc.T("MsgSupplyOnFailed", "Programmable supply control failed.");
+                    SetNotice(failMessage, DebugNoticeSeverity.Error);
+                    RecordOperation($"{deviceName}: {failMessage}");
+                }
             }
             catch (Exception ex)
             {
@@ -934,9 +1221,17 @@ public partial class DeviceDebugViewModel : ObservableObject
             }
 
             if (ok)
-                SetNotice(Loc.T("MsgSupplyOnOk", "Programmable supply output ON."), DebugNoticeSeverity.Success);
+            {
+                string onMessage = Loc.T("MsgSupplyOnOk", "Programmable supply output ON.");
+                SetNotice(onMessage, DebugNoticeSeverity.Success);
+                RecordOperation($"{deviceName}: {onMessage}");
+            }
             else
-                SetNotice(Loc.T("MsgSupplyOnFailed", "Programmable supply control failed."), DebugNoticeSeverity.Error);
+            {
+                string failMessage = Loc.T("MsgSupplyOnFailed", "Programmable supply control failed.");
+                SetNotice(failMessage, DebugNoticeSeverity.Error);
+                RecordOperation($"{deviceName}: {failMessage}");
+            }
         }
         catch (Exception ex)
         {
@@ -970,6 +1265,7 @@ public partial class DeviceDebugViewModel : ObservableObject
         Channel14State = state;
         Channel15State = state;
         Channel16State = state;
+        RefreshIoFunctionStates();
     }
 
     private void ResetChannelStates()
@@ -987,39 +1283,45 @@ public partial class DeviceDebugViewModel : ObservableObject
 
     /// <summary>按 FC01/FC02 回读 16 路输出（Y1~Y16）与 8 路输入（X1~X8）的实际状态。</summary>
     [RelayCommand(CanExecute = nameof(CanRunOperation))]
-    private Task ReadIoStateAsync() => RunExclusiveAsync(ReadIoStateCoreAsync);
+    private Task ReadIoStateAsync()
+        => RunExclusiveAsync(() => ReadIoStateCoreAsync(announce: true, autoConnect: true, expandInputs: true));
 
-    private async Task ReadIoStateCoreAsync()
+    /// <summary>
+    /// 回读 IO 状态。<paramref name="announce"/> 为 false 时供实时刷新使用：不自动连接、不弹操作提示；
+    /// <paramref name="expandInputs"/> 为 false 时不改变用户当前的输入区折叠选择。
+    /// </summary>
+    private async Task ReadIoStateCoreAsync(
+        bool announce, bool autoConnect, bool expandInputs, CancellationToken ct = default)
     {
+        var sw = Stopwatch.StartNew();
         try
         {
-            if (!_hw.IO.IsConnected)
+            if (!_hw.IO.IsConnected && autoConnect)
             {
                 var settings = await _repo.GetRuntimeSettingsAsync();
-                await _hw.IO.ConnectAsync(settings.Com4I4D);
+                await _hw.IO.ConnectAsync(settings.Com4I4D, ct);
             }
             if (!_hw.IO.IsConnected)
             {
-                SetNotice(Loc.T("MsgLinkCardFirst", "Please link the IO board first."), DebugNoticeSeverity.Warning);
+                string reason = Loc.F("MsgDebugDeviceNotConnected", "{0} is not connected.", "IO板卡");
+                RecordReadFailure(DeviceKind.Io, reason, sw);
+                if (announce)
+                    SetNotice(Loc.T("MsgLinkCardFirst", "Please link the IO board first."), DebugNoticeSeverity.Warning);
                 return;
             }
 
-            var inputs = await _hw.IO.ReadInputsAsync();
-            var outputs = await _hw.IO.ReadOutputsAsync();
+            var inputs = await _hw.IO.ReadInputsAsync(ct);
+            var outputs = await _hw.IO.ReadOutputsAsync(ct);
+            if (ct.IsCancellationRequested) return;
             if (inputs == null || outputs == null)
             {
-                SetNotice(Loc.T("MsgIoStateReadFail", "Failed to read IO state."), DebugNoticeSeverity.Error);
+                RecordReadFailure(DeviceKind.Io, ReadFailureMessage(), sw);
+                if (announce)
+                    SetNotice(Loc.T("MsgIoStateReadFail", "Failed to read IO state."), DebugNoticeSeverity.Error);
                 return;
             }
 
-            Input1State = ToDebugState(inputs, 0);
-            Input2State = ToDebugState(inputs, 1);
-            Input3State = ToDebugState(inputs, 2);
-            Input4State = ToDebugState(inputs, 3);
-            Input5State = ToDebugState(inputs, 4);
-            Input6State = ToDebugState(inputs, 5);
-            Input7State = ToDebugState(inputs, 6);
-            Input8State = ToDebugState(inputs, 7);
+            ApplyInputStates(inputs);
             Channel1State = ToDebugState(outputs, 0);
             Channel2State = ToDebugState(outputs, 1);
             Channel3State = ToDebugState(outputs, 2);
@@ -1036,9 +1338,10 @@ public partial class DeviceDebugViewModel : ObservableObject
             Channel14State = ToDebugState(outputs, 13);
             Channel15State = ToDebugState(outputs, 14);
             Channel16State = ToDebugState(outputs, 15);
+            RefreshIoFunctionStates();
             // 读取后展开输入区，让现场直接看到 X1~X8 的实测状态；
             // Y9~Y16 中任一路实际为 ON 时同时展开扩展输出区，避免隐藏的活动输出被忽略。
-            AreInputChannelsExpanded = true;
+            if (expandInputs) AreInputChannelsExpanded = true;
             if (Channel9State == DebugChannelState.On || Channel10State == DebugChannelState.On
                 || Channel11State == DebugChannelState.On || Channel12State == DebugChannelState.On
                 || Channel13State == DebugChannelState.On || Channel14State == DebugChannelState.On
@@ -1046,11 +1349,19 @@ public partial class DeviceDebugViewModel : ObservableObject
             {
                 AreExtendedOutputsExpanded = true;
             }
-            SetNotice(Loc.T("MsgIoStateRead", "IO state read."), DebugNoticeSeverity.Success);
+            RecordReadSuccess(DeviceKind.Io, sw);
+            if (announce)
+                SetNotice(Loc.T("MsgIoStateRead", "IO state read."), DebugNoticeSeverity.Success);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // 实时刷新被关闭/离开页面：静默放弃本轮。
         }
         catch (Exception ex)
         {
-            SetNotice(Loc.F("MsgIoStateReadError", "IO state read error: {0}", ex.Message), DebugNoticeSeverity.Error);
+            RecordReadFailure(DeviceKind.Io, ex.Message, sw);
+            if (announce)
+                SetNotice(Loc.F("MsgIoStateReadError", "IO state read error: {0}", ex.Message), DebugNoticeSeverity.Error);
         }
         finally
         {
@@ -1084,6 +1395,7 @@ public partial class DeviceDebugViewModel : ObservableObject
             case 15: Channel15State = state; break;
             case 16: Channel16State = state; break;
         }
+        RefreshIoFunctionStates();
     }
 
     /// <summary>按通道映射刷新 Y1~Y16 / X1~X8 的显示标签（未分配功能的通道显示「备用」）。</summary>
@@ -1156,6 +1468,7 @@ public partial class DeviceDebugViewModel : ObservableObject
         bool extendedMapped = false;
         for (int i = 8; i < outAssigned.Length; i++) extendedMapped |= outAssigned[i];
         AreExtendedOutputsExpanded = extendedMapped;
+        RebuildIoFunctionItems();
     }
 
     public string GetChannelLabel(int channel) => channel switch
@@ -1307,6 +1620,7 @@ public partial class DeviceDebugViewModel : ObservableObject
             var val = await _hw.Pressure.ReadPressureAsync();
             if (val.HasValue)
             {
+                _pressureKpa = val.Value;
                 PressureValue = val.Value.ToString("0.000");
                 PressureLastReadText = FormatLastReadText();
                 SetNotice(Loc.F("MsgUnitSwitched", "218A unit switched to {0}.", PressureUnitLabel), DebugNoticeSeverity.Success);
@@ -1338,10 +1652,11 @@ public partial class DeviceDebugViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanRunOperation))]
-    private Task ReadPressureAsync() => RunExclusiveAsync(ReadPressureCoreAsync);
+    private Task ReadPressureAsync() => RunExclusiveAsync(() => ReadPressureCoreAsync(announce: true));
 
-    private async Task ReadPressureCoreAsync()
+    private async Task ReadPressureCoreAsync(bool announce = true)
     {
+        var sw = Stopwatch.StartNew();
         try
         {
             if (!_hw.Pressure.IsConnected)
@@ -1350,17 +1665,28 @@ public partial class DeviceDebugViewModel : ObservableObject
                 await _hw.Pressure.ConnectAsync(settings.Com218A);
             }
             var val = await _hw.Pressure.ReadPressureAsync();
-            PressureValue = val.HasValue ? val.Value.ToString("0.000") : "ERR";
-            if (val.HasValue) PressureLastReadText = FormatLastReadText();
             if (val.HasValue)
-                SetNotice(Loc.T("Msg218AReadOk", "218A read OK."), DebugNoticeSeverity.Success);
+            {
+                _pressureKpa = val.Value;
+                PressureValue = val.Value.ToString("0.000");
+                RecordReadSuccess(DeviceKind.Pressure, sw);
+                if (announce)
+                    SetNotice(Loc.T("Msg218AReadOk", "218A read OK."), DebugNoticeSeverity.Success);
+            }
             else
-                SetNotice(Loc.T("Msg218AReadFail", "218A read failed or timed out."), DebugNoticeSeverity.Error);
+            {
+                PressureValue = "ERR";
+                RecordReadFailure(DeviceKind.Pressure, ReadFailureMessage(), sw);
+                if (announce)
+                    SetNotice(Loc.T("Msg218AReadFail", "218A read failed or timed out."), DebugNoticeSeverity.Error);
+            }
         }
         catch (Exception ex)
         {
             PressureValue = "ERR";
-            SetNotice(Loc.F("Msg218AReadError", "218A read error: {0}", ex.Message), DebugNoticeSeverity.Error);
+            RecordReadFailure(DeviceKind.Pressure, ex.Message, sw);
+            if (announce)
+                SetNotice(Loc.F("Msg218AReadError", "218A read error: {0}", ex.Message), DebugNoticeSeverity.Error);
         }
         finally
         {
@@ -1369,10 +1695,11 @@ public partial class DeviceDebugViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanRunOperation))]
-    private Task ReadTempHumiAsync() => RunExclusiveAsync(ReadTempHumiCoreAsync);
+    private Task ReadTempHumiAsync() => RunExclusiveAsync(() => ReadTempHumiCoreAsync(announce: true));
 
-    private async Task ReadTempHumiCoreAsync()
+    private async Task ReadTempHumiCoreAsync(bool announce = true)
     {
+        var sw = Stopwatch.StartNew();
         try
         {
             var settings = await _repo.GetRuntimeSettingsAsync();
@@ -1385,21 +1712,29 @@ public partial class DeviceDebugViewModel : ObservableObject
             var val = await _hw.TempHumi.ReadAsync();
             if (val.HasValue)
             {
+                _temperatureC = val.Value.Temperature;
+                _humidityPct = val.Value.Humidity;
+                _atmosphericPressureKpa = val.Value.AtmosphericPressure;
                 Temperature = val.Value.Temperature.ToString("0.0");
                 Humidity = val.Value.Humidity.ToString("0.0");
                 AtmosphericPressure = val.Value.AtmosphericPressure.ToString("0.00");
-                EnvironmentLastReadText = FormatLastReadText();
-                SetNotice(Loc.T("MsgBdsReadOk", "BDSWL read OK."), DebugNoticeSeverity.Success);
+                RecordReadSuccess(DeviceKind.TempHumi, sw);
+                if (announce)
+                    SetNotice(Loc.T("MsgBdsReadOk", "BDSWL read OK."), DebugNoticeSeverity.Success);
             }
             else
             {
-                SetNotice(Loc.T("MsgBdsReadFail", "BDSWL read failed or timed out."), DebugNoticeSeverity.Error);
+                RecordReadFailure(DeviceKind.TempHumi, ReadFailureMessage(), sw);
+                if (announce)
+                    SetNotice(Loc.T("MsgBdsReadFail", "BDSWL read failed or timed out."), DebugNoticeSeverity.Error);
                 try { await _hw.TempHumi.DisconnectAsync(); } catch { /* 读失败即按未连接处理 */ }
             }
         }
         catch (Exception ex)
         {
-            SetNotice(Loc.F("MsgBdsReadError", "BDSWL read error: {0}", ex.Message), DebugNoticeSeverity.Error);
+            RecordReadFailure(DeviceKind.TempHumi, ex.Message, sw);
+            if (announce)
+                SetNotice(Loc.F("MsgBdsReadError", "BDSWL read error: {0}", ex.Message), DebugNoticeSeverity.Error);
             try { await _hw.TempHumi.DisconnectAsync(); } catch { /* 握手失败即按未连接处理 */ }
         }
         finally
@@ -1409,10 +1744,11 @@ public partial class DeviceDebugViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanRunOperation))]
-    private Task ReadElectricAsync() => RunExclusiveAsync(ReadElectricCoreAsync);
+    private Task ReadElectricAsync() => RunExclusiveAsync(() => ReadElectricCoreAsync(announce: true));
 
-    private async Task ReadElectricCoreAsync()
+    private async Task ReadElectricCoreAsync(bool announce = true)
     {
+        var sw = Stopwatch.StartNew();
         try
         {
             if (!_hw.Electric.IsConnected)
@@ -1423,21 +1759,30 @@ public partial class DeviceDebugViewModel : ObservableObject
             var val = await _hw.Electric.ReadAsync();
             if (val.HasValue)
             {
+                _voltageV = val.Value.Voltage;
+                _currentA = val.Value.Current;
+                _powerW = val.Value.Power;
+                _frequencyHz = val.Value.Frequency;
                 Voltage = val.Value.Voltage.ToString("0.00");
                 Current = val.Value.Current.ToString("0.00");
                 Power = val.Value.Power.ToString("0.00");
                 Frequency = val.Value.Frequency.ToString("0");
-                ElectricLastReadText = FormatLastReadText();
-                SetNotice(Loc.T("MsgMeterReadOk", "ZWD415 read OK."), DebugNoticeSeverity.Success);
+                RecordReadSuccess(DeviceKind.Electric, sw);
+                if (announce)
+                    SetNotice(Loc.T("MsgMeterReadOk", "ZWD415 read OK."), DebugNoticeSeverity.Success);
             }
             else
             {
-                SetNotice(Loc.T("MsgMeterReadFail", "ZWD415 read failed or timed out."), DebugNoticeSeverity.Error);
+                RecordReadFailure(DeviceKind.Electric, ReadFailureMessage(), sw);
+                if (announce)
+                    SetNotice(Loc.T("MsgMeterReadFail", "ZWD415 read failed or timed out."), DebugNoticeSeverity.Error);
             }
         }
         catch (Exception ex)
         {
-            SetNotice(Loc.F("MsgMeterReadError", "ZWD415 read error: {0}", ex.Message), DebugNoticeSeverity.Error);
+            RecordReadFailure(DeviceKind.Electric, ex.Message, sw);
+            if (announce)
+                SetNotice(Loc.F("MsgMeterReadError", "ZWD415 read error: {0}", ex.Message), DebugNoticeSeverity.Error);
         }
         finally
         {
@@ -1510,13 +1855,17 @@ public partial class DeviceDebugViewModel : ObservableObject
         if (ok)
         {
             SetChannelState(ch, on);
-            SetNotice(Loc.F("MsgChannelSet", "Channel {0} {1}.", ch, on ? "ON" : "OFF"), DebugNoticeSeverity.Success);
+            string message = Loc.F("MsgChannelSet", "Channel {0} {1}.", ch, on ? "ON" : "OFF");
+            SetNotice(message, DebugNoticeSeverity.Success);
+            RecordOperation(message);
         }
         else
         {
             // 写入失败时硬件状态不可知，宁可显示 ? 也不显示可能错误的旧状态。
             ResetChannelStates();
-            SetNotice(Loc.F("MsgChannelSetFail", "Channel {0} {1} failed.", ch, on ? "ON" : "OFF"), DebugNoticeSeverity.Error);
+            string message = Loc.F("MsgChannelSetFail", "Channel {0} {1} failed.", ch, on ? "ON" : "OFF");
+            SetNotice(message, DebugNoticeSeverity.Error);
+            RecordOperation(message);
         }
     }
 }

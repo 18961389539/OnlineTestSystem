@@ -82,7 +82,10 @@ public sealed class TestReportDataBuilder
             IsBatteryProduct: snapshot?.IsBatteryProduct == true,
             RatedVoltageMin: snapshot?.RatedVoltageMin,
             RatedVoltageMax: snapshot?.RatedVoltageMax,
-            TestVoltage: snapshot?.TestVoltage,
+            // 报告的「额定电压」展示标准电压修正用的 Vrv；旧快照无 RatedVoltage 时回退到 TestVoltage。
+            TestVoltage: snapshot == null
+                ? null
+                : (snapshot.RatedVoltage > 0 ? snapshot.RatedVoltage : snapshot.TestVoltage),
             Environment: environment,
             Verdict: verdict,
             MotorModel: record.MotorModel,
@@ -286,10 +289,11 @@ public sealed class TestReportDataBuilder
                     ErrorCode: "InvalidEfficiency"));
         }
 
-        // 美标 ASTM F558-21：空气功率 AP = 0.117354 × CFM × inH₂O，属于效率档测量结果，0 也如实呈现。
-        if (steps.Eta && TestStandardCatalog.Parse(snapshot.Standard) == TestStandard.US)
+        // 美标 ASTM F558-21：空气功率 AP = 0.117354 × CFM × inH₂O，取各带孔板步骤（全开/效率档）最大值，0 也如实呈现。
+        if ((steps.Eta || steps.Open) && TestStandardCatalog.Parse(snapshot.Standard) == TestStandard.US)
         {
-            items.Add(Item("AirWatts", record.ExportAirWatts, "AW", 0, 0, false, etaStatus));
+            items.Add(Item("AirWatts", record.ExportAirWatts, "AW", 0, 0, false,
+                steps.Eta ? etaStatus : MeasurementStatus.Measured));
         }
 
         if (steps.Vac)

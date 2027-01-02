@@ -128,6 +128,37 @@ public class ModelSettingsPageTests : IDisposable
         });
 
     [Fact]
+    public Task OrificePlateThickness_LoadsBuildsValidatesAndMarksDirty()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            // 默认 2.0 mm；修改后进入配方并标脏
+            Assert.Equal(2.0, vm.OrificePlateThicknessMm);
+            Assert.False(vm.IsDirty);
+            vm.OrificePlateThicknessMm = 3.5;
+            Assert.True(vm.IsDirty);
+            Assert.Equal(3.5, vm.BuildModelFromFields().OrificePlateThicknessMm);
+
+            // 必须大于 0
+            vm.OrificePlateThicknessMm = 0;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.OrificePlateThicknessMm));
+            Assert.False(vm.ValidateModelFields(out _));
+            vm.OrificePlateThicknessMm = -1;
+            Assert.False(vm.ValidateModelFields(out _));
+            vm.OrificePlateThicknessMm = 3.5;
+            Assert.True(vm.ValidateModelFields(out _));
+
+            // 载入已有配方时回填
+            var loaded = new VacuumModelSetting { ModelName = "THICK", OrificePlateThicknessMm = 4.25 };
+            vm.ApplyModelToFields(loaded);
+            Assert.Equal(4.25, vm.OrificePlateThicknessMm);
+            Assert.Equal(4.25, vm.BuildModelFromFields().OrificePlateThicknessMm);
+        });
+
+    [Fact]
     public Task RefreshLocalizedText_DoesNotDirtyRecipe_WithUnifiedCalibration()
         => _ui.RunAsync(async () =>
         {

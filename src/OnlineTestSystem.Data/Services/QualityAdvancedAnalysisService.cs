@@ -404,8 +404,35 @@ public class QualityAdvancedAnalysisService
         if (Differs(before.VacuumLo, after.VacuumLo) || Differs(before.VacuumHi, after.VacuumHi))
             keys.Add(QualityStatisticsKeys.ItemVacuum);
 
+        // 分步限值/判定项、孔径也不同（但全局字段未变）：归入规格快照变化。
+        if (StepLimitsDiffer(before, after))
+            keys.Add(QualityChangeKeys.Snapshot);
+
         if (keys.Count == 0) keys.Add(QualityChangeKeys.Snapshot);
         return keys;
+    }
+
+    private static bool StepLimitsDiffer(SpecSnapshot before, SpecSnapshot after)
+    {
+        var a = before.StepLimits ?? new List<SpecStepLimit>();
+        var b = after.StepLimits ?? new List<SpecStepLimit>();
+        if (a.Count != b.Count) return true;
+        foreach (var left in a)
+        {
+            var right = b.FirstOrDefault(x => string.Equals(x.Step, left.Step, StringComparison.OrdinalIgnoreCase));
+            if (right == null) return true;
+            if (Differs(left.HoleSizeMm, right.HoleSizeMm)) return true;
+            foreach (string item in TestSteps.ItemOrder)
+                if (left.IsJudged(item) != right.IsJudged(item)) return true;
+            if (Differs(left.PowerLo, right.PowerLo) || Differs(left.PowerHi, right.PowerHi)
+                || Differs(left.CurLo, right.CurLo) || Differs(left.CurHi, right.CurHi)
+                || Differs(left.QLo, right.QLo) || Differs(left.QHi, right.QHi)
+                || Differs(left.VacLo, right.VacLo) || Differs(left.VacHi, right.VacHi)
+                || Differs(left.P2Lo, right.P2Lo) || Differs(left.P2Hi, right.P2Hi)
+                || Differs(left.EfficLo, right.EfficLo) || Differs(left.EfficHi, right.EfficHi))
+                return true;
+        }
+        return false;
     }
 
     private static bool Differs(double a, double b) => Math.Abs(a - b) > 1e-9;

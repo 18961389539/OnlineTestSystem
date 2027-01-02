@@ -368,6 +368,10 @@ public sealed record TestSnapshot
     /// <summary>最近一次启动被拒绝的原因码（见 <c>StartBlockCodes</c>），供日志与测试断言。</summary>
     public string StartBlockReasonCode { get; init; } = string.Empty;
     public ElectricReading LiveElectric { get; init; }
+    /// <summary>当前步骤实时风量（按当前配方风量单位，已按本步骤既定口径计算）；未采到压力时为 null。</summary>
+    public double? LiveFlow { get; init; }
+    /// <summary>当前步骤实时真空度（按当前配方真空度单位，已做密度/电压修正）；未采到压力时为 null。</summary>
+    public double? LiveVacuum { get; init; }
     public EnvironmentReading Environment { get; init; } = new(20.0, 60.0, 101.3);
 
     public MeasuredField OpenFlow { get; init; } = MeasuredField.Empty;
@@ -432,16 +436,20 @@ public sealed record TestSnapshot
 }
 
 /// <summary>
-/// 高频实时信号：电表读数、测试计时与电表可用性（约 250ms 一拍）。
+/// 高频实时信号：电表读数、测试计时、电表可用性与当前步骤实时风量/真空度（电表约 250ms 一拍，
+/// 采样阶段随压力读数同步更新）。
 /// 与低频结构快照 <see cref="TestSnapshot"/> 分开发布，避免每拍复制整份快照记录，
 /// 也避免界面每拍重算与实时量无关的判定、流程和环境状态。
+/// <para>Flow / Vacuum 为当前配方显示单位下的值；本拍未读取压力（待机、固定稳定等待）时为 null。</para>
 /// </summary>
 public readonly record struct LiveSnapshot(
     ElectricReading Electric,
     DateTimeOffset? UpdatedAt,
     int ElapsedSeconds,
     bool? IsAvailable,
-    long Revision);
+    long Revision,
+    double? Flow = null,
+    double? Vacuum = null);
 
 /// <summary>仪表内压力模块清零（CONST218A: <c>PRESsure:ZERO</c>）的结果分类。</summary>
 public enum PressureZeroOutcome
