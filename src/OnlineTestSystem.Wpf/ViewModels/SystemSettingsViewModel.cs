@@ -1014,6 +1014,11 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
 
     private bool RefreshDetectedPorts()
     {
+        // 端口下拉框与串口字段双向绑定：清空并重填 AvailablePorts 会让 WPF 把
+        // SelectedItem/Text 置空并回写 VM，刚设置的串口会被静默清空（保存时报“串口未配置”）。
+        // 这里保留快照并就地增量同步集合，刷新/重扫串口不再改动当前配置。
+        var snapshot = (Com4I4D, ComZWD415, Com218A, ComDwsp, ComPowerSupply, ComAcPowerSource);
+
         string[] detected;
         var succeeded = true;
         try
@@ -1031,18 +1036,34 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         foreach (var port in detected)
             if (!string.IsNullOrWhiteSpace(port)) _detectedPorts.Add(port.Trim());
 
-        var configured = new[] { Com4I4D, ComZWD415, Com218A, ComDwsp, ComPowerSupply, ComAcPowerSource }
+        var configured = new[] { snapshot.Com4I4D, snapshot.ComZWD415, snapshot.Com218A, snapshot.ComDwsp, snapshot.ComPowerSupply, snapshot.ComAcPowerSource }
             .Where(port => !string.IsNullOrWhiteSpace(port))
             .Select(port => port.Trim())
             .ToArray();
 
-        AvailablePorts.Clear();
-        foreach (var port in _detectedPorts.OrderBy(port => port, StringComparer.OrdinalIgnoreCase))
+        var desired = new List<string>();
+        void AddDesired(string port)
+        {
+            if (!ContainsPort(desired, port)) desired.Add(port);
+        }
+        foreach (var port in _detectedPorts.OrderBy(port => port, StringComparer.OrdinalIgnoreCase)) AddDesired(port);
+        foreach (var port in configured) AddDesired(port);
+        foreach (var fallback in new[] { "COM1", "COM2", "COM3", "COM4", "COM5", "COM6" }) AddDesired(fallback);
+
+        // 只移除已失效且当前未使用的候选端口；当前配置的端口都在 desired 中，
+        // 因此下拉框当前选中项不会被移除，也就不会触发空值回写。
+        for (int i = AvailablePorts.Count - 1; i >= 0; i--)
+            if (!ContainsPort(desired, AvailablePorts[i])) AvailablePorts.RemoveAt(i);
+        foreach (var port in desired)
             if (!ContainsPort(AvailablePorts, port)) AvailablePorts.Add(port);
-        foreach (var port in configured)
-            if (!ContainsPort(AvailablePorts, port)) AvailablePorts.Add(port);
-        foreach (var fallback in new[] { "COM1", "COM2", "COM3", "COM4", "COM5", "COM6" })
-            if (!ContainsPort(AvailablePorts, fallback)) AvailablePorts.Add(fallback);
+
+        // 兜底：若集合变更期间绑定仍改写了字段，恢复刷新前的值。
+        if (Com4I4D != snapshot.Com4I4D) Com4I4D = snapshot.Com4I4D;
+        if (ComZWD415 != snapshot.ComZWD415) ComZWD415 = snapshot.ComZWD415;
+        if (Com218A != snapshot.Com218A) Com218A = snapshot.Com218A;
+        if (ComDwsp != snapshot.ComDwsp) ComDwsp = snapshot.ComDwsp;
+        if (ComPowerSupply != snapshot.ComPowerSupply) ComPowerSupply = snapshot.ComPowerSupply;
+        if (ComAcPowerSource != snapshot.ComAcPowerSource) ComAcPowerSource = snapshot.ComAcPowerSource;
 
         LastPortScanText = Loc.F("SysLastPortScan", "最近检测：{0:HH:mm:ss}", DateTime.Now);
         return succeeded;

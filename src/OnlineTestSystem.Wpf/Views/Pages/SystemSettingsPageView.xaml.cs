@@ -233,7 +233,8 @@ public partial class SystemSettingsPageView : UserControl, ISectionFocusHost
                 return text;
             if (element is ComboBox combo
                 && (HasBinding(combo, Selector.SelectedValueProperty, path)
-                    || HasBinding(combo, Selector.SelectedItemProperty, path)))
+                    || HasBinding(combo, Selector.SelectedItemProperty, path)
+                    || HasBinding(combo, ComboBox.TextProperty, path)))
                 return combo;
         }
         return null;

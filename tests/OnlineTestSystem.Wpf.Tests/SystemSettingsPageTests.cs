@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
@@ -142,6 +143,100 @@ public class SystemSettingsPageTests : IDisposable
             vm.Com218A = "COM2";
             Assert.False(vm.ValidatePortSettings(out error));
             Assert.Contains("218A", error);
+        });
+
+    [Fact]
+    public Task PortRefresh_DoesNotClearBoundPortFields_AndSavePersistsSelectedPorts()
+        => _ui.RunAsync(async () =>
+        {
+            // 回归：串口卡片下拉框双向绑定到 Com* 字段时，刷新/重扫串口若 Clear AvailablePorts，
+            // WPF 会把空值回写到 VM，界面全部变成“未配置”，保存时报“IO板卡：串口未配置”。
+            var sharedConfig = CommunicationConfigLoader.Parse("""
+            {
+              "devices": {
+                "4I4D":   { "port": "COM2", "baudRate": 9600, "stopBits": "One", "slaveAddress": 1 },
+                "ZWD415": { "port": "COM2", "baudRate": 9600, "stopBits": "One", "slaveAddress": 2 }
+              }
+            }
+            """);
+            var hardware = new HardwareManager { CommunicationConfig = sharedConfig };
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo, hardware);
+            await vm.LoadAsync();
+            var page = new SystemSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1260, 750));
+            page.Arrange(new Rect(0, 0, 1260, 750));
+            page.UpdateLayout();
+            vm.SelectedCategoryIndex = 1;
+            page.UpdateLayout();
+
+            vm.Com4I4D = "COM2";
+            vm.ComZWD415 = "COM2";
+            vm.Com218A = "COM6";
+            vm.ComDwsp = "COM4";
+            vm.ComPowerSupply = "COM5";
+            vm.ComAcPowerSource = "COM3";
+            page.UpdateLayout();
+            Assert.True(vm.ValidatePortSettings(out var error), error);
+
+            // 窗口重新激活（静默重扫）、手动刷新串口、再次进入页面都不应改动已选端口
+            vm.RefreshPortScanSilently();
+            page.UpdateLayout();
+            vm.RefreshPortsCommand.Execute(null);
+            page.UpdateLayout();
+            await vm.RefreshOnActivatedAsync();
+            page.UpdateLayout();
+
+            Assert.Equal("COM2", vm.Com4I4D);
+            Assert.Equal("COM2", vm.ComZWD415);
+            Assert.Equal("COM6", vm.Com218A);
+            Assert.Equal("COM4", vm.ComDwsp);
+            Assert.Equal("COM5", vm.ComPowerSupply);
+            Assert.Equal("COM3", vm.ComAcPowerSource);
+            Assert.NotEqual("✗ 未配置", vm.Com4I4DStatus.Text);
+            Assert.Null(vm.ValidateAll());
+
+            Assert.True(await vm.SaveAsync());
+            var saved = await repo.GetRuntimeSettingsAsync();
+            Assert.Equal("COM2", saved.Com4I4D);
+            Assert.Equal("COM2", saved.ComZWD415);
+            Assert.Equal("COM6", saved.Com218A);
+            Assert.Equal("COM4", saved.ComDwsp);
+            Assert.Equal("COM5", saved.ComPowerSupply);
+            Assert.Equal("COM3", saved.ComAcPowerSource);
+        });
+
+    [Fact]
+    public Task PortComboBox_BindsEditableText_SoTypedComPortIsSavedAndSurvivesRefresh()
+        => _ui.RunAsync(async () =>
+        {
+            // 回归：手动输入不在下拉候选里的串口（如 COM9）也必须回写 VM，不能被判成“串口未配置”。
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new SystemSettingsViewModel(repo);
+            await vm.LoadAsync();
+            var page = new SystemSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1260, 750));
+            page.Arrange(new Rect(0, 0, 1260, 750));
+            page.UpdateLayout();
+            vm.SelectedCategoryIndex = 1;
+            page.UpdateLayout();
+
+            var ioCombo = VisualDescendants(page).OfType<ComboBox>().Single(c =>
+                BindingOperations.GetBinding(c, ComboBox.TextProperty)?.Path.Path == nameof(SystemSettingsViewModel.Com4I4D));
+
+            ioCombo.Text = "COM9";
+            Assert.Equal("COM9", vm.Com4I4D);
+            Assert.Null(vm.ValidateAll());
+
+            vm.RefreshPortScanSilently();
+            page.UpdateLayout();
+            Assert.Equal("COM9", vm.Com4I4D);
+            Assert.Equal("COM9", ioCombo.Text);
+
+            // 从下拉列表选择候选端口同样回写
+            ioCombo.SelectedItem = "COM5";
+            Assert.Equal("COM5", vm.Com4I4D);
+            Assert.Equal("COM5", ioCombo.Text);
         });
 
     [Fact]

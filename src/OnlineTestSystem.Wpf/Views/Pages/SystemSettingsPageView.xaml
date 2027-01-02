@@ -430,7 +430,7 @@
                                                            Text="{Binding Com4I4DStatus.Text}" Foreground="{Binding Com4I4DStatus.Brush}"
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                             </Grid>
-                                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com4I4D}"
+                                            <ComboBox ItemsSource="{Binding AvailablePorts}" Text="{Binding Com4I4D, UpdateSourceTrigger=PropertyChanged}"
                                                       IsEditable="True" Height="44" VerticalContentAlignment="Center"
                                                       IsEnabled="{Binding CanEditPorts}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource TipSysPort4I4DTitle}"
@@ -454,7 +454,7 @@
                                                            Text="{Binding ComZWD415Status.Text}" Foreground="{Binding ComZWD415Status.Brush}"
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                             </Grid>
-                                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComZWD415}"
+                                            <ComboBox ItemsSource="{Binding AvailablePorts}" Text="{Binding ComZWD415, UpdateSourceTrigger=PropertyChanged}"
                                                       IsEditable="True" Height="44" VerticalContentAlignment="Center"
                                                       IsEnabled="{Binding CanEditPorts}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource TipSysPortZWD415Title}"
@@ -478,7 +478,7 @@
                                                            Text="{Binding Com218AStatus.Text}" Foreground="{Binding Com218AStatus.Brush}"
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                             </Grid>
-                                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding Com218A}"
+                                            <ComboBox ItemsSource="{Binding AvailablePorts}" Text="{Binding Com218A, UpdateSourceTrigger=PropertyChanged}"
                                                       IsEditable="True" Height="44" VerticalContentAlignment="Center"
                                                       IsEnabled="{Binding CanEditPorts}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource TipSysPort218ATitle}"
@@ -502,7 +502,7 @@
                                                            Text="{Binding ComDwspStatus.Text}" Foreground="{Binding ComDwspStatus.Brush}"
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                             </Grid>
-                                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComDwsp}"
+                                            <ComboBox ItemsSource="{Binding AvailablePorts}" Text="{Binding ComDwsp, UpdateSourceTrigger=PropertyChanged}"
                                                       IsEditable="True" Height="44" VerticalContentAlignment="Center"
                                                       IsEnabled="{Binding CanEditPorts}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource TipSysPortDwspTitle}"
@@ -526,7 +526,7 @@
                                                            Text="{Binding ComPowerSupplyStatus.Text}" Foreground="{Binding ComPowerSupplyStatus.Brush}"
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                             </Grid>
-                                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComPowerSupply}"
+                                            <ComboBox ItemsSource="{Binding AvailablePorts}" Text="{Binding ComPowerSupply, UpdateSourceTrigger=PropertyChanged}"
                                                       IsEditable="True" Height="44" VerticalContentAlignment="Center"
                                                       IsEnabled="{Binding CanEditPorts}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource TipSysPortPowerSupplyTitle}"
@@ -557,7 +557,7 @@
                                                            Text="{Binding ComAcPowerSourceStatus.Text}" Foreground="{Binding ComAcPowerSourceStatus.Brush}"
                                                            FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                             </Grid>
-                                            <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding ComAcPowerSource}"
+                                            <ComboBox ItemsSource="{Binding AvailablePorts}" Text="{Binding ComAcPowerSource, UpdateSourceTrigger=PropertyChanged}"
                                                       IsEditable="True" Height="44" VerticalContentAlignment="Center"
                                                       IsEnabled="{Binding CanEditPorts}"
                                                       controls:ToolTipAssistant.Title="{DynamicResource TipSysPortAcPowerSourceTitle}"
