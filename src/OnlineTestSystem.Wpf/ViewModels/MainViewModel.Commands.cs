@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
 using System.Windows;
@@ -20,14 +20,6 @@ namespace OnlineTestSystem.Wpf.ViewModels;
 /// </summary>
 public partial class MainViewModel
 {
-    [RelayCommand]
-    private void ToggleMockPower()
-    {
-        if (!IsMockMode) return;
-        _hw.MockState.CleanerPoweredOn = !_hw.MockState.CleanerPoweredOn;
-        IsMockPoweredOn = _hw.MockState.CleanerPoweredOn;
-    }
-
     [RelayCommand]
     private void ToggleTheme()
     {

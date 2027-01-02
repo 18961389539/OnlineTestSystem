@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Globalization;
 using System.ComponentModel;
 using System.Data.Common;
@@ -222,7 +222,7 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
             var repo = new OnlineTestRepository(factory);
             await using var hw = new HardwareManager();
             var engine = await CreateEngineAsync(hw);
-            var vm = new MainViewModel(repo, hw, engine) { IsMockMode = false, BarcodeInput = "FAILED-SN" };
+            var vm = new MainViewModel(repo, hw, engine) { BarcodeInput = "FAILED-SN" };
             Assert.True(vm.ConfirmBarcodeInput());
             engine.IsUseBarcodeEnabled = () => true;
             failure.FailWrites = true;
@@ -287,30 +287,6 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
         });
 
     [Fact]
-    public Task MockCompletion_DoesNotReportSaveFailureOrWriteProductionResults()
-        => ui.RunAsync(async () =>
-        {
-            using var connection = new SqliteConnection("Data Source=:memory:");
-            await connection.OpenAsync();
-            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
-            await using (var db = factory.CreateDbContext())
-                await db.Database.EnsureCreatedAsync();
-
-            await using var hw = new HardwareManager();
-            var engine = await CreateEngineAsync(hw);
-            var vm = new MainViewModel(new OnlineTestRepository(factory), hw, engine) { IsMockMode = true };
-            await RunTestAsync(hw, engine);
-            await FlushUiAsync();
-
-            Assert.Equal("OK", vm.OverallDisplay);
-            Assert.False(vm.HasRecordSaveError);
-            Assert.Equal(string.Empty, vm.RecordSaveError);
-            Assert.Equal("0", vm.TotalNum);
-            await using (var db = factory.CreateDbContext())
-                Assert.Empty(await db.TestRecords.ToListAsync());
-        });
-
-    [Fact]
     public Task MainViewModel_CapturesShiftSerialWhenTestStarts()
         => ui.RunAsync(async () =>
         {
@@ -324,7 +300,6 @@ public class MainViewModelSaveTests(WpfDispatcherFixture ui)
                 var engine = await CreateEngineAsync(hw);
                 var vm = new MainViewModel(new OnlineTestRepository(factory), hw, engine)
                 {
-                    IsMockMode = false,
                     SerialNumber = "ORIGINAL-SHIFT"
                 };
                 var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -272,7 +272,7 @@ public class AdaptiveStabilityTests
     public async Task Engine_AdaptiveStability_StableProduct_ExitsEarlyAndFreezesResult()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
         var model = BuildModel(10);
         model.AdaptiveStabilityEnabled = true;
         model.AdaptiveMinWaitMs = 100;
@@ -317,7 +317,7 @@ public class AdaptiveStabilityTests
     public async Task Engine_AdaptiveStability_UnstableProduct_TimesOutAndMarksUnstable()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
         var model = BuildModel(5);
         model.AdaptiveStabilityEnabled = true;
         model.AdaptiveMinWaitMs = 100;
@@ -365,7 +365,7 @@ public class AdaptiveStabilityTests
     public async Task Engine_AdaptiveStabilityDisabled_PreservesFixedWait()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
         var model = BuildModel(1);
         model.AdaptiveStabilityEnabled = false;
         await hw.ApplySettingsAsync(settings, model.RotateVol);
@@ -393,7 +393,7 @@ public class AdaptiveStabilityTests
     public async Task Engine_AdaptiveStabilityEnabledButStepNotAllowed_PreservesFixedWait()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
         var model = BuildModel(1);
         model.AdaptiveStabilityEnabled = true;
         model.AdaptiveStabilitySteps = TestSteps.Vac; // Open 未列入允许范围

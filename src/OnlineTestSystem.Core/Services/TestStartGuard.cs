@@ -109,10 +109,6 @@ public sealed record TestStartContext
     /// </summary>
     public bool ManualTestMode { get; init; }
     public bool IsLiveElectricAvailable { get; init; } = true;
-    /// <summary>
-    /// 工位供电模式（见 <see cref="SupplyMode"/>）：只有继电器直供才不依赖程控电源就绪。
-    /// </summary>
-    public SupplyMode SupplyMode { get; init; } = SupplyMode.Programmable;
     public bool SupplyReady { get; init; }
     public VacuumModelSetting? Model { get; init; }
     /// <summary>全局试验电压（V，旧版 RATEVOLTAGE）；0 时回退配方字段仅用于测试兼容。</summary>
@@ -190,9 +186,9 @@ public sealed class TestStartGuard : ITestStartGuard
                 return Deny(StartBlockCodes.ElectricUnavailable,
                     "The electric meter is unavailable. Check the meter connection.");
 
-            // 继电器直供不占用程控电源：此时「程控电源未就绪」不是拒绝启动的理由。
-            // 手动测试模式与旧版一致：既不读电表也不自动上电，因此也不要求供电设备就绪。
-            if (context.SupplyMode != SupplyMode.Relay && !context.SupplyReady)
+            // 按配方解析出的程控电源必须就绪。手动测试模式与旧版一致：
+            // 既不读电表也不自动上电，因此不要求供电设备就绪。
+            if (!context.SupplyReady)
                 return Deny(StartBlockCodes.SupplyNotReady,
                     "The programmable supply required by the recipe is not ready or not connected.");
         }

@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -86,7 +86,7 @@ public class SystemSettingsPageTests : IDisposable
         });
 
     [Fact]
-    public Task OverviewDiagnostics_ReactToMockSensorAndLocalizationWithoutDirtying()
+    public Task OverviewDiagnostics_ReactToSensorAndLocalizationWithoutDirtying()
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
@@ -97,15 +97,8 @@ public class SystemSettingsPageTests : IDisposable
             vm.RefreshLocalizedText();
             Assert.False(vm.IsDirty);
 
-            vm.UseMockHardware = true;
-            Assert.Equal("Mock", vm.PortOverviewState);
-            // 分母与实机同口径：只算已启用设备（默认温湿度关闭 = 5 台）。
-            Assert.Equal("5 / 5", vm.ReadyDevicesFractionText);
-            Assert.Equal(100, vm.ReadyDevicesRatio);
-            Assert.False(vm.HasDevicesIssue);
-            vm.EnableTempHumiSensor = true;
-            Assert.Equal("6 / 6", vm.ReadyDevicesFractionText);
-            vm.EnableTempHumiSensor = false;
+            // 设备分母固定为 6 台常驻设备（含温湿度气压传感器 BDSWL），没有全局启用开关。
+            Assert.EndsWith("/ 6", vm.ReadyDevicesFractionText);
 
             var page = new SystemSettingsPageView { DataContext = vm };
             page.Measure(new Size(920, 494));
@@ -113,16 +106,9 @@ public class SystemSettingsPageTests : IDisposable
             page.UpdateLayout();
 
             var realPanel = Descendants(page).OfType<StackPanel>().Single(x => x.Name == "RealPortPanel");
-            var mockPanel = Descendants(page).OfType<Border>().Single(x => x.Name == "MockPortPanel");
-            Assert.Equal(Visibility.Collapsed, realPanel.Visibility);
-            Assert.Equal(Visibility.Visible, mockPanel.Visibility);
-
-            vm.UseMockHardware = false;
-            vm.EnableTempHumiSensor = false;
-            page.UpdateLayout();
             Assert.Equal(Visibility.Visible, realPanel.Visibility);
-            Assert.Equal(Visibility.Collapsed, mockPanel.Visibility);
-            Assert.EndsWith("/ 5", vm.ReadyDevicesFractionText);
+            Assert.DoesNotContain(Descendants(page), x => x is FrameworkElement { Name: "MockPortPanel" });
+            Assert.EndsWith("/ 6", vm.ReadyDevicesFractionText);
         });
 
     [Fact]
@@ -144,15 +130,11 @@ public class SystemSettingsPageTests : IDisposable
             var vm = new SystemSettingsViewModel(repo, hardware);
             await vm.LoadAsync();
 
-            vm.UseMockHardware = false;
             vm.Com4I4D = "COM2";
             vm.ComZWD415 = "COM2";
             vm.Com218A = "COM6";
             vm.ComPowerSupply = "COM5";
             vm.ComAcPowerSource = "COM3";
-            vm.EnableTempHumiSensor = false;
-            vm.EnablePowerSupply = true;
-            vm.EnableAcPowerSource = true;
 
             Assert.True(vm.ValidatePortSettings(out var error), error);
             Assert.Equal(string.Empty, error);
@@ -196,7 +178,6 @@ public class SystemSettingsPageTests : IDisposable
             Assert.False(vm.ValidateVoltageSettings(out _));
             vm.DcVoltageDecimalPlaces = 2;
 
-            vm.UseMockHardware = true;
             Assert.True(await vm.SaveAsync());
 
             var saved = await repo.GetRuntimeSettingsAsync();
@@ -227,7 +208,6 @@ public class SystemSettingsPageTests : IDisposable
             vm.EnableStandbyProductDetection = true;
             Assert.True(vm.IsDirty);
 
-            vm.UseMockHardware = true;
             Assert.True(await vm.SaveAsync());
 
             var saved = await repo.GetRuntimeSettingsAsync();
@@ -302,7 +282,6 @@ public class SystemSettingsPageTests : IDisposable
 
             // 电压修好后轮到串口：空串口指向对应下拉字段
             vm.TestVoltage = 220;
-            vm.UseMockHardware = false;
             vm.Com4I4D = string.Empty;
             var portIssue = vm.ValidateAll();
             Assert.NotNull(portIssue);
@@ -310,7 +289,7 @@ public class SystemSettingsPageTests : IDisposable
             Assert.Equal(nameof(SystemSettingsViewModel.Com4I4D), portIssue.Field);
 
             // 修好串口后全量校验通过
-            vm.UseMockHardware = true;
+            vm.Com4I4D = "COM1";
             Assert.Null(vm.ValidateAll());
         });
 
@@ -393,7 +372,6 @@ public class SystemSettingsPageTests : IDisposable
             var vm = new SystemSettingsViewModel(repo, reportService: reportService);
             await vm.LoadAsync();
 
-            vm.UseMockHardware = true;
             vm.TestVoltage = 235;
             vm.ReportCompanyName = "ACME Labs";
             Assert.True(await vm.SaveAsync());
@@ -504,7 +482,7 @@ public class SystemSettingsPageTests : IDisposable
         });
 
     [Fact]
-    public Task HighRiskChanges_DetectsMockVoltageStandby_AndClearsAfterSave()
+    public Task HighRiskChanges_DetectsVoltageStandby_AndClearsAfterSave()
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
@@ -512,12 +490,10 @@ public class SystemSettingsPageTests : IDisposable
             await vm.LoadAsync();
             Assert.Empty(await vm.GetHighRiskChangesAsync());
 
-            vm.UseMockHardware = true;
             vm.TestVoltage = 230;
             vm.EnableStandbyProductDetection = true;
             var changes = await vm.GetHighRiskChangesAsync();
-            Assert.Equal(3, changes.Count);
-            Assert.Contains(changes, c => c.Contains("Mock", StringComparison.Ordinal));
+            Assert.Equal(2, changes.Count);
             Assert.Contains(changes, c => c.Contains("220", StringComparison.Ordinal) && c.Contains("230", StringComparison.Ordinal));
             Assert.Contains(changes, c => c.Contains("待机", StringComparison.Ordinal));
 
@@ -596,24 +572,12 @@ public class SystemSettingsPageTests : IDisposable
             Assert.True(vm.CanRefreshPorts);
             Assert.True(vm.CanTestPorts);
             Assert.True(vm.CanEditPorts);
-            Assert.False(vm.CanEditTempHumiPort);
-            vm.EnableTempHumiSensor = true;
-            Assert.True(vm.CanEditTempHumiPort);
-
-            vm.UseMockHardware = true;
-            Assert.False(vm.CanAutoDetectPorts);
-            Assert.False(vm.CanRefreshPorts);
-            Assert.False(vm.CanTestPorts);
-            await vm.TestPortsAsync();
-            Assert.True(vm.HasPortTestSummary);
 
             // 探测/测试进行中：编辑、测试与保存全部禁用
-            vm.UseMockHardware = false;
             vm.IsTestingPorts = true;
             Assert.True(vm.IsPortBusy);
             Assert.False(vm.CanEditPorts);
             Assert.False(vm.CanTestPorts);
-            Assert.False(vm.CanEditTempHumiPort);
             Assert.False(vm.CanSaveSettings);
             Assert.False(vm.CanDiscardSettings);
             vm.IsTestingPorts = false;
@@ -722,16 +686,8 @@ public class SystemSettingsPageTests : IDisposable
             vm.TestVoltage = 220;
             Assert.False(vm.HasPendingHighRiskChanges);
 
-            vm.UseMockHardware = false;
-            vm.EnvironmentPolicyIndex = 0;
-            string strict = vm.EnvironmentPolicySummary;
-            vm.EnvironmentPolicyIndex = 2;
-            string engineering = vm.EnvironmentPolicySummary;
-            Assert.NotEqual(strict, engineering);
-            Assert.Contains("严格", strict, StringComparison.Ordinal);
-            Assert.Contains("工程", engineering, StringComparison.Ordinal);
-            vm.UseMockHardware = true;
-            Assert.Contains("Mock", vm.EnvironmentPolicySummary, StringComparison.Ordinal);
+            string production = vm.EnvironmentPolicySummary;
+            Assert.Contains("生产", production, StringComparison.Ordinal);
 
             bool originalDark = App.IsDarkTheme;
             try

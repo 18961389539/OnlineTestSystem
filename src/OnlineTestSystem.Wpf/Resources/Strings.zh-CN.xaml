@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
     <sys:String x:Key="AppTitle">在线测试系统</sys:String>
@@ -42,7 +42,6 @@
     <sys:String x:Key="ActionDetailTestingRemaining">第 {0}/{1} 步 · 预计剩余 {2} 秒。保持产品和连接状态不变。</sys:String>
     <sys:String x:Key="ActionDetailTesting">第 {0}/{1} 步。保持产品和连接状态不变。</sys:String>
     <sys:String x:Key="ActionDetailSaveFailed">测量已完成，但结果尚未入库。请查看本操作卡下方的持久告警。</sys:String>
-    <sys:String x:Key="ActionDetailMockResult">当前为模拟结果，不会写入生产记录。</sys:String>
     <sys:String x:Key="ActionDetailSaving">测量已完成，正在保存结果……</sys:String>
     <sys:String x:Key="ActionDetailComplete">结果已保存。请将产品断电，再准备下一件产品。</sys:String>
     <sys:String x:Key="ActionDetailScan">使用扫码枪或手动录入条码并按 Enter 确认；SN 合格后系统自动启动测试，测试开始后条码会自动锁定。</sys:String>
@@ -65,7 +64,6 @@
     <sys:String x:Key="ResultSavePending">正在保存结果</sys:String>
     <sys:String x:Key="ResultSaveSaved">结果已保存</sys:String>
     <sys:String x:Key="ResultSaveFailed">结果未保存</sys:String>
-    <sys:String x:Key="ResultSaveMock">模拟结果未保存</sys:String>
     <sys:String x:Key="ReleaseDimMeasurement">测量判定</sys:String>
     <sys:String x:Key="ReleaseDimValidity">测试有效性</sys:String>
     <sys:String x:Key="ReleaseDimSave">数据保存</sys:String>
@@ -77,7 +75,6 @@
     <sys:String x:Key="ReleaseSavePending">待保存</sys:String>
     <sys:String x:Key="ReleaseSaveSaved">已保存</sys:String>
     <sys:String x:Key="ReleaseSaveFailed">保存失败</sys:String>
-    <sys:String x:Key="ReleaseSaveMock">未保存（模拟）</sys:String>
     <sys:String x:Key="ReleaseDeviceNormal">正常</sys:String>
     <sys:String x:Key="ReleaseDeviceOutputUnknown">输出未知</sys:String>
     <sys:String x:Key="ReleaseDeviceFault">异常</sys:String>
@@ -313,10 +310,6 @@
     <sys:String x:Key="MsgConfirmActivateAfterSave">配方“{0}”已保存。是否立即切换为当前生产机种？不切换则主测试台继续使用原来的机种。</sys:String>
     <sys:String x:Key="TitleActivateAfterSave">切换生产机种</sys:String>
     <sys:String x:Key="LblFlowUnit">风量单位</sys:String>
-    <sys:String x:Key="ChkUseMock">使用模拟硬件（无台架）</sys:String>
-    <sys:String x:Key="ChkEnableTempHumi">启用温湿度气压传感器</sys:String>
-    <sys:String x:Key="ChkEnablePowerSupply">启用数控直流电源</sys:String>
-    <sys:String x:Key="ChkEnableAcPowerSource">启用变频电源</sys:String>
     <sys:String x:Key="ChkEnableStandbyProductDetection">待机产品接入检测自动开测</sys:String>
     <sys:String x:Key="ActionDetailStandbyDetection">请插入产品，检测到产品接入后将自动开始测试；也可点击「开始测试」。</sys:String>
     <sys:String x:Key="ActionDetailStandbyDetectionBarcode">条码 {0} 已确认。请插入产品，检测到产品接入后将自动开始测试。</sys:String>
@@ -723,7 +716,6 @@
     <sys:String x:Key="MsgDebugExitBody">有气缸通道仍处于 ON 状态。离开调试窗口前请确认现场安全。</sys:String>
 
     <!-- ViewModel 状态文本 -->
-    <sys:String x:Key="MsgMockNotSaved">模拟模式 - 结果未保存</sys:String>
     <sys:String x:Key="MsgDataSaveOk">数据保存成功</sys:String>
     <sys:String x:Key="MsgDataSaveFail">数据保存失败</sys:String>
     <sys:String x:Key="MsgRecordSaveFailed">最近未保存记录：{0}｜条码：{1}｜测量判定：{2}。保存失败，请联系管理员检查日志。</sys:String>
@@ -751,7 +743,6 @@
     <sys:String x:Key="MsgAutoDetectDone">已识别 {0} 台设备：{1}</sys:String>
     <sys:String x:Key="MsgAutoDetectNone">未探测到设备，请检查接线与串口驱动。</sys:String>
     <sys:String x:Key="MsgAutoDetectFailed">自动探测失败：{0}</sys:String>
-    <sys:String x:Key="MsgAutoDetectMock">仿真模式下无需探测串口。</sys:String>
     <sys:String x:Key="MsgRuntimeAutoDetected">本次运行实际生效的自动探测参数：{0}</sys:String>
     <sys:String x:Key="LblConnectionStatus">连接状态</sys:String>
     <sys:String x:Key="LblPortHint">测试进行中会锁定串口；修改后需保存才生效。</sys:String>
@@ -770,17 +761,10 @@
     <sys:String x:Key="MsgPortConfigError">✗ {0}：请检查串口配置</sys:String>
     <sys:String x:Key="MsgPortConfigWarning">⚠ {0} 个端口未检测到，请检查接线或点击刷新</sys:String>
     <sys:String x:Key="MsgPortConfigOk">✓ 串口配置检查通过</sys:String>
-    <sys:String x:Key="PortStatusMock">● 仿真端口</sys:String>
-    <sys:String x:Key="MsgMockPortConfig">仿真硬件已启用，六台设备均为模拟设备，无需接线或串口。</sys:String>
-    <sys:String x:Key="MockConnectionSummary">6 台模拟设备在线</sys:String>
-    <sys:String x:Key="MsgMockPortsRefreshed">当前为仿真硬件，无需扫描串口。</sys:String>
     <sys:String x:Key="SettingsUnsaved">未保存</sys:String>
-    <sys:String x:Key="SettingsMockPortsTitle">模拟端口，无需接线</sys:String>
-    <sys:String x:Key="SettingsMockPortsBody">4I4D、ZWD415、218A、BDSWL、PSU 与 HEC-1110 均由内置仿真驱动提供数据。保存后将切到仿真运行，不会访问物理串口。</sys:String>
     <sys:String x:Key="PortOnlineMark">● 在线</sys:String>
     <sys:String x:Key="PortOfflineMark">○ 离线</sys:String>
     <sys:String x:Key="PortDisabledMark">— 未启用</sys:String>
-    <sys:String x:Key="MockStatusPrefix">模拟：</sys:String>
     <sys:String x:Key="MsgNoConnectionErrors">上次启动无连接错误。</sys:String>
     <sys:String x:Key="MsgModelSaved">已保存机种：{0}</sys:String>
     <sys:String x:Key="MsgConfigReloadFailed">配方已保存，但运行时配置被拒绝：&#10;{0}&#10;&#10;请修正配方后重新保存。</sys:String>
@@ -821,19 +805,16 @@
     <sys:String x:Key="MsgNoRecords">没有可导出的记录，请先查询。</sys:String>
     <sys:String x:Key="MsgExported">已导出 {0} 条记录至 {1}</sys:String>
     <sys:String x:Key="XlsxSheetRawRecords">原始记录</sys:String>
-    <sys:String x:Key="MsgDebugMockReady">模拟调试设备已连接。</sys:String>
     <sys:String x:Key="MsgDebugAllReady">所有调试串口设备已连接。</sys:String>
     <sys:String x:Key="MsgDebugOffline">离线：</sys:String>
     <sys:String x:Key="MsgDebugOfflineSummary">有 {0} 个设备未连接。请到「系统设置」检查串口设置，再点「重新连接全部」重试。</sys:String>
-    <sys:String x:Key="IoMockConnected">模拟已连接</sys:String>
     <sys:String x:Key="IoConnected">已连接</sys:String>
     <sys:String x:Key="IoDisconnected">未连接</sys:String>
-    <sys:String x:Key="IoMockLinkOk">模拟连接成功</sys:String>
     <sys:String x:Key="IoLinkOk">连接成功</sys:String>
     <sys:String x:Key="IoConnectFailed">连接失败</sys:String>
-    <sys:String x:Key="MsgCardReady">4I4D 板卡就绪。</sys:String>
-    <sys:String x:Key="MsgCardFailed">4I4D 板卡连接失败。</sys:String>
-    <sys:String x:Key="MsgCardError">4I4D 连接错误：{0}</sys:String>
+    <sys:String x:Key="MsgCardReady">IO板卡就绪。</sys:String>
+    <sys:String x:Key="MsgCardFailed">IO板卡连接失败。</sys:String>
+    <sys:String x:Key="MsgCardError">IO板卡连接错误：{0}</sys:String>
     <sys:String x:Key="MsgUnitSwitched">218A 单位已切换为 {0}。</sys:String>
     <sys:String x:Key="MsgUnitSwitchFailed">218A 单位切换失败。</sys:String>
     <sys:String x:Key="MsgUnitSwitchError">218A 单位切换错误：{0}</sys:String>
@@ -844,11 +825,10 @@
     <sys:String x:Key="MsgBdsReadOk">BDSWL 读取成功。</sys:String>
     <sys:String x:Key="MsgBdsReadFail">BDSWL 读取失败或超时。</sys:String>
     <sys:String x:Key="MsgBdsReadError">BDSWL 读取错误：{0}</sys:String>
-    <sys:String x:Key="MsgBdsDisabled">温湿度传感器未启用，请先在「系统与端口」中启用。</sys:String>
     <sys:String x:Key="MsgMeterReadOk">ZWD415 读取成功。</sys:String>
     <sys:String x:Key="MsgMeterReadFail">ZWD415 读取失败或超时。</sys:String>
     <sys:String x:Key="MsgMeterReadError">ZWD415 读取错误：{0}</sys:String>
-    <sys:String x:Key="MsgLinkCardFirst">请先连接 4I4D 板卡。</sys:String>
+    <sys:String x:Key="MsgLinkCardFirst">请先连接 IO板卡。</sys:String>
     <sys:String x:Key="MsgChannelSet">通道 {0} 已置为 {1}。</sys:String>
     <sys:String x:Key="MsgIoStateRead">IO 状态已读取。</sys:String>
     <sys:String x:Key="MsgIoStateReadFail">IO 状态读取失败。</sys:String>
@@ -964,11 +944,9 @@
     <sys:String x:Key="ColUnit">单位</sys:String>
 
     <!-- 其他标签 -->
-    <sys:String x:Key="TxtMockTooltip">模拟硬件已启用。测试结果不会写入数据库或产量统计。</sys:String>
     <sys:String x:Key="ReadyTitle">开班自检</sys:String>
     <sys:String x:Key="TipReadyDetail">开班与换型前看这 5 项：硬件通信、当前机种、环境参数、标签与条码、待补存队列。这里只汇总已有状态，红色告警仍由顶部提示条给出。</sys:String>
     <sys:String x:Key="ReadyHardware">硬件通信</sys:String>
-    <sys:String x:Key="ReadyHardwareMock">仿真模式，不校验真实设备</sys:String>
     <sys:String x:Key="ReadyHardwareNotDetected">尚未检测到设备</sys:String>
     <sys:String x:Key="ReadyHardwareOnline">{0} / {1} 台在线</sys:String>
     <sys:String x:Key="ReadyHardwareOffline">{1} 台中有 {0} 台离线，到「前往调试」重连</sys:String>
@@ -990,14 +968,11 @@
     <sys:String x:Key="ReadyOverallReady">全部就绪</sys:String>
     <sys:String x:Key="ReadyOverallAttention">{0} 项需处理</sys:String>
     <sys:String x:Key="ReadyOverallUnknown">部分状态未知</sys:String>
-    <sys:String x:Key="TxtMockBanner">模拟硬件 · 结果不保存</sys:String>
     <sys:String x:Key="TxtHardwarePortsOpen">设备串口已连接 · 电表有读数</sys:String>
     <sys:String x:Key="TxtHardwarePortsMissing">部分设备串口未连接</sys:String>
     <sys:String x:Key="TxtMeterNoResponse">电表无响应</sys:String>
     <sys:String x:Key="TxtLastMeterUpdate">电表数据更新于 {0}</sys:String>
     <sys:String x:Key="TxtMeterWaiting">等待电表数据</sys:String>
-    <sys:String x:Key="BtnMockPowerOn">模拟上电</sys:String>
-    <sys:String x:Key="BtnMockPowerOff">模拟断电</sys:String>
     <sys:String x:Key="ChkAmend3a">校正3a（>150V）</sys:String>
     <sys:String x:Key="ChkAmend3b">校正3b（≤150V）</sys:String>
     <sys:String x:Key="TxtLegacyVacTooltip">老程序基准：真空度 = 每孔 5 次采样去掉一个最大值和一个最小值后求平均（GetAverageTestHandP）。取消勾选则使用原始最大值（备选口径）——气动数值会明显不同。</sys:String>
@@ -1082,7 +1057,7 @@
     <sys:String x:Key="SettingsLabelSizeHint">常用尺寸 60 × 40 mm；允许范围：宽 20–150 mm，高 15–150 mm。</sys:String>
     <sys:String x:Key="ChkAutoPrintLabel">测试完成后自动打印标签</sys:String>
     <sys:String x:Key="TipLabelPrinter">选择标签打印机；留空则在每次打印时询问</sys:String>
-    <sys:String x:Key="TipAutoPrintLabel">仅对已保存的正式记录生效，Mock 模式不会打印</sys:String>
+    <sys:String x:Key="TipAutoPrintLabel">仅对已保存的正式记录生效</sys:String>
     <sys:String x:Key="ValLabelSize">标签尺寸需在 20~150mm（宽）× 15~150mm（高）范围内。</sys:String>
     <sys:String x:Key="ReportTitle">产品性能测试报告</sys:String>
     <sys:String x:Key="ReportNo">报告编号</sys:String>
@@ -1142,24 +1117,20 @@
     <sys:String x:Key="LblPendingHighRisk">待确认的高风险变更</sys:String>
     <sys:String x:Key="BtnSwitchToDark">切换到深色</sys:String>
     <sys:String x:Key="BtnSwitchToLight">切换到浅色</sys:String>
-    <sys:String x:Key="EnvPolicySummaryStrict">严格模式：环境数据无效时禁止开始正式测试，直到温湿度气压恢复有效。</sys:String>
     <sys:String x:Key="EnvPolicySummaryProduction">生产模式：按当前配方对环境数据的要求决定，配方要求有效环境时无效即禁止测试。</sys:String>
-    <sys:String x:Key="EnvPolicySummaryEngineering">工程模式：环境无效时使用默认值继续，但记录与报告会明确标记。</sys:String>
-    <sys:String x:Key="EnvPolicySummaryMock">当前为 Mock 仿真：环境数据按模拟处理，不进入正式质量统计。</sys:String>
     <sys:String x:Key="SysCatPrintingTitle">报告与打印</sys:String>
     <sys:String x:Key="SysSaveHint">配置更改不会影响正在进行的测试；点击保存后生效。串口与硬件改动在返回测试台恢复监控时重新连接生效。</sys:String>
     <sys:String x:Key="TipSysSaveDetail">保存系统设置；串口与硬件改动在返回测试台恢复监控时重新连接生效。</sys:String>
     <sys:String x:Key="SysCatModeTitle">运行模式</sys:String>
-    <sys:String x:Key="SysCatModeSub">Mock · 环境策略</sys:String>
-    <sys:String x:Key="SysCatModeDesc">选择实机或模拟运行，并配置环境数据处理策略与待机产品接入自动开测。</sys:String>
+    <sys:String x:Key="SysCatModeSub">运行模式 · 环境策略</sys:String>
+    <sys:String x:Key="SysCatModeDesc">配置环境数据处理策略、温湿度传感器与电源开关，以及待机产品接入自动开测。</sys:String>
     <sys:String x:Key="SysCatPortsTitle">设备与串口</sys:String>
     <sys:String x:Key="SysCatPortsSub">自动探测 · 6 台设备</sys:String>
-    <sys:String x:Key="SysCatPortsDesc">自动探测或手动指定 4I4D、ZWD415、218A、BDSWL、PSU 与 HEC-1110 的串口，并测试连通性。</sys:String>
+    <sys:String x:Key="SysCatPortsDesc">自动探测或手动指定 IO板卡、ZWD415、218A、BDSWL、PSU 与 HEC-1110 的串口，并测试连通性。</sys:String>
     <sys:String x:Key="SysCatPowerTitle">电压与 IO</sys:String>
     <sys:String x:Key="SysCatPowerSub">全局电压 · IO 映射</sys:String>
     <sys:String x:Key="SysCatPowerDesc">配置所有机型共用的试验电压，以及各功能对应的 IO 输入/输出通道。</sys:String>
     <sys:String x:Key="SysLastPortScan">最近检测：{0:HH:mm:ss}</sys:String>
-    <sys:String x:Key="SysMockEnabledSummary">{0} 台模拟设备已启用</sys:String>
     <sys:String x:Key="MsgPortTestRunning">正在测试串口连通（只读）…</sys:String>
     <sys:String x:Key="MsgPortTestDone">串口连通测试：{0}/{1} 通过 — {2}</sys:String>
     <sys:String x:Key="MsgPortTestFailed">串口连通测试失败：{0}</sys:String>
@@ -1175,8 +1146,6 @@
     <sys:String x:Key="MsgNoSettingsChanges">没有需要保存的修改。</sys:String>
     <sys:String x:Key="TitleConfirmHighRisk">确认高风险变更</sys:String>
     <sys:String x:Key="MsgHighRiskSettingsConfirm">以下变更会影响台架行为，确认保存吗？&#10;&#10;{0}</sys:String>
-    <sys:String x:Key="MsgHighRiskMockOn">切换到 Mock 模拟运行：不访问物理串口，测试结果不保存。</sys:String>
-    <sys:String x:Key="MsgHighRiskMockOff">关闭 Mock 切换到实机运行：返回测试台后按实机重新连接设备。</sys:String>
     <sys:String x:Key="MsgHighRiskTestVoltage">全局试验电压：{0:0.###} V → {1:0.###} V</sys:String>
     <sys:String x:Key="MsgHighRiskStandbyOn">开启待机产品接入检测自动开测：待机将闭合供电继电器并保持程控电源输出，检测到产品接入后自动开测。</sys:String>
     <sys:String x:Key="MsgHighRiskStandbyOff">关闭待机产品接入检测自动开测：待机将断开供电继电器输出。</sys:String>
@@ -1184,23 +1153,16 @@
     <sys:String x:Key="LblReportGroupNumbering">报告编号与标准</sys:String>
     <sys:String x:Key="LblReportGroupTraceability">设备追溯信息（选填）</sys:String>
     <sys:String x:Key="TipReportGroupTraceability">可留空；填写后会出现在报告的设备追溯栏。</sys:String>
-    <sys:String x:Key="SysMockHint">用于脱机调试与功能演示</sys:String>
-    <sys:String x:Key="SysTempHumiHint">环境数据参与当前测试</sys:String>
-    <sys:String x:Key="SysPowerSupplyHint">按设定值供电并回读电压电流</sys:String>
-    <sys:String x:Key="SysAcPowerSourceHint">设定频率电压并读取测量值</sys:String>
     <sys:String x:Key="SysStandbyProductDetectionHint">待机保持配方对应供电，检测到产品接入即自动开测（默认关闭）</sys:String>
     <sys:String x:Key="SysPortSectionTitle">串口配置</sys:String>
     <sys:String x:Key="SysDetectedPortsCount">已检测到 {0} 个可用端口</sys:String>
     <sys:String x:Key="SysOverviewTitle">连接概览</sys:String>
     <sys:String x:Key="SysOverviewSubtitle">当前运行环境</sys:String>
     <sys:String x:Key="SysOverviewReadyCaption">设备端口可用</sys:String>
-    <sys:String x:Key="SysOverviewMockCaption">内置仿真驱动运行中</sys:String>
     <sys:String x:Key="SysOverviewAllReady">全部就绪</sys:String>
     <sys:String x:Key="SysOverviewIssueCount">{0} 项待检查</sys:String>
-    <sys:String x:Key="SysOverviewMockBadge">仿真模式</sys:String>
     <sys:String x:Key="SysOverviewModeLabel">运行模式</sys:String>
     <sys:String x:Key="SysModeRealShort">实机连接</sys:String>
-    <sys:String x:Key="SysModeMockShort">模拟硬件</sys:String>
     <sys:String x:Key="SysOverviewLangLabel">界面语言</sys:String>
     <sys:String x:Key="SysOverviewThemeLabel">当前主题</sys:String>
     <sys:String x:Key="SysThemeLight">浅色办公</sys:String>
@@ -1262,7 +1224,7 @@
     <sys:String x:Key="OpsDeviceList">设备列表</sys:String>
     <sys:String x:Key="OpsSelectDeviceHint">选择左侧设备查看详情</sys:String>
     <sys:String x:Key="OpsSubtitle">设备健康、断线记录与数据维护</sys:String>
-    <sys:String x:Key="DevIo">IO 板卡 (4I4D)</sys:String>
+    <sys:String x:Key="DevIo">IO板卡</sys:String>
     <sys:String x:Key="DevPressure">真空表 (218A)</sys:String>
     <sys:String x:Key="DevElectric">电参数仪 (ZWD415)</sys:String>
     <sys:String x:Key="DevTempHumi">温湿度 (BDSWL)</sys:String>
@@ -1390,11 +1352,6 @@
     <sys:String x:Key="BtnRefreshLog">刷新</sys:String>
     <sys:String x:Key="OpsLogEmpty">暂无日志。</sys:String>
     <sys:String x:Key="MsgLogReadFailed">读取日志失败：{0}</sys:String>
-    <sys:String x:Key="OpsMockPort">仿真端口 · 无需接线</sys:String>
-    <sys:String x:Key="OpsMockOnline">模拟设备 · 在线</sys:String>
-    <sys:String x:Key="OpsMockStream">仿真数据流</sys:String>
-    <sys:String x:Key="OpsMockStats">无需串口</sys:String>
-    <sys:String x:Key="OpsMockUptime">模拟会话</sys:String>
     <sys:String x:Key="OpsSince">自 {0}</sys:String>
     <sys:String x:Key="OpsLogLevel">级别</sys:String>
     <sys:String x:Key="OpsLogAll">全部级别</sys:String>
@@ -2025,13 +1982,13 @@
     <sys:String x:Key="HelpPageSystem">系统与串口设置</sys:String>
     <sys:String x:Key="HelpPageDeviceOps">运维</sys:String>
     <sys:String x:Key="HelpPageQuality">质量</sys:String>
-<sys:String x:Key="HelpTestBenchBody">【1】页面用途 • 本页是产线日常测试主界面，用于扫码、上电、按机种流程执行测试、实时查看测量值与电参数，并把结果写入历史记录。 • 【2】界面与字段 • · 顶部环境条：温度、湿度、大气压、当前机种、测试时间；机种决定本次使用的限值与测试项。 • · 就绪灯：左轨顶部一枚状态灯（绿=全部就绪 / 黄=有待处理 / 灰=部分未知），点开显示硬件通信、当前机种、环境参数、标签与条码、待补存队列五项；开班与换型前先确认这五项。 • · 左侧产量区：本班总数、合格、不合格、良率，以及条码输入、上次条码和清零按钮。 • · 中部测量区：按机种启用的测试项显示实时值、单位、公差标尺和 OK/NG 符号。 • · 右侧判定区：电压、电流、功率、频率、实时波形和总判定/NG 原因。 • · 底部步骤条：当前步骤、总进度、流程提示；Mock 模式显示模拟上电/断电按钮。 • 【3】操作步骤 • 1）确认环境条与机种正确；机种不对请到“机种配方”切换。 • 2）扫码或输入条码并按 Enter 确认；SN 合格即自动启动测试。 • 3）也可点击“开始测试”或按 F9 启动：系统将按配方自动设定电压/频率并给产品上电，随后自动执行流程；Mock 模式下点“模拟上电”。 • 4）观察中部与右侧实时数据，流程结束后确认总判定。 • 5）按提示断电，进入下一台；结果自动保存。 • 【4】限制与注意 • · 测试、打印报告、查看历史与质量均在本机直接操作，无需登录。 • · 清零统计会先弹出确认框，确认后清空本班统计。 • · 测试进行中不可重连设备、不可清零；断电或插拔串口会导致本次测试失败。 • 【5】故障排查 • · 顶部硬件告警：查看详情并点“去调试”，执行自检或检查串口。若告警写明“生产已暂停…未通过配置校验”，点“前往修复”可直接跳到出错的设置项并高亮该区域。 • · 串口离线：检查线缆、驱动、USB 转串口，以及是否被其他程序占用。 • · 结果保存失败：底部红色错误；记录进入待补存队列，系统会自动重试，必要时到运维页查看日志。 • · 测量值明显异常：先确认机种、环境与设备连接，再到校准页核对档位与系数。 • 【6】常见问题 • · 扫码无反应：确认条码框获得焦点、扫码枪处于键盘模拟模式，并检查条码开关设置。 • · OK/NG 与预期不符：核对机种限值、规格快照与当前档位，不要直接改限值规避。 • · 无法开始测试：检查设备上电状态、硬件告警与测试流程是否被锁定。</sys:String>
+<sys:String x:Key="HelpTestBenchBody">【1】页面用途 • 本页是产线日常测试主界面，用于扫码、上电、按机种流程执行测试、实时查看测量值与电参数，并把结果写入历史记录。 • 【2】界面与字段 • · 顶部环境条：温度、湿度、大气压、当前机种、测试时间；机种决定本次使用的限值与测试项。 • · 就绪灯：左轨顶部一枚状态灯（绿=全部就绪 / 黄=有待处理 / 灰=部分未知），点开显示硬件通信、当前机种、环境参数、标签与条码、待补存队列五项；开班与换型前先确认这五项。 • · 左侧产量区：本班总数、合格、不合格、良率，以及条码输入、上次条码和清零按钮。 • · 中部测量区：按机种启用的测试项显示实时值、单位、公差标尺和 OK/NG 符号。 • · 右侧判定区：电压、电流、功率、频率、实时波形和总判定/NG 原因。 • · 底部步骤条：当前步骤、总进度、流程提示。 • 【3】操作步骤 • 1）确认环境条与机种正确；机种不对请到“机种配方”切换。 • 2）扫码或输入条码并按 Enter 确认；SN 合格即自动启动测试。 • 3）也可点击“开始测试”或按 F9 启动：系统将按配方自动设定电压/频率并给产品上电，随后自动执行流程。 • 4）观察中部与右侧实时数据，流程结束后确认总判定。 • 5）按提示断电，进入下一台；结果自动保存。 • 【4】限制与注意 • · 测试、打印报告、查看历史与质量均在本机直接操作，无需登录。 • · 清零统计会先弹出确认框，确认后清空本班统计。 • · 测试进行中不可重连设备、不可清零；断电或插拔串口会导致本次测试失败。 • 【5】故障排查 • · 顶部硬件告警：查看详情并点“去调试”，执行自检或检查串口。若告警写明“生产已暂停…未通过配置校验”，点“前往修复”可直接跳到出错的设置项并高亮该区域。 • · 串口离线：检查线缆、驱动、USB 转串口，以及是否被其他程序占用。 • · 结果保存失败：底部红色错误；记录进入待补存队列，系统会自动重试，必要时到运维页查看日志。 • · 测量值明显异常：先确认机种、环境与设备连接，再到校准页核对档位与系数。 • 【6】常见问题 • · 扫码无反应：确认条码框获得焦点、扫码枪处于键盘模拟模式，并检查条码开关设置。 • · OK/NG 与预期不符：核对机种限值、规格快照与当前档位，不要直接改限值规避。 • · 无法开始测试：检查设备上电状态、硬件告警与测试流程是否被锁定。</sys:String>
 <sys:String x:Key="HelpHistoryBody">【1】页面用途 • 查询、核对、导出和打印历史测试记录。支持按记录号、条码、机种和时间范围检索，并查看单台详情与复测记录。 • 【2】界面与字段 • · 查询区：查询字段（全部/记录号/条码/机种）、关键字、按测试时间起止、快捷日期、查询与重置。 • · 结果区：记录表格、表内关键字筛选、仅看 NG、列显示分组（全开测量/分项测量/附加信息）。 • · 页头摘要：可见记录数、OK/NG 数量与良率摘要。 • · 详情抽屉：测量项、余量、测试条件、判定、同 SN 复测记录。 • · 导出/打印：导出范围、导出 Excel、打印报告（A4 PDF）、打印标签。 • 【3】操作步骤 • 1）选择查询字段并输入关键字，或设置时间范围；按 Enter/查询。 • 2）在结果表内筛选、切换列组、按需开启仅看 NG。 • 3）双击记录查看详情，按 Esc 关闭。 • 4）选择导出范围后导出 Excel；选中记录可打印报告或标签。 • 【4】限制与注意 • · 历史记录只读，查看、导出与打印均在本机直接操作，无需登录。 • · 导出按钮仅在当前可见记录 &gt; 0 时可用；表内筛选为空时先清除筛选或改选全部匹配。 • · 打印动作会记入审计；标签尺寸与打印机在系统设置页配置。 • 【5】故障排查 • · 查询无结果：确认字段、关键字与日期范围；时间范围包含起止当天。 • · 无法导出：检查是否有可见记录、上次查询结果是否已变化。 • · 详情缺失：旧记录可能没有规格快照或复测信息，页面会提示统计限制。 • · 打印失败：检查系统设置中的标签打印机与纸张尺寸。 • 【6】常见问题 • · 导出范围与表格不一致：导出范围独立于表内筛选，选择“全部匹配”会导出查询命中的全部记录。 • · 记录时间与本地时间不同：确认测试机时区与系统时间，记录时间来自测试保存时刻。 • · 删除记录：页面不提供删除，历史记录用于追溯，需按数据策略处理。</sys:String>
 <sys:String x:Key="HelpModelsBody">【1】页面用途 • 维护配方并区分编辑对象与当前生产机种；页头显示当前机种与未保存状态。 • 【2】表格与编辑 • 单击只载入配方，不切换生产；当前行会高亮，并显示测试项、单位、条码和标定档摘要。可拖动分隔条调整编辑区与表格高度。 • · 环境要求与允许范围：可设置允许默认值/必须实测/必须实测且在范围内，并配置温度、湿度、大气压的允许上下限；范围随配方冻结到测试记录，报告据此解释环境数据。 • · 仅测量模式：勾选后只采集并记录数据，不产生 OK/NG 判定，终态显示“仅测量”。 • 【3】复制、放弃与保存 • “复制新建”生成未落库的唯一机种名，“放弃修改”恢复已保存值。顶部“保存配方”一次保存全部参数；同名配方覆盖前必须确认。保存后若该配方不是当前生产机种，会询问是否立即切换。编辑的正是当前生产机种时，编辑区顶部会提示“保存后立即生效”。“口径与输出”里的“高级 / 兼容口径”（兼容负压/3、直流阈值与倍率）默认折叠，有非默认值时自动展开并标注“已自定义”。 • 【4】启用与防错 • 已保存配方可直接启用；复制、保存、删除和导入均在本机直接操作。启用需点“设为当前机种”或双击并确认；有未保存或输入错误时不能启用。 • 【5】追溯 • 保存不会改写历史规格快照；删除不可恢复，删除当前机种前先切换。</sys:String>
 <sys:String x:Key="HelpCalibrationBody">【1】页面用途 • 按测试箱型调整标定系数并区分标定与核查：B 箱对应 EN 60312-1:2017+A11:2022 / EN IEC 62885-2:2018（欧标），A 箱对应 ASTM F558（美标）；标定用于修改并保存系数，核查只判定偏差并留痕，不修改系数；页面进入时自动选中当前配方的测试箱型。 • 【2】界面与字段 • · 箱型：显示当前标准与单位（B 箱 L/s、kPa；A 箱 CFM、inH2O）；切换箱型时若表单有未保存修改会先确认。 • · 标准电压：用于电压修正的参考电压。 • · 系数设置：主区为全开风量、全开功率、全开电流；「高级系数」展开后显示全闭真空度、吸入功率、吸入效率与转速；默认 1.0 表示不修正。 • · 按孔径的真空度系数：按孔板直径（mm）逐孔配置，孔径 0 表示全闭；未配置孔径按 1.0，全闭未配置时沿用全闭真空度系数。 • · 标准值反算系数：选择目标参数，填写标准表读数与实测读数，点「计算并填入」按“系数 = 标准值 ÷ 实测值”填入表单；目标为孔径系数时填写孔径，尚未配置的孔径会自动新增一行。 • · 试算预览：按最近一次全开步骤实测值对比已保存系数与表单系数；改系数立即更新，变化超过 5% 标黄。 • · 恢复默认标定 / 恢复上次标定：分别载入当前箱型默认值（标量 1.0 + 默认孔径表）或审计日志中上次保存前的系数；只改表单，点「确认」后保存生效。 • · 标定核查：选择核查项（真空度、风量、全开功率、全开电流），填标准值、实测值、允许偏差与标准器/样机编号，点「核查并记录」计算偏差并写入审计；不修改任何标定系数。状态显示未核查、核查通过、核查超差或需重新核查；标定系数保存变更后旧核查自动标记为需重新核查。 • · 标准样机比对：填写样机编号、来源/基准工位（可选）与允许偏差，逐项填参考值和本站实测值，点「比对并记录」一次算全部已填项目的偏差与总判定，只写审计不改系数。 • · 设备间传递：导出标定传递包（.otscal）携带 B/A 两套系数与孔径表，在目标工位导入并确认后载入本页；证书与核查记录不随包传递，导入后需用标准样机比对或核查确认。 • 【3】操作步骤 • 1）确认当前箱型与适用标准；需要基准值时点「恢复默认标定」。 • 2）用「标准值反算系数」逐项换算并填入，或手工微调系数。 • 3）查看试算预览，确认变化幅度可接受。 • 4）点「确认」保存；若变更过大或孔径系数跳变，会提示再次确认，第二次点击生效。 • 5）日常用「标定核查」确认偏差在允许范围内；核查通过只留痕不改系数，超差则回到标定调整系数并重新核查。 • 6）换工位时在已确认工位导出标定传递包，在目标工位导入后用标准样机比对或核查确认。 • 【4】限制与注意 • · 所有系数与标准电压必须大于 0；同一标定档内孔径不能重复。 • · 标量变化达到 20%、孔径系数变化达到 50%、数值超出 0.5~2.0 或相邻孔径系数跳变超过 1.5 倍时需再次点击确认，不会直接拦截。 • · 标定保存后新测试立即生效并写入审计，可恢复；核查记录同样写入审计但不改变标定档。 • · 测试进行中不要切换箱型或修改系数。 • 【5】故障排查 • · 确认时被提示再次确认：核对列出的变更项与试算预览，确认无误后再点一次「确认」。 • · 反算或核查提示无效：标准值与实测值必须为有效数字（标准值大于 0，核查实测值大于等于 0），允许偏差在 0~100% 之间。 • · 核查状态显示需重新核查：标定系数已保存变更，重新执行一次核查即可；无法恢复上次标定：确认审计日志可用且该箱型有历史记录。 • · 结果异常：核对箱型、标准电压与孔径系数，恢复默认或上次标定后做首件复测。 • 【6】常见问题 • · 核查和标定有什么区别：核查只计算偏差并记录，不改系数；标定才调整并保存系数。 • · 传递包包含什么：只含 B/A 两套标定系数与孔径表，不含证书、核查记录和配方；导入后原有证书保留、旧核查自动过期。 • · 为什么分 B/A 两套：B 箱按 IEC 62885-2、A 箱按 ASTM F558，计算口径与单位不同，配方按自己的测试箱型使用对应一套。 • · 系数 1.0 的含义：不做修正，直接使用实测值。 • · 修改后是否需要重启：不需要，新测试立即使用保存后的系数。</sys:String>
-    <sys:String x:Key="HelpSystemBody">【1】页面用途 • 配置运行模式与硬件策略、全局电压、设备串口与 IO 通道映射、界面语言/主题/提示音、报告抬头与标签打印机，以及导入/导出工位配置包。 • 【2】界面与字段 • · 运行模式：运行模式开关（Mock、温湿度传感器、数控直流电源、变频电源、待机产品接入检测自动开测）与环境处理策略（严格/生产/工程，Mock 自动按模拟处理）。 • · 设备与串口：自动探测串口、刷新串口、测试串口连通，以及 4I4D、ZWD415、218A、BDSWL、PSU、HEC-1110 的串口。 • · 电压与 IO：全局电压（试验电压、压差阈值、直流补偿、直流小数位）与 IO 通道映射（输出 Y1–Y16、输入 X1–X8，同一方向重复分配会即时标红并阻止保存，可恢复默认映射）。 • · 界面与交互：语言（切换即预览，保存后保持）、主题（立即生效并记住偏好）、结果提示音。 • · 报告与打印：报告抬头与追溯信息（公司名称/地址/联系方式、Logo 路径、设备与工位编号、报告编号前缀、标准与方法编号）；标签打印机（留空则每次打印时询问）；标签尺寸与自动打印已移至「机种配方 → 测试项目」按机型设置。 • · 配置维护：导出/导入 .otspkg（机型参数、标定系数、运行设置、标签与打印；不含测试记录；导入前自动备份到 Exports\ConfigBackup）。 • 【3】操作步骤 • 1）无台架时开启 Mock 并按需设置环境处理策略；有台架时选择各设备串口，点“自动探测串口”或“刷新串口”确认可用。 • 2）按现场接线核对 IO 通道映射，冲突项修正后再保存。 • 3）需要时修改全局电压、报告抬头与标签打印机。 • 4）选择语言/主题；语言即时预览，主题立即生效。 • 5）点“保存系统设置”，保存后返回测试台恢复监控时硬件按新配置重新连接。 • 6）配置包导入/导出前需先保存或放弃当前修改；导入后核对合并结果。 • 【4】限制与注意 • · 保存系统设置与导入配置包均在本机直接操作，无需登录。 • · 保存校验失败会弹窗并定位到出错分类与字段（例如重复的 IO 通道、非法电压、未配置的串口）。 • · 测试进行中串口锁定；进入系统设置页会暂停监控并断开硬件，离开后返回测试台重新连接。 • · 标签尺寸与自动打印按机型在机种配方页设置；Mock 模式不打印。 • · 导入时机型按名称合并，标定系数以导入包为准。 • 【5】故障排查 • · 串口未检测到：检查线缆、驱动、USB 转串口与端口占用，点刷新串口或自动探测。 • · 无法保存：按弹窗定位检查 IO 通道是否重复、试验电压是否大于 0、串口是否为空或冲突。 • · 标签打印异常：检查打印机选择，并在机种配方页核对标签尺寸与自动打印。 • · 配置导入/导出不可用：先保存或放弃未保存的修改。 • · 配置导入失败：检查文件格式 .otspkg 与版本兼容。 • 【6】常见问题 • · Mock 模式有什么用：无台架时用内置仿真验证流程，不访问物理串口，结果不保存。 • · 主题切换需要重启吗：不需要，浅色/深色即时生效并记住偏好。 • · 保存后为什么串口状态还没变：设置页不连接物理设备，返回测试台恢复监控时才按新配置重连；可先用“自动探测串口”验证。 • · 配置包是否含测试记录：不含，只含工位配置。</sys:String>
+    <sys:String x:Key="HelpSystemBody">【1】页面用途 • 配置运行模式与硬件策略、全局电压、设备串口与 IO 通道映射、界面语言/主题/提示音、报告抬头与标签打印机，以及导入/导出工位配置包。 • 【2】界面与字段 • · 运行模式：运行模式开关（温湿度传感器、数控直流电源、变频电源、待机产品接入检测自动开测）与环境处理策略（仅生产模式：按配方环境要求判定）。 • · 设备与串口：自动探测串口、刷新串口、测试串口连通，以及 IO板卡、ZWD415、218A、BDSWL、PSU、HEC-1110 的串口。 • · 电压与 IO：全局电压（试验电压、压差阈值、直流补偿、直流小数位）与 IO 通道映射（输出 Y1–Y16、输入 X1–X8，同一方向重复分配会即时标红并阻止保存，可恢复默认映射）。 • · 界面与交互：语言（切换即预览，保存后保持）、主题（立即生效并记住偏好）、结果提示音。 • · 报告与打印：报告抬头与追溯信息（公司名称/地址/联系方式、Logo 路径、设备与工位编号、报告编号前缀、标准与方法编号）；标签打印机（留空则每次打印时询问）；标签尺寸与自动打印已移至「机种配方 → 测试项目」按机型设置。 • · 配置维护：导出/导入 .otspkg（机型参数、标定系数、运行设置、标签与打印；不含测试记录；导入前自动备份到 Exports\ConfigBackup）。 • 【3】操作步骤 • 1）选择各设备串口，点“自动探测串口”或“刷新串口”确认可用。 • 2）按现场接线核对 IO 通道映射，冲突项修正后再保存。 • 3）需要时修改全局电压、报告抬头与标签打印机。 • 4）选择语言/主题；语言即时预览，主题立即生效。 • 5）点“保存系统设置”，保存后返回测试台恢复监控时硬件按新配置重新连接。 • 6）配置包导入/导出前需先保存或放弃当前修改；导入后核对合并结果。 • 【4】限制与注意 • · 保存系统设置与导入配置包均在本机直接操作，无需登录。 • · 保存校验失败会弹窗并定位到出错分类与字段（例如重复的 IO 通道、非法电压、未配置的串口）。 • · 测试进行中串口锁定；进入系统设置页会暂停监控并断开硬件，离开后返回测试台重新连接。 • · 标签尺寸与自动打印按机型在机种配方页设置； • · 导入时机型按名称合并，标定系数以导入包为准。 • 【5】故障排查 • · 串口未检测到：检查线缆、驱动、USB 转串口与端口占用，点刷新串口或自动探测。 • · 无法保存：按弹窗定位检查 IO 通道是否重复、试验电压是否大于 0、串口是否为空或冲突。 • · 标签打印异常：检查打印机选择，并在机种配方页核对标签尺寸与自动打印。 • · 配置导入/导出不可用：先保存或放弃未保存的修改。 • · 配置导入失败：检查文件格式 .otspkg 与版本兼容。 • 【6】常见问题 • · 主题切换需要重启吗：不需要，浅色/深色即时生效并记住偏好。 • · 保存后为什么串口状态还没变：设置页不连接物理设备，返回测试台恢复监控时才按新配置重连；可先用“自动探测串口”验证。 • · 配置包是否含测试记录：不含，只含工位配置。</sys:String>
 <sys:String x:Key="HelpDeviceOpsBody">【1】页面用途 • 查看设备健康状态、断线事件与运行日志，执行自检/重连，并进行数据库备份、恢复验证与诊断导出。 • 【2】界面与字段 • · 设备卡：各设备连接状态与关键参数、数据新鲜度（测试期间 10 秒无应答为数据延迟，30 秒为无数据）、最后应答时间、重新检测、重连。 • · 运维事件：设备、类型、时间、异常详情；按设备/类型/关键字筛选，支持每 10 秒自动刷新；清空前自动归档 CSV。 • · 数据维护：数据库路径、大小、最近备份、备份份数、恢复验证、备份目录（可指定独立磁盘或网络路径，避免与数据库同盘）；立即备份、打开备份目录、恢复验证、导出诊断包；备份列表可选择后验证或恢复，恢复前自动生成 PreRestore 备份，恢复演练副本保留最近 3 份。 • · 演示数据：设置最近天数与每天条数，生成 DEMO- 前缀的演示测试记录，用于历史、质量统计与培训演示；可一键清除，不影响班次产量。 • · 运维设置：掉线自动重连、后台自动备份（每小时检查、满 24 小时执行）、保留份数（默认 14，范围 1–365）、备份目录、保存。 • · 日志：关键字筛选、异步刷新（读取尾部 512KB/500 行）、打开日志目录；诊断包每个日志最多 20MB。 • 【3】操作步骤 • 1）查看设备卡，异常设备点重新检测或重连。 • 2）在事件表定位断线与通信失败，必要时清空事件（谨慎）。 • 3）按需立即备份，定期做恢复验证并导出诊断包给技术支持。 • 4）需要演示历史或质量数据时，在“演示数据”区设置天数与每天条数并生成；演示结束点“清除演示数据”。 • 5）设置自动重连/自动备份与保留份数并保存。 • 【4】限制与注意 • · 自检、重连、备份、恢复验证、清空事件与演示数据均在本机直接操作，无需登录。 • · 测试进行中不可重连。 • · 清空事件、备份、恢复验证、演示数据生成/清除与诊断导出会写入审计。 • 【5】故障排查 • · 重连失败：检查串口、线缆、驱动与端口占用。 • · 备份失败：检查磁盘空间、数据库占用与备份目录权限。 • · 日志无更新：确认日志级别、刷新与目录权限。 • · 恢复验证失败：核对备份文件完整性与版本兼容，必要时联系技术支持。 • 【6】常见问题 • · 备份保留会删除什么：超过保留份数后按时间清理最旧备份，最新备份不受影响。 • · 诊断包包含什么：运行日志与配置，不含测试记录。 • · 演示数据会不会污染真实统计：演示记录以 DEMO- 前缀标识，可单独清除，且不更新班次产量；在所选日期区间内会与真实记录一起参与质量统计。 • · 为什么不能重连：测试进行中锁定，等待当前测试结束。</sys:String>
-<sys:String x:Key="HelpQualityBody">【1】页面用途 • 按日期、机种与分组统计质量 KPI、良率趋势、NG Pareto、主动质量预警、过程能力、深入分析与专项分析，并导出 CSV。 • 【2】界面与字段 • · 筛选：日期范围、机种、分组（小时/班次/日/机种）、目标良率、快捷日期。 • · 总览：结论卡（一句话良率结论 + 处置建议 + 查看 NG 明细）、测试总数、合格、不合格、良率、良率趋势、NG Pareto。 • · 质量预警：X-MR 控制图、严重/警告、待处理/观察中/已处置、确认/处置、跳转。 • · 过程能力：Cp/Cpk/Pp/Ppk、直方图、规格限与快照版本。 • · 深入分析：一次通过率、复测、规格快照统计。 • · 专项分析：规格变更前后 7 天对比、组合超差、设备事件/停线、7 天趋势外推。 • 【3】操作步骤 • 1）选择日期范围、机种、分组与目标良率。 • 2）在总览查看 KPI 与趋势，定位主要 NG 项。 • 3）到质量预警处理待处理项：确认→观察，填写处置说明→处置。 • 4）到过程能力/深入分析/专项分析定位原因。 • 5）按需导出 CSV，确认与当前筛选一致。 • 【4】限制与注意 • · 质量查看与导出均在本机直接操作，无需登录。 • · 统计只基于已保存记录；Mock 结果不保存、不进入统计。 • · 预警按机型+规格版本+测量项建立控制图；Cpk ≥ 1.33 视为能力充足，Cpk &lt; 1.0 或余量 &lt; 0 标为高风险。 • · 缺少规格快照的旧记录会回退当前机型限值并提示。 • 【5】故障排查 • · 数字与预期不符：检查日期范围、机种、分组、条码开关与规格快照。 • · 无预警：确认区间内数据量、测量项启用与预警扫描是否完成。 • · 过程能力缺失：检查样本量、测量项与规格快照。 • · 导出为空：确认当前筛选有记录。 • 【6】常见问题 • · 一次通过率为何不可用：条码未启用，无法按 SN 归并复测。 • · 规格快照是什么：记录测试当时的限值版本，用于变更前后对比。 • · 停线如何统计：相邻两台超过 10 分钟计为停线。</sys:String>
+<sys:String x:Key="HelpQualityBody">【1】页面用途 • 按日期、机种与分组统计质量 KPI、良率趋势、NG Pareto、主动质量预警、过程能力、深入分析与专项分析，并导出 CSV。 • 【2】界面与字段 • · 筛选：日期范围、机种、分组（小时/班次/日/机种）、目标良率、快捷日期。 • · 总览：结论卡（一句话良率结论 + 处置建议 + 查看 NG 明细）、测试总数、合格、不合格、良率、良率趋势、NG Pareto。 • · 质量预警：X-MR 控制图、严重/警告、待处理/观察中/已处置、确认/处置、跳转。 • · 过程能力：Cp/Cpk/Pp/Ppk、直方图、规格限与快照版本。 • · 深入分析：一次通过率、复测、规格快照统计。 • · 专项分析：规格变更前后 7 天对比、组合超差、设备事件/停线、7 天趋势外推。 • 【3】操作步骤 • 1）选择日期范围、机种、分组与目标良率。 • 2）在总览查看 KPI 与趋势，定位主要 NG 项。 • 3）到质量预警处理待处理项：确认→观察，填写处置说明→处置。 • 4）到过程能力/深入分析/专项分析定位原因。 • 5）按需导出 CSV，确认与当前筛选一致。 • 【4】限制与注意 • · 质量查看与导出均在本机直接操作，无需登录。 • · 统计只基于已保存记录。 • · 预警按机型+规格版本+测量项建立控制图；Cpk ≥ 1.33 视为能力充足，Cpk &lt; 1.0 或余量 &lt; 0 标为高风险。 • · 缺少规格快照的旧记录会回退当前机型限值并提示。 • 【5】故障排查 • · 数字与预期不符：检查日期范围、机种、分组、条码开关与规格快照。 • · 无预警：确认区间内数据量、测量项启用与预警扫描是否完成。 • · 过程能力缺失：检查样本量、测量项与规格快照。 • · 导出为空：确认当前筛选有记录。 • 【6】常见问题 • · 一次通过率为何不可用：条码未启用，无法按 SN 归并复测。 • · 规格快照是什么：记录测试当时的限值版本，用于变更前后对比。 • · 停线如何统计：相邻两台超过 10 分钟计为停线。</sys:String>
 <sys:String x:Key="HelpSearchLabel">搜索</sys:String>
     <sys:String x:Key="HelpSearchHint">输入关键字过滤手册</sys:String>
     <sys:String x:Key="WatermarkHelpSearch">搜索手册内容 / 标题</sys:String>
@@ -2041,8 +1998,8 @@
     <sys:String x:Key="HelpQuickStartTitle">快速上手</sys:String>
     <sys:String x:Key="HelpGlossaryTitle">术语表</sys:String>
     <sys:String x:Key="HelpTroubleTitle">告警与故障对照</sys:String>
-<sys:String x:Key="HelpQuickStartBody">【1】启动与使用 • 本机为单机免登录模式，打开程序即可使用；测试、校准、维护与系统设置均在本机直接操作，无需账号与口令。 • 【2】开班检查 • 确认顶部温度、湿度、大气压正常；确认当前机种正确；到系统设置页确认四台设备串口可用，无台架时启用 Mock 模式。 • 【3】选择机种 • 进入“机种配方”，查询并选中当天生产的机种，确认顶部环境条显示正确机种；换机种后核对限值与测试项。 • 【4】完成一台测试 • 扫码或输入条码 → 按提示上电 → 观察中部测量值和右侧电参 → 流程结束确认总判定 → 按提示断电。Mock 模式用模拟上电/断电。 • 【5】查看结果 • 到“历史记录”按条码或时间查询，双击查看测量项、余量与复测；到“质量”查看良率趋势、NG Pareto 与预警。 • 【6】异常处理 • 硬件告警先看详情并“去调试”自检；串口离线检查线缆、驱动和端口占用；保存失败查看底部错误与运维日志，记录会自动进入待补存队列。 • 【7】换班与交接 • 清零本班统计会先弹出确认框；交接时确认未处理预警、待补存记录、设备告警与备份状态。 • 【8】安全注意 • 测试进行中不要断电、插拔串口或重连设备；维修前确认气缸与执行机构已复位。 • 【9】快捷键与效率 • · Alt+1~9 快速切换左侧九个页面；主测试台扫码会自动聚焦条码框；历史页 Enter 查询、Esc 关闭详情；质量页 Ctrl+D1~D5 切换标签；帮助窗口 Ctrl+F 搜索、Ctrl+加减号缩放、Ctrl+0 重置。 • 【10】培训演练 • 可在帮助菜单进入演练：硬件切为模拟读数，结果不落库、不累计产量、不打印标签；上电与气缸仍是真实动作，台架上不要放产品。顶部橙色横幅常驻提醒，退出后硬件恢复为已保存配置。演练开始与结束都写入审计日志。</sys:String>
-<sys:String x:Key="HelpGlossaryBody">【1】测量与判定 • · OK/NG：合格/不合格。总判定由所有启用测试项综合得出，单项判定用于定位原因。 • · 全开测量：最大风量、全开功率、全开电流等全开状态下的测试项。 • · 分项测量：按测试阶段分别记录的测量值，用于分析过程稳定性。 • · 全闭真空度：负压测试的最大值；启用“兼容旧版负压/3”时按旧系统口径换算。 • · 余量：实测值到最近限值的距离；余量小于 0 表示已超差。 • · 节拍：相邻两台测试之间的时间间隔，用于观察产线速度。 • 【2】规格与版本 • · 规格快照：记录保存时固化的限值、测试项与标定档版本；修改机种不会改写历史记录。 • · 标定档：B 箱（IEC 62885-2，欧标）与 A 箱（ASTM F558，美标）两套，测试时按配方的测试箱型取用。 • · 标定系数：对测量值做修正的乘数，默认 1.0 表示不修正。 • 【3】设备与模式 • · 4I4D：IO 板卡，负责开关量与部分采集。 • · ZWD415：电参数采集设备。 • · 218A：压力/负压采集设备。 • · BDSWL：温湿度气压环境传感器。 • · Mock：内置仿真硬件，不访问物理串口，结果不保存，仅用于流程验证。 • 【4】质量统计 • · X-MR 控制图：单值-移动极差控制图，用于识别单点越界、连续偏移与波动异常。 • · Cpk/Ppk：组内/整体过程能力指数；Cpk ≥ 1.33 视为能力充足，Cpk &lt; 1.0 或余量 &lt; 0 为高风险。 • · 一次通过率：按 SN 归并，首次测试即通过的比例；条码未启用时无法计算。 • · 停线：相邻两台测试间隔超过 10 分钟，按停线统计。 • 【5】数据与安全 • · 待补存队列：结果保存失败后自动重试的记录队列，可在运维日志中查看。 • · 审计锚定：审计哈希链的外部锚点，用于校验日志是否被篡改。 • · .otspkg：工位配置包，包含机型、标定、运行设置与标签打印，不含测试记录。</sys:String>
+<sys:String x:Key="HelpQuickStartBody">【1】启动与使用 • 本机为单机免登录模式，打开程序即可使用；测试、校准、维护与系统设置均在本机直接操作，无需账号与口令。 • 【2】开班检查 • 确认顶部温度、湿度、大气压正常；确认当前机种正确；到系统设置页确认四台设备串口可用。 • 【3】选择机种 • 进入“机种配方”，查询并选中当天生产的机种，确认顶部环境条显示正确机种；换机种后核对限值与测试项。 • 【4】完成一台测试 • 扫码或输入条码 → 按提示上电 → 观察中部测量值和右侧电参 → 流程结束确认总判定 → 按提示断电。 • 【5】查看结果 • 到“历史记录”按条码或时间查询，双击查看测量项、余量与复测；到“质量”查看良率趋势、NG Pareto 与预警。 • 【6】异常处理 • 硬件告警先看详情并“去调试”自检；串口离线检查线缆、驱动和端口占用；保存失败查看底部错误与运维日志，记录会自动进入待补存队列。 • 【7】换班与交接 • 清零本班统计会先弹出确认框；交接时确认未处理预警、待补存记录、设备告警与备份状态。 • 【8】安全注意 • 测试进行中不要断电、插拔串口或重连设备；维修前确认气缸与执行机构已复位。 • 【9】快捷键与效率 • · Alt+1~9 快速切换左侧九个页面；主测试台扫码会自动聚焦条码框；历史页 Enter 查询、Esc 关闭详情；质量页 Ctrl+D1~D5 切换标签；帮助窗口 Ctrl+F 搜索、Ctrl+加减号缩放、Ctrl+0 重置。</sys:String>
+<sys:String x:Key="HelpGlossaryBody">【1】测量与判定 • · OK/NG：合格/不合格。总判定由所有启用测试项综合得出，单项判定用于定位原因。 • · 全开测量：最大风量、全开功率、全开电流等全开状态下的测试项。 • · 分项测量：按测试阶段分别记录的测量值，用于分析过程稳定性。 • · 全闭真空度：负压测试的最大值；启用“兼容旧版负压/3”时按旧系统口径换算。 • · 余量：实测值到最近限值的距离；余量小于 0 表示已超差。 • · 节拍：相邻两台测试之间的时间间隔，用于观察产线速度。 • 【2】规格与版本 • · 规格快照：记录保存时固化的限值、测试项与标定档版本；修改机种不会改写历史记录。 • · 标定档：B 箱（IEC 62885-2，欧标）与 A 箱（ASTM F558，美标）两套，测试时按配方的测试箱型取用。 • · 标定系数：对测量值做修正的乘数，默认 1.0 表示不修正。 • 【3】设备与模式 • · IO板卡：负责开关量与部分采集。 • · ZWD415：电参数采集设备。 • · 218A：压力/负压采集设备。 • · BDSWL：温湿度气压环境传感器。 • 【4】质量统计 • · X-MR 控制图：单值-移动极差控制图，用于识别单点越界、连续偏移与波动异常。 • · Cpk/Ppk：组内/整体过程能力指数；Cpk ≥ 1.33 视为能力充足，Cpk &lt; 1.0 或余量 &lt; 0 为高风险。 • · 一次通过率：按 SN 归并，首次测试即通过的比例；条码未启用时无法计算。 • · 停线：相邻两台测试间隔超过 10 分钟，按停线统计。 • 【5】数据与安全 • · 待补存队列：结果保存失败后自动重试的记录队列，可在运维日志中查看。 • · 审计锚定：审计哈希链的外部锚点，用于校验日志是否被篡改。 • · .otspkg：工位配置包，包含机型、标定、运行设置与标签打印，不含测试记录。</sys:String>
 <sys:String x:Key="HelpTroubleBody">【1】硬件与串口 • · 顶部硬件告警 → 设备离线或通信失败 → 查看详情→去调试→执行自检/检查串口 → 仍失败联系技术支持。 • · 串口未检测到 → 端口被占用、线缆松动或驱动异常 → 刷新串口、关闭占用程序、重插 USB 转串口 → 更换端口或报修。 • · 通信超时 → 波特率、地址或干扰 → 核对系统设置与接线 → 仍失败联系技术支持。 • 【2】测试与结果 • · 无法开始测试 → 未上电、流程锁定或告警未处理 → 检查上电、等待当前测试结束、处理告警。 • · 扫码无反应 → 焦点不在条码框、扫码枪不在键盘模拟模式或条码开关关闭 → 点击条码框、检查扫码枪设置。 • · 判定与预期不符 → 机种、限值或规格快照不匹配 → 核对当前机种与快照并复测首件。 • · 保存失败 → 数据库锁定、磁盘满或目录不可写 → 查看底部错误与运维日志、清理空间。 • 【3】历史与质量 • · 导出按钮不可用 → 可见记录为 0 或查询结果已变化 → 清除筛选、改选全部匹配或重新查询。 • · 查询无结果 → 字段、关键字或时间范围不合适 → 调整条件；时间范围含起止当天。 • · 质量预警突增 → 设备漂移、规格变更或样本异常 → 查看控制图、设备事件与规格快照。 • · 过程能力缺失 → 样本不足或缺少规格快照 → 扩大日期范围、检查快照。 • 【4】打印与导出 • · 标签打印失败 → 打印机脱机、尺寸不符或未选择打印机 → 检查系统设置与打印机状态。 • · 报告 PDF 失败 → 默认打印机、目录权限或文件占用 → 检查默认打印机与目录权限。 • 【5】数据与配置 • · 完整性校验失败 → 内容哈希、链连接或外部锚定不一致 → 记录失败位置、停止清理并联系技术支持。 • · 配置导入失败 → 文件格式或版本不兼容 → 确认 .otspkg 与版本，再联系技术支持。 • · 历史数据恢复失败 → 归档文件缺失、时间范围不符或版本不兼容 → 核对归档与范围后重试。 • 【6】运维与备份 • · 无法重连 → 测试进行中 → 等待当前测试结束。 • · 备份失败 → 磁盘空间不足、数据库占用或目录不可写 → 清理空间、关闭占用程序。 • · 恢复验证失败 → 备份损坏或版本不兼容 → 换用其他备份、联系技术支持。</sys:String>
     <sys:String x:Key="HelpChecklistTitle">操作检查清单</sys:String>
     <sys:String x:Key="HelpChangelogTitle">版本与变更记录</sys:String>
@@ -2056,8 +2013,8 @@
     <sys:String x:Key="HelpExportPdf">导出 PDF</sys:String>
     <sys:String x:Key="HelpExportDone">手册已导出。</sys:String>
     <sys:String x:Key="HelpExportFailed">导出失败：{0}</sys:String>
-<sys:String x:Key="HelpChecklistBody">【1】开班检查 • □ 环境条温度、湿度、气压正常 • □ 当前机种正确 • □ 四台设备串口可用，或 Mock 已启用 • □ 标签纸与打印机就绪 • □ 上一班无未处理告警或待补存记录 • 【2】换机种检查 • □ 机种已选中且顶部显示正确 • □ 限值与测试项与工艺一致 • □ 风量单位与条码开关正确 • □ 首件验证通过 • 【3】校准后检查 • □ 档位与电压段匹配 • □ 已记录原系数 • □ 板卡与仪表读取正常 • □ 保存成功并完成首件复测 • 【4】交接班检查 • □ 未处理质量预警已交接 • □ 待补存记录为 0 或已说明 • □ 设备告警与停线已记录 • □ 本班统计已清零或交接 • □ 异常与处置写入交接记录 • 【5】打印与导出检查 • □ 标签尺寸与打印机正确 • □ 导出目录可写 • □ 导出范围与当前筛选一致 • □ 导出文件可正常打开</sys:String>
-    <sys:String x:Key="HelpChangelogBody">【1】适用版本 • 本手册随程序发布同步更新；当前发布版本以安装包或“关于”信息为准。手册版本 1.1，更新日期 2026-12-11。 • 【2】本次新增 • 配置错误一键定位：顶部告警条“前往修复”直接跳到出错设置，并高亮对应分区；质量页“一句话结论卡”，直接给出良率、环比、主要不良与处置建议；开班/换型“就绪灯”，汇总硬件、机种、环境、标签条码、待补存五项；机种配方页“高级/兼容口径”默认折叠，有非默认值自动展开并标注；“保存后询问是否切换生产机种”；校准页“按上次实测值试算”，改系数前先看到结果变化；校准页“恢复上次标定”；帮助菜单“培训演练”会话，硬件切为模拟、不落库不打印。 • 【3】本次修正 • 禁用按钮补齐不可用原因；配方页折叠区不再误把配方标脏；校准系数输入非法时阻止保存并聚焦到具体输入框；清零统计与覆盖配方等确认框补充影响范围（是否影响历史记录、流水号）；自动打印未选打印机时在就绪灯中标黄（此前静默不打印）；界面说明：真空采集系数与转速系数当前不参与换算。 • 【4】维护规则 • 页面、按钮或流程变更时，同一次提交更新手册与三语资源；发布前运行本地化与布局测试；示意图区域编号变化时同步更新区域图例。 • 【5】下一版本计划 • 补充现场脱敏截图；支持按机种导出；提供检查清单打印版；版本号由发布流程自动注入。</sys:String>
+<sys:String x:Key="HelpChecklistBody">【1】开班检查 • □ 环境条温度、湿度、气压正常 • □ 当前机种正确 • □ 四台设备串口可用 • □ 标签纸与打印机就绪 • □ 上一班无未处理告警或待补存记录 • 【2】换机种检查 • □ 机种已选中且顶部显示正确 • □ 限值与测试项与工艺一致 • □ 风量单位与条码开关正确 • □ 首件验证通过 • 【3】校准后检查 • □ 档位与电压段匹配 • □ 已记录原系数 • □ 板卡与仪表读取正常 • □ 保存成功并完成首件复测 • 【4】交接班检查 • □ 未处理质量预警已交接 • □ 待补存记录为 0 或已说明 • □ 设备告警与停线已记录 • □ 本班统计已清零或交接 • □ 异常与处置写入交接记录 • 【5】打印与导出检查 • □ 标签尺寸与打印机正确 • □ 导出目录可写 • □ 导出范围与当前筛选一致 • □ 导出文件可正常打开</sys:String>
+    <sys:String x:Key="HelpChangelogBody">【1】适用版本 • 本手册随程序发布同步更新；当前发布版本以安装包或“关于”信息为准。手册版本 1.1，更新日期 2026-12-11。 • 【2】本次新增 • 配置错误一键定位：顶部告警条“前往修复”直接跳到出错设置，并高亮对应分区；质量页“一句话结论卡”，直接给出良率、环比、主要不良与处置建议；开班/换型“就绪灯”，汇总硬件、机种、环境、标签条码、待补存五项；机种配方页“高级/兼容口径”默认折叠，有非默认值自动展开并标注；“保存后询问是否切换生产机种”；校准页“按上次实测值试算”，改系数前先看到结果变化；校准页“恢复上次标定”。 • 【3】本次修正 • 禁用按钮补齐不可用原因；配方页折叠区不再误把配方标脏；校准系数输入非法时阻止保存并聚焦到具体输入框；清零统计与覆盖配方等确认框补充影响范围（是否影响历史记录、流水号）；自动打印未选打印机时在就绪灯中标黄（此前静默不打印）；界面说明：真空采集系数与转速系数当前不参与换算。 • 【4】维护规则 • 页面、按钮或流程变更时，同一次提交更新手册与三语资源；发布前运行本地化与布局测试；示意图区域编号变化时同步更新区域图例。 • 【5】下一版本计划 • 补充现场脱敏截图；支持按机种导出；提供检查清单打印版；版本号由发布流程自动注入。</sys:String>
 <sys:String x:Key="HelpFontDecrease">减小字号（Ctrl+减号）</sys:String>
     <sys:String x:Key="HelpFontIncrease">增大字号（Ctrl+加号）</sys:String>
     <sys:String x:Key="HelpFontReset">重置字号（Ctrl+0）</sys:String>
@@ -2109,13 +2066,11 @@
     <sys:String x:Key="TipCalReadOnlyDetail">实时读数，只读；点击读取按钮刷新。</sys:String>
 
     <!-- ===== Tooltip：系统设置 ===== -->
-    <sys:String x:Key="TipSysMockDetail">启用后不连接真实串口，用模拟设备完成测试。</sys:String>
-    <sys:String x:Key="TipSysTempHumiDetail">启用温湿度传感器；未启用时环境数据按默认值处理。</sys:String>
     <sys:String x:Key="TipSysRefreshPortsDetail">重新扫描可用串口。</sys:String>
     <sys:String x:Key="TipSysPortDetail">选择该设备对应的串口；可手动输入端口名。</sys:String>
     <sys:String x:Key="TipSysPrinterDetail">选择标签打印机；留空则每次打印时询问。</sys:String>
     <sys:String x:Key="TipSysRefreshPrintersDetail">重新扫描已安装的打印机。</sys:String>
-    <sys:String x:Key="TipSysAutoPrintDetail">仅对已保存的正式记录生效，模拟模式不打印。</sys:String>
+    <sys:String x:Key="TipSysAutoPrintDetail">仅对已保存的正式记录生效。</sys:String>
     <sys:String x:Key="TipSysLanguageDetail">切换界面语言；立即生效。</sys:String>
     <sys:String x:Key="TipSysThemeDetail">切换浅色或深色主题，立即生效。</sys:String>
     <sys:String x:Key="TipSysExportConfigDetail">把当前工位配置保存为 .otspkg 文件。</sys:String>
@@ -2125,13 +2080,11 @@
     <sys:String x:Key="TipSysPort218ATitle">负压表端口</sys:String>
     <sys:String x:Key="TipSysPortDwspTitle">温湿度传感器端口</sys:String>
     <sys:String x:Key="TipSysPortPowerSupplyTitle">数控直流电源端口</sys:String>
-    <sys:String x:Key="TipSysPowerSupplyDetail">启用后连接数控型直流电源，参与设备监控与自检。</sys:String>
     <sys:String x:Key="LblPowerSupplyProtocol">通讯协议</sys:String>
     <sys:String x:Key="TipSysPowerSupplyProtocolDetail">需与电源面板 COMMU 菜单一致（RTU 或 SCPI）。</sys:String>
     <sys:String x:Key="PowerSupplyProtocolRtu">Modbus RTU</sys:String>
     <sys:String x:Key="PowerSupplyProtocolScpi">SCPI</sys:String>
     <sys:String x:Key="TipSysPortAcPowerSourceTitle">变频电源端口</sys:String>
-    <sys:String x:Key="TipSysAcPowerSourceDetail">启用后连接 HEC-1110 系列变频电源，参与设备监控与自检。</sys:String>
     <sys:String x:Key="TipSysStandbyProductDetectionDetail">启用后：待机按配方有效供电类型闭合对应供电继电器并保持程控电源输出开启；ZWD415 检测到电压 &gt; 1V 且电流超过复位阈值并持续稳定时间后自动启动完整测试流程；测试结束保持待机供电，必须等电流降到阈值以下（产品拔出）复位后再次检测到电流上升才开下一台；手动测试模式与急停期间不生效；关闭开关立即断源输出并断开两路继电器。</sys:String>
     <!-- ===== Tooltip：设备运维 ===== -->
     <sys:String x:Key="TipOpsSelfTestDetail">对全部设备执行一次通信自检，结果显示在设备卡与事件表。</sys:String>
@@ -2223,7 +2176,6 @@
     <sys:String x:Key="AppearanceThemeHint">主题切换立即生效，无需重启。</sys:String>
     <sys:String x:Key="AppearanceUiScale">界面缩放</sys:String>
     <sys:String x:Key="AppearanceUiScaleHint">可选 80% / 90% / 100% / 110% / 125% / 150%，选择后立即生效并记住偏好。</sys:String>
-    <sys:String x:Key="TipMockPowerDetail">模拟设备上电或断电；仅模拟模式可见。</sys:String>
     <sys:String x:Key="TipTestBenchSerialDetail">本班流水号，用于产量统计与记录标识。</sys:String>
     <sys:String x:Key="TipTestBenchSnDetail">扫码或手动输入条码后，给设备上电，系统自动开始测试。</sys:String>
     <sys:String x:Key="TipTestBenchLastSnDetail">上一次测试的条码，只读，便于复核。</sys:String>
@@ -2259,33 +2211,13 @@
     <sys:String x:Key="BkpWarnAnchorUnreadable">审计锚定无法读取（{0}），本次备份未带锚定侧车，完整性校验只能依赖库内链尾。</sys:String>
     <sys:String x:Key="BkpWarnAnchorSidecarFailed">审计锚定侧车写入失败（{0}），本次备份未带锚定，完整性校验只能依赖库内链尾。</sys:String>
     <sys:String x:Key="BtnHelp">帮助</sys:String>
-    <sys:String x:Key="TipHeaderHelpDetail">打开用户手册（F1）、快捷键速查、新手引导或培训演练。</sys:String>
+    <sys:String x:Key="TipHeaderHelpDetail">打开用户手册（F1）、快捷键速查与新手引导。</sys:String>
     <sys:String x:Key="HelpMenuTitle">帮助与引导</sys:String>
     <sys:String x:Key="HelpOpenCurrentPage">当前页使用手册 (F1)</sys:String>
     <sys:String x:Key="HelpOpenShortcuts">快捷键速查 (Ctrl+/)</sys:String>
-    <sys:String x:Key="HelpStartTraining">进入培训演练</sys:String>
-    <sys:String x:Key="TipStartTrainingDetail">把硬件切到模拟读数，结果不落库、不打印标签，用于新人练手。使用前必须先确认台架上没有产品。</sys:String>
-    <sys:String x:Key="MsgTrainingStartConfirm">进入培训演练？&#10;&#10;· 硬件切换为模拟读数，但上电/断电、气缸动作仍是真实的。&#10;· 结果不写入记录、不累计产量、不打印标签。&#10;· 开始前请确认台架上没有产品。</sys:String>
-    <sys:String x:Key="TitleTrainingSession">培训演练</sys:String>
-    <sys:String x:Key="ActStartTraining">进入培训演练</sys:String>
-    <sys:String x:Key="ActEndTraining">退出培训演练</sys:String>
-    <sys:String x:Key="AuditTrainingStarted">培训演练已开始 — 硬件切换为模拟读数，结果不落库。</sys:String>
-    <sys:String x:Key="AuditTrainingEnded">培训演练已结束 — 硬件恢复为已保存的配置。</sys:String>
-    <sys:String x:Key="MsgTrainingStarted">已进入培训演练，结果不会落库。</sys:String>
-    <sys:String x:Key="MsgTrainingStopped">已退出培训演练，硬件恢复为已保存的配置。</sys:String>
-    <sys:String x:Key="MsgTrainingNotStarted">无法进入演练（正在测试或缺少权限）。</sys:String>
-    <sys:String x:Key="MsgTrainingBanner">当前处于培训演练模式</sys:String>
-    <sys:String x:Key="MsgTrainingBannerDetail">硬件为模拟读数，结果不写入记录、不累计产量、不打印标签。上电与气缸动作仍是真实的，台架上不要放产品。</sys:String>
-    <sys:String x:Key="BtnExitTraining">退出演练</sys:String>
-    <sys:String x:Key="TipExitTrainingDetail">恢复真实硬件连接与已保存的配置。测试进行中不可退出。</sys:String>
-    <sys:String x:Key="BtnShowTrainingScripts">演练剧本</sys:String>
-    <sys:String x:Key="TipTrainingScriptsDetail">三条练习流程：标准合格流程、不合格处置、常见故障排查。</sys:String>
-    <sys:String x:Key="TrainingScript1">剧本 1 · 标准流程：扫码 → 模拟上电 → 观察六项测量值与判定 → 按提示断电。目标是走通一遍并看懂判定条。</sys:String>
-    <sys:String x:Key="TrainingScript2">剧本 2 · 不合格处置：在机种配方里临时把某项上限调低以制造 NG（演练结束前记得改回）→ 在判定条找到具体超差项与余量 → 到历史记录里复测一次。</sys:String>
-    <sys:String x:Key="TrainingScript3">剧本 3 · 故障排查：到系统设置关闭 Mock 制造"设备离线"→ 按顶部告警条的「前往修复」跳到出错设置 → 恢复后确认就绪灯变绿。</sys:String>
     <sys:String x:Key="HelpShowOnboarding">显示新手引导</sys:String>
     <sys:String x:Key="OnboardingTitle">新手引导 · 3 步完成一次测试</sys:String>
-    <sys:String x:Key="OnboardingSteps">① 核对左侧「当前机种」→ ② 扫码或输入条码 → ③ 给产品上电自动开测（无台架可在系统设置开启 Mock 仿真）</sys:String>
+    <sys:String x:Key="OnboardingSteps">① 核对左侧「当前机种」→ ② 扫码或输入条码 → ③ 给产品上电自动开测</sys:String>
     <sys:String x:Key="BtnDismissOnboarding">我知道了</sys:String>
     <sys:String x:Key="BtnTroubleshoot">排查指南</sys:String>
     <sys:String x:Key="BtnGoFix">前往修复</sys:String>
@@ -2387,7 +2319,7 @@
     <sys:String x:Key="CalCalcApplied">已更新 {0} = {1:0.####}（未保存，点击「确定」后生效）。</sys:String>
     <sys:String x:Key="CalCalcNoLiveReading">右栏暂无可用的实时读数，请先在右侧读取仪表。</sys:String>
     <sys:String x:Key="BtnAllOutputsOff">全部输出关闭</sys:String>
-    <sys:String x:Key="TipCalAllOutputsOff">立即关闭 4I4D 全部输出通道（安全复位）。</sys:String>
+    <sys:String x:Key="TipCalAllOutputsOff">立即关闭 IO板卡全部输出通道（安全复位）。</sys:String>
     <sys:String x:Key="MsgAllOutputsOffOk">已发送全部输出关闭指令。</sys:String>
     <sys:String x:Key="MsgAllOutputsOffFail">全部输出关闭指令未获确认，请检查硬件接线。</sys:String>
     <sys:String x:Key="ChkAutoPolling">连续轮询仪表</sys:String>
@@ -2573,17 +2505,13 @@
     <sys:String x:Key="TemplateUs120Desc">全开 + 效率1 + 全闭；120V / 60Hz，风量单位 CFM，真空度单位 inH2O，适用 ASTM F558。限值需按工艺单确认。</sys:String>
     <sys:String x:Key="TipModelFlowUnitCfmDetail">美标 ASTM F558 使用 CFM 风量与 inH2O 真空度，程序按标准自动换算 Air Watts。</sys:String>
     <sys:String x:Key="ErrSupplyNotReady">程控电源未启用或未连接 - 测试中止</sys:String>
-    <sys:String x:Key="ErrSupplyAcSourceDisabled">交流变频电源未启用 - 测试中止</sys:String>
     <sys:String x:Key="ErrSupplyAcSourceOffline">交流变频电源未连接 - 测试中止</sys:String>
-    <sys:String x:Key="ErrSupplyDcSupplyDisabled">数控直流电源未启用 - 测试中止</sys:String>
     <sys:String x:Key="ErrSupplyDcSupplyOffline">数控直流电源未连接 - 测试中止</sys:String>
     <sys:String x:Key="ErrSupplyInvalidConfiguration">供电参数非法（试验电压/频率） - 测试中止</sys:String>
-    <sys:String x:Key="ErrSupplyRelayMode">继电器直供模式尚未接入测试引擎 - 测试中止</sys:String>
     <sys:String x:Key="SupplyPlanSummary">供电方案：{0}</sys:String>
     <sys:String x:Key="DebugSupplyPlanText">当前配方供电方案：{0}</sys:String>
     <sys:String x:Key="SupplyPlanDeviceAc">HEC-1110（交流）</sys:String>
     <sys:String x:Key="SupplyPlanDeviceDc">PSU（直流）</sys:String>
-    <sys:String x:Key="SupplyPlanRelay">继电器直供</sys:String>
     <sys:String x:Key="SupplyPlanExternalVoltage">电压由外部供电提供</sys:String>
     <sys:String x:Key="SupplyPlanReady">就绪</sys:String>
     <sys:String x:Key="SupplyPlanNotReady">不可用</sys:String>
@@ -2639,7 +2567,7 @@
     <sys:String x:Key="TipDebugAllOutputsOffDetail">立即关闭全部 IO 输出通道与两台程控电源的输出。</sys:String>
     <sys:String x:Key="TipDebugInputToggleDetail">展开或收起输入通道（X1~X8）状态；点「读取 IO 状态」后会自动展开。</sys:String>
     <sys:String x:Key="BtnReconnectAll">重新连接全部</sys:String>
-    <sys:String x:Key="TipDebugReconnectAllDetail">重新尝试连接所有已启用但未连接的设备（4I4D IO、218A、ZWD415、BDSWL、PSU、HEC-1110），并刷新设备状态与已连接设备的读数。</sys:String>
+    <sys:String x:Key="TipDebugReconnectAllDetail">重新尝试连接所有已启用但未连接的设备（IO板卡、218A、ZWD415、BDSWL、PSU、HEC-1110），并刷新设备状态与已连接设备的读数。</sys:String>
     <sys:String x:Key="MsgDebugReconnectAllOk">所有已启用设备均已连接，状态已刷新。</sys:String>
     <sys:String x:Key="MsgDebugReconnectAllPartial">部分设备仍未连接：{0}。请检查串口设置与接线。</sys:String>
     <sys:String x:Key="GrpExtendedOutputs">扩展输出通道（Y9~Y16）</sys:String>
@@ -2693,13 +2621,9 @@
     <sys:String x:Key="EnvQualityDefault">配置默认值</sys:String>
     <sys:String x:Key="EnvQualityInvalid">数据无效</sys:String>
     <sys:String x:Key="LblEnvPolicy">环境处理策略</sys:String>
-    <sys:String x:Key="TipEnvPolicyDetail">选择环境数据无效时的处理方式：严格模式禁止正式测试；生产模式按配方环境要求决定；工程模式允许默认值但记录和报告会明确标记。Mock 仿真硬件自动按模拟模式处理。</sys:String>
-    <sys:String x:Key="EnvPolicyStrict">严格模式（无效环境禁止测试）</sys:String>
-    <sys:String x:Key="EnvPolicyProduction">生产模式（按配方要求）</sys:String>
-    <sys:String x:Key="EnvPolicyEngineering">工程模式（允许默认值并标记）</sys:String>
-    <sys:String x:Key="EnvPolicySimulationHint">使用 Mock 仿真硬件时自动进入模拟模式：记录标记为模拟数据，不进入正式质量统计。</sys:String>
+    <sys:String x:Key="TipEnvPolicyDetail">仅生产模式：按当前配方对环境数据的要求决定是否允许正式测试。</sys:String>
     <sys:String x:Key="LblEnvRequirement">环境数据要求</sys:String>
-    <sys:String x:Key="TipModelEnvRequirementDetail">生产模式下如何处理环境数据：允许默认值继续（报告标记）；必须实测；必须实测且落在下方允许范围内。严格模式始终要求实测且在范围内。</sys:String>
+    <sys:String x:Key="TipModelEnvRequirementDetail">生产模式下如何处理环境数据：允许默认值继续（不启用温湿度气压传感器，报告标记默认值）；必须实测（启用传感器）；必须实测且落在下方允许范围内（启用传感器）。</sys:String>
     <sys:String x:Key="EnvReqAllowFallback">允许默认值（报告标记）</sys:String>
     <sys:String x:Key="EnvReqRequireMeasured">必须实测</sys:String>
     <sys:String x:Key="EnvReqRequireInRange">必须实测且在范围内</sys:String>
@@ -3070,7 +2994,6 @@
     <sys:String x:Key="ErrPowerOnNoVoltage">电源上电失败：未检测到电压，请检查交直流档位与接线后重试</sys:String>
     <sys:String x:Key="ErrPowerOnNoVoltageRetry">电源上电失败，测试停止，请确认电源无误后重新测试</sys:String>
     <sys:String x:Key="ErrSupplyRelaySwitch">供电继电器切换失败 - 测试失败</sys:String>
-    <sys:String x:Key="SupplyPlanRelayShort">继电器直供</sys:String>
     <sys:String x:Key="LblCalibrationUnified">统一标定系数（不再按电压分档）</sys:String>
     <sys:String x:Key="LblCalibrationUnifiedShort">统一标定</sys:String>
     <sys:String x:Key="TipCalibrationUnifiedDetail">沿用旧版程序口径：所有电压共用同一套标定系数，不再区分 Amend3a / Amend3b，也没有 150V 分界线。</sys:String>

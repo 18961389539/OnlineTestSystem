@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -1148,43 +1148,6 @@ public partial class MainWindow : Window
             // 选用失败的原因（权限 / 仍脏 / 主台正在测试）已由 VM 自己的提示说过，这里不再重复弹窗。
             Log.Information("Activate after save was declined or failed; staying on the previous model");
         }
-    }
-
-    /// <summary>
-    /// 进入培训演练。必须先把风险说清楚再让人点：
-    /// Mock 只伪造读数，上电/断电/气缸都是真实动作，台架上不能有产品。
-    /// </summary>
-    private void OnStartTrainingClick(object sender, RoutedEventArgs e)
-    {
-        if (!_vm.CanStartTraining) return;
-
-        var confirm = UiNotifier.ShowDialog(
-            this,
-            Loc.T("MsgTrainingStartConfirm",
-                "Start a training session?\n\n· Hardware switches to mock readings; power on/off and cylinders are still REAL.\n· Results are not stored and labels are not printed.\n· Make sure the test bench is EMPTY before you start."),
-            Loc.T("TitleTrainingSession", "Training session"),
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No);
-        if (confirm != MessageBoxResult.Yes) return;
-
-        AsyncHandler.Run(async () =>
-        {
-            if (await _vm.EnterTrainingAsync())
-                UiNotifier.Info(Loc.T("MsgTrainingStarted", "Training session started. Results will not be stored."));
-            else
-                UiNotifier.Warning(Loc.T("MsgTrainingNotStarted", "Training session could not be started (a test is running or permission is missing)."));
-        }, Loc.T("ActStartTraining", "Starting training session"));
-    }
-
-    private void OnExitTrainingClick(object sender, RoutedEventArgs e)
-    {
-        if (!_vm.CanExitTraining) return;
-        AsyncHandler.Run(async () =>
-        {
-            await _vm.ExitTrainingAsync();
-            UiNotifier.Success(Loc.T("MsgTrainingStopped", "Training session ended. Hardware restored to the saved configuration."));
-        }, Loc.T("ActEndTraining", "Ending training session"));
     }
 
     private void OnDismissIncompleteTestsClick(object sender, RoutedEventArgs e)

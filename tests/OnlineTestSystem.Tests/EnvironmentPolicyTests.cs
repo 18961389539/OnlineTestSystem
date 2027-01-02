@@ -9,7 +9,7 @@ namespace OnlineTestSystem.Tests;
 /// <summary>
 /// 环境数据处理策略（v3.7）验收测试：
 /// 传感器断开 / 未配置 / 读取失败 / 实际超限必须可区分；
-/// 严格模式禁止无效环境产生正式结果；报告必须标识默认值参与计算。
+/// 仅保留生产模式（按配方要求决定是否允许正式测试）；报告必须标识默认值参与计算。
 /// </summary>
 public class EnvironmentPolicyTests
 {
@@ -32,28 +32,32 @@ public class EnvironmentPolicyTests
         EnvironmentProcessingPolicy = policy
     };
 
-    [Fact]
-    public void Strict_BlocksDefaultEnvironment()
+    [Theory]
+    [InlineData(EnvironmentRequirement.AllowFallback, false)]
+    [InlineData(EnvironmentRequirement.RequireMeasured, true)]
+    [InlineData(EnvironmentRequirement.RequireInRange, true)]
+    public void EnvironmentSensorEnabled_DerivesFromRecipeRequirement(EnvironmentRequirement requirement, bool expected)
     {
-        var assessment = EnvironmentPolicyEvaluator.Evaluate(
-            DefaultReading(), new VacuumModelSetting(), Settings(EnvironmentPolicy.Strict));
+        var model = new VacuumModelSetting { EnvironmentRequirementMode = requirement };
 
-        Assert.False(assessment.AllowsFormalTest);
-        Assert.False(assessment.MeetsRequirement);
-        Assert.Equal(EnvironmentReasonCodes.SensorNotConfigured, assessment.ReasonCode);
+        Assert.Equal(expected, EnvironmentPolicyEvaluator.UsesEnvironmentSensor(model));
+        Assert.False(EnvironmentPolicyEvaluator.UsesEnvironmentSensor(null));
     }
 
-    [Fact]
-    public void Strict_AllowsMeasuredInRangeEnvironment()
+    [Theory]
+    [InlineData(0)] // 旧库严格策略值
+    [InlineData(2)] // 旧库工程策略值
+    public void LegacyPolicyValues_NormalizeToProduction(int legacy)
     {
-        var reading = new EnvironmentReading(
-            24.0, 50.0, 101.0, "Sensor", EnvironmentDataQuality.Measured,
-            string.Empty, 24.0, 50.0, 101.0, EnvironmentReasonCodes.None, "COM4", DateTimeOffset.Now);
-        var assessment = EnvironmentPolicyEvaluator.Evaluate(
-            reading, new VacuumModelSetting(), Settings(EnvironmentPolicy.Strict));
+        var settings = new AppRuntimeSettings
+        {
+            EnvironmentProcessingPolicy = (EnvironmentPolicy)legacy
+        };
 
-        Assert.True(assessment.AllowsFormalTest);
-        Assert.True(assessment.MeetsRequirement);
+        Assert.Equal(EnvironmentPolicy.Production, EnvironmentPolicyEvaluator.ResolvePolicy(settings));
+        var assessment = EnvironmentPolicyEvaluator.Evaluate(
+            DefaultReading(), new VacuumModelSetting(), settings);
+        Assert.Equal(EnvironmentPolicy.Production, assessment.Policy);
     }
 
     [Fact]
@@ -97,28 +101,35 @@ public class EnvironmentPolicyTests
     }
 
     [Fact]
-    public void Engineering_AllowsDefaultEnvironmentWithMarking()
+    public void Production_RequireMeasured_AllowsMeasuredEnvironment()
     {
+        var model = new VacuumModelSetting
+        {
+            EnvironmentRequirementMode = EnvironmentRequirement.RequireMeasured
+        };
+        var reading = new EnvironmentReading(
+            24.0, 50.0, 101.0, "Sensor", EnvironmentDataQuality.Measured,
+            string.Empty, 24.0, 50.0, 101.0, EnvironmentReasonCodes.None, "COM4", DateTimeOffset.Now);
         var assessment = EnvironmentPolicyEvaluator.Evaluate(
-            DefaultReading(), new VacuumModelSetting(), Settings(EnvironmentPolicy.Engineering));
+            reading, model, Settings(EnvironmentPolicy.Production));
 
         Assert.True(assessment.AllowsFormalTest);
-        Assert.Equal(EnvironmentPolicy.Engineering, assessment.Policy);
+        Assert.True(assessment.MeetsRequirement);
     }
 
     [Fact]
-    public void MockHardware_ForcesSimulationPolicy()
+    public void MockHardware_KeepsProductionPolicy()
     {
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = true,
-            EnvironmentProcessingPolicy = EnvironmentPolicy.Strict
+            EnvironmentProcessingPolicy = EnvironmentPolicy.Production
         };
         var assessment = EnvironmentPolicyEvaluator.Evaluate(
             DefaultReading(), new VacuumModelSetting(), settings);
 
         Assert.True(assessment.AllowsFormalTest);
-        Assert.Equal(EnvironmentPolicy.Simulation, assessment.Policy);
+        Assert.Equal(EnvironmentPolicy.Production, assessment.Policy);
     }
 
     [Fact]
@@ -138,13 +149,16 @@ public class EnvironmentPolicyTests
         await using var hw = new HardwareManager();
         var settings = new AppRuntimeSettings
         {
-            UseMockHardware = true,
-            EnableTempHumiSensor = true
+            UseMockHardware = true
         };
         await hw.ApplySettingsAsync(settings, 220);
 
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, new DisconnectedSensor());
-        engine.UpdateConfiguration(new VacuumModelSetting { RotateVol = 220 }, settings,
+        engine.UpdateConfiguration(new VacuumModelSetting
+        {
+            RotateVol = 220,
+            EnvironmentRequirementMode = EnvironmentRequirement.RequireMeasured
+        }, settings,
             new CalibrationProfile(), new CalibrationProfile());
 
         var ready = new TaskCompletionSource<TestSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -174,13 +188,16 @@ public class EnvironmentPolicyTests
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = true,
-            EnableTempHumiSensor = true,
             DefaultPressureKpa = 101.3
         };
         await hw.ApplySettingsAsync(settings, 220);
 
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, new OutOfRangeSensor());
-        engine.UpdateConfiguration(new VacuumModelSetting { RotateVol = 220 }, settings,
+        engine.UpdateConfiguration(new VacuumModelSetting
+        {
+            RotateVol = 220,
+            EnvironmentRequirementMode = EnvironmentRequirement.RequireInRange
+        }, settings,
             new CalibrationProfile(), new CalibrationProfile());
 
         var ready = new TaskCompletionSource<TestSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -206,17 +223,22 @@ public class EnvironmentPolicyTests
     }
 
     [Fact]
-    public async Task StrictPolicy_BlocksFormalTestBeforeHardwareMoves()
+    public async Task ProductionRequireInRange_BlocksFormalTestBeforeHardwareMoves()
     {
         await using var hw = new HardwareManager();
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = false,
-            EnvironmentProcessingPolicy = EnvironmentPolicy.Strict
+            EnvironmentProcessingPolicy = EnvironmentPolicy.Production
         };
 
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
-        engine.UpdateConfiguration(new VacuumModelSetting { ModelName = "ENV-STRICT", RotateVol = 220 },
+        engine.UpdateConfiguration(new VacuumModelSetting
+            {
+                ModelName = "ENV-BLOCK",
+                RotateVol = 220,
+                EnvironmentRequirementMode = EnvironmentRequirement.RequireInRange
+            },
             settings, new CalibrationProfile(), new CalibrationProfile());
 
         var record = await engine.RunSingleTestSequenceAsync(

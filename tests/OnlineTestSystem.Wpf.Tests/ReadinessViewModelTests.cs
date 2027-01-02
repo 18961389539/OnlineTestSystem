@@ -1,4 +1,4 @@
-using OnlineTestSystem.Core.Models;
+﻿using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Wpf.ViewModels;
 
 namespace OnlineTestSystem.Wpf.Tests;
@@ -30,21 +30,6 @@ public class ReadinessViewModelTests(WpfDispatcherFixture ui)
         Assert.All(vm.Checks, c => Assert.Equal(ReadinessLevel.Ready, c.Level));
         Assert.False(string.IsNullOrWhiteSpace(vm.OverallText));
         AssertNoPlaceholder(vm);
-    });
-
-    [Fact]
-    public Task MockMode_HardwareIsUnknown_NotReady() => ui.RunAsync(async () =>
-    {
-        await Task.CompletedTask;
-        var vm = new ReadinessViewModel();
-
-        vm.Update(AllReady() with { MockMode = true });
-
-        // 仿真模式没有真实设备可校验：不能冒充"就绪"
-        var hardware = vm.Checks.Single(c => c.Key == "hardware");
-        Assert.Equal(ReadinessLevel.Unknown, hardware.Level);
-        Assert.Equal(ReadinessLevel.Unknown, vm.Overall);
-        Assert.Equal(0, vm.ProblemCount);
     });
 
     [Fact]
@@ -178,7 +163,6 @@ public class ReadinessViewModelTests(WpfDispatcherFixture ui)
             Snapshot(DeviceKind.Electric, true),
             Snapshot(DeviceKind.TempHumi, true)
         },
-        MockMode: false,
         ConfigurationBlocked: false,
         ActiveModelName: "C3003-B3",
         TemperatureC: 20,

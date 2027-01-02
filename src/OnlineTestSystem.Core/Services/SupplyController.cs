@@ -72,7 +72,7 @@ public sealed class SupplyController
     {
         SupplyDeviceKind.AcPowerSource => "HEC-1110",
         SupplyDeviceKind.DcPowerSupply => "PSU",
-        _ => _plan.Mode == SupplyMode.Relay ? "Relay" : string.Empty
+        _ => string.Empty
     };
 
     public bool IsProgrammable => ActiveDevice.HasValue;
@@ -91,18 +91,14 @@ public sealed class SupplyController
         DcOutputSetpoint = 0;
     }
 
-    private bool PsuAvailable => _psu != null && _psu.IsConnected && _settings.EnablePowerSupply;
-    private bool AcAvailable => _acSource != null && _acSource.IsConnected && _settings.EnableAcPowerSource;
+    private bool PsuAvailable => _psu != null && _psu.IsConnected;
+    private bool AcAvailable => _acSource != null && _acSource.IsConnected;
 
     /// <summary>
-    /// 工位硬件可用性（启用开关来自运行设置，在线状态来自电源实例）。
+    /// 工位硬件可用性（在线状态来自电源实例）。
     /// </summary>
-    public HardwareAvailability Availability => new(
-        SupplyPlanResolver.BenchModeOf(_settings),
-        _settings.EnableAcPowerSource,
-        _acSource?.IsConnected ?? false,
-        _settings.EnablePowerSupply,
-        _psu?.IsConnected ?? false);
+    public HardwareAvailability Availability =>
+        new(_acSource?.IsConnected ?? false, _psu?.IsConnected ?? false);
 
     /// <summary>按当前配方与全局试验电压解析供电方案（全系统统一入口）。</summary>
     public SupplyPlan ResolvePlan(VacuumModelSetting model)
@@ -355,7 +351,7 @@ public sealed class SupplyController
     {
         return new SupplySnapshot
         {
-            Mode = _plan.Mode.ToString(),
+            Mode = "Programmable",
             SupplyType = _plan.SupplyType.ToString(),
             Device = DeviceName,
             SetVoltage = SetVoltage,

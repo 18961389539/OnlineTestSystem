@@ -149,7 +149,7 @@ public class CalibrationHoleFactorsTests
     public async Task Engine_OpenStep_AppliesPerHoleFactorAndMatchesPreviewSample()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
         var model = BuildModel();
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;

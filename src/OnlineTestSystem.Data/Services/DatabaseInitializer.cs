@@ -202,7 +202,6 @@ public static class DatabaseInitializer
                 ComPowerSupply = "COM5",
                 ComAcPowerSource = "COM6",
                 UseMockHardware = false,
-                EnableTempHumiSensor = false,
                 Language = "zh-CN"
             });
         }
@@ -592,7 +591,14 @@ public static class DatabaseInitializer
             && await ColumnExistsAsync(conn, "vacuumset", "ProductModel", ct)
             && await ColumnExistsAsync(conn, "testrecord", "MotorModel", ct)
             && await ColumnExistsAsync(conn, "testrecord", "ProductName", ct)
-            && await ColumnExistsAsync(conn, "testrecord", "ProductModel", ct))
+            && await ColumnExistsAsync(conn, "testrecord", "ProductModel", ct)),
+        // 移除系统设置页的电源启用开关：runtime_settings 的 EnablePowerSupply / EnableAcPowerSource 两列已删除
+        ("RemoveSupplyEnableSwitches", async (conn, ct) =>
+            !await ColumnExistsAsync(conn, "runtime_settings", "EnablePowerSupply", ct)
+            && !await ColumnExistsAsync(conn, "runtime_settings", "EnableAcPowerSource", ct)),
+        // 移除环境仪表启用开关：runtime_settings 的 EnableTempHumiSensor 列已删除
+        ("RemoveTempHumiEnableSwitch", async (conn, ct) =>
+            !await ColumnExistsAsync(conn, "runtime_settings", "EnableTempHumiSensor", ct))
     };
 
     private static async Task<bool> NoEmptyBoxHoleFactorsAsync(

@@ -254,8 +254,7 @@ public sealed class ConfigPackageService
 
         var s = package.Settings;
         if (s.DefaultTempC is < -20 or > 60 || s.DefaultHumidityRh is < 0 or > 100
-            || s.DefaultPressureKpa is < 80 or > 110
-            || !Enum.IsDefined(s.EnvironmentProcessingPolicy))
+            || s.DefaultPressureKpa is < 80 or > 110)
         {
             issues.Add(new ConfigValidationIssue(ConfigErrorCodes.EnvDefaults));
         }

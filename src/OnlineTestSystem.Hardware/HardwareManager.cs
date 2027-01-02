@@ -1,4 +1,4 @@
-using OnlineTestSystem.Core.Interfaces;
+﻿using OnlineTestSystem.Core.Interfaces;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Hardware.Configuration;
 using OnlineTestSystem.Hardware.Drivers;
@@ -33,6 +33,12 @@ public sealed class HardwareManager : IAsyncDisposable
     /// <summary>最近一次自动探测实际生效的设备参数摘要，供设置页透明展示。</summary>
     public string LastAutoDetectSummary { get; private set; } = string.Empty;
 
+    /// <summary>
+    /// 仅测试程序集可开启：把 settings.UseMockHardware 当作测试替身开关，使用内置模拟设备跑离线用例。
+    /// 产品运行时不设置该标志，因此即使旧库残留 UseMockHardware=true 也会连接真实驱动。
+    /// </summary>
+    internal static bool EnableSimulatedDevicesForTests { get; set; }
+
     private readonly MockIOController _mockIo;
     private readonly MockPressureMeter _mockPressure;
     private readonly MockElectricMeter _mockElectric;
@@ -41,8 +47,8 @@ public sealed class HardwareManager : IAsyncDisposable
     private readonly MockAcPowerSource _mockAcPowerSource;
     private readonly MockRpmMeter _mockRpm;
 
-    public MockHardwareState MockState { get; } = new();
-    public bool UseMock { get; private set; } = true;
+    internal MockHardwareState MockState { get; } = new();
+    internal bool UseMock { get; private set; }
     /// <summary>最近一次连接的报错文案，按读取时的界面语言实时格式化，切换语言后提示随之更新。</summary>
     public IReadOnlyList<string> LastConnectionErrors => _connectionErrorBuilders.Select(build => build()).ToList();
 
@@ -129,7 +135,7 @@ public sealed class HardwareManager : IAsyncDisposable
         CancellationToken ct = default)
     {
         await DisconnectAllAsync();
-        UseMock = settings.UseMockHardware;
+        UseMock = EnableSimulatedDevicesForTests && settings.UseMockHardware;
         _lastSettings = settings;
         _runtimeParams.Clear();
         _rpmRuntimeParams = null;
@@ -138,9 +144,6 @@ public sealed class HardwareManager : IAsyncDisposable
         MockState.IoMap = IoChannelMapping.FromJson(settings.IoChannelMapJson);
 
         var errors = new List<Func<string>>();
-        bool includeTempHumi = settings.EnableTempHumiSensor;
-        bool includePowerSupply = settings.EnablePowerSupply;
-        bool includeAcPowerSource = settings.EnableAcPowerSource;
         bool includeRpm = settings.EnableRpmSensor;
         InitializeRuntimeParams(settings);
 
@@ -153,17 +156,11 @@ public sealed class HardwareManager : IAsyncDisposable
             // 全量兜底扫描（端口×波特率×从站）可能拖住启动几十秒。4 秒后停止兜底扫描，
             // 未命中的设备继续按已配置端口连接（连接失败会给出明确离线原因）。
             //
-            // 温湿度传感器例外：只有设置启用且探测命中时才连接；未启用时既不探测也不打开串口，
-            // 启用但探测无应答时不再用“能打开端口”冒充已连接，直接按离线处理。
-            int expectedDetections = 3
-                                     + (includeTempHumi ? 1 : 0)
-                                     + (includePowerSupply ? 1 : 0)
-                                     + (includeAcPowerSource ? 1 : 0);
+            // 六台常驻设备（IO / 压力 / 电参 / 温湿度 / PSU / HEC-1110）全部参与探测；
+            // 温湿度无应答时不再用“能打开端口”冒充已连接，直接按离线处理。
+            int expectedDetections = 6;
             var hits = await Detector.DetectAllAsync(
-                BuildPreferredParams(includeTempHumi, includePowerSupply, includeAcPowerSource),
-                includeTempHumi,
-                includePowerSupply,
-                includeAcPowerSource,
+                BuildPreferredParams(),
                 ct,
                 scanBudget: TimeSpan.FromSeconds(4));
             if (hits.Count < expectedDetections)
@@ -184,7 +181,7 @@ public sealed class HardwareManager : IAsyncDisposable
 
         var plan = new List<(string Device, DeviceKind Kind, string Port, Func<Task> Connect)>
         {
-            ("4I4D", DeviceKind.Io, ioPort, () => ActiveIo.ConnectAsync(ioPort, ct)),
+            ("IO板卡", DeviceKind.Io, ioPort, () => ActiveIo.ConnectAsync(ioPort, ct)),
             ("218A", DeviceKind.Pressure, pressurePort, async () =>
             {
                 await ActivePressure.ConnectAsync(pressurePort, ct);
@@ -206,23 +203,21 @@ public sealed class HardwareManager : IAsyncDisposable
             ("ZWD415", DeviceKind.Electric, electricPort, () => ActiveElectric.ConnectAsync(electricPort, ct))
         };
 
-        if (includeTempHumi)
+        // 温湿度/气压传感器（BDSWL）同两路电源一样为常驻设备：有则探测连接，无则离线；
+        // 是否参与测试由配方的环境数据要求决定。
+        if (UseMock || appliedDevices.Contains(DeviceKind.TempHumi))
         {
-            if (UseMock || appliedDevices.Contains(DeviceKind.TempHumi))
-            {
-                plan.Add(("BDSWL", DeviceKind.TempHumi, tempHumiPort, () => ActiveTempHumi.ConnectAsync(tempHumiPort, ct)));
-            }
-            else
-            {
-                // 启用了但探测没有应答：不打开配置端口冒充已连接，直接按离线记录原因。
-                var portLabel = string.IsNullOrWhiteSpace(tempHumiPort) ? "-" : tempHumiPort;
-                errors.Add(() => F("HwErrTempHumiNotDetected", "{0}({1}): not detected, not connected", "BDSWL", portLabel));
-            }
+            plan.Add(("BDSWL", DeviceKind.TempHumi, tempHumiPort, () => ActiveTempHumi.ConnectAsync(tempHumiPort, ct)));
         }
-        if (includePowerSupply)
-            plan.Add(("PSU", DeviceKind.PowerSupply, powerSupplyPort, () => ActivePowerSupply.ConnectAsync(powerSupplyPort, ct)));
-        if (includeAcPowerSource)
-            plan.Add(("HEC-1110", DeviceKind.AcPowerSource, acPowerSourcePort, () => ActiveAcPowerSource.ConnectAsync(acPowerSourcePort, ct)));
+        else
+        {
+            // 探测没有应答：不打开配置端口冒充已连接，直接按离线记录原因。
+            var portLabel = string.IsNullOrWhiteSpace(tempHumiPort) ? "-" : tempHumiPort;
+            errors.Add(() => F("HwErrTempHumiNotDetected", "{0}({1}): not detected, not connected", "BDSWL", portLabel));
+        }
+        // PSU 与 HEC-1110 是常驻设备：是否使用由配方决定，两路始终参与探测与连接。
+        plan.Add(("PSU", DeviceKind.PowerSupply, powerSupplyPort, () => ActivePowerSupply.ConnectAsync(powerSupplyPort, ct)));
+        plan.Add(("HEC-1110", DeviceKind.AcPowerSource, acPowerSourcePort, () => ActiveAcPowerSource.ConnectAsync(acPowerSourcePort, ct)));
 
         var pending = new List<(string Device, DeviceKind Kind, string Port, Func<Task> Connect)>();
         if (UseMock)
@@ -374,22 +369,17 @@ public sealed class HardwareManager : IAsyncDisposable
             ? p
             : SerialConnectionParams.FromSettings(device, GetPort(device));
 
-    private Dictionary<DeviceKind, SerialConnectionParams> BuildPreferredParams(
-        bool includeTempHumi, bool includePowerSupply = false, bool includeAcPowerSource = false)
+    private Dictionary<DeviceKind, SerialConnectionParams> BuildPreferredParams()
     {
-        var map = new Dictionary<DeviceKind, SerialConnectionParams>
+        return new Dictionary<DeviceKind, SerialConnectionParams>
         {
             [DeviceKind.Io] = GetRuntimeParam(DeviceKind.Io),
             [DeviceKind.Pressure] = GetRuntimeParam(DeviceKind.Pressure),
-            [DeviceKind.Electric] = GetRuntimeParam(DeviceKind.Electric)
+            [DeviceKind.Electric] = GetRuntimeParam(DeviceKind.Electric),
+            [DeviceKind.TempHumi] = GetRuntimeParam(DeviceKind.TempHumi),
+            [DeviceKind.PowerSupply] = GetRuntimeParam(DeviceKind.PowerSupply),
+            [DeviceKind.AcPowerSource] = GetRuntimeParam(DeviceKind.AcPowerSource)
         };
-        if (includeTempHumi)
-            map[DeviceKind.TempHumi] = GetRuntimeParam(DeviceKind.TempHumi);
-        if (includePowerSupply)
-            map[DeviceKind.PowerSupply] = GetRuntimeParam(DeviceKind.PowerSupply);
-        if (includeAcPowerSource)
-            map[DeviceKind.AcPowerSource] = GetRuntimeParam(DeviceKind.AcPowerSource);
-        return map;
     }
 
     /// <summary>
@@ -508,18 +498,12 @@ public sealed class HardwareManager : IAsyncDisposable
 
     /// <summary>供设置页主动触发全量探测；命中后更新运行期参数与内存中的端口配置。</summary>
     public async Task<IReadOnlyList<SerialProbeResult>> AutoDetectAsync(
-        bool includeTempHumi = true,
-        bool includePowerSupply = false,
-        bool includeAcPowerSource = false,
         CancellationToken ct = default)
     {
         if (UseMock) return Array.Empty<SerialProbeResult>();
 
         var hits = await Detector.DetectAllAsync(
-            BuildPreferredParams(includeTempHumi, includePowerSupply, includeAcPowerSource),
-            includeTempHumi,
-            includePowerSupply,
-            includeAcPowerSource,
+            BuildPreferredParams(),
             ct);
         if (_lastSettings != null)
         {
@@ -611,15 +595,11 @@ public sealed class HardwareManager : IAsyncDisposable
                         break;
 
                     case DeviceKind.TempHumi:
-                        if (_lastSettings is { EnableTempHumiSensor: false })
-                            return new DeviceReconnectResult(device, false, "disabled");
                         await TryConnectWithAutoDetectAsync(
                             DeviceKind.TempHumi, () => _realTempHumi.ConnectAsync(GetPort(DeviceKind.TempHumi), ct), ct);
                         break;
 
                     case DeviceKind.PowerSupply:
-                        if (_lastSettings is { EnablePowerSupply: false })
-                            return new DeviceReconnectResult(device, false, "disabled");
                         await TryConnectWithAutoDetectAsync(
                             DeviceKind.PowerSupply,
                             () => _realPowerSupply.ConnectAsync(GetPort(DeviceKind.PowerSupply), ct),
@@ -627,8 +607,6 @@ public sealed class HardwareManager : IAsyncDisposable
                         break;
 
                     case DeviceKind.AcPowerSource:
-                        if (_lastSettings is { EnableAcPowerSource: false })
-                            return new DeviceReconnectResult(device, false, "disabled");
                         await TryConnectWithAutoDetectAsync(
                             DeviceKind.AcPowerSource,
                             () => _realAcPowerSource.ConnectAsync(GetPort(DeviceKind.AcPowerSource), ct),
@@ -697,7 +675,7 @@ public sealed class HardwareManager : IAsyncDisposable
     /// </summary>
     public async Task DisconnectAllAsync()
     {
-        await SafeDisconnectAsync("4I4D", _realIo.DisconnectAsync);
+        await SafeDisconnectAsync("IO板卡", _realIo.DisconnectAsync);
         await SafeDisconnectAsync("218A", _realPressure.DisconnectAsync);
         await SafeDisconnectAsync("ZWD415", _realElectric.DisconnectAsync);
         await SafeDisconnectAsync("BDSWL", _realTempHumi.DisconnectAsync);

@@ -669,7 +669,7 @@ public partial class QualityAdvancedViewModel : ObservableObject
 
     private static string DeviceLabel(string device) => device switch
     {
-        nameof(DeviceKind.Io) => Loc.T("DevIo", "IO board (4I4D)"),
+        nameof(DeviceKind.Io) => Loc.T("DevIo", "IO board"),
         nameof(DeviceKind.Pressure) => Loc.T("DevPressure", "Vacuum gauge (218A)"),
         nameof(DeviceKind.Electric) => Loc.T("DevElectric", "Power meter (ZWD415)"),
         nameof(DeviceKind.TempHumi) => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),

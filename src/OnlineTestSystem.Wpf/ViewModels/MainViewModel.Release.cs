@@ -81,7 +81,6 @@ public partial class MainViewModel
     {
         ResultSaveState.Saved => Loc.T("ReleaseSaveSaved", "已保存"),
         ResultSaveState.Failed => Loc.T("ReleaseSaveFailed", "保存失败"),
-        ResultSaveState.Mock => Loc.T("ReleaseSaveMock", "未保存（模拟）"),
         _ => Loc.T("ReleaseSavePending", "待保存")
     };
 

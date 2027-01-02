@@ -172,7 +172,7 @@ public sealed partial class TestEngine
         var supply = _supply.BuildSnapshot();
         _currentRunData.Device = new TestDeviceSnapshot
         {
-            SupplyMode = supply.Mode,
+            SupplyMode = "Programmable",
             SupplyDevice = supply.Device,
             SetVoltage = supply.SetVoltage,
             SetFrequencyHz = supply.SetFrequencyHz,

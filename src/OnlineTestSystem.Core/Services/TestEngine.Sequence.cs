@@ -75,7 +75,7 @@ public sealed partial class TestEngine
             if (!keepStandbySupplyForRun)
                 _supply.ResetTelemetry();
 
-            // 环境处理策略（v3.7）：严格模式或配方要求不满足时禁止正式测试。
+            // 环境处理策略（v3.7）：生产模式按配方环境要求判定，不满足时禁止正式测试。
             // 必须在气缸动作、产品上电之前拦截——无效环境数据参与计算后仍产出
             // “正式合格”记录，是现场最难事后追责的一类数据问题。
             var envAssessment = EnvironmentPolicyEvaluator.Evaluate(env, _model, _settings);
@@ -629,9 +629,7 @@ public sealed partial class TestEngine
                 ? L("ErrOutputsUnsafe", "Outputs could not be reset. Keep the test bench powered off and contact maintenance.")
                 : saveStatus == DataSaveStatus.Failed || persistFailure != null
                     ? L("ErrResultNotSaved", "Test finished but the record was NOT saved - notify maintenance")
-                    : isSimulation
-                        ? L("MsgMockNotSaved", "MOCK MODE - result NOT saved")
-                        : verdictStepMessage;
+                    : verdictStepMessage;
 
             Publish(WithRelease(CurrentSnapshot with
             {

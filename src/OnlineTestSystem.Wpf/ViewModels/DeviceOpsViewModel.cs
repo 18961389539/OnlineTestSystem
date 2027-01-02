@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
@@ -20,7 +20,6 @@ public partial class DeviceHealthItem : ObservableObject
     [ObservableProperty] private string _name = string.Empty;
     [ObservableProperty] private string _port = string.Empty;
     [ObservableProperty] private bool _isConnected;
-    [ObservableProperty] private bool _isMock;
     [ObservableProperty] private string _statusText = string.Empty;
     [ObservableProperty] private string _lastFrameText = string.Empty;
     [ObservableProperty] private string _statsText = string.Empty;
@@ -34,39 +33,30 @@ public partial class DeviceHealthItem : ObservableObject
 
     partial void OnLastErrorChanged(string value) => OnPropertyChanged(nameof(HasError));
 
-    public void Apply(DeviceHealthSnapshot snapshot, bool isMock)
+    public void Apply(DeviceHealthSnapshot snapshot)
     {
-        IsMock = isMock;
-        Port = isMock ? Loc.T("OpsMockPort", "Mock · no cable") : snapshot.Port;
-        IsConnected = isMock || snapshot.IsConnected;
-        Freshness = isMock ? DeviceDataFreshness.Idle : snapshot.Freshness;
+        Port = snapshot.Port;
+        IsConnected = snapshot.IsConnected;
+        Freshness = snapshot.Freshness;
 
-        StatusText = isMock
-            ? Loc.T("OpsMockOnline", "Simulated · Online")
-            : !snapshot.IsConnected
-                ? Loc.T("OpsOffline", "Offline")
-                : snapshot.Freshness switch
-                {
-                    DeviceDataFreshness.Fresh => Loc.T("OpsDataFresh", "Online · Data OK"),
-                    DeviceDataFreshness.Warning => Loc.T("OpsDataWarning", "Online · Data delayed"),
-                    DeviceDataFreshness.Stale => Loc.T("OpsDataStale", "Online · No data"),
-                    _ => Loc.T("OpsOnline", "Online")
-                };
+        StatusText = !snapshot.IsConnected
+            ? Loc.T("OpsOffline", "Offline")
+            : snapshot.Freshness switch
+            {
+                DeviceDataFreshness.Fresh => Loc.T("OpsDataFresh", "Online · Data OK"),
+                DeviceDataFreshness.Warning => Loc.T("OpsDataWarning", "Online · Data delayed"),
+                DeviceDataFreshness.Stale => Loc.T("OpsDataStale", "Online · No data"),
+                _ => Loc.T("OpsOnline", "Online")
+            };
 
-        LastFrameText = isMock
-            ? Loc.T("OpsMockStream", "Simulated data stream")
-            : snapshot.LastFrameAt is { } at
-                ? Loc.F("OpsLastFrameAgo", "Last reply: {0}", FormatAge(at))
-                : Loc.T("OpsNever", "No reply yet");
-        StatsText = isMock
-            ? Loc.T("OpsMockStats", "Serial port not required")
-            : Loc.F("OpsStats", "Drops {0} · Errors {1}", snapshot.DisconnectCount, snapshot.ErrorCount);
-        UptimeText = isMock
-            ? Loc.T("OpsMockUptime", "Simulated session")
-            : snapshot.LastChangedAt is { } changed
-                ? Loc.F("OpsSince", "Since {0}", changed.ToLocalTime().ToString("MM-dd HH:mm"))
-                : string.Empty;
-        LastError = isMock ? string.Empty : snapshot.LastError;
+        LastFrameText = snapshot.LastFrameAt is { } at
+            ? Loc.F("OpsLastFrameAgo", "Last reply: {0}", FormatAge(at))
+            : Loc.T("OpsNever", "No reply yet");
+        StatsText = Loc.F("OpsStats", "Drops {0} · Errors {1}", snapshot.DisconnectCount, snapshot.ErrorCount);
+        UptimeText = snapshot.LastChangedAt is { } changed
+            ? Loc.F("OpsSince", "Since {0}", changed.ToLocalTime().ToString("MM-dd HH:mm"))
+            : string.Empty;
+        LastError = snapshot.LastError;
     }
 
     private static string FormatAge(DateTimeOffset at)
@@ -210,7 +200,7 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
             {
                 Name = device switch
                 {
-                    DeviceKind.Io => Loc.T("DevIo", "IO board (4I4D)"),
+                    DeviceKind.Io => Loc.T("DevIo", "IO board"),
                     DeviceKind.Pressure => Loc.T("DevPressure", "Vacuum gauge (218A)"),
                     DeviceKind.Electric => Loc.T("DevElectric", "Power meter (ZWD415)"),
                     DeviceKind.TempHumi => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),
@@ -304,7 +294,7 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
         foreach (var item in Devices)
         {
             var snapshot = snapshots.FirstOrDefault(x => x.Device == item.Device);
-            if (snapshot != null) item.Apply(snapshot, _hardware.UseMock);
+            if (snapshot != null) item.Apply(snapshot);
         }
 
         IsTesting = _engine.IsTesting;
@@ -354,7 +344,7 @@ public partial class DeviceOpsViewModel : ObservableObject, IDisposable
 
     private static string DeviceLabel(DeviceKind device) => device switch
     {
-        DeviceKind.Io => Loc.T("DevIo", "IO board (4I4D)"),
+        DeviceKind.Io => Loc.T("DevIo", "IO board"),
         DeviceKind.Pressure => Loc.T("DevPressure", "Vacuum gauge (218A)"),
         DeviceKind.Electric => Loc.T("DevElectric", "Power meter (ZWD415)"),
         DeviceKind.TempHumi => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),

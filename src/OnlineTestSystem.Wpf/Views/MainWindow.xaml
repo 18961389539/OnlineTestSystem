@@ -1,4 +1,4 @@
-<Window x:Class="OnlineTestSystem.Wpf.Views.MainWindow"
+﻿<Window x:Class="OnlineTestSystem.Wpf.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
@@ -298,39 +298,6 @@
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                    <!-- 组 1/3：运行状态（Mock / 硬件连接） -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0"
-                                Visibility="{Binding IsMockMode, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <Border Background="{DynamicResource Brush.InfoSurfaceAlt}" BorderBrush="{DynamicResource Brush.InfoOutlineAlt}"
-                                BorderThickness="1" CornerRadius="13" Padding="10,4" Margin="0,0,6,0"
-                                ToolTip="{DynamicResource TxtMockTooltip}" VerticalAlignment="Center">
-                            <TextBlock Foreground="{DynamicResource Brush.InfoTextAlt}" FontWeight="Bold"
-                                       FontSize="{DynamicResource FontSize.CaptionSmall}" VerticalAlignment="Center"
-                                       Text="{DynamicResource TxtMockBanner}" />
-                        </Border>
-                        <Button Command="{Binding ToggleMockPowerCommand}" Height="36" Padding="14,0"
-                                controls:ToolTipAssistant.Title="{DynamicResource TxtMockBanner}"
-                                controls:ToolTipAssistant.Detail="{DynamicResource TipMockPowerDetail}"
-                                FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold" Cursor="Hand">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                                    <Setter Property="Content" Value="{DynamicResource BtnMockPowerOn}" />
-                                    <Setter Property="Background" Value="{DynamicResource Brush.SuccessSurface}" />
-                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.SuccessOutline}" />
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsMockPoweredOn}" Value="True">
-                                            <Setter Property="Content" Value="{DynamicResource BtnMockPowerOff}" />
-                                            <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
-                                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
-                                            <Setter Property="Foreground" Value="{DynamicResource Brush.DangerText}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                    </StackPanel>
-
                     <!-- 硬件连接状态不再占用顶栏：主测试台保留可操作的红色告警条，设置/运维页各有端口/设备状态，
                          这样 1024 宽度下标题栏不会被长文案撑出窗口。 -->
 
@@ -434,14 +401,6 @@
                                 <Button Content="{DynamicResource HelpShowOnboarding}" Height="42"
                                         HorizontalContentAlignment="Left" Padding="12,0"
                                         Style="{StaticResource DialogButton}" Click="OnShowOnboardingClick" />
-                                <!-- 演练入口：会让界面看起来"在正常测试"却不产生任何真实记录，测试中/演练中隐藏。 -->
-                                <Button Content="{DynamicResource HelpStartTraining}" Height="42" Margin="0,6,0,0"
-                                        HorizontalContentAlignment="Left" Padding="12,0"
-                                        Style="{StaticResource DialogButton}"
-                                        Visibility="{Binding CanStartTraining, Converter={StaticResource BoolToVisibilityConverter}}"
-                                        controls:ToolTipAssistant.Title="{DynamicResource HelpStartTraining}"
-                                        controls:ToolTipAssistant.Detail="{DynamicResource TipStartTrainingDetail}"
-                                        Click="OnStartTrainingClick" />
                             </StackPanel>
                         </Border>
                     </Popup>
@@ -486,56 +445,6 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-
-            <!-- 演练横幅：横跨导航与内容，避免"忘了自己还在演练"。
-                 常驻橙色，因为这件事的后果是"这段时间没有真实产出"。 -->
-            <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Padding="16,8"
-                    Background="{DynamicResource Brush.WarningSurface}"
-                    BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="0,0,0,2"
-                    Visibility="{Binding Training.IsActive, Converter={StaticResource BoolToVisibilityConverter}}">
-                <StackPanel>
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="{DynamicResource BtnShowTrainingScripts}" Height="36" Padding="12,0"
-                                    Margin="0,0,8,0" Style="{StaticResource DialogButton}"
-                                    Command="{Binding Training.ToggleScriptExpandedCommand}"
-                                    controls:ToolTipAssistant.Title="{DynamicResource BtnShowTrainingScripts}"
-                                    controls:ToolTipAssistant.Detail="{DynamicResource TipTrainingScriptsDetail}" />
-                            <Button Content="{DynamicResource BtnExitTraining}" Height="36" Padding="14,0"
-                                    Style="{StaticResource DialogPrimaryButton}"
-                                    controls:ToolTipAssistant.Title="{DynamicResource BtnExitTraining}"
-                                    controls:ToolTipAssistant.Detail="{DynamicResource TipExitTrainingDetail}"
-                                    IsEnabled="{Binding CanExitTraining}"
-                                    Click="OnExitTrainingClick" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal">
-                            <Path Data="{DynamicResource Icon.Warning}" Width="15" Height="15" Stretch="Uniform"
-                                  Fill="{DynamicResource Brush.Warning}" Margin="10,2,10,0" VerticalAlignment="Top" />
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{DynamicResource MsgTrainingBanner}" FontWeight="Bold"
-                                           FontSize="{DynamicResource FontSize.Body}"
-                                           Foreground="{DynamicResource Brush.WarningText}" />
-                                <TextBlock Text="{DynamicResource MsgTrainingBannerDetail}" TextWrapping="Wrap"
-                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                           Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,2,0,0" />
-                            </StackPanel>
-                        </StackPanel>
-                    </DockPanel>
-
-                    <StackPanel Margin="25,8,0,0"
-                                Visibility="{Binding Training.IsScriptExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <TextBlock Text="{DynamicResource TrainingScript1}" TextWrapping="Wrap" Margin="0,0,0,4"
-                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                   Foreground="{DynamicResource Brush.TextPrimary}" />
-                        <TextBlock Text="{DynamicResource TrainingScript2}" TextWrapping="Wrap" Margin="0,0,0,4"
-                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                   Foreground="{DynamicResource Brush.TextPrimary}" />
-                        <TextBlock Text="{DynamicResource TrainingScript3}" TextWrapping="Wrap"
-                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                   Foreground="{DynamicResource Brush.TextPrimary}" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
 
             <!-- 左侧多页导航栏 -->
             <Border x:Name="NavRail" Grid.Row="1" Grid.Column="0" Background="{DynamicResource Brush.Surface}"
@@ -1794,10 +1703,6 @@
                                                             <DataTrigger Binding="{Binding ResultPersistenceStatus}" Value="Failed">
                                                                 <Setter Property="Background" Value="{DynamicResource Brush.DangerSurface}" />
                                                                 <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding ResultPersistenceStatus}" Value="Mock">
-                                                                <Setter Property="Background" Value="{DynamicResource Brush.WarningSurface}" />
-                                                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>

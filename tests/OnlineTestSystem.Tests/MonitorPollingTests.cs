@@ -338,11 +338,7 @@ public class MonitorPollingTests
         int startHoldMs = 250)
     {
         var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings
-        {
-            UseMockHardware = true,
-            EnableTempHumiSensor = enableEnvironment
-        };
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
         await hw.ApplySettingsAsync(settings, 220);
         var meter = new RecordingElectricMeter(reading);
         var sensor = new RecordingTempHumiSensor();
@@ -352,7 +348,11 @@ public class MonitorPollingTests
         {
             ModelName = "MONITOR-POLLING",
             RotateVol = 220,
-            StartCurrentHoldMs = startHoldMs
+            StartCurrentHoldMs = startHoldMs,
+            // 环境仪表是否启用由配方环境数据要求决定：允许默认值 = 不启用传感器
+            EnvironmentRequirementMode = enableEnvironment
+                ? EnvironmentRequirement.RequireMeasured
+                : EnvironmentRequirement.AllowFallback
         };
         engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
         return new MonitorHarness(hw, engine, meter, sensor);

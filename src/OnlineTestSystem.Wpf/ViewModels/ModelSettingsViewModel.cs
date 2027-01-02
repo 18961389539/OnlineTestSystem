@@ -419,15 +419,11 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     /// <summary>
     /// 按表单当前值解析供电方案（配方级校验用，忽略硬件在线状态）。
-    /// 工位模式取自运行设置，与主界面、测试引擎同一口径：
-    /// 继电器直供的工位在配方页也必须写「继电器直供」，
-    /// 否则同一台机子在主界面显示继电器、在配方页显示 PSU，现场会按配方页接线。
     /// </summary>
     public SupplyPlan CurrentSupplyPlan()
     {
         var model = BuildModelFromFields();
-        var availability = HardwareAvailability.RecipeOnly with { Mode = _benchMode };
-        return SupplyPlanResolver.Default.ResolveSupplyPlan(model, availability, _runtimeTestVoltage);
+        return SupplyPlanResolver.Default.ResolveSupplyPlan(model, HardwareAvailability.RecipeOnly, _runtimeTestVoltage);
     }
 
     /// <summary>刷新供电方案显示。</summary>
@@ -439,7 +435,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         {
             SupplyDeviceKind.AcPowerSource => Loc.T("SupplyPlanDeviceAc", "HEC-1110 (AC)"),
             SupplyDeviceKind.DcPowerSupply => Loc.T("SupplyPlanDeviceDc", "PSU (DC)"),
-            _ => Loc.T("SupplyPlanRelay", "Relay direct supply")
+            _ => string.Empty
         };
 
         string text = Loc.F("SupplyPlanSummary", "Supply: {0}", device);
@@ -563,12 +559,6 @@ public partial class ModelSettingsViewModel : ObservableObject
     private bool _isLoading;
     private bool _applyingModel;
     private bool _syncingFlatFromRows;
-
-    /// <summary>
-    /// 工位供电模式（自动 / 继电器 / 程控）。由运行设置推导，随 <see cref="LoadAsync"/> 刷新；
-    /// 配方页、主界面、测试引擎必须用同一个模式，否则同一个配置在三处会显示不同的供电方案。
-    /// </summary>
-    private SupplyMode _benchMode = SupplyMode.Programmable;
 
     /// <summary>运行设置里的全局试验电压（旧版 RATEVOLTAGE）；配方页只读展示，实际试验用它。</summary>
     private double _runtimeTestVoltage = 220;
@@ -699,8 +689,6 @@ public partial class ModelSettingsViewModel : ObservableObject
             _runtimeTestVoltage = runtime.TestVoltage;
             GlobalTestVoltage = runtime.TestVoltage;
             _ioMap = IoChannelMapping.FromJson(runtime.IoChannelMapJson);
-            // 工位供电模式先落定，再填表：填表会刷新供电方案显示。
-            _benchMode = SupplyPlanResolver.BenchModeOf(runtime);
 
             // 测试项开关 / 真空口径 / DC 缩放 / 条码 / 标签尺寸 / 标定档绑定
             // 自 v2 起全部随配方走，因此统一由 ApplyModelToFields 填表。

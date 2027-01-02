@@ -183,7 +183,7 @@ public class QualitySpcTests : IDisposable
         for (int i = 0; i < 3; i++)
             records.Add(Record($"SIM-{i}", t.AddMinutes(40 + i), 45, sn: $"SIM-X-{i}", snapshotJson: snap));
         var mockSnap = SpecSnapshot.TryParse(snap)!;
-        mockSnap.EnvironmentPolicy = nameof(EnvironmentPolicy.Simulation);
+        mockSnap.EnvironmentPolicy = "Simulation";
         records.Add(Record("MOCK-1", t.AddMinutes(50), 45, snapshotJson: mockSnap.ToJson()));
         var mockQuality = SpecSnapshot.TryParse(snap)!;
         mockQuality.EnvironmentQuality = nameof(EnvironmentDataQuality.Mock);

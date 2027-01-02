@@ -55,7 +55,7 @@ public class SupplyPlanConsistencyTests : IDisposable
         {
             await using var hw = new HardwareManager();
             var ctx = await BuildModulesAsync(hw, battery: true, configured: PowerSupplyType.Ac,
-                enableAc: true, enableDc: true);
+                connectAc: true, connectDc: true);
 
             // 统一解析服务：电池产品强制直流，配方冲突必须上报
             var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability, 220);
@@ -92,12 +92,11 @@ public class SupplyPlanConsistencyTests : IDisposable
         {
             await using var hw = new HardwareManager();
             var ctx = await BuildModulesAsync(hw, battery: false, configured: PowerSupplyType.Ac,
-                enableAc: true, enableDc: true);
+                connectAc: true, connectDc: true);
 
             var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability, 220);
             Assert.Equal(PowerSupplyType.Ac, plan.SupplyType);
             Assert.Equal(SupplyDeviceKind.AcPowerSource, plan.Device);
-            Assert.Equal(SupplyMode.Programmable, plan.Mode);
             Assert.True(plan.IsAvailable);
             Assert.False(plan.HasConfigurationConflict);
 
@@ -119,7 +118,7 @@ public class SupplyPlanConsistencyTests : IDisposable
         {
             await using var hw = new HardwareManager();
             var ctx = await BuildModulesAsync(hw, battery: false, configured: PowerSupplyType.Dc,
-                enableAc: true, enableDc: true);
+                connectAc: true, connectDc: true);
 
             var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability, 220);
             Assert.Equal(PowerSupplyType.Dc, plan.SupplyType);
@@ -134,22 +133,20 @@ public class SupplyPlanConsistencyTests : IDisposable
         });
 
     /// <summary>
-    /// 两路程控电源都没启用：交流配方走 HEC-1110，主界面必须判为不可用并给出「交流电源未启用」原因。
+    /// 交流电源离线：交流配方仍走 HEC-1110，主界面必须判为不可用并给出「交流电源未连接」原因。
     /// </summary>
     [Fact]
-    public Task BothSuppliesDisabled_AcPlanUnavailableWithAcSourceDisabled()
+    public Task OfflineAcSupply_AcPlanUnavailableWithAcSourceOffline()
         => _ui.RunAsync(async () =>
         {
             await using var hw = new HardwareManager();
             var ctx = await BuildModulesAsync(hw, battery: false, configured: PowerSupplyType.Ac,
-                enableAc: false, enableDc: false);
-
-            Assert.Equal(SupplyMode.Relay, ctx.Availability.Mode);
+                connectAc: false, connectDc: true);
 
             var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability, 220);
             Assert.Equal(SupplyDeviceKind.AcPowerSource, plan.Device);
             Assert.False(plan.IsAvailable);
-            Assert.Equal(SupplyPlanReasonCodes.AcSourceDisabled, plan.ReasonCode);
+            Assert.Equal(SupplyPlanReasonCodes.AcSourceOffline, plan.ReasonCode);
 
             string acText = Loc.T("SupplyPlanDeviceAc", "HEC-1110 (AC)");
             Assert.Contains(acText, ctx.Recipe.SupplyPlanText);
@@ -157,31 +154,31 @@ public class SupplyPlanConsistencyTests : IDisposable
             Assert.Contains(acText, ctx.Main.SupplyPlanText);
             Assert.False(ctx.Main.SupplyPlanAvailable);
             Assert.Contains(
-                Loc.T("ErrSupplyAcSourceDisabled", "AC power source is disabled - Test Aborted"),
+                Loc.T("ErrSupplyAcSourceOffline", "AC power source is not connected - Test Fail"),
                 ctx.Main.SupplyPlanDetail);
             Assert.DoesNotContain(Loc.T("SupplyPlanDeviceDc", "PSU (DC)"), ctx.Main.SupplyPlanText);
         });
 
     /// <summary>
-    /// 所需电源没启用：主界面必须判为不可用并写明原因，
+    /// 所需电源离线：主界面必须判为不可用并写明原因，
     /// 配方页仍只描述「会用哪一路」，两者的「能不能用」口径不冲突。
     /// </summary>
     [Fact]
-    public Task RequiredSupplyDisabled_MainWindowReportsUnavailableWithReason()
+    public Task OfflineDcSupply_MainWindowReportsUnavailableWithReason()
         => _ui.RunAsync(async () =>
         {
             await using var hw = new HardwareManager();
-            // 直流配方，但工位只启用了交流电源 → 直流电源不可用
+            // 直流配方，但直流电源离线 → 直流电源不可用
             var ctx = await BuildModulesAsync(hw, battery: false, configured: PowerSupplyType.Dc,
-                enableAc: true, enableDc: false);
+                connectAc: true, connectDc: false);
 
             var plan = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability, 220);
             Assert.False(plan.IsAvailable);
-            Assert.Equal(SupplyPlanReasonCodes.DcSupplyDisabled, plan.ReasonCode);
+            Assert.Equal(SupplyPlanReasonCodes.DcSupplyOffline, plan.ReasonCode);
 
             Assert.False(ctx.Main.SupplyPlanAvailable);
             Assert.Contains(
-                Loc.T("ErrSupplyDcSupplyDisabled", "DC power supply is disabled"),
+                Loc.T("ErrSupplyDcSupplyOffline", "DC power supply is not connected - Test Fail"),
                 ctx.Main.SupplyPlanDetail);
         });
 
@@ -194,12 +191,11 @@ public class SupplyPlanConsistencyTests : IDisposable
         {
             await using var hw = new HardwareManager();
             var ctx = await BuildModulesAsync(hw, battery: true, configured: PowerSupplyType.Ac,
-                enableAc: true, enableDc: true);
+                connectAc: true, connectDc: true);
 
             var expected = SupplyPlanResolver.Default.ResolveSupplyPlan(ctx.Model, ctx.Availability, 220);
             var fromRecipe = ctx.Recipe.CurrentSupplyPlan();
 
-            Assert.Equal(expected.Mode, fromRecipe.Mode);
             Assert.Equal(expected.SupplyType, fromRecipe.SupplyType);
             Assert.Equal(expected.ConfiguredSupplyType, fromRecipe.ConfiguredSupplyType);
             Assert.Equal(expected.IsBatteryProduct, fromRecipe.IsBatteryProduct);
@@ -220,13 +216,14 @@ public class SupplyPlanConsistencyTests : IDisposable
     /// <summary>
     /// 按给定供电配置铺一套模块：同一个配方分别灌进配方页、设备诊断与主界面，
     /// 返回各模块实例与工位可用性快照，供一致性断言使用。
+    /// connectAc/connectDc 控制模拟电源是否保持连接，用于构造离线场景。
     /// </summary>
     private async Task<ModuleContext> BuildModulesAsync(
         HardwareManager hw,
         bool battery,
         PowerSupplyType configured,
-        bool enableAc,
-        bool enableDc)
+        bool connectAc = true,
+        bool connectDc = true)
     {
         var repo = new OnlineTestRepository(_factory);
 
@@ -237,11 +234,9 @@ public class SupplyPlanConsistencyTests : IDisposable
         await repo.SaveOrUpdateModelAsync(model);
         await repo.ActivateModelWithAuditAsync(model.ModelName, null);
 
-        // 工位设置：供电模式由「两路是否启用」推导
+        // 工位设置：两路电源为常驻设备，离线场景靠断开模拟连接构造
         var settings = await repo.GetRuntimeSettingsAsync();
         settings.UseMockHardware = true;
-        settings.EnableAcPowerSource = enableAc;
-        settings.EnablePowerSupply = enableDc;
         await repo.SaveRuntimeSettingsAsync(settings);
 
         await hw.ApplySettingsAsync(settings, settings.TestVoltage);
@@ -255,13 +250,17 @@ public class SupplyPlanConsistencyTests : IDisposable
         var debug = new DeviceDebugViewModel(hw, repo);
         await debug.InitializeAsync();
 
+        // 离线场景：诊断页初始化会重新 ApplySettingsAsync 连接全部设备，因此在它之后断开。
+        if (!connectAc) await hw.AcPowerSource.DisconnectAsync();
+        if (!connectDc) await hw.PowerSupply.DisconnectAsync();
+
         // 主界面
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         var main = new MainViewModel(repo, hw, engine);
         await main.ReloadConfigurationAsync();
 
-        var availability = HardwareAvailability.FromSettings(
-            settings, hw.AcPowerSource.IsConnected, hw.PowerSupply.IsConnected);
+        var availability = new HardwareAvailability(
+            hw.AcPowerSource.IsConnected, hw.PowerSupply.IsConnected);
 
         return new ModuleContext(model, recipe, debug, main, availability);
     }

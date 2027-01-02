@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
@@ -27,7 +27,6 @@ public sealed record ReadinessCheck(string Key, string Title, ReadinessLevel Lev
 /// </summary>
 public sealed record ReadinessInputs(
     IReadOnlyList<DeviceHealthSnapshot> Devices,
-    bool MockMode,
     bool ConfigurationBlocked,
     string ActiveModelName,
     double TemperatureC,
@@ -106,10 +105,6 @@ public sealed partial class ReadinessViewModel : ObservableObject
     private static ReadinessCheck CheckHardware(ReadinessInputs inputs)
     {
         string title = Loc.T("ReadyHardware", "Hardware");
-
-        if (inputs.MockMode)
-            return new ReadinessCheck("hardware", title, ReadinessLevel.Unknown,
-                Loc.T("ReadyHardwareMock", "Mock mode - real devices are not checked."));
 
         if (inputs.Devices.Count == 0)
             return new ReadinessCheck("hardware", title, ReadinessLevel.Unknown,

@@ -101,19 +101,13 @@ public static class AuditActions
     public const string ClearDemoData = "ClearDemoData";
     public const string RestoreDatabase = "RestoreDatabase";
 
-    /// <summary>进入培训演练：这是"某段时间没有真实产出"的证据，必须留审计。</summary>
-    public const string StartTrainingSession = "StartTrainingSession";
-
-    /// <summary>退出培训演练。</summary>
-    public const string EndTrainingSession = "EndTrainingSession";
-
     public static IReadOnlyList<string> All { get; } = new[]
     {
         Login, LoginFailed, Logout, SessionTimeout, ChangeOwnPassword,
         CreateUser, UpdateUser, ResetUserPassword, DeleteUser,
         SaveModel, ActivateModel, DeleteModel, SaveCalibration, CalibrationVerification, StandardSampleComparison,
         ExportCalibrationTransfer, ImportCalibrationTransfer, SaveRuntimeSettings,
-        ExportConfigPackage, ImportConfigPackage, ResetShiftStatistics, StartTrainingSession, EndTrainingSession,
+        ExportConfigPackage, ImportConfigPackage, ResetShiftStatistics,
         DatabaseBackup, VerifyBackupRestore, ExportDiagnostics, ClearDeviceEvents, SaveMaintenanceSettings,
         AuditRetention, ClearAudit, ReconnectDevice, DeviceSelfTest, PrintReport, PrintLabel, ExportRecords,
         AcknowledgeQualityAlert, ResolveQualityAlert, GenerateDemoData, ClearDemoData, RestoreDatabase

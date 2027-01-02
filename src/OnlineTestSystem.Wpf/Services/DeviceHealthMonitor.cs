@@ -1,4 +1,4 @@
-using OnlineTestSystem.Core.Models;
+﻿using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Services;
 using OnlineTestSystem.Hardware;
@@ -231,8 +231,6 @@ public sealed class DeviceHealthMonitor : IAsyncDisposable
     private async Task TryAutoReconnectAsync(DeviceKind device, CancellationToken ct)
     {
         if (!_settings.AutoReconnect) return;
-        if (_hardware.UseMock) return;
-        if (!IsDeviceEnabled(device)) return;
 
         // 测试中绝不重连：断开重开会让采样读到空值，直接判 NG
         if (_engine.IsTesting) return;
@@ -270,14 +268,6 @@ public sealed class DeviceHealthMonitor : IAsyncDisposable
         _lastErrorEvent[device] = now;
         await WriteEventAsync(device, DeviceEventKind.Error, "auto reconnect failed: " + result.Message, ct);
     }
-
-    private bool IsDeviceEnabled(DeviceKind device) => device switch
-    {
-        DeviceKind.TempHumi => _settings.EnableTempHumiSensor,
-        DeviceKind.PowerSupply => _settings.EnablePowerSupply,
-        DeviceKind.AcPowerSource => _settings.EnableAcPowerSource,
-        _ => true
-    };
 
     private async Task CheckNoDataAsync(DeviceKind device, CancellationToken ct)
     {

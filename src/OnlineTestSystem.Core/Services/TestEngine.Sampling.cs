@@ -196,7 +196,7 @@ public sealed partial class TestEngine
             null,
             policy);
 
-        if (!_settings.EnableTempHumiSensor)
+        if (!EnvironmentPolicyEvaluator.UsesEnvironmentSensor(_model))
             return FallbackDefaults(EnvironmentReasonCodes.SensorNotConfigured);
 
         if (!_tempHumi.IsConnected)

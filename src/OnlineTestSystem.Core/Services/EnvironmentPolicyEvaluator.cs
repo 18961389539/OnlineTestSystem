@@ -1,4 +1,4 @@
-using OnlineTestSystem.Core.Models;
+﻿using OnlineTestSystem.Core.Models;
 
 namespace OnlineTestSystem.Core.Services;
 
@@ -11,8 +11,6 @@ public sealed record EnvironmentAssessment(
     string ReasonCode,
     string Message)
 {
-    /// <summary>策略/要求是否来自模拟硬件自动覆盖。</summary>
-    public bool IsSimulation => Policy == EnvironmentPolicy.Simulation;
 }
 
 /// <summary>
@@ -35,24 +33,27 @@ public static class EnvironmentPolicyEvaluator
         return range.IsValid ? range : EnvironmentRange.Default;
     }
 
-    /// <summary>Mock 硬件强制进入模拟模式；其余按系统设置。</summary>
+    /// <summary>
+    /// 唯一有效策略为生产模式。旧库/旧配置包中残留的 0（原严格）/2（原工程）/3（原模拟）
+    /// 或任何未定义值统一归一化为生产模式；已无模拟硬件模式，不再按 Mock 设置切换策略。
+    /// </summary>
     public static EnvironmentPolicy ResolvePolicy(AppRuntimeSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (settings.UseMockHardware) return EnvironmentPolicy.Simulation;
-        return Enum.IsDefined(settings.EnvironmentProcessingPolicy)
-            ? settings.EnvironmentProcessingPolicy
-            : EnvironmentPolicy.Production;
+        return EnvironmentPolicy.Production;
     }
 
     /// <summary>
-    /// 判定环境数据是否允许正式测试。
-    /// <list type="bullet">
-    /// <item>模拟：始终允许，记录标记 Mock、不进入质量统计。</item>
-    /// <item>工程：始终允许，使用默认值时明确标记。</item>
-    /// <item>严格：必须传感器实测且三项均在配方范围内。</item>
-    /// <item>生产：按配方 EnvironmentRequirement 决定；AllowFallback 允许默认值继续。</item>
-    /// </list>
+    /// 配方是否启用环境仪表：环境数据要求为必须实测 / 必须实测且在范围内时启用；
+    /// AllowFallback 表示不启用环境仪表，环境数据按默认值处理并标记。
+    /// </summary>
+    public static bool UsesEnvironmentSensor(VacuumModelSetting? model)
+        => model?.EnvironmentRequirementMode is
+            EnvironmentRequirement.RequireMeasured or EnvironmentRequirement.RequireInRange;
+
+    /// <summary>
+    /// 判定环境数据是否允许正式测试：仅生产模式，按配方 EnvironmentRequirement 决定；
+    /// AllowFallback 允许默认值继续，RequireMeasured/RequireInRange 要求实测。
     /// </summary>
     public static EnvironmentAssessment Evaluate(
         EnvironmentReading reading,
@@ -79,24 +80,16 @@ public static class EnvironmentPolicyEvaluator
             ? ReasonForQuality(reading.Quality)
             : reading.FallbackReason;
 
-        bool allows = policy switch
+        bool allows = requirement switch
         {
-            EnvironmentPolicy.Simulation => true,
-            EnvironmentPolicy.Engineering => true,
-            EnvironmentPolicy.Strict => measured && meets,
-            _ => requirement switch
-            {
-                EnvironmentRequirement.RequireMeasured => measured,
-                EnvironmentRequirement.RequireInRange => measured && meets,
-                _ => true
-            }
+            EnvironmentRequirement.RequireMeasured => measured,
+            EnvironmentRequirement.RequireInRange => measured && meets,
+            _ => true
         };
 
         string message = allows
             ? string.Empty
-            : policy == EnvironmentPolicy.Strict
-                ? $"Strict environment policy requires measured data within range ({Describe(range)})."
-                : $"Recipe environment requirement '{requirement}' is not met ({Describe(range)}).";
+            : $"Recipe environment requirement '{requirement}' is not met ({Describe(range)}).";
 
         return new EnvironmentAssessment(policy, requirement, allows, meets, reason, message);
     }

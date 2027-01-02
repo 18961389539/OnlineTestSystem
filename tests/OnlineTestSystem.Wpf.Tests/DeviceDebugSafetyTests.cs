@@ -47,8 +47,6 @@ public class DeviceDebugSafetyTests : IDisposable
         var repo = new OnlineTestRepository(_factory);
         var settings = await repo.GetRuntimeSettingsAsync();
         settings.UseMockHardware = true;
-        settings.EnablePowerSupply = true;
-        settings.EnableAcPowerSource = true;
         await repo.SaveRuntimeSettingsAsync(settings);
 
         var hw = new HardwareManager();

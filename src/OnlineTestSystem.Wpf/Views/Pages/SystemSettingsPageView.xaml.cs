@@ -174,7 +174,7 @@ public partial class SystemSettingsPageView : UserControl, ISectionFocusHost
     }
 
     /// <summary>
-    /// 保存前确认高风险差异（Mock 切换、全局试验电压、待机自动开测）。
+    /// 保存前确认高风险差异（全局试验电压、待机自动开测）。
     /// 页面保存与离开/关闭时的保存共用；无差异直接返回 true。
     /// </summary>
     public async Task<bool> ConfirmHighRiskChangesAsync(IReadOnlyList<string>? changes = null)

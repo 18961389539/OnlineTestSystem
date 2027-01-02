@@ -1,5 +1,6 @@
-using System.Windows;
+﻿using System.Windows;
 using Microsoft.EntityFrameworkCore;
+using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
 using OnlineTestSystem.Data.Db;
 using OnlineTestSystem.Data.Services;
@@ -18,6 +19,7 @@ public class DeviceOpsPageTests(WpfDispatcherFixture ui)
         => ui.RunAsync(async () =>
         {
             await using var hardware = new HardwareManager();
+            await hardware.ApplySettingsAsync(new AppRuntimeSettings { UseMockHardware = true }, 220);
             var engine = new TestEngine(hardware.IO, hardware.Pressure, hardware.Electric, hardware.TempHumi, hardware.PowerSupply, hardware.AcPowerSource);
 
             var factory = new InMemoryDbFactory();
@@ -39,7 +41,6 @@ public class DeviceOpsPageTests(WpfDispatcherFixture ui)
             Assert.False(viewModel.IsTesting);
             Assert.All(viewModel.Devices, device =>
             {
-                Assert.True(device.IsMock);
                 Assert.True(device.IsConnected);
                 Assert.False(string.IsNullOrWhiteSpace(device.StatusText));
             });

@@ -93,7 +93,6 @@ public class CalibrationProfileResolverTests
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = true,
-            EnableAcPowerSource = true,
             TestVoltage = voltage
         };
         var model = BuildModel(voltage);

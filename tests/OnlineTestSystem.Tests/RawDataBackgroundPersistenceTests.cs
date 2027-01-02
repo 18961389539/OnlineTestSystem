@@ -7,7 +7,9 @@ namespace OnlineTestSystem.Tests;
 /// <summary>
 /// 原始数据后台持久化：放行只等主记录落库，归档写盘与样本入表走后台队列；
 /// Journal 携带原始数据快照，队列未完成/失败时保留 ResultPending 供下次启动重放。
+/// 用例按真实节拍等待引擎完成并带墙钟超时，归入计时敏感集合避免并行争用下假超时。
 /// </summary>
+[Collection(TimingSensitiveCollection.Name)]
 public class RawDataBackgroundPersistenceTests : IDisposable
 {
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"ots_bgraw_{Guid.NewGuid():N}");
@@ -164,8 +166,6 @@ public class RawDataBackgroundPersistenceTests : IDisposable
     private static AppRuntimeSettings FormalSettings() => new()
     {
         UseMockHardware = false,
-        EnablePowerSupply = true,
-        EnableAcPowerSource = true
     };
 
     private static VacuumModelSetting BuildModel()

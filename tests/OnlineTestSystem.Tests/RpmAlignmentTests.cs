@@ -71,7 +71,6 @@ public class RpmAlignmentTests
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = true,
-            EnableAcPowerSource = true,
             TestVoltage = 220,
             EnableRpmSensor = true
         };
@@ -103,7 +102,6 @@ public class RpmAlignmentTests
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = true,
-            EnableAcPowerSource = true,
             TestVoltage = 220,
             EnableRpmSensor = false
         };

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
 using System.Windows;
@@ -459,7 +459,6 @@ public partial class MainViewModel
     partial void OnRecordSaveErrorChanged(string value) => NotifyOperatorStateChanged();
     partial void OnHasHardwareWarningChanged(bool value) => NotifyOperatorStateChanged();
     partial void OnHardwareWarningChanged(string value) => NotifyOperatorStateChanged();
-    partial void OnIsMockModeChanged(bool value) => NotifyOperatorStateChanged();
 
     partial void OnIsManualTestModeChanged(bool value)
     {

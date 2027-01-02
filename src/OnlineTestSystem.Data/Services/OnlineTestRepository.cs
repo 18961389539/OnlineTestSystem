@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Globalization;
 using System.Linq.Expressions;
@@ -388,7 +388,10 @@ public sealed class OnlineTestRepository
     public async Task<AppRuntimeSettings> GetRuntimeSettingsAsync(CancellationToken ct = default)
     {
         await using var db = await _factory.CreateDbContextAsync(ct);
-        return await db.RuntimeSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new AppRuntimeSettings();
+        var settings = await db.RuntimeSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new AppRuntimeSettings();
+        // 环境处理策略旧值归一化（模拟硬件能力的实装开关在 HardwareManager 内，产品运行时不会启用）。
+        settings.EnvironmentProcessingPolicy = EnvironmentPolicy.Production;
+        return settings;
     }
 
     public async Task SaveRuntimeSettingsAsync(AppRuntimeSettings settings, CancellationToken ct = default)
@@ -564,9 +567,7 @@ public sealed class OnlineTestRepository
         existing.ComDwsp = settings.ComDwsp;
         existing.ComPowerSupply = settings.ComPowerSupply;
         existing.ComAcPowerSource = settings.ComAcPowerSource;
-        existing.EnablePowerSupply = settings.EnablePowerSupply;
         existing.PowerSupplyProtocol = settings.PowerSupplyProtocol;
-        existing.EnableAcPowerSource = settings.EnableAcPowerSource;
         existing.EnableStandbyProductDetection = settings.EnableStandbyProductDetection;
         existing.EnableRpmSensor = settings.EnableRpmSensor;
         existing.ComRpm = settings.ComRpm ?? string.Empty;
@@ -576,11 +577,11 @@ public sealed class OnlineTestRepository
         existing.DcVoltageDecimalPlaces = settings.DcVoltageDecimalPlaces;
         existing.IoChannelMapJson = settings.IoChannelMapJson;
         existing.UseMockHardware = settings.UseMockHardware;
-        existing.EnableTempHumiSensor = settings.EnableTempHumiSensor;
         existing.DefaultTempC = settings.DefaultTempC;
         existing.DefaultHumidityRh = settings.DefaultHumidityRh;
         existing.DefaultPressureKpa = settings.DefaultPressureKpa;
-        existing.EnvironmentProcessingPolicy = settings.EnvironmentProcessingPolicy;
+        // 环境处理策略现仅保留生产模式；旧库里的 0/2 写入时归一化，避免脏值继续留存。
+        existing.EnvironmentProcessingPolicy = EnvironmentPolicy.Production;
         existing.Language = settings.Language;
         existing.LabelPrinterName = settings.LabelPrinterName;
         existing.AutoReconnect = settings.AutoReconnect;

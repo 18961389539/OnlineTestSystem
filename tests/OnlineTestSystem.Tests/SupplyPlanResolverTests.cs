@@ -8,7 +8,7 @@ namespace OnlineTestSystem.Tests;
 
 /// <summary>
 /// 供电方案统一解析的组合测试：
-/// 交流 → HEC-1110 变频电源（需启用且在线）；直流 → PSU（需启用且在线）；
+/// 交流 → HEC-1110 变频电源（需在线）；直流 → PSU（需在线）；
 /// 电池产品强制直流；全局试验电压由调用方传入。
 /// </summary>
 public class SupplyPlanResolverTests
@@ -30,17 +30,15 @@ public class SupplyPlanResolverTests
             OpenHosize = 50
         };
 
-    /// <summary>全部组合：2(类型) × 2(电池) × 3(模式) × 2(AC启用) × 2(DC启用) × 2(在线)。</summary>
+    /// <summary>全部组合：2(类型) × 2(电池) × 2(AC在线) × 2(DC在线)。</summary>
     public static IEnumerable<object[]> Matrix()
     {
         foreach (var type in new[] { PowerSupplyType.Ac, PowerSupplyType.Dc })
         foreach (var battery in new[] { false, true })
-        foreach (var mode in new[] { SupplyMode.Automatic, SupplyMode.Relay, SupplyMode.Programmable })
-        foreach (var acEnabled in new[] { false, true })
-        foreach (var dcEnabled in new[] { false, true })
-        foreach (var online in new[] { false, true })
+        foreach (var acConnected in new[] { false, true })
+        foreach (var dcConnected in new[] { false, true })
         {
-            yield return new object[] { type, battery, mode, acEnabled, dcEnabled, online };
+            yield return new object[] { type, battery, acConnected, dcConnected };
         }
     }
 
@@ -49,13 +47,11 @@ public class SupplyPlanResolverTests
     public void ResolveSupplyPlan_AllCombinations_AreConsistent(
         PowerSupplyType configuredType,
         bool battery,
-        SupplyMode mode,
-        bool acEnabled,
-        bool dcEnabled,
-        bool online)
+        bool acConnected,
+        bool dcConnected)
     {
         var model = Model(configuredType, battery);
-        var hardware = new HardwareAvailability(mode, acEnabled, online, dcEnabled, online);
+        var hardware = new HardwareAvailability(acConnected, dcConnected);
         const double testVoltage = 220;
 
         var plan = Resolver.ResolveSupplyPlan(model, hardware, testVoltage);
@@ -70,42 +66,32 @@ public class SupplyPlanResolverTests
         // ② 冲突必须如实上报。
         Assert.Equal(battery && configuredType == PowerSupplyType.Ac, plan.HasConfigurationConflict);
 
-        // ③ 交流：HEC-1110 程控，可用性只看交流电源是否启用且在线。
+        // ③ 交流：HEC-1110 程控，可用性只看交流电源是否在线。
         if (expectedType == PowerSupplyType.Ac)
         {
-            Assert.Equal(SupplyMode.Programmable, plan.Mode);
             Assert.Equal(SupplyDeviceKind.AcPowerSource, plan.Device);
-            Assert.True(plan.RequiresProgrammableDevice);
             Assert.Equal("HEC-1110", plan.DeviceName);
-            Assert.Equal(acEnabled, plan.DeviceEnabled);
-            Assert.Equal(online, plan.DeviceOnline);
-            Assert.Equal(acEnabled && online, plan.IsAvailable);
+            Assert.Equal(acConnected, plan.DeviceOnline);
+            Assert.Equal(acConnected, plan.IsAvailable);
 
-            string expectedAcReason = !acEnabled
-                ? SupplyPlanReasonCodes.AcSourceDisabled
-                : !online
-                    ? SupplyPlanReasonCodes.AcSourceOffline
-                    : SupplyPlanReasonCodes.None;
+            string expectedAcReason = acConnected
+                ? SupplyPlanReasonCodes.None
+                : SupplyPlanReasonCodes.AcSourceOffline;
             Assert.Equal(expectedAcReason, plan.ReasonCode);
             Assert.Equal(50, plan.RatedFrequencyHz);
             Assert.False(plan.IsBatterySubstitute);
             return;
         }
 
-        // ④ 直流：PSU 程控，可用性只看 DC 电源是否启用且在线。
-        Assert.Equal(SupplyMode.Programmable, plan.Mode);
+        // ④ 直流：PSU 程控，可用性只看 DC 电源是否在线。
         Assert.Equal(SupplyDeviceKind.DcPowerSupply, plan.Device);
-        Assert.True(plan.RequiresProgrammableDevice);
         Assert.Equal("PSU", plan.DeviceName);
-        Assert.Equal(dcEnabled, plan.DeviceEnabled);
-        Assert.Equal(online, plan.DeviceOnline);
-        Assert.Equal(dcEnabled && online, plan.IsAvailable);
+        Assert.Equal(dcConnected, plan.DeviceOnline);
+        Assert.Equal(dcConnected, plan.IsAvailable);
 
-        string expectedReason = !dcEnabled
-            ? SupplyPlanReasonCodes.DcSupplyDisabled
-            : !online
-                ? SupplyPlanReasonCodes.DcSupplyOffline
-                : SupplyPlanReasonCodes.None;
+        string expectedReason = dcConnected
+            ? SupplyPlanReasonCodes.None
+            : SupplyPlanReasonCodes.DcSupplyOffline;
         Assert.Equal(expectedReason, plan.ReasonCode);
 
         // ⑤ 直流供电不设频率。
@@ -118,7 +104,7 @@ public class SupplyPlanResolverTests
     [Fact]
     public void InvalidGlobalTestVoltage_IsUnavailable()
     {
-        var hardware = new HardwareAvailability(SupplyMode.Programmable, true, true, true, true);
+        var hardware = new HardwareAvailability(true, true);
         var acPlan = Resolver.ResolveSupplyPlan(Model(PowerSupplyType.Ac, battery: false), hardware, 0);
         var dcPlan = Resolver.ResolveSupplyPlan(Model(PowerSupplyType.Dc, battery: false), hardware, -1);
 
@@ -133,7 +119,7 @@ public class SupplyPlanResolverTests
     {
         // 原始字段仍是交流，但生效口径必须是直流；冲突与替代电池标记必须如实上报。
         var model = Model(PowerSupplyType.Ac, battery: true);
-        var hardware = new HardwareAvailability(SupplyMode.Programmable, true, true, true, true);
+        var hardware = new HardwareAvailability(true, true);
 
         var plan = Resolver.ResolveSupplyPlan(model, hardware, 24);
 
@@ -148,27 +134,28 @@ public class SupplyPlanResolverTests
     public void NonBattery_AcRecipe_UsesHec1110Plan()
     {
         var model = Model(PowerSupplyType.Ac, battery: false);
-        var hardware = new HardwareAvailability(SupplyMode.Programmable, true, true, true, true);
+        var hardware = new HardwareAvailability(true, true);
 
         var plan = Resolver.ResolveSupplyPlan(model, hardware, 220);
 
         Assert.Equal(PowerSupplyType.Ac, plan.SupplyType);
         Assert.Equal(SupplyDeviceKind.AcPowerSource, plan.Device);
-        Assert.Equal(SupplyMode.Programmable, plan.Mode);
         Assert.True(plan.IsAvailable);
         Assert.False(plan.HasConfigurationConflict);
     }
 
-    [Theory]
-    [InlineData(true, true, SupplyMode.Programmable)]
-    [InlineData(true, false, SupplyMode.Automatic)]
-    [InlineData(false, true, SupplyMode.Automatic)]
-    [InlineData(false, false, SupplyMode.Relay)]
-    public void BenchModeOf_DerivesModeFromEnabledSupplies(bool acEnabled, bool dcEnabled, SupplyMode expected)
+    [Fact]
+    public void OfflineSupply_IsUnavailableWithOfflineReason()
     {
-        var settings = new AppRuntimeSettings { EnableAcPowerSource = acEnabled, EnablePowerSupply = dcEnabled };
+        var hardware = new HardwareAvailability(false, false);
 
-        Assert.Equal(expected, SupplyPlanResolver.BenchModeOf(settings));
+        var acPlan = Resolver.ResolveSupplyPlan(Model(PowerSupplyType.Ac, battery: false), hardware, 220);
+        var dcPlan = Resolver.ResolveSupplyPlan(Model(PowerSupplyType.Dc, battery: false), hardware, 220);
+
+        Assert.False(acPlan.IsAvailable);
+        Assert.Equal(SupplyPlanReasonCodes.AcSourceOffline, acPlan.ReasonCode);
+        Assert.False(dcPlan.IsAvailable);
+        Assert.Equal(SupplyPlanReasonCodes.DcSupplyOffline, dcPlan.ReasonCode);
     }
 
     [Fact]

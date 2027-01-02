@@ -9,7 +9,7 @@ public sealed class DeviceNameConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         => value?.ToString() switch
         {
-            "Io" => Loc.T("DevIo", "IO board (4I4D)"),
+            "Io" => Loc.T("DevIo", "IO board"),
             "Pressure" => Loc.T("DevPressure", "Vacuum gauge (218A)"),
             "Electric" => Loc.T("DevElectric", "Power meter (ZWD415)"),
             "TempHumi" => Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"),

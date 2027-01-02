@@ -221,7 +221,7 @@ public class DataQualityTests
     public async Task Engine_SingleSpike_IsRecordedAndRobustMeanKeepsResultOk()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
         var model = BuildModel("DQ-SPIKE", qTime: 1);
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;
@@ -265,7 +265,7 @@ public class DataQualityTests
     public async Task Engine_ConsecutiveOutliers_StopsValidJudgement()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
         // QTime=4 → 3 次稳定参考样本，随后 3 次正式样本全部为离群值
         var model = BuildModel("DQ-CONSEC", qTime: 4);
         await hw.ApplySettingsAsync(settings, model.RotateVol);
@@ -296,7 +296,7 @@ public class DataQualityTests
     public async Task Engine_FrozenSensor_RaisesAlarmWithoutSilentlyPassing()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
         var model = BuildModel("DQ-FROZEN", qTime: 1);
         await hw.ApplySettingsAsync(settings, model.RotateVol);
         hw.MockState.CleanerPoweredOn = true;

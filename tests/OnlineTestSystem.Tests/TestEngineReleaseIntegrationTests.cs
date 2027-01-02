@@ -417,8 +417,6 @@ public class TestEngineReleaseIntegrationTests
             var formalSettings = new AppRuntimeSettings
             {
                 UseMockHardware = false,
-                EnablePowerSupply = true,
-                EnableAcPowerSource = true
             };
             var calA = new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 };
             var calB = new CalibrationProfile { ProfileKey = "Amend3b", StandardVoltage = 120 };

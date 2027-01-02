@@ -334,8 +334,6 @@ public class UiSnapshotTests(WpfDispatcherFixture ui)
             var repo = new OnlineTestRepository(factory);
             var settings = await repo.GetRuntimeSettingsAsync();
             settings.UseMockHardware = true;
-            settings.EnablePowerSupply = true;
-            settings.EnableAcPowerSource = true;
             await repo.SaveRuntimeSettingsAsync(settings);
 
             await using var hw = new HardwareManager();

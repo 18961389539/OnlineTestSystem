@@ -467,7 +467,6 @@ public sealed partial class TestEngine : IAsyncDisposable
             // 手动测试不读电表，也不要求电表连接（压力表与 IO 卡仍需在线）。
             DevicesConnected = _io.IsConnected && _pressure.IsConnected && (manualMode || _electric.IsConnected),
             IsLiveElectricAvailable = manualMode || CurrentSnapshot.IsLiveElectricAvailable != false,
-            SupplyMode = _supplyPlan.Mode,
             SupplyReady = _supplyPlan.IsAvailable,
             Model = _model,
             TestVoltage = _testVoltage,

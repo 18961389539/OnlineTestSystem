@@ -405,8 +405,6 @@ public class RawDataBoundedQueueTests : IDisposable
     private static AppRuntimeSettings FormalSettings() => new()
     {
         UseMockHardware = false,
-        EnablePowerSupply = true,
-        EnableAcPowerSource = true
     };
 
     private static VacuumModelSetting BuildModel()

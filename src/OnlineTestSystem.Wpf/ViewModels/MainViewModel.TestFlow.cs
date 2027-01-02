@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
 using System.Windows;
@@ -70,19 +70,6 @@ public partial class MainViewModel
         long batchId = Interlocked.Increment(ref _testUiBatchId);
         var snapshot = new TestCompletedUiSnapshot(
             record.RecId, record.Sn, record.TestValue, 0, 0, 0);
-
-        if (IsMockMode)
-        {
-            SetRecordSaveStatus(record.RecId, DataSaveStatus.Pending);
-            // Mock 模式绝不写测试记录与产量统计：
-            // 否则产线忘记关模拟，操作工点一下就能「测」出 OK/NG 并污染真实数据与良率。
-            Log.Warning("Mock mode active: TestRecord {RecId} NOT persisted (result={Result})", record.RecId, record.TestValue);
-            // 模拟台架测试完成后自动断电归位，方便下一次演示。
-            // 硬件状态属于业务流程，先于 UI 更新完成；其余展示走异步发布。
-            _hw.MockState.CleanerPoweredOn = false;
-            PublishCompletionUi(batchId, () => ApplyMockCompletionUi(snapshot, record));
-            return;
-        }
 
         // 「保存中」只是展示状态，异步刷新，不阻塞主记录落库。
         PublishCompletionUi(batchId, () => ResultPersistenceStatus = ResultSaveState.Pending);
@@ -164,18 +151,6 @@ public partial class MainViewModel
         {
             Log.Warning(ex, "Failed to queue test completion UI update");
         }
-    }
-
-    private void ApplyMockCompletionUi(TestCompletedUiSnapshot snapshot, TestRecord record)
-    {
-        LastBarcode = snapshot.Sn;
-        UpdateLastTestFromRecord(record);
-        ClearBarcodeAfterCompletion(snapshot);
-        _completionStepMessage = Loc.T("MsgMockNotSaved", "MOCK MODE - result NOT saved");
-        StepMessage = _completionStepMessage;
-        ResultPersistenceStatus = ResultSaveState.Mock;
-        IsMockPoweredOn = _hw.MockState.CleanerPoweredOn;
-        UiNotifier.Info(Loc.T("MsgMockNotSaved", "MOCK MODE - result NOT saved"));
     }
 
     private void ApplySavedCompletionUi(
@@ -493,12 +468,6 @@ public partial class MainViewModel
         // 自动打印与标签尺寸都随配方走：不同机型可以用不同规格的标签。
         if (!ActiveModel.AutoPrintLabel) return;
 
-        // 演练不打印：标签是有物理成本的，而且贴上机台就成了"看起来真的测过"的证据
-        if (Training.IsActive)
-        {
-            Log.Information("Auto print skipped: training session active");
-            return;
-        }
         if (string.IsNullOrWhiteSpace(RuntimeSettings.LabelPrinterName)) return;
 
         bool queued = _results.QueueLabel(

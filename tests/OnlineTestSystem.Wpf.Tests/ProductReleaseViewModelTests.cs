@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Data.Sqlite;
@@ -47,8 +47,6 @@ public class ProductReleaseViewModelTests(WpfDispatcherFixture ui)
                 var settings = new AppRuntimeSettings
                 {
                     UseMockHardware = false,
-                    EnablePowerSupply = true,
-                    EnableAcPowerSource = true
                 };
                 var calA = new CalibrationProfile { ProfileKey = "Amend3a", StandardVoltage = 220 };
                 var calB = new CalibrationProfile { ProfileKey = "Amend3b", StandardVoltage = 120 };
@@ -58,7 +56,6 @@ public class ProductReleaseViewModelTests(WpfDispatcherFixture ui)
 
                 var vm = new MainViewModel(repo, hw, engine, pendingStore: pendingStore)
                 {
-                    IsMockMode = false,
                     UseBarcode = true,
                     BarcodeInput = "SN-RELEASE-1"
                 };
@@ -136,46 +133,6 @@ public class ProductReleaseViewModelTests(WpfDispatcherFixture ui)
         });
 
     [Fact]
-    public Task MockMode_MeasurementOkButInvalidUnsavedAndForbidden()
-        => ui.RunAsync(async () =>
-        {
-            using var connection = new SqliteConnection("Data Source=:memory:");
-            await connection.OpenAsync();
-            var factory = new TestDbFactory(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
-            await using (var db = factory.CreateDbContext())
-                await db.Database.EnsureCreatedAsync();
-
-            var model = BuildWideVacModel();
-            var settings = new AppRuntimeSettings { UseMockHardware = true };
-            await using var hw = new HardwareManager();
-            await hw.ApplySettingsAsync(settings, 220);
-
-            var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
-            engine.UpdateConfiguration(model, settings, new CalibrationProfile(), new CalibrationProfile());
-
-            var vm = new MainViewModel(new OnlineTestRepository(factory), hw, engine)
-            {
-                IsMockMode = true,
-                UseBarcode = false
-            };
-            hw.MockState.CleanerPoweredOn = true;
-            var record = await engine.RunSingleTestSequenceAsync(
-                new ElectricReading(220, 3.45, 690, 50),
-                new EnvironmentReading(20, 60, 101.3), CancellationToken.None);
-            await FlushUiAsync();
-
-            Assert.NotNull(record);
-            Assert.Equal("OK", vm.OverallDisplay);
-            Assert.Equal(ResultSaveState.Mock, vm.ResultPersistenceStatus);
-            Assert.Equal(TestValidity.Invalid, vm.TestValidityStatus);
-            Assert.Equal("无效", vm.TestValidityText);
-            Assert.Equal(ReleaseDecision.Forbidden, vm.ProductReleaseDecision);
-            Assert.Equal("禁止放行", vm.ProductReleaseText);
-            Assert.Contains("未保存", vm.DataSaveStatusText);
-            Assert.False(hw.MockState.GreenLightOn);
-        });
-
-    [Fact]
     public Task EngineUsesSingleSharedIProductReleasePolicy_ForManualReviewOutcome()
         => ui.RunAsync(async () =>
         {
@@ -199,7 +156,6 @@ public class ProductReleaseViewModelTests(WpfDispatcherFixture ui)
 
             var vm = new MainViewModel(new OnlineTestRepository(factory), hw, engine)
             {
-                IsMockMode = false,
                 UseBarcode = false
             };
             Assert.Same(customPolicy, vm.ReleasePolicy);

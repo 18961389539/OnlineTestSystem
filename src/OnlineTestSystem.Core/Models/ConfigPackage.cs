@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace OnlineTestSystem.Core.Models;
 
@@ -6,11 +6,13 @@ public static class ConfigPackageConstants
 {
     public const string SchemaName = "OnlineTestSystem.ConfigPackage";
     /// <summary>
-    /// v9：当前配置包格式。全局电压设置（试验电压 / 电压差阈值 / 直流补偿 / 直流小数位）
-    /// + 统一标定系数（移除 Amend3a/Amend3b 两档，固定 ProfileKey=Default）。
+    /// v10：当前配置包格式。全局电压设置（试验电压 / 电压差阈值 / 直流补偿 / 直流小数位）
+    /// + 统一标定系数（移除 Amend3a/Amend3b 两档，固定 ProfileKey=Default）；
+    /// 移除电源启用开关字段（直流/交流电源始终参与，供电类型由配方决定）；
+    /// 移除环境仪表启用开关字段（温湿度气压传感器始终参与，是否启用由配方环境数据要求决定）。
     /// 旧版配置包按当前版本严格拒绝。
     /// </summary>
-    public const int CurrentSchemaVersion = 9;
+    public const int CurrentSchemaVersion = 11;
     public const string FileExtension = ".otspkg";
     public const string FileFilter = "Config package (*.otspkg)|*.otspkg|JSON (*.json)|*.json";
 }
@@ -55,9 +57,7 @@ public sealed class ConfigSettings
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Com871XC { get; set; }
-    public bool EnablePowerSupply { get; set; } = true;
     public PowerSupplyProtocol PowerSupplyProtocol { get; set; } = PowerSupplyProtocol.ModbusRtu;
-    public bool EnableAcPowerSource { get; set; } = true;
     public bool EnableStandbyProductDetection { get; set; }
     public bool EnableRpmSensor { get; set; }
     public string ComRpm { get; set; } = string.Empty;
@@ -73,14 +73,14 @@ public sealed class ConfigSettings
 
     public string IoChannelMapJson { get; set; } = string.Empty;
 
+    /// <summary>历史模拟硬件开关；能力已移除，仅保留 JSON 兼容，导入/导出恒为 false。</summary>
     public bool UseMockHardware { get; set; }
-    public bool EnableTempHumiSensor { get; set; }
 
     public double DefaultTempC { get; set; } = 20;
     public double DefaultHumidityRh { get; set; } = 60;
     public double DefaultPressureKpa { get; set; } = 101.3;
 
-    /// <summary>环境数据处理策略：Strict / Production / Engineering（Mock 自动按 Simulation）。</summary>
+    /// <summary>环境数据处理策略：仅生产模式（Mock 自动按 Simulation）；保留字段兼容旧配置包。</summary>
     public EnvironmentPolicy EnvironmentProcessingPolicy { get; set; } = EnvironmentPolicy.Production;
 
     /// <summary>打印机名属于工位（一台机器一台打印机）；尺寸随配方。</summary>
@@ -96,9 +96,7 @@ public sealed class ConfigSettings
         ComDwsp = s.ComDwsp,
         ComPowerSupply = s.ComPowerSupply,
         ComAcPowerSource = s.ComAcPowerSource,
-        EnablePowerSupply = s.EnablePowerSupply,
         PowerSupplyProtocol = s.PowerSupplyProtocol,
-        EnableAcPowerSource = s.EnableAcPowerSource,
         EnableStandbyProductDetection = s.EnableStandbyProductDetection,
         EnableRpmSensor = s.EnableRpmSensor,
         ComRpm = s.ComRpm,
@@ -107,12 +105,11 @@ public sealed class ConfigSettings
         DcVoltageCompensation = s.DcVoltageCompensation,
         DcVoltageDecimalPlaces = s.DcVoltageDecimalPlaces,
         IoChannelMapJson = s.IoChannelMapJson,
-        UseMockHardware = s.UseMockHardware,
-        EnableTempHumiSensor = s.EnableTempHumiSensor,
+        UseMockHardware = false,
         DefaultTempC = s.DefaultTempC,
         DefaultHumidityRh = s.DefaultHumidityRh,
         DefaultPressureKpa = s.DefaultPressureKpa,
-        EnvironmentProcessingPolicy = s.EnvironmentProcessingPolicy,
+        EnvironmentProcessingPolicy = EnvironmentPolicy.Production,
         LabelPrinterName = s.LabelPrinterName
     };
 
@@ -126,9 +123,7 @@ public sealed class ConfigSettings
         target.ComDwsp = ComDwsp;
         target.ComPowerSupply = ComPowerSupply;
         target.ComAcPowerSource = ComAcPowerSource;
-        target.EnablePowerSupply = EnablePowerSupply;
         target.PowerSupplyProtocol = PowerSupplyProtocol;
-        target.EnableAcPowerSource = EnableAcPowerSource;
         target.EnableStandbyProductDetection = EnableStandbyProductDetection;
         target.EnableRpmSensor = EnableRpmSensor;
         target.ComRpm = ComRpm ?? string.Empty;
@@ -137,12 +132,11 @@ public sealed class ConfigSettings
         target.DcVoltageCompensation = DcVoltageCompensation;
         target.DcVoltageDecimalPlaces = DcVoltageDecimalPlaces;
         target.IoChannelMapJson = IoChannelMapJson;
-        target.UseMockHardware = UseMockHardware;
-        target.EnableTempHumiSensor = EnableTempHumiSensor;
+        target.UseMockHardware = false;
         target.DefaultTempC = DefaultTempC;
         target.DefaultHumidityRh = DefaultHumidityRh;
         target.DefaultPressureKpa = DefaultPressureKpa;
-        target.EnvironmentProcessingPolicy = EnvironmentProcessingPolicy;
+        target.EnvironmentProcessingPolicy = EnvironmentPolicy.Production;
     }
 
     public void ApplyLabelTo(AppRuntimeSettings target)

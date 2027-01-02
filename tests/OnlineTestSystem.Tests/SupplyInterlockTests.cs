@@ -65,7 +65,9 @@ public class SupplyInterlockTests
         {
             QTime = 1, OpenHosize = 50, RotateVol = 220, NgTime = 1,
             PowerSupplyType = PowerSupplyType.Ac,
-            EnableOpenTest = true, EnableVacTest = false, LegacyDivideMaxHBy3 = true
+            EnableOpenTest = true, EnableVacTest = false, LegacyDivideMaxHBy3 = true,
+            // 启用效率2/3 按四孔位布局执行：全开步骤才会把 Y4 效率气缸置 ON（两孔位机型全开步骤 Y4=OFF）。
+            EnableEta2Test = true, EnableEta3Test = true
         };
 
         await hw.ApplySettingsAsync(settings, model.RotateVol);

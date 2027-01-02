@@ -273,8 +273,6 @@ public class StandbyProductDetectionTests
             var settings = new AppRuntimeSettings
             {
                 UseMockHardware = true,
-                EnablePowerSupply = true,
-                EnableAcPowerSource = true,
                 EnableStandbyProductDetection = enableStandby,
                 TestVoltage = 220
             };

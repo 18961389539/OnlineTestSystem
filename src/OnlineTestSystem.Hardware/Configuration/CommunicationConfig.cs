@@ -6,7 +6,7 @@ using OnlineTestSystem.Hardware.Probes;
 namespace OnlineTestSystem.Hardware.Configuration;
 
 /// <summary>
-/// 仓库跟踪的通信参数（communication.json）：端口、波特率、校验位、数据位、停止位、从站地址、协议与启用开关。
+/// 仓库跟踪的通信参数（communication.json）：端口、波特率、校验位、数据位、停止位、从站地址与通讯协议。
 /// 启动时由宿主读取并同步到运行设置，保证换机/重装后串口配置不依赖被忽略的本地数据库。
 /// </summary>
 public sealed class DeviceCommunicationConfig
@@ -66,7 +66,8 @@ public sealed class DeviceSerialConfig
 
     public string? Validate(DeviceKind kind)
     {
-        if (kind is DeviceKind.Io or DeviceKind.Electric or DeviceKind.Pressure && !Enabled)
+        if (!Enabled && kind is (DeviceKind.Io or DeviceKind.Electric or DeviceKind.Pressure
+            or DeviceKind.TempHumi or DeviceKind.PowerSupply or DeviceKind.AcPowerSource))
             return "device is required and cannot be disabled";
 
         if (Enabled && string.IsNullOrWhiteSpace(Port))
@@ -205,7 +206,7 @@ public static class CommunicationConfigLoader
     }
 }
 
-/// <summary>把跟踪的通信参数同步到运行设置（端口、启用开关、电源通讯协议）；不改动其他运行设置。</summary>
+/// <summary>把跟踪的通信参数同步到运行设置（端口、电源通讯协议、转速启用开关）；不改动其他运行设置。</summary>
 public static class CommunicationConfigSynchronizer
 {
     public static bool Apply(
@@ -245,16 +246,11 @@ public static class CommunicationConfigSynchronizer
 
         var tempHumi = Entry(DeviceKind.TempHumi);
         SyncPort(nameof(AppRuntimeSettings.ComDwsp), settings.ComDwsp, v => settings.ComDwsp = v, tempHumi);
-        if (tempHumi != null)
-            SyncEnabled(nameof(AppRuntimeSettings.EnableTempHumiSensor), settings.EnableTempHumiSensor,
-                v => settings.EnableTempHumiSensor = v, tempHumi.Enabled);
 
         var powerSupply = Entry(DeviceKind.PowerSupply);
         SyncPort(nameof(AppRuntimeSettings.ComPowerSupply), settings.ComPowerSupply, v => settings.ComPowerSupply = v, powerSupply);
         if (powerSupply != null)
         {
-            SyncEnabled(nameof(AppRuntimeSettings.EnablePowerSupply), settings.EnablePowerSupply,
-                v => settings.EnablePowerSupply = v, powerSupply.Enabled);
             var protocol = powerSupply.ResolveProtocol();
             if (settings.PowerSupplyProtocol != protocol)
             {
@@ -266,9 +262,6 @@ public static class CommunicationConfigSynchronizer
 
         var acPowerSource = Entry(DeviceKind.AcPowerSource);
         SyncPort(nameof(AppRuntimeSettings.ComAcPowerSource), settings.ComAcPowerSource, v => settings.ComAcPowerSource = v, acPowerSource);
-        if (acPowerSource != null)
-            SyncEnabled(nameof(AppRuntimeSettings.EnableAcPowerSource), settings.EnableAcPowerSource,
-                v => settings.EnableAcPowerSource = v, acPowerSource.Enabled);
 
         // 转速采集（老程序 SDD4040）：可选设备，不在 DeviceKind 枚举内，按旧键名直接查找。
         DeviceSerialConfig? rpm = null;

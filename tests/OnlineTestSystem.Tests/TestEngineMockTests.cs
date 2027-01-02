@@ -114,7 +114,6 @@ public class TestEngineMockTests
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = true,
-            EnableTempHumiSensor = true,
             DefaultPressureKpa = 101.3
         };
         await hw.ApplySettingsAsync(settings, 220);
@@ -125,7 +124,11 @@ public class TestEngineMockTests
             hw.Electric,
             new InvalidPressureEnvironmentSensor());
         engine.UpdateConfiguration(
-            new VacuumModelSetting { RotateVol = 220 },
+            new VacuumModelSetting
+            {
+                RotateVol = 220,
+                EnvironmentRequirementMode = EnvironmentRequirement.RequireMeasured
+            },
             settings,
             new CalibrationProfile(),
             new CalibrationProfile());
@@ -818,14 +821,16 @@ public class TestEngineMockTests
         var realErrors = await hw.ApplySettingsAsync(new AppRuntimeSettings
         {
             UseMockHardware = false,
-            EnablePowerSupply = false,
-            EnableAcPowerSource = false,
             Com4I4D = "COM250",
             Com218A = "COM251",
-            ComZWD415 = "COM252"
+            ComZWD415 = "COM252",
+            ComPowerSupply = "COM253",
+            ComAcPowerSource = "COM254",
+            ComDwsp = "COM255"
         }, 220);
-        Assert.Equal(3, realErrors.Count);
-        Assert.Equal(3, hw.LastConnectionErrors.Count);
+        // 六台常驻设备（IO / 218A / ZWD415 / BDSWL / PSU / HEC-1110）全部离线或探测无应答
+        Assert.Equal(6, realErrors.Count);
+        Assert.Equal(6, hw.LastConnectionErrors.Count);
     }
 
     [Fact]
@@ -1205,7 +1210,7 @@ public class TestEngineMockTests
         Assert.Contains(errors, e => e.Contains("218A") && e.Contains("Duplicate port"));
         Assert.Contains(errors, e => e.Contains("ZWD415") && e.Contains("Port not configured"));
         // 4I4D 独占 COM250，仍会被尝试连接（端口不存在 → 报错）
-        Assert.Contains(errors, e => e.StartsWith("4I4D"));
+        Assert.Contains(errors, e => e.StartsWith("IO板卡"));
         Assert.Equal(errors.Count, hw.LastConnectionErrors.Count);
     }
 

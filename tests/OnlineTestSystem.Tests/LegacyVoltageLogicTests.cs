@@ -41,7 +41,6 @@ public class LegacyVoltageLogicTests
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = true,
-            EnablePowerSupply = true,
             TestVoltage = 24,
             DcVoltageCompensation = 0.55,
             DcVoltageDecimalPlaces = 1
@@ -72,7 +71,7 @@ public class LegacyVoltageLogicTests
     public async Task Engine_PowerOnBelowOneVolt_RetryOnce_ContinuesWhenConfirmed()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true, TestVoltage = 220 };
+        var settings = new AppRuntimeSettings { UseMockHardware = true, TestVoltage = 220 };
         var model = BuildModel(PowerSupplyType.Ac);
         await hw.ApplySettingsAsync(settings, 220);
 
@@ -102,7 +101,7 @@ public class LegacyVoltageLogicTests
     public async Task Engine_PowerOnBelowOneVolt_RetryDeclined_AbortsTest()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true, TestVoltage = 220 };
+        var settings = new AppRuntimeSettings { UseMockHardware = true, TestVoltage = 220 };
         var model = BuildModel(PowerSupplyType.Ac);
         await hw.ApplySettingsAsync(settings, 220);
 
@@ -125,7 +124,7 @@ public class LegacyVoltageLogicTests
     public async Task Engine_UsesGlobalTestVoltage_NotModelVoltage()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnablePowerSupply = true, TestVoltage = 230 };
+        var settings = new AppRuntimeSettings { UseMockHardware = true, TestVoltage = 230 };
         // 配方里的旧电压字段故意写不同值：旧版口径下应被忽略。
         var model = BuildModel(PowerSupplyType.Dc);
         model.RotateVol = 120;

@@ -1,4 +1,4 @@
-namespace OnlineTestSystem.Core.Models;
+﻿namespace OnlineTestSystem.Core.Models;
 
 public readonly record struct ElectricReading(double Voltage, double Current, double Power, double Frequency);
 
@@ -103,19 +103,14 @@ public enum EnvironmentDataQuality
 }
 
 /// <summary>
-/// 环境数据处理策略。严格/生产/工程由系统设置选择；模拟模式在 Mock 硬件下自动生效，
-/// 避免「仿真数据被当成正式质量数据」。
+/// 环境数据处理策略。现仅保留生产模式（按配方环境要求决定是否允许测试）；
+/// 历史持久化值 Strict=0 / Engineering=2 / Simulation=3 均已废弃，读取时统一按生产模式归一化。
+/// 保留枚举而不是裸字符串，只为让旧库与旧配置包中的字段可以照常反序列化。
 /// </summary>
 public enum EnvironmentPolicy
 {
-    /// <summary>严格：环境数据无效或不满足配方要求时禁止正式测试。</summary>
-    Strict = 0,
-    /// <summary>生产：按配方环境要求决定是否允许继续。</summary>
-    Production = 1,
-    /// <summary>工程：允许使用默认值继续，但记录与报告必须明确标记。</summary>
-    Engineering = 2,
-    /// <summary>模拟：Mock 硬件自动进入，记录不进入正式质量统计。</summary>
-    Simulation = 3
+    /// <summary>生产：按配方环境要求决定是否允许继续（唯一有效策略）。</summary>
+    Production = 1
 }
 
 /// <summary>生产模式下配方对环境数据的要求。</summary>
@@ -136,7 +131,7 @@ public enum EnvironmentRequirement
 public static class EnvironmentReasonCodes
 {
     public const string None = "";
-    /// <summary>现场没有配置环境传感器（EnableTempHumiSensor = false）。</summary>
+    /// <summary>配方未启用环境仪表（EnvironmentRequirementMode = AllowFallback），或现场没有配置传感器。</summary>
     public const string SensorNotConfigured = "SensorNotConfigured";
     /// <summary>已启用传感器但未连接（掉线/未上电）。</summary>
     public const string SensorDisconnected = "SensorDisconnected";

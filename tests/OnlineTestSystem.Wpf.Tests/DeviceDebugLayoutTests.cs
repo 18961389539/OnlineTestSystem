@@ -45,14 +45,11 @@ public class DeviceDebugLayoutTests : IDisposable
         try { Directory.Delete(_tempDir, recursive: true); } catch { }
     }
 
-    private async Task<(HardwareManager Hw, DeviceDebugViewModel Vm)> CreateReadyAsync(bool enableTempHumi = false)
+    private async Task<(HardwareManager Hw, DeviceDebugViewModel Vm)> CreateReadyAsync()
     {
         var repo = new OnlineTestRepository(_factory);
         var settings = await repo.GetRuntimeSettingsAsync();
         settings.UseMockHardware = true;
-        settings.EnablePowerSupply = true;
-        settings.EnableAcPowerSource = true;
-        settings.EnableTempHumiSensor = enableTempHumi;
         await repo.SaveRuntimeSettingsAsync(settings);
 
         var hw = new HardwareManager();
@@ -123,17 +120,16 @@ public class DeviceDebugLayoutTests : IDisposable
     public Task DeviceStatusStrip_ListsSixDevices_AndPageOrderPutsSafetyAndSupplyFirst()
         => _ui.RunAsync(async () =>
         {
-            var (hw, vm) = await CreateReadyAsync(enableTempHumi: false);
+            var (hw, vm) = await CreateReadyAsync();
             await using var _ = hw;
 
             Assert.Equal(6, vm.DeviceStatusItems.Count);
-            Assert.Equal(new[] { "4I4D IO", "218A", "BDSWL", "ZWD415", "PSU", "HEC-1110" },
+            Assert.Equal(new[] { "IO板卡", "218A", "BDSWL", "ZWD415", "PSU", "HEC-1110" },
                 vm.DeviceStatusItems.Select(item => item.Name).ToArray());
-            Assert.All(vm.DeviceStatusItems.Where(item => item.Name != "BDSWL"), item => Assert.True(item.IsOk));
+            Assert.All(vm.DeviceStatusItems, item => Assert.True(item.IsOk));
             var bdswl = Assert.Single(vm.DeviceStatusItems, item => item.Name == "BDSWL");
-            Assert.True(bdswl.IsDisabled);
-            Assert.False(bdswl.IsOk);
-            Assert.Equal(Loc.T("LblDeviceDisabled", "Disabled"), bdswl.StatusText);
+            Assert.False(bdswl.IsDisabled);
+            Assert.True(bdswl.IsOk);
 
             var page = CreateLaidOutPage(vm);
             var strip = Assert.IsType<Border>(page.FindName("DeviceStatusStrip"));

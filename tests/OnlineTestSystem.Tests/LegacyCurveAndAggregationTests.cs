@@ -77,7 +77,6 @@ public class LegacyCurveAndAggregationTests
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = true,
-            EnableAcPowerSource = true,
             TestVoltage = 220
         };
         var model = BuildModel("CURVE-ENGINE");
@@ -119,7 +118,6 @@ public class LegacyCurveAndAggregationTests
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = true,
-            EnableAcPowerSource = true,
             TestVoltage = 220
         };
         var model = BuildModel("ELEC-AGG");

@@ -8,7 +8,8 @@ using OnlineTestSystem.Wpf.ViewModels;
 namespace OnlineTestSystem.Wpf.Tests;
 
 /// <summary>
-/// 设备调试页温湿度状态：未启用时不显示已连接；启用后状态跟随真实连接/探测结果。
+/// 设备调试页温湿度状态：BDSWL 为常驻设备，始终参与连接；状态跟随真实连接/探测结果，
+/// 手动读取不依赖配方是否启用环境仪表。
 /// </summary>
 [Collection(WpfCollection.Name)]
 public class DeviceDebugEnvironmentStatusTests : IDisposable
@@ -38,41 +39,45 @@ public class DeviceDebugEnvironmentStatusTests : IDisposable
     }
 
     [Fact]
-    public Task DisabledTempHumi_IsNotConnected_AndReadIsRejected()
+    public Task ResidentTempHumi_ConnectedEvenWhenRecipeDisablesEnvironmentSensor()
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
             var settings = await repo.GetRuntimeSettingsAsync();
             settings.UseMockHardware = true;
-            settings.EnableTempHumiSensor = false;
             await repo.SaveRuntimeSettingsAsync(settings);
 
             await using var hw = new HardwareManager();
             var vm = new DeviceDebugViewModel(hw, repo);
             await vm.InitializeAsync();
 
-            Assert.False(hw.TempHumi.IsConnected);
-            Assert.False(vm.IsEnvironmentConnected);
+            Assert.True(hw.TempHumi.IsConnected);
+            Assert.True(vm.IsEnvironmentConnected);
+            var bdswl = Assert.Single(vm.DeviceStatusItems, item => item.Name == "BDSWL");
+            Assert.True(bdswl.IsOk);
+            Assert.False(bdswl.IsDisabled);
             string neverRead = vm.EnvironmentLastReadText;
 
             await vm.ReadTempHumiCommand.ExecuteAsync(null);
 
-            Assert.False(vm.IsEnvironmentConnected);
-            Assert.False(hw.TempHumi.IsConnected);
-            Assert.NotEmpty(vm.DebugNotice);
-            Assert.Equal(neverRead, vm.EnvironmentLastReadText);
+            Assert.NotEqual(neverRead, vm.EnvironmentLastReadText);
+            Assert.False(string.IsNullOrWhiteSpace(vm.Temperature));
+            Assert.False(string.IsNullOrWhiteSpace(vm.Humidity));
+            Assert.False(string.IsNullOrWhiteSpace(vm.AtmosphericPressure));
             await vm.CleanupAsync();
         });
 
     [Fact]
-    public Task EnabledTempHumi_Connected_AndReadReturnsValues()
+    public Task TempHumiRead_ReturnsValuesWithRecipeRequiringEnvironment()
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
             var settings = await repo.GetRuntimeSettingsAsync();
             settings.UseMockHardware = true;
-            settings.EnableTempHumiSensor = true;
             await repo.SaveRuntimeSettingsAsync(settings);
+            var model = await repo.GetActiveModelAsync();
+            model.EnvironmentRequirementMode = OnlineTestSystem.Core.Models.EnvironmentRequirement.RequireMeasured;
+            await repo.SaveOrUpdateModelAsync(model);
 
             await using var hw = new HardwareManager();
             var vm = new DeviceDebugViewModel(hw, repo);

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
 using System.Windows;
@@ -34,8 +34,7 @@ public enum ResultSaveState
     None,
     Pending,
     Saved,
-    Failed,
-    Mock
+    Failed
 }
 
 public partial class MainViewModel : ObservableObject
@@ -407,8 +406,6 @@ public partial class MainViewModel : ObservableObject
                     return Loc.F("ActionDetailWaitingPowerOff",
                         "Live current {0} A detected — power off the unit before starting the next test.",
                         RtCurrent);
-                if (ResultPersistenceStatus == ResultSaveState.Mock)
-                    return Loc.T("ActionDetailMockResult", "This is a mock result and was not written to production records.");
                 if (ResultPersistenceStatus == ResultSaveState.Pending)
                     return Loc.T("ActionDetailSaving", "The measurement is complete. Saving the result...");
                 if (OverallStatus == JudgementStatus.Ok && !IsProductReleased
@@ -491,7 +488,6 @@ public partial class MainViewModel : ObservableObject
         ResultSaveState.Pending => Loc.T("ResultSavePending", "Saving result"),
         ResultSaveState.Saved => Loc.T("ResultSaveSaved", "Result saved"),
         ResultSaveState.Failed => Loc.T("ResultSaveFailed", "Result not saved"),
-        ResultSaveState.Mock => Loc.T("ResultSaveMock", "Mock result not saved"),
         _ => string.Empty
     };
 
@@ -524,8 +520,6 @@ public partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowIdleLastTestSummary))]
     [NotifyPropertyChangedFor(nameof(CanPrintLastLabel))]
     [NotifyPropertyChangedFor(nameof(CanViewLastDetail))]
-    [NotifyPropertyChangedFor(nameof(CanStartTraining))]
-    [NotifyPropertyChangedFor(nameof(CanExitTraining))]
     private bool _isTesting;
     public bool CanSwitchPage => !IsTesting;
     public bool CanResetStats => !IsTesting;
@@ -561,8 +555,6 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<WaveformSample> WaveformSamples { get; } = new();
     private const int MaxWaveformPoints = 50;
 
-    [ObservableProperty] private bool _isMockMode = true;
-    [ObservableProperty] private bool _isMockPoweredOn;
     /// <summary>
     /// 旧版手动测试模式：开测时人工输入一次电参数，整轮沿用；不读取电参数仪、不自动上电。
     /// 与旧版主界面 AutoTest / ManualTest 一样，属于本次运行的操作模式（默认自动）。
@@ -666,8 +658,6 @@ public partial class MainViewModel : ObservableObject
         _engine.TestCompletedAsync += OnTestCompletedAsync;
         _engine.TestRunCompletedAsync += OnTestRunCompletedAsync;
         _engine.RawDataPersistenceFailed += OnRawDataPersistenceFailed;
-        // 统一放行所需的宿主事实：模拟模式、条码确认、真实落库结果。引擎在收尾后据此调用 IProductReleasePolicy。
-        _engine.IsSimulationMode = () => IsMockMode || Training.IsActive || RuntimeSettings.UseMockHardware;
         _engine.IsBarcodeConfirmed = () => IsBarcodeConfirmed;
         _engine.GetRecordSaveStatus = record => GetRecordSaveStatus(record.RecId);
 
@@ -785,13 +775,6 @@ public partial class MainViewModel : ObservableObject
         var configuration = await _runtime.LoadConfigurationAsync();
         RuntimeSettings = configuration.Settings;
 
-        // 演练期间在内存里强制 Mock：不写库，退出演练时重新读库就恢复真实设置。
-        // 只改界面标志是不够的——硬件是否真的走 Mock 由 HardwareManager 按这份设置决定。
-        if (Training.IsActive && !RuntimeSettings.UseMockHardware)
-        {
-            RuntimeSettings.UseMockHardware = true;
-            Log.Warning("Training session: UseMockHardware forced on for this process only");
-        }
         ActiveModel = configuration.Model;
         _calibration = configuration.Calibration;
 
@@ -897,8 +880,6 @@ public partial class MainViewModel : ObservableObject
     /// <summary>把当前配方映射到测量区展示字段（纯赋值，不碰引擎、不查库）。</summary>
     private void ApplyModelToUi()
     {
-        IsMockMode = RuntimeSettings.UseMockHardware;
-        IsMockPoweredOn = _hw.MockState.CleanerPoweredOn;
         ModelNameText = ActiveModel.ModelName;
         FlowUnitText = FlowUnitConverter.Label(ActiveModel.FlowUnit);
         VacuumUnitText = ActiveModel.VacuumUnitLabel;
@@ -940,8 +921,7 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     private void RefreshSupplyPlan()
     {
-        var availability = HardwareAvailability.FromSettings(
-            RuntimeSettings,
+        var availability = new HardwareAvailability(
             _hw.AcPowerSource.IsConnected,
             _hw.PowerSupply.IsConnected);
 
@@ -952,17 +932,15 @@ public partial class MainViewModel : ObservableObject
         {
             SupplyDeviceKind.AcPowerSource => Loc.T("SupplyPlanDeviceAc", "HEC-1110 (AC)"),
             SupplyDeviceKind.DcPowerSupply => Loc.T("SupplyPlanDeviceDc", "PSU (DC)"),
-            _ => Loc.T("SupplyPlanRelay", "Relay direct supply")
+            _ => string.Empty
         };
 
         string frequency = plan.SupplyType == PowerSupplyType.Dc
             ? string.Empty
             : $" / {plan.RatedFrequencyHz:0.##} Hz";
 
-        // 试验电压取全局 RATEVOLTAGE；程控供电显示电压/频率，继电器直供另标注 relay。
-        string setpoints = plan.RequiresProgrammableDevice
-            ? $"{plan.TestVoltage:0.##} V{frequency}"
-            : $"{plan.TestVoltage:0.##} V{frequency} ({Loc.T("SupplyPlanRelayShort", "relay")})";
+        // 试验电压取全局 RATEVOLTAGE；供电显示电压/频率。
+        string setpoints = $"{plan.TestVoltage:0.##} V{frequency}";
 
         string status = plan.IsAvailable
             ? Loc.T("SupplyPlanReady", "ready")
@@ -977,7 +955,7 @@ public partial class MainViewModel : ObservableObject
                 "SupplyPlanConflictDetail",
                 "The recipe supply type ({0}) conflicts with the battery-product flag; testing runs on the DC supply.",
                 plan.ConfiguredSupplyType == PowerSupplyType.Ac ? "AC" : "DC")
-            : plan.ReasonCode is SupplyPlanReasonCodes.None or SupplyPlanReasonCodes.RelayDirectSupply
+            : plan.ReasonCode == SupplyPlanReasonCodes.None
                 ? string.Empty
                 : Loc.F("SupplyPlanReasonDetail", "Supply unavailable: {0}", DescribeSupplyReason(plan.ReasonCode));
     }
@@ -985,12 +963,9 @@ public partial class MainViewModel : ObservableObject
     /// <summary>供电方案原因码 → 可读文案。</summary>
     private string DescribeSupplyReason(string reasonCode) => reasonCode switch
     {
-        SupplyPlanReasonCodes.AcSourceDisabled => Loc.T("ErrSupplyAcSourceDisabled", "AC power source is disabled"),
         SupplyPlanReasonCodes.AcSourceOffline => Loc.T("ErrSupplyAcSourceOffline", "AC power source is not connected"),
-        SupplyPlanReasonCodes.DcSupplyDisabled => Loc.T("ErrSupplyDcSupplyDisabled", "DC power supply is disabled"),
         SupplyPlanReasonCodes.DcSupplyOffline => Loc.T("ErrSupplyDcSupplyOffline", "DC power supply is not connected"),
         SupplyPlanReasonCodes.InvalidConfiguration => Loc.T("ErrSupplyInvalidConfiguration", "Supply settings are invalid"),
-        SupplyPlanReasonCodes.RelayDirectSupply => Loc.T("ErrSupplyRelayMode", "Relay direct supply is not wired to the test engine"),
         _ => reasonCode
     };
 
@@ -1032,7 +1007,6 @@ public partial class MainViewModel : ObservableObject
 
     private async Task OnTestRunCompletedAsync(TestRunData data)
     {
-        if (IsMockMode) return;
         try
         {
             await _repo.SaveTestRunAsync(data);
@@ -1074,12 +1048,18 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        // 手动测试模式不读取电参数仪：ZWD415 离线/打开失败不再阻断开测（旧版手动模式允许无电表）。
-        var activeErrors = IsManualTestMode
-            ? errors.Where(e => !IsIgnoredHardwareErrorInManualMode(e)).ToArray()
-            : errors;
+        // 配方未启用环境仪表（AllowFallback）时，BDSWL 离线只是该常驻设备未接，不阻断开测；
+        // 配方要求环境实测（RequireMeasured/RequireInRange）时，BDSWL 离线必须如实告警。
+        bool envUsed = EnvironmentPolicyEvaluator.UsesEnvironmentSensor(ActiveModel);
+        var activeErrors = errors
+            .Where(e => envUsed || !e.TrimStart().StartsWith("BDSWL", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
 
-        if (activeErrors.Count == 0)
+        // 手动测试模式不读取电参数仪：ZWD415 离线/打开失败不再阻断开测（旧版手动模式允许无电表）。
+        if (IsManualTestMode)
+            activeErrors = activeErrors.Where(e => !IsIgnoredHardwareErrorInManualMode(e)).ToArray();
+
+        if (activeErrors.Length == 0)
         {
             HasHardwareWarning = false;
             HardwareWarning = string.Empty;
@@ -1122,7 +1102,6 @@ public partial class MainViewModel : ObservableObject
     }
 
     private readonly record struct ConnectionFingerprint(
-        bool UseMock,
         bool Io,
         bool Pressure,
         bool Electric,
@@ -1130,8 +1109,6 @@ public partial class MainViewModel : ObservableObject
         bool PowerSupply,
         bool AcSource,
         bool TempHumiEnabled,
-        bool PowerSupplyEnabled,
-        bool AcSourceEnabled,
         bool? LiveAvailable,
         string Language);
     private ConnectionFingerprint? _lastConnectionFingerprint;
@@ -1140,38 +1117,27 @@ public partial class MainViewModel : ObservableObject
     {
         // 串口状态/实时可用性/语言都没变时直接返回，避免每帧重建文案与供电方案。
         var fingerprint = new ConnectionFingerprint(
-            _hw.UseMock,
             _hw.IO.IsConnected,
             _hw.Pressure.IsConnected,
             _hw.Electric.IsConnected,
             _hw.TempHumi.IsConnected,
             _hw.PowerSupply.IsConnected,
             _hw.AcPowerSource.IsConnected,
-            RuntimeSettings.EnableTempHumiSensor,
-            RuntimeSettings.EnablePowerSupply,
-            RuntimeSettings.EnableAcPowerSource,
+            EnvironmentPolicyEvaluator.UsesEnvironmentSensor(ActiveModel),
             IsLiveElectricAvailable,
             RuntimeSettings.Language ?? string.Empty);
         if (_lastConnectionFingerprint == fingerprint) return;
         _lastConnectionFingerprint = fingerprint;
 
-        if (_hw.UseMock)
-        {
-            AreHardwarePortsConnected = false;
-            HardwareStatusHealthy = false;
-            HardwareConnectionStatus = string.Empty;
-            HardwareConnectionDetails = string.Empty;
-            return;
-        }
-
+        bool envUsed = EnvironmentPolicyEvaluator.UsesEnvironmentSensor(ActiveModel);
         var ports = new (string Name, bool Connected, bool Enabled)[]
         {
-            (Loc.T("DevIo", "IO board (4I4D)"), _hw.IO.IsConnected, true),
+            (Loc.T("DevIo", "IO board"), _hw.IO.IsConnected, true),
             (Loc.T("DevPressure", "Vacuum gauge (218A)"), _hw.Pressure.IsConnected, true),
             (Loc.T("DevElectric", "Power meter (ZWD415)"), _hw.Electric.IsConnected, true),
-            (Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"), _hw.TempHumi.IsConnected, RuntimeSettings.EnableTempHumiSensor),
-            (Loc.T("DevPowerSupply", "DC power supply (PSU)"), _hw.PowerSupply.IsConnected, RuntimeSettings.EnablePowerSupply),
-            (Loc.T("DevAcPowerSource", "AC power source (HEC-1110)"), _hw.AcPowerSource.IsConnected, RuntimeSettings.EnableAcPowerSource)
+            (Loc.T("DevTempHumi", "Temp/Humidity (BDSWL)"), _hw.TempHumi.IsConnected, envUsed),
+            (Loc.T("DevPowerSupply", "DC power supply (PSU)"), _hw.PowerSupply.IsConnected, true),
+            (Loc.T("DevAcPowerSource", "AC power source (HEC-1110)"), _hw.AcPowerSource.IsConnected, true)
         };
 
         AreHardwarePortsConnected = ports

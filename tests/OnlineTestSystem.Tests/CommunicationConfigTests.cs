@@ -10,7 +10,7 @@ namespace OnlineTestSystem.Tests;
 public class CommunicationConfigTests
 {
     [Fact]
-    public void RepositoryConfig_MatchesBenchMapping_AndDisablesTempHumi()
+    public void RepositoryConfig_MatchesBenchMapping_AndRequiresAllDevices()
     {
         var config = CommunicationConfigLoader.Load(FindRepositoryConfigPath());
 
@@ -30,7 +30,7 @@ public class CommunicationConfigTests
         Assert.Equal(System.IO.Ports.StopBits.Two, pressure.ToParams(DeviceKind.Pressure).StopBits);
 
         Assert.True(config.TryGet(DeviceKind.TempHumi, out var tempHumi));
-        Assert.False(tempHumi.Enabled);
+        Assert.True(tempHumi.Enabled);
         Assert.Equal("COM4", tempHumi.Port);
 
         Assert.True(config.TryGet(DeviceKind.PowerSupply, out var powerSupply));
@@ -56,9 +56,6 @@ public class CommunicationConfigTests
             ComDwsp = "COM4",
             ComPowerSupply = "COM5",
             ComAcPowerSource = "COM6",
-            EnableTempHumiSensor = true,
-            EnablePowerSupply = false,
-            EnableAcPowerSource = false,
             PowerSupplyProtocol = PowerSupplyProtocol.Scpi,
             LabelPrinterName = "Zebra",
             Language = "en-US",
@@ -71,9 +68,7 @@ public class CommunicationConfigTests
         Assert.Equal("COM2", settings.ComZWD415);
         Assert.Equal("COM6", settings.Com218A);
         Assert.Equal("COM3", settings.ComAcPowerSource);
-        Assert.False(settings.EnableTempHumiSensor);
-        Assert.True(settings.EnablePowerSupply);
-        Assert.True(settings.EnableAcPowerSource);
+        Assert.Equal("COM4", settings.ComDwsp);
         Assert.Equal(PowerSupplyProtocol.ModbusRtu, settings.PowerSupplyProtocol);
 
         // 仅同步通信参数，不碰标签、语言、Mock 等其它运行设置
@@ -100,6 +95,14 @@ public class CommunicationConfigTests
             """{"devices":{"PSU":{"enabled":true,"port":""}}}"""));
         Assert.Throws<InvalidDataException>(() => CommunicationConfigLoader.Parse(
             """{"devices":{"4I4D":{"enabled":false,"port":"COM2"}}}"""));
+        // 两路电源为常驻必选设备，禁止在配置中停用
+        Assert.Throws<InvalidDataException>(() => CommunicationConfigLoader.Parse(
+            """{"devices":{"PSU":{"enabled":false,"port":"COM5"}}}"""));
+        Assert.Throws<InvalidDataException>(() => CommunicationConfigLoader.Parse(
+            """{"devices":{"HEC-1110":{"enabled":false,"port":"COM3"}}}"""));
+        // 温湿度/气压传感器同为常驻设备，不允许通过配置停用
+        Assert.Throws<InvalidDataException>(() => CommunicationConfigLoader.Parse(
+            """{"devices":{"BDSWL":{"enabled":false,"port":"COM4"}}}"""));
     }
 
     [Fact]
@@ -155,15 +158,12 @@ public class CommunicationConfigTests
             ComZWD415 = "COM250",
             Com218A = "COM251",
             ComPowerSupply = "COM252",
-            ComAcPowerSource = "COM253",
-            EnablePowerSupply = true,
-            EnableAcPowerSource = true,
-            EnableTempHumiSensor = false
+            ComAcPowerSource = "COM253"
         };
         var errors = await hw.ApplySettingsAsync(settings, 220);
 
         Assert.DoesNotContain(errors, e => e.Contains("Duplicate port", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(errors, e => e.StartsWith("4I4D(COM250)"));
+        Assert.Contains(errors, e => e.StartsWith("IO板卡(COM250)"));
         Assert.Contains(errors, e => e.StartsWith("ZWD415(COM250)"));
 
         // 218A 与 4I4D 不兼容共口：必须报端口重复，且不进入连接队列

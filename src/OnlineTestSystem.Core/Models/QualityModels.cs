@@ -1,4 +1,4 @@
-namespace OnlineTestSystem.Core.Models;
+﻿namespace OnlineTestSystem.Core.Models;
 
 /// <summary>质量统计的分组维度。</summary>
 public enum QualityGroupBy
@@ -129,7 +129,7 @@ public static class QualityRecordData
 
         if (snapshot != null)
         {
-            if (string.Equals(snapshot.EnvironmentPolicy, nameof(EnvironmentPolicy.Simulation), StringComparison.OrdinalIgnoreCase)
+            if (string.Equals(snapshot.EnvironmentPolicy, "Simulation", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(snapshot.EnvironmentQuality, nameof(EnvironmentDataQuality.Mock), StringComparison.OrdinalIgnoreCase)
                 || string.Equals(snapshot.EnvironmentSource, "Mock", StringComparison.OrdinalIgnoreCase))
                 return QualityFormalExclusion.Simulation;

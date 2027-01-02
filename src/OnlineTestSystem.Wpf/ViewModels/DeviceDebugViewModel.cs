@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OnlineTestSystem.Core.Models;
@@ -374,7 +374,7 @@ public partial class DeviceDebugViewModel : ObservableObject
         if (errors.Count == 0)
         {
             SetNotice(
-                Loc.T(_hw.UseMock ? "MsgDebugMockReady" : "MsgDebugAllReady", _hw.UseMock ? "Mock debug devices connected." : "All debug serial devices connected."),
+                Loc.T("MsgDebugAllReady", "All debug serial devices connected."),
                 DebugNoticeSeverity.Success);
         }
         else
@@ -546,7 +546,7 @@ public partial class DeviceDebugViewModel : ObservableObject
     public void RefreshStatus()
     {
         IsIoConnected = _hw.IO.IsConnected;
-        IoStatus = Loc.T(_hw.IO.IsConnected ? (_hw.UseMock ? "IoMockConnected" : "IoConnected") : "IoDisconnected", _hw.IO.IsConnected ? (_hw.UseMock ? "Mock Connected" : "Connected") : "Disconnected");
+        IoStatus = Loc.T(_hw.IO.IsConnected ? "IoConnected" : "IoDisconnected", _hw.IO.IsConnected ? "Connected" : "Disconnected");
         RefreshDeviceConnectionStatuses();
         RefreshSupplyPlan();
     }
@@ -557,8 +557,7 @@ public partial class DeviceDebugViewModel : ObservableObject
     /// </summary>
     private void RefreshSupplyPlan()
     {
-        var availability = HardwareAvailability.FromSettings(
-            _settings,
+        var availability = new HardwareAvailability(
             _hw.AcPowerSource.IsConnected,
             _hw.PowerSupply.IsConnected);
 
@@ -568,9 +567,7 @@ public partial class DeviceDebugViewModel : ObservableObject
         {
             SupplyDeviceKind.AcPowerSource => Loc.T("SupplyPlanDeviceAc", "HEC-1110 (AC)"),
             SupplyDeviceKind.DcPowerSupply => Loc.T("SupplyPlanDeviceDc", "PSU (DC)"),
-            // 继电器直供时本工位不用程控电源，但面板仍要写明真实供电方式，
-            // 否则这里留空会让人以为「还没解析出来」。
-            _ => Loc.T("SupplyPlanRelay", "Relay direct supply")
+            _ => string.Empty
         };
 
         string status = plan.IsAvailable
@@ -595,10 +592,8 @@ public partial class DeviceDebugViewModel : ObservableObject
         IsPressureConnected = _hw.Pressure.IsConnected;
         PressureConnectionText = Loc.T(IsPressureConnected ? "LblDeviceConnected" : "LblDeviceDisconnected", IsPressureConnected ? "Connected" : "Disconnected");
 
-        IsEnvironmentConnected = _settings.EnableTempHumiSensor && _hw.TempHumi.IsConnected;
-        EnvironmentConnectionText = !_settings.EnableTempHumiSensor
-            ? Loc.T("LblDeviceDisabled", "Disabled")
-            : Loc.T(IsEnvironmentConnected ? "LblDeviceConnected" : "LblDeviceDisconnected", IsEnvironmentConnected ? "Connected" : "Disconnected");
+        IsEnvironmentConnected = _hw.TempHumi.IsConnected;
+        EnvironmentConnectionText = Loc.T(IsEnvironmentConnected ? "LblDeviceConnected" : "LblDeviceDisconnected", IsEnvironmentConnected ? "Connected" : "Disconnected");
 
         IsElectricConnected = _hw.Electric.IsConnected;
         ElectricConnectionText = Loc.T(IsElectricConnected ? "LblDeviceConnected" : "LblDeviceDisconnected", IsElectricConnected ? "Connected" : "Disconnected");
@@ -614,15 +609,11 @@ public partial class DeviceDebugViewModel : ObservableObject
         // 顶部设备状态总览：六台设备（IO / 负压 / 温湿度 / 电参 / PSU / 变频电源）一眼确认。
         string connected = Loc.T("LblDeviceConnected", "Connected");
         string disconnected = Loc.T("LblDeviceDisconnected", "Disconnected");
-        string disabled = Loc.T("LblDeviceDisabled", "Disabled");
-        bool envEnabled = _settings.EnableTempHumiSensor;
         DeviceStatusItems = new[]
         {
-            new DebugDeviceStatusItem("4I4D IO", IsIoConnected ? connected : disconnected, IsIoConnected, false),
+            new DebugDeviceStatusItem("IO板卡", IsIoConnected ? connected : disconnected, IsIoConnected, false),
             new DebugDeviceStatusItem("218A", IsPressureConnected ? connected : disconnected, IsPressureConnected, false),
-            new DebugDeviceStatusItem("BDSWL",
-                !envEnabled ? disabled : IsEnvironmentConnected ? connected : disconnected,
-                envEnabled && IsEnvironmentConnected, !envEnabled),
+            new DebugDeviceStatusItem("BDSWL", IsEnvironmentConnected ? connected : disconnected, IsEnvironmentConnected, false),
             new DebugDeviceStatusItem("ZWD415", IsElectricConnected ? connected : disconnected, IsElectricConnected, false),
             new DebugDeviceStatusItem("PSU", IsPowerSupplyConnected ? connected : disconnected, IsPowerSupplyConnected, false),
             new DebugDeviceStatusItem("HEC-1110", IsAcPowerSourceConnected ? connected : disconnected, IsAcPowerSourceConnected, false)
@@ -653,15 +644,12 @@ public partial class DeviceDebugViewModel : ObservableObject
             if (!isConnected()) failed.Add(displayName);
         }
 
-        await TryConnectAsync("4I4D IO", () => _hw.IO.IsConnected, () => _hw.IO.ConnectAsync(settings.Com4I4D));
+        await TryConnectAsync("IO板卡", () => _hw.IO.IsConnected, () => _hw.IO.ConnectAsync(settings.Com4I4D));
         await TryConnectAsync("218A", () => _hw.Pressure.IsConnected, () => _hw.Pressure.ConnectAsync(settings.Com218A));
         await TryConnectAsync("ZWD415", () => _hw.Electric.IsConnected, () => _hw.Electric.ConnectAsync(settings.ComZWD415));
-        if (settings.EnableTempHumiSensor)
-            await TryConnectAsync("BDSWL", () => _hw.TempHumi.IsConnected, () => _hw.TempHumi.ConnectAsync(settings.ComDwsp));
-        if (settings.EnablePowerSupply)
-            await TryConnectAsync("PSU", () => _hw.PowerSupply.IsConnected, () => _hw.PowerSupply.ConnectAsync(settings.ComPowerSupply));
-        if (settings.EnableAcPowerSource)
-            await TryConnectAsync("HEC-1110", () => _hw.AcPowerSource.IsConnected, () => _hw.AcPowerSource.ConnectAsync(settings.ComAcPowerSource));
+        await TryConnectAsync("BDSWL", () => _hw.TempHumi.IsConnected, () => _hw.TempHumi.ConnectAsync(settings.ComDwsp));
+        await TryConnectAsync("PSU", () => _hw.PowerSupply.IsConnected, () => _hw.PowerSupply.ConnectAsync(settings.ComPowerSupply));
+        await TryConnectAsync("HEC-1110", () => _hw.AcPowerSource.IsConnected, () => _hw.AcPowerSource.ConnectAsync(settings.ComAcPowerSource));
 
         // 新接上的 IO 板卡输出状态未知：清空本地镜像并回读一次实际状态，避免把过期状态当现状。
         bool ioJustConnected = !ioWasConnected && _hw.IO.IsConnected;
@@ -941,7 +929,7 @@ public partial class DeviceDebugViewModel : ObservableObject
                      && await _hw.AcPowerSource.SetMaxCurrentAsync(current)
                      && await _hw.AcPowerSource.SetOutputAsync(true);
                 // 变频电源开输出后有软启动/建立时间，立即读会读到 2.5V 左右的起始值；真机等一下再刷新读数。
-                if (ok && !_hw.UseMock)
+                if (ok)
                     await Task.Delay(2000);
             }
 
@@ -1012,7 +1000,7 @@ public partial class DeviceDebugViewModel : ObservableObject
             }
             if (!_hw.IO.IsConnected)
             {
-                SetNotice(Loc.T("MsgLinkCardFirst", "Please link 4I4D card first."), DebugNoticeSeverity.Warning);
+                SetNotice(Loc.T("MsgLinkCardFirst", "Please link the IO board first."), DebugNoticeSeverity.Warning);
                 return;
             }
 
@@ -1257,19 +1245,19 @@ public partial class DeviceDebugViewModel : ObservableObject
                 await _hw.IO.ConnectAsync(settings.Com4I4D);
             }
             IsIoConnected = _hw.IO.IsConnected;
-            IoStatus = Loc.T(_hw.IO.IsConnected ? (_hw.UseMock ? "IoMockLinkOk" : "IoLinkOk") : "IoConnectFailed", _hw.IO.IsConnected ? (_hw.UseMock ? "Mock Link OK" : "Link OK") : "Connect Failed");
+            IoStatus = Loc.T(_hw.IO.IsConnected ? "IoLinkOk" : "IoConnectFailed", _hw.IO.IsConnected ? "Link OK" : "Connect Failed");
             // 重新链接后硬件实际输出未知，清除本地镜像，避免显示过期状态误导操作。
             if (_hw.IO.IsConnected) ResetChannelStates();
             if (_hw.IO.IsConnected)
-                SetNotice(Loc.T("MsgCardReady", "4I4D card ready."), DebugNoticeSeverity.Success);
+                SetNotice(Loc.T("MsgCardReady", "IO board ready."), DebugNoticeSeverity.Success);
             else
-                SetNotice(Loc.T("MsgCardFailed", "4I4D connection failed."), DebugNoticeSeverity.Error);
+                SetNotice(Loc.T("MsgCardFailed", "IO board connection failed."), DebugNoticeSeverity.Error);
         }
         catch (Exception ex)
         {
             IoStatus = Loc.T("IoConnectFailed", "Connect Failed");
             IsIoConnected = false;
-            SetNotice(Loc.F("MsgCardError", "4I4D connect error: {0}", ex.Message), DebugNoticeSeverity.Error);
+            SetNotice(Loc.F("MsgCardError", "IO board connect error: {0}", ex.Message), DebugNoticeSeverity.Error);
         }
         finally
         {
@@ -1389,11 +1377,6 @@ public partial class DeviceDebugViewModel : ObservableObject
         {
             var settings = await _repo.GetRuntimeSettingsAsync();
             _settings = settings;
-            if (!settings.EnableTempHumiSensor)
-            {
-                SetNotice(Loc.T("MsgBdsDisabled", "Temp/humidity sensor is disabled. Enable it in System & Ports."), DebugNoticeSeverity.Warning);
-                return;
-            }
 
             if (!_hw.TempHumi.IsConnected)
             {
@@ -1504,7 +1487,7 @@ public partial class DeviceDebugViewModel : ObservableObject
         if (!_hw.IO.IsConnected)
         {
             RefreshStatus();
-            SetNotice(Loc.T("MsgLinkCardFirst", "Please link 4I4D card first."), DebugNoticeSeverity.Warning);
+            SetNotice(Loc.T("MsgLinkCardFirst", "Please link the IO board first."), DebugNoticeSeverity.Warning);
             return;
         }
 

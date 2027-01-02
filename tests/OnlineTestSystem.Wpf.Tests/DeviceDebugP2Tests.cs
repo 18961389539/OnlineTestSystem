@@ -50,9 +50,6 @@ public class DeviceDebugP2Tests : IDisposable
         var repo = new OnlineTestRepository(_factory);
         var settings = await repo.GetRuntimeSettingsAsync();
         settings.UseMockHardware = true;
-        settings.EnablePowerSupply = true;
-        settings.EnableAcPowerSource = true;
-        settings.EnableTempHumiSensor = false;
         await repo.SaveRuntimeSettingsAsync(settings);
 
         var hw = new HardwareManager();
@@ -95,8 +92,10 @@ public class DeviceDebugP2Tests : IDisposable
             await hw.Electric.DisconnectAsync();
             await hw.PowerSupply.DisconnectAsync();
             await hw.AcPowerSource.DisconnectAsync();
+            await hw.TempHumi.DisconnectAsync();
             Assert.False(hw.IO.IsConnected);
             Assert.False(hw.Pressure.IsConnected);
+            Assert.False(hw.TempHumi.IsConnected);
 
             var page = CreateLaidOutPage(vm);
             var reconnectButton = Assert.IsType<Button>(page.FindName("BtnReconnectAll"));
@@ -111,6 +110,7 @@ public class DeviceDebugP2Tests : IDisposable
             Assert.True(hw.Electric.IsConnected);
             Assert.True(hw.PowerSupply.IsConnected);
             Assert.True(hw.AcPowerSource.IsConnected);
+            Assert.True(hw.TempHumi.IsConnected);
             Assert.True(vm.IsIoConnected);
             Assert.Equal(DebugNoticeSeverity.Success, vm.DebugNoticeSeverity);
             Assert.Equal(Loc.T("MsgDebugReconnectAllOk", "All enabled devices are connected; status refreshed."), vm.DebugNotice);
@@ -120,12 +120,13 @@ public class DeviceDebugP2Tests : IDisposable
             Assert.Equal(DebugChannelState.Off, vm.PowerSupplyOutputState);
             Assert.Equal(DebugChannelState.Off, vm.AcPowerSourceOutputState);
             Assert.NotEqual("—", vm.PowerSupplyReadout);
-            Assert.All(vm.DeviceStatusItems.Where(item => item.Name != "BDSWL"), item => Assert.True(item.IsOk));
+            Assert.All(vm.DeviceStatusItems, item => Assert.True(item.IsOk));
 
-            // 未启用的 BDSWL 不在重连范围内，保持「已停用」。
+            // BDSWL 同为常驻设备，重连全部时一并恢复连接。
             var bdswl = Assert.Single(vm.DeviceStatusItems, item => item.Name == "BDSWL");
-            Assert.True(bdswl.IsDisabled);
-            Assert.False(hw.TempHumi.IsConnected);
+            Assert.False(bdswl.IsDisabled);
+            Assert.True(bdswl.IsOk);
+            Assert.True(hw.TempHumi.IsConnected);
         });
 
     [Fact]

@@ -130,7 +130,7 @@ public class TestRunRawDataTests : IDisposable
     public async Task Engine_CapturesRawSamplesEventsStepsAndSnapshots()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true };
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
         var model = new VacuumModelSetting
         {
             ModelName = "RAW-ENGINE",

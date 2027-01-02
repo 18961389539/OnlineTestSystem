@@ -1,4 +1,4 @@
-#pragma warning disable xUnit1031 // 验收场景需要阻塞 UI 线程/等待后台完成，不能 await（否则会泵消息）
+﻿#pragma warning disable xUnit1031 // 验收场景需要阻塞 UI 线程/等待后台完成，不能 await（否则会泵消息）
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
@@ -32,7 +32,6 @@ public class CompletionUiIsolationTests(WpfDispatcherFixture ui)
             var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
             var vm = new MainViewModel(db.Repo, hw, engine)
             {
-                IsMockMode = false,
                 SerialNumber = "SHIFT-UI",
                 UseBarcode = true,
                 BarcodeInput = "SN-BLOCK"
@@ -79,7 +78,6 @@ public class CompletionUiIsolationTests(WpfDispatcherFixture ui)
             var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
             var vm = new MainViewModel(db.Repo, hw, engine)
             {
-                IsMockMode = false,
                 SerialNumber = "SHIFT-UI",
                 UseBarcode = true,
                 BarcodeInput = "SN-A"
@@ -113,7 +111,6 @@ public class CompletionUiIsolationTests(WpfDispatcherFixture ui)
             var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
             var vm = new MainViewModel(db.Repo, hw, engine)
             {
-                IsMockMode = false,
                 SerialNumber = "SHIFT-UI",
                 UseBarcode = false
             };
@@ -148,7 +145,6 @@ public class CompletionUiIsolationTests(WpfDispatcherFixture ui)
             var printer = new CountingLabelPrintService();
             var vm = new MainViewModel(db.Repo, hw, engine, labelPrinter: printer)
             {
-                IsMockMode = false,
                 SerialNumber = "SHIFT-UI",
                 UseBarcode = false
             };
@@ -216,7 +212,6 @@ public class CompletionUiIsolationTests(WpfDispatcherFixture ui)
             var printer = new CountingLabelPrintService(events);
             var vm = new MainViewModel(db.Repo, hw, engine, labelPrinter: printer)
             {
-                IsMockMode = false,
                 UseBarcode = false
             };
             vm.ActiveModel.AutoPrintLabel = true;
@@ -251,7 +246,7 @@ public class CompletionUiIsolationTests(WpfDispatcherFixture ui)
             using var db = new TempDb();
             await using var hw = new HardwareManager();
             var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
-            var vm = new MainViewModel(db.Repo, hw, engine) { IsMockMode = false };
+            var vm = new MainViewModel(db.Repo, hw, engine);
 
             // 连续模拟 10 万台产品完成：状态槽只保留当前一台，不随历史记录增长。
             for (int i = 0; i < 100_000; i++)
@@ -283,7 +278,7 @@ public class CompletionUiIsolationTests(WpfDispatcherFixture ui)
             using var db = new TempDb();
             await using var hw = new HardwareManager();
             var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
-            var vm = new MainViewModel(db.Repo, hw, engine) { IsMockMode = false };
+            var vm = new MainViewModel(db.Repo, hw, engine);
 
             var tasks = Enumerable.Range(0, 4).Select(worker => Task.Run(() =>
             {

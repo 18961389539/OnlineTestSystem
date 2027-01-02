@@ -225,7 +225,7 @@ public class SerialAutoDetectorTests
                     : null);
         var detector = new SerialDeviceDetector(() => new[] { "COM2" }, () => fake);
 
-        var hits = await detector.DetectAllAsync(includeTempHumi: false);
+        var hits = await detector.DetectAllAsync();
 
         var single = Assert.Single(hits);
         Assert.Equal(DeviceKind.Io, single.Device);
@@ -235,30 +235,46 @@ public class SerialAutoDetectorTests
     [Fact]
     public async Task DetectAll_FastPathAvoidsFullScanWhenAllDevicesMatch()
     {
+        var statusResponse = Pa63000AcPowerSource.BuildFrame(
+            0x01, Pa63000AcPowerSource.CommandRead, Pa63000AcPowerSource.OpOutputStatus, 0x01010000);
+        var freqResponse = Pa63000AcPowerSource.BuildFrame(
+            0x01, Pa63000AcPowerSource.CommandRead, Pa63000AcPowerSource.OpFreq, 500);
         var fake = new FakeProbeChannel(
-            (port, baud, _, request) => port switch
+            (port, baud, stopBits, request) => port switch
             {
                 "COM2" when baud == 38400 => BuildIoResponse(0x01, 0x00),
                 "COM5" when baud == 19200 => BuildElectricResponse(0x01, 220.5f, 1.25f, 275.6f, 0.99f),
                 "COM4" when baud == 9600 => BuildTempHumiResponse(0x01, 2255, 6025, 10130),
+                "COM6" when baud == 9600 && request[0] == 0x01 && request[1] == 0x04
+                    => Crc16Helper.HexToBytes("0104040ED8010078C7"),
+                "COM1" when baud == 9600 && stopBits == StopBits.One
+                            && request.Length == 8 && request[1] == Pa63000AcPowerSource.CommandRead
+                    => request[2] switch
+                    {
+                        Pa63000AcPowerSource.OpOutputStatus => statusResponse,
+                        Pa63000AcPowerSource.OpFreq => freqResponse,
+                        _ => null
+                    },
                 _ => null
             },
             (port, baud, stopBits, _) =>
                 port == "COM3" && baud == 9600 && stopBits == StopBits.Two ? "-16.820,KPA\r\n" : null);
-        var detector = new SerialDeviceDetector(() => new[] { "COM1", "COM2", "COM3", "COM4", "COM5" }, () => fake);
+        var detector = new SerialDeviceDetector(() => new[] { "COM1", "COM2", "COM3", "COM4", "COM5", "COM6" }, () => fake);
 
         var preferred = new Dictionary<DeviceKind, SerialConnectionParams>
         {
             [DeviceKind.Io] = new("COM2", 38400),
             [DeviceKind.Electric] = new("COM5", 19200),
             [DeviceKind.Pressure] = new("COM3", 9600, StopBits: StopBits.Two),
-            [DeviceKind.TempHumi] = new("COM4", 9600)
+            [DeviceKind.TempHumi] = new("COM4", 9600),
+            [DeviceKind.PowerSupply] = new("COM6", 9600),
+            [DeviceKind.AcPowerSource] = new("COM1", 9600)
         };
 
         var hits = await detector.DetectAllAsync(preferred);
 
-        Assert.Equal(4, hits.Count);
-        Assert.Equal(4, fake.OpenCalls.Count); // 每台设备仅快路径打开一次，无全量扫描
+        Assert.Equal(6, hits.Count);
+        Assert.Equal(6, fake.OpenCalls.Count); // 每台设备仅快路径打开一次，无全量扫描
     }
 
     [Fact]
@@ -301,7 +317,7 @@ public class SerialAutoDetectorTests
         });
         var detector = new SerialDeviceDetector(() => new[] { "COM2" }, () => fake);
 
-        var hits = await detector.DetectAllAsync(includeTempHumi: false);
+        var hits = await detector.DetectAllAsync();
 
         Assert.Equal(2, hits.Count);
         Assert.Contains(hits, h => h.Device == DeviceKind.Io && h.Parameters.PortName == "COM2"
@@ -357,9 +373,6 @@ public class SerialAutoDetectorTests
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var hits = await detector.DetectAllAsync(
             preferred,
-            includeTempHumi: false,
-            includePowerSupply: true,
-            includeAcPowerSource: true,
             ct: default,
             scanBudget: TimeSpan.FromMilliseconds(60));
         watch.Stop();
@@ -373,7 +386,7 @@ public class SerialAutoDetectorTests
     [Fact]
     public async Task DetectAll_CorrectsWrongConfiguredPortsWithinBudget()
     {
-        // 真机 HIL 复现：218A 与变频电源被配错端口（都指向 COM1），其余三台配置正确。
+        // 真机 HIL 复现：218A 与变频电源被配错端口（都指向 COM1），其余四台配置正确。
         // 预算内必须能纠偏到 COM6 的 218A 与 COM3 的变频电源。旧实现按「端口×波特率×从站」
         // 深度扫描，预算先在 COM2/COM1/COM5 上耗尽，COM6 上的 218A 永远轮不到。
         var statusResponse = Pa63000AcPowerSource.BuildFrame(
@@ -390,6 +403,9 @@ public class SerialAutoDetectorTests
                 }
                 if (port == "COM5" && baud == 9600 && request[0] == 0x01 && request[1] == 0x04)
                     return Crc16Helper.HexToBytes("0104040ED8010078C7"); // Vraw=3800, Iraw=256
+                if (port == "COM4" && baud == 9600 && stopBits == StopBits.One
+                    && request.Length == 8 && request[0] == 0x01 && request[1] == 0x03)
+                    return BuildTempHumiResponse(0x01, 2255, 6025, 10130);
                 if (port == "COM3" && baud == 9600 && stopBits == StopBits.One
                     && request.Length == 8 && request[1] == Pa63000AcPowerSource.CommandRead)
                 {
@@ -415,25 +431,24 @@ public class SerialAutoDetectorTests
             [DeviceKind.Electric] = new("COM2", 9600, SlaveAddress: 2),
             [DeviceKind.Pressure] = new("COM1", 9600, StopBits: StopBits.Two),
             [DeviceKind.PowerSupply] = new("COM5", 9600),
-            [DeviceKind.AcPowerSource] = new("COM1", 9600)
+            [DeviceKind.AcPowerSource] = new("COM1", 9600),
+            [DeviceKind.TempHumi] = new("COM4", 9600)
         };
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var hits = await detector.DetectAllAsync(
             preferred,
-            includeTempHumi: false,
-            includePowerSupply: true,
-            includeAcPowerSource: true,
             ct: default,
             scanBudget: TimeSpan.FromMilliseconds(1500));
         watch.Stop();
 
-        Assert.Equal(5, hits.Count);
+        Assert.Equal(6, hits.Count);
         Assert.Contains(hits, h => h.Device == DeviceKind.Pressure && h.Parameters.PortName == "COM6");
         Assert.Contains(hits, h => h.Device == DeviceKind.AcPowerSource && h.Parameters.PortName == "COM3");
         Assert.Contains(hits, h => h.Device == DeviceKind.Io && h.Parameters.PortName == "COM2");
         Assert.Contains(hits, h => h.Device == DeviceKind.Electric && h.Parameters.SlaveAddress == 2);
         Assert.Contains(hits, h => h.Device == DeviceKind.PowerSupply && h.Parameters.PortName == "COM5");
+        Assert.Contains(hits, h => h.Device == DeviceKind.TempHumi && h.Parameters.PortName == "COM4");
         Assert.True(watch.ElapsedMilliseconds < 1400,
             $"detection took {watch.ElapsedMilliseconds} ms; preferred sweep should stay well inside the 1.5 s budget");
     }

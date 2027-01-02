@@ -19,7 +19,7 @@ public class SupplyControllerTurnOffTests
         var controller = new SupplyController(
             psu,
             ac,
-            new AppRuntimeSettings { EnablePowerSupply = true, EnableAcPowerSource = true });
+            new AppRuntimeSettings { });
 
         bool ok = await controller.EnsureAllOffAsync();
 
@@ -36,7 +36,7 @@ public class SupplyControllerTurnOffTests
         var controller = new SupplyController(
             psu,
             ac,
-            new AppRuntimeSettings { EnablePowerSupply = true, EnableAcPowerSource = true });
+            new AppRuntimeSettings { });
 
         bool ok = await controller.EnsureAllOffAsync();
 

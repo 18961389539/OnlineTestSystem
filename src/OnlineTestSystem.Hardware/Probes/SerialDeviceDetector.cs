@@ -74,9 +74,6 @@ public sealed class SerialDeviceDetector
     /// </summary>
     public async Task<IReadOnlyList<SerialProbeResult>> DetectAllAsync(
         IReadOnlyDictionary<DeviceKind, SerialConnectionParams>? preferred = null,
-        bool includeTempHumi = true,
-        bool includePowerSupply = false,
-        bool includeAcPowerSource = false,
         CancellationToken ct = default,
         TimeSpan? scanBudget = null)
     {
@@ -88,9 +85,7 @@ public sealed class SerialDeviceDetector
             DeviceKind.TempHumi,
             DeviceKind.PowerSupply,
             DeviceKind.AcPowerSource
-        }.Where(d => (includeTempHumi || d != DeviceKind.TempHumi)
-                     && (includePowerSupply || d != DeviceKind.PowerSupply)
-                     && (includeAcPowerSource || d != DeviceKind.AcPowerSource)).ToArray();
+        };
 
         var results = new List<SerialProbeResult>(devices.Length);
         var found = new HashSet<DeviceKind>();

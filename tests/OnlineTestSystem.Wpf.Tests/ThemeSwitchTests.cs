@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -112,7 +112,6 @@ public class ThemeSwitchTests(WpfDispatcherFixture ui)
                 App.ApplyTheme(false, persist: false);
                 var vm = new SystemSettingsViewModel(new OnlineTestRepository(factory));
                 await vm.LoadAsync();
-                vm.UseMockHardware = true;
                 vm.ShowValidationNotice("probe error");
                 Color lightValidation = ColorOf(vm.PortValidationBrush);
                 Color lightNotice = ColorOf(vm.StatusNoticeBrush);

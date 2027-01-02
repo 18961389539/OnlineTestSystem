@@ -81,7 +81,7 @@ public sealed class SpecSnapshot
     /// <summary>实际参与计算的大气压力（kPa）。</summary>
     public double EnvironmentUsedPressureKpa { get; set; }
 
-    /// <summary>实际生效的环境处理策略：Strict / Production / Engineering / Simulation。</summary>
+    /// <summary>实际生效的环境处理策略：Production / Simulation（历史记录可能含旧值 Strict / Engineering）。</summary>
     public string EnvironmentPolicy { get; set; } = string.Empty;
 
     /// <summary>测试时配方的环境要求：AllowFallback / RequireMeasured / RequireInRange。</summary>
@@ -360,7 +360,7 @@ public sealed class SpecSnapshot
 /// </summary>
 public sealed class SupplySnapshot
 {
-    /// <summary>供电方式：Programmable / Relay / Automatic。</summary>
+    /// <summary>供电方式：历史字段，新记录恒为 Programmable（旧记录可能为 Relay / Automatic）。</summary>
     public string Mode { get; set; } = string.Empty;
 
     /// <summary>生效供电类型：Ac / Dc（电池产品恒为 Dc）。</summary>

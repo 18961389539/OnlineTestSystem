@@ -35,7 +35,7 @@ public sealed partial class TestEngine
     /// <summary>MES 合格上传超时上限，避免 MES 网络异常拖死测试收尾。</summary>
     public TimeSpan MesUploadTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
-    /// <summary>宿主注入的模拟模式判定（覆盖 Mock 硬件/培训演练等运行时状态）；为空按引擎配置与环参来源判定。</summary>
+    /// <summary>宿主注入的模拟判定（仅测试替身使用）；为空时按引擎配置与环参来源判定。产品运行时不会出现模拟结果。</summary>
     public Func<bool>? IsSimulationMode { get; set; }
 
     /// <summary>宿主注入的条码确认状态；为空时非空条码视为已确认（兼容无独立确认标志的宿主）。</summary>

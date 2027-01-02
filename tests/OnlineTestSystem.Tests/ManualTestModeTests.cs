@@ -181,7 +181,6 @@ public class ManualTestModeTests
             ManualTestMode = true,
             DevicesConnected = true,
             IsLiveElectricAvailable = false,
-            SupplyMode = SupplyMode.Programmable,
             SupplyReady = false,
             Model = new VacuumModelSetting { ModelName = "GUARD-MANUAL" },
             Calibration = new CalibrationProfile(),

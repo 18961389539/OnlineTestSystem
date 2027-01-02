@@ -1,4 +1,4 @@
-namespace OnlineTestSystem.Core.Models;
+﻿namespace OnlineTestSystem.Core.Models;
 
 public class AppPassword
 {
@@ -695,12 +695,7 @@ public class AppRuntimeSettings
     public string ComPowerSupply { get; set; } = "COM5";
     public string ComAcPowerSource { get; set; } = "COM6";
 
-    /// <summary>数控型直流电源是否启用。</summary>
-    public bool EnablePowerSupply { get; set; } = true;
     public PowerSupplyProtocol PowerSupplyProtocol { get; set; } = PowerSupplyProtocol.ModbusRtu;
-
-    /// <summary>PA63000 系列变频电源是否启用。</summary>
-    public bool EnableAcPowerSource { get; set; } = true;
 
     /// <summary>
     /// 待机产品接入检测自动开测：待机时按配方有效供电类型闭合对应供电继电器并保持程控电源输出开启，
@@ -739,15 +734,15 @@ public class AppRuntimeSettings
     /// 是否使用 Mock 仿真硬件。默认 false —— 若默认开启，产线部署忘记关闭就会「测」出假数据。
     /// 需要台架演示时在参数设置页手动勾选。
     /// </summary>
+    /// <summary>历史“模拟硬件”开关。能力已移除，字段仅为兼容旧库与旧配置包保留，保存时恒写 false。</summary>
     public bool UseMockHardware { get; set; } = false;
-    public bool EnableTempHumiSensor { get; set; } = false;
     public double DefaultTempC { get; set; } = 20.0;
     public double DefaultHumidityRh { get; set; } = 60.0;
     public double DefaultPressureKpa { get; set; } = 101.3;
 
     /// <summary>
-    /// 环境数据处理策略（v3.7）：严格/生产/工程。Mock 硬件自动按模拟模式处理。
-    /// 默认生产模式，保持升级前「环境异常用默认值继续」的行为。
+    /// 环境数据处理策略（v3.7）：仅生产模式，按配方环境要求决定。
+    /// 字段保留用于兼容旧库列与配置包；写入时始终归一化为生产模式。
     /// </summary>
     public EnvironmentPolicy EnvironmentProcessingPolicy { get; set; } = EnvironmentPolicy.Production;
 

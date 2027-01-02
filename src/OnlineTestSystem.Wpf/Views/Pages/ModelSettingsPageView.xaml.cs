@@ -661,13 +661,12 @@ public partial class ModelSettingsPageView : UserControl
         try
         {
             var texts = BuildCraftCardTexts();
-            // 工艺卡上的供电方式必须与配方页显示的一致（含工位模式），
+            // 工艺卡上的供电方式必须与配方页显示的一致，
             // 否则现场按工艺卡接线，接线与实际测试用的那一路不符。
-            var benchMode = vm.CurrentSupplyPlan().Mode;
             await Task.Run(() =>
             {
-                if (pdf) generator.GeneratePdf(model, texts, dialog.FileName, benchMode, vm.GlobalTestVoltage);
-                else generator.GenerateExcel(model, texts, dialog.FileName, benchMode, vm.GlobalTestVoltage);
+                if (pdf) generator.GeneratePdf(model, texts, dialog.FileName, vm.GlobalTestVoltage);
+                else generator.GenerateExcel(model, texts, dialog.FileName, vm.GlobalTestVoltage);
             });
             await vm.LogRecipeArtifactExportAsync(Path.GetFileName(dialog.FileName));
             UiNotifier.Success(Loc.F(

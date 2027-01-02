@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using System.Windows;
 using ClosedXML.Excel;
@@ -276,7 +276,6 @@ public class ModelSettingsPageTests : IDisposable
 
             double savedQHi = modelVm.QHi;
             modelVm.QHi = savedQHi + 1;
-            systemVm.UseMockHardware = true;
             systemVm.Com4I4D = "COM9";
 
             Assert.True(modelVm.IsDirty);
@@ -299,7 +298,7 @@ public class ModelSettingsPageTests : IDisposable
             Assert.False(systemVm.IsDirty);
             Assert.True(modelVm.IsDirty);
             Assert.Equal("COM9", runtimeAfterSystemSave.Com4I4D);
-            Assert.True(runtimeAfterSystemSave.UseMockHardware);
+            Assert.False(runtimeAfterSystemSave.UseMockHardware);
             Assert.Equal(savedQHi + 1,
                 (await repo.GetModelByNameAsync(modelVm.ModelName))!.QHi);
 

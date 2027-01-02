@@ -108,19 +108,10 @@ namespace OnlineTestSystem.Data.Migrations
                     b.Property<int>("DcVoltageDecimalPlaces")
                         .HasColumnType("INTEGER");
 
-                    b.Property<bool>("EnableAcPowerSource")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("EnablePowerSupply")
-                        .HasColumnType("INTEGER");
-
                     b.Property<bool>("EnableRpmSensor")
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("EnableStandbyProductDetection")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("EnableTempHumiSensor")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("EnvironmentProcessingPolicy")

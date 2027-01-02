@@ -258,7 +258,7 @@ public class PageGuideContentTests(WpfDispatcherFixture ui)
             {
                 var resources = Load(language);
                 foreach (var key in resources.Keys.Cast<string>().Where(k =>
-                             IsManualBodyKey(k) || k is "TipHeaderHelpDetail" or "TipStartTrainingDetail"))
+                             IsManualBodyKey(k) || k is "TipHeaderHelpDetail"))
                 {
                     string text = (string)resources[key];
                     foreach (var term in legacyTerms[language])

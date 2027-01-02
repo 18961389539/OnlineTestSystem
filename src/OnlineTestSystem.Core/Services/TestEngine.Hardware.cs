@@ -357,9 +357,7 @@ public sealed partial class TestEngine
         "ErrSupplyDropped" => L("ErrSupplyDropped", "Power supply output dropped - Test Fail"),
         "ErrSupplyFault" => L("ErrSupplyFault", "Power supply fault - Test Fail"),
         "ErrSupplyVoltageTolerance" => L("ErrSupplyVoltageTolerance", "Supply voltage out of tolerance - Test Fail"),
-        SupplyPlanReasonCodes.AcSourceDisabled => L("ErrSupplyAcSourceDisabled", "AC power source is disabled - Test Fail"),
         SupplyPlanReasonCodes.AcSourceOffline => L("ErrSupplyAcSourceOffline", "AC power source is not connected - Test Fail"),
-        SupplyPlanReasonCodes.DcSupplyDisabled => L("ErrSupplyDcSupplyDisabled", "DC power supply is disabled - Test Fail"),
         SupplyPlanReasonCodes.DcSupplyOffline => L("ErrSupplyDcSupplyOffline", "DC power supply is not connected - Test Fail"),
         SupplyPlanReasonCodes.InvalidConfiguration => L("ErrSupplyInvalidConfiguration", "Supply settings are invalid - Test Fail"),
         _ => L("ErrSupplySelect", "Supply select failed - Test Fail")

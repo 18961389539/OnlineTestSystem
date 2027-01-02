@@ -190,7 +190,7 @@ public class StandardSupportTests
     public async Task Engine_UsRecipe_AcSupply_UsesGlobalVoltageAndRecordsAirWatts()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true, TestVoltage = 120 };
+        var settings = new AppRuntimeSettings { UseMockHardware = true, TestVoltage = 120 };
         var model = BuildWideModel(
             standard: TestStandard.US,
             voltage: 120,
@@ -252,7 +252,7 @@ public class StandardSupportTests
     public async Task Engine_DcRecipe_ProgrammablePsu_DoesNotApplyLegacySeriesMultiplier()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnablePowerSupply = true, TestVoltage = 24 };
+        var settings = new AppRuntimeSettings { UseMockHardware = true, TestVoltage = 24 };
         var model = BuildWideModel(
             standard: TestStandard.CN,
             voltage: 24,
@@ -288,16 +288,15 @@ public class StandardSupportTests
     }
 
     [Fact]
-    public async Task Engine_DcSupplyDisabled_AbortsInsteadOfSilentFallback()
+    public async Task Engine_DcSupplyOffline_AbortsInsteadOfSilentFallback()
     {
         await using var hw = new HardwareManager();
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = true,
-            EnablePowerSupply = false,
             TestVoltage = 24
         };
-        // 旧版口径：交流是继电器直供不依赖程控电源；这里验证直流供电在 PSU 未启用时必须中止。
+        // 两路电源为常驻设备，没有启用开关：PSU 离线时直流供电必须中止，不得静默回退。
         var model = BuildWideModel(
             standard: TestStandard.EU,
             voltage: 24,
@@ -306,10 +305,14 @@ public class StandardSupportTests
             supplyType: PowerSupplyType.Dc);
 
         await hw.ApplySettingsAsync(settings, settings.TestVoltage);
+        await hw.PowerSupply.DisconnectAsync();
         hw.MockState.CleanerPoweredOn = true;
 
         var engine = new TestEngine(hw.IO, hw.Pressure, hw.Electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
         engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b(24));
+
+        Assert.False(engine.CurrentSupplyPlan.IsAvailable);
+        Assert.Equal(SupplyPlanReasonCodes.DcSupplyOffline, engine.CurrentSupplyPlan.ReasonCode);
 
         var record = await engine.RunSingleTestSequenceAsync(
             new ElectricReading(24, 3.45, 69, 50),
@@ -329,7 +332,6 @@ public class StandardSupportTests
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = true,
-            EnableAcPowerSource = true,
             TestVoltage = 230,
             VoltageDifferenceLimitV = 5
         };
@@ -374,7 +376,6 @@ public class StandardSupportTests
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = true,
-            EnableAcPowerSource = true,
             TestVoltage = 230,
             VoltageDifferenceLimitV = 5
         };
@@ -406,7 +407,7 @@ public class StandardSupportTests
     public async Task Engine_ProgrammableMode_StartsOnRequestWithoutPrePowerCurrent()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnableAcPowerSource = true, TestVoltage = 230 };
+        var settings = new AppRuntimeSettings { UseMockHardware = true, TestVoltage = 230 };
         var model = BuildWideModel(
             standard: TestStandard.EU,
             voltage: 230,
@@ -457,7 +458,7 @@ public class StandardSupportTests
     public async Task Engine_BatteryProduct_WithPsu_UsesGlobalTestVoltageAndMarksBatterySubstitute()
     {
         await using var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true, EnablePowerSupply = true, TestVoltage = 24 };
+        var settings = new AppRuntimeSettings { UseMockHardware = true, TestVoltage = 24 };
         // 配方仍写交流：电池产品必须按直流口径走 PSU，而不是按配置误接交流电源
         var model = BuildWideModel(
             standard: TestStandard.CN,

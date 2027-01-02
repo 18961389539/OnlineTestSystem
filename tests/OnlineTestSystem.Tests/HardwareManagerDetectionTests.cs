@@ -9,17 +9,17 @@ using OnlineTestSystem.Hardware.Serial;
 namespace OnlineTestSystem.Tests;
 
 /// <summary>
-/// 温湿度传感器只在设置启用时才参与探测与连接：未启用时既不探测也不打开串口；
-/// 启用但探测无应答时按离线处理，不再用“能打开端口”冒充已连接。
+/// 六台常驻设备（含温湿度气压传感器 BDSWL）都参与探测与连接：
+/// 探测命中即连接；探测无应答时按离线处理，不再用“能打开端口”冒充已连接。
 /// </summary>
 public class HardwareManagerDetectionTests
 {
     [Fact]
-    public async Task ApplySettings_DisabledTempHumi_DoesNotProbeScanOrConnect()
+    public async Task ApplySettings_ProbesAndConnectsAllResidentDevices()
     {
         var fake = new RecordingProbeChannel();
         var detector = new SerialDeviceDetector(
-            () => new[] { "COM250", "COM251", "COM252", "COM253", "COM254" },
+            () => new[] { "COM250", "COM251", "COM252", "COM253", "COM254", "COM255" },
             () => fake);
         await using var hw = new HardwareManager(detector);
         var logs = new List<string>();
@@ -28,9 +28,6 @@ public class HardwareManagerDetectionTests
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = false,
-            EnableTempHumiSensor = false,
-            EnablePowerSupply = true,
-            EnableAcPowerSource = true,
             Com4I4D = "COM250",
             ComZWD415 = "COM251",
             Com218A = "COM252",
@@ -41,24 +38,22 @@ public class HardwareManagerDetectionTests
 
         await hw.ApplySettingsAsync(settings, 220);
 
-        // 5 台启用设备各快连命中一次：温湿度从未被探测，也没有进入全量兜底扫描。
-        Assert.Equal(5, fake.OpenCalls.Count);
-        Assert.DoesNotContain(fake.OpenCalls, c => c.Port == "COM255");
+        // 6 台常驻设备各快连命中一次，全部命中后没有进入全量兜底扫描。
+        Assert.Equal(6, fake.OpenCalls.Count);
+        Assert.Contains(fake.OpenCalls, c => c.Port == "COM255");
         lock (logs)
         {
             Assert.DoesNotContain(logs, l => l.Contains("scan budget", StringComparison.OrdinalIgnoreCase));
-            Assert.DoesNotContain(logs, l => l.Contains("AUTO_DETECT[TempHumi]", StringComparison.OrdinalIgnoreCase));
-            Assert.DoesNotContain(logs, l => l.Contains("CONNECT_ERR[BDSWL]", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(logs, l => l.Contains("AUTO_DETECT[TempHumi]", StringComparison.OrdinalIgnoreCase));
         }
-        // 未启用不连接：调试页等界面不能显示为已连接。
-        Assert.False(hw.TempHumi.IsConnected);
-        Assert.DoesNotContain(hw.LastConnectionErrors, e => e.Contains("BDSWL", StringComparison.OrdinalIgnoreCase));
+        // 探测命中后 BDSWL 进入真实连接队列（测试替身只模拟探测通道，真实串口不存在时连接失败会如实上报）。
+        Assert.Contains(hw.LastConnectionErrors, e => e.StartsWith("BDSWL", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
     public async Task ApplySettings_EnabledTempHumiNotDetected_SkipsConnectAndReportsOffline()
     {
-        var fake = new RecordingProbeChannel();
+        var fake = new RecordingProbeChannel(tempHumiResponds: false);
         var detector = new SerialDeviceDetector(
             () => new[] { "COM250", "COM251", "COM252", "COM253", "COM254" },
             () => fake);
@@ -69,9 +64,6 @@ public class HardwareManagerDetectionTests
         var settings = new AppRuntimeSettings
         {
             UseMockHardware = false,
-            EnableTempHumiSensor = true,
-            EnablePowerSupply = true,
-            EnableAcPowerSource = true,
             Com4I4D = "COM250",
             ComZWD415 = "COM251",
             Com218A = "COM252",
@@ -82,7 +74,7 @@ public class HardwareManagerDetectionTests
 
         await hw.ApplySettingsAsync(settings, 220);
 
-        // 启用了但探测无应答：不打开配置端口，不显示已连接，并给出离线原因。
+        // 探测无应答：不打开配置端口，不显示已连接，并给出离线原因。
         Assert.False(hw.TempHumi.IsConnected);
         Assert.Contains(hw.LastConnectionErrors, e => e.Contains("BDSWL", StringComparison.OrdinalIgnoreCase));
         lock (logs)
@@ -91,13 +83,14 @@ public class HardwareManagerDetectionTests
         }
     }
 
-    private sealed class RecordingProbeChannel : ISerialProbeChannel
+    private sealed class RecordingProbeChannel(bool tempHumiResponds = true) : ISerialProbeChannel
     {
         private const string IoPort = "COM250";
         private const string ElectricPort = "COM251";
         private const string PressurePort = "COM252";
         private const string PowerSupplyPort = "COM253";
         private const string AcPowerSourcePort = "COM254";
+        private const string TempHumiPort = "COM255";
 
         private readonly byte[] _acStatus = Pa63000AcPowerSource.BuildFrame(
             0x01, Pa63000AcPowerSource.CommandRead, Pa63000AcPowerSource.OpOutputStatus, 0x01010000);
@@ -137,6 +130,9 @@ public class HardwareManagerDetectionTests
             else if (_port == PowerSupplyPort && _baud == 9600
                      && BitConverter.ToString(request) == "01-04-03-E8-00-02-F1-BB")
                 response = Crc16Helper.HexToBytes("0104040ED8010078C7");
+            else if (tempHumiResponds && _port == TempHumiPort && _baud == 9600 && request.Length == 8
+                     && request[0] == 0x01 && request[1] == 0x03)
+                response = BuildTempHumiResponse(0x01, 2255, 6025, 10130);
             else if (_port == AcPowerSourcePort && _baud == 9600 && request.Length == 8
                      && request[1] == Pa63000AcPowerSource.CommandRead)
                 response = request[2] switch
@@ -165,6 +161,18 @@ public class HardwareManagerDetectionTests
 
         private static byte[] BuildIoResponse(byte slave, byte coils)
             => Crc16Helper.AppendModbusCrc(new[] { slave, (byte)0x01, (byte)0x01, coils });
+
+        private static byte[] BuildTempHumiResponse(byte slave, int tempRaw, int humiRaw, int pressRaw)
+        {
+            var data = new byte[10];
+            data[0] = (byte)(tempRaw >> 8);
+            data[1] = (byte)(tempRaw & 0xFF);
+            data[2] = (byte)(humiRaw >> 8);
+            data[3] = (byte)(humiRaw & 0xFF);
+            data[8] = (byte)(pressRaw >> 8);
+            data[9] = (byte)(pressRaw & 0xFF);
+            return Crc16Helper.AppendModbusCrc(new[] { slave, (byte)0x03, (byte)10 }.Concat(data).ToArray());
+        }
 
         private static byte[] BuildElectricResponse(byte slave, float v, float c, float p, float pf)
         {

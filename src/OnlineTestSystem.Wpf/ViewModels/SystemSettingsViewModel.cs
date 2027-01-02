@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.IO;
 using System.IO.Ports;
 using System.Windows;
@@ -49,16 +49,12 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
 
     public sealed record PortStatus(string Text, Brush Brush);
 
-    [ObservableProperty] private bool _useMockHardware;
     [ObservableProperty] private string _com4I4D = "COM1";
     [ObservableProperty] private string _comZWD415 = "COM2";
     [ObservableProperty] private string _com218A = "COM3";
     [ObservableProperty] private string _comDwsp = "COM4";
     [ObservableProperty] private string _comPowerSupply = "COM5";
     [ObservableProperty] private string _comAcPowerSource = "COM6";
-    [ObservableProperty] private bool _enableTempHumiSensor;
-    [ObservableProperty] private bool _enablePowerSupply = true;
-    [ObservableProperty] private bool _enableAcPowerSource = true;
     /// <summary>待机产品接入检测自动开测全局开关（默认关闭；保存后由引擎按新配置立即生效）。</summary>
     [ObservableProperty] private bool _enableStandbyProductDetection;
     /// <summary>转速采集开关与串口（老程序 [RPM]/SDD4040；暂未在设置页显式展示，保存时原样保留）。</summary>
@@ -70,9 +66,6 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     [ObservableProperty] private double _voltageDifferenceLimitV = 5;
     [ObservableProperty] private double _dcVoltageCompensation = 0;
     [ObservableProperty] private int _dcVoltageDecimalPlaces = 3;
-
-    /// <summary>环境处理策略下拉：0 = 严格，1 = 生产，2 = 工程；Mock 自动按模拟处理。</summary>
-    [ObservableProperty] private int _environmentPolicyIndex = 1;
 
     // ── IO 卡通道映射（功能 → Y/X 通道号：输出 1..16，输入 1..8）──
     public IReadOnlyList<int> IoOutputChannelNumbers { get; } = Enumerable.Range(1, IoChannelMapping.OutputChannelCount).ToArray();
@@ -289,24 +282,12 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     partial void OnPortTestSummaryChanged(string value) => OnPropertyChanged(nameof(HasPortTestSummary));
     partial void OnIsTestingPortsChanged(bool value) => NotifyPortBusyStateChanged();
     partial void OnIsAutoDetectingChanged(bool value) => NotifyPortBusyStateChanged();
-    partial void OnUseMockHardwareChanged(bool value) => NotifyPortBusyStateChanged();
-    partial void OnEnableTempHumiSensorChanged(bool value) => OnPropertyChanged(nameof(CanEditTempHumiPort));
-    partial void OnEnablePowerSupplyChanged(bool value)
-    {
-        OnPropertyChanged(nameof(CanEditPowerSupplyPort));
-        OnPropertyChanged(nameof(CanEditPowerSupplyProtocol));
-    }
-    partial void OnEnableAcPowerSourceChanged(bool value) => OnPropertyChanged(nameof(CanEditAcPowerSourcePort));
 
     public bool IsPortBusy => IsAutoDetecting || IsTestingPorts;
     public bool CanEditPorts => !IsPortBusy;
-    public bool CanAutoDetectPorts => !UseMockHardware && !IsPortBusy;
-    public bool CanRefreshPorts => !UseMockHardware && !IsPortBusy;
-    public bool CanTestPorts => !UseMockHardware && !IsPortBusy;
-    public bool CanEditTempHumiPort => EnableTempHumiSensor && CanEditPorts;
-    public bool CanEditPowerSupplyPort => EnablePowerSupply && CanEditPorts;
-    public bool CanEditAcPowerSourcePort => EnableAcPowerSource && CanEditPorts;
-    public bool CanEditPowerSupplyProtocol => EnablePowerSupply && CanEditPorts;
+    public bool CanAutoDetectPorts => !IsPortBusy;
+    public bool CanRefreshPorts => !IsPortBusy;
+    public bool CanTestPorts => !IsPortBusy;
     public bool CanSaveSettings => IsDirty && !IsPortBusy;
     public bool CanDiscardSettings => IsDirty && !IsPortBusy;
 
@@ -317,10 +298,6 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         OnPropertyChanged(nameof(CanAutoDetectPorts));
         OnPropertyChanged(nameof(CanRefreshPorts));
         OnPropertyChanged(nameof(CanTestPorts));
-        OnPropertyChanged(nameof(CanEditTempHumiPort));
-        OnPropertyChanged(nameof(CanEditPowerSupplyPort));
-        OnPropertyChanged(nameof(CanEditAcPowerSourcePort));
-        OnPropertyChanged(nameof(CanEditPowerSupplyProtocol));
         OnPropertyChanged(nameof(CanSaveSettings));
         OnPropertyChanged(nameof(CanDiscardSettings));
     }
@@ -359,7 +336,7 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     [ObservableProperty] private string _detectedPortsSummary = string.Empty;
     [ObservableProperty] private string _portOverviewState = "Ok";
     [ObservableProperty] private string _overviewBadgeText = string.Empty;
-    [ObservableProperty] private string _readyDevicesFractionText = "0 / 4";
+    [ObservableProperty] private string _readyDevicesFractionText = "0 / 6";
     [ObservableProperty] private double _readyDevicesRatio;
     [ObservableProperty] private bool _hasDevicesIssue;
     [ObservableProperty] private bool _hasPortValidationMessage;
@@ -378,12 +355,10 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
 
     /// <summary>用户可编辑字段的快照：IsDirty 由当前值与已保存快照比较得出，改回原值后自动恢复干净。</summary>
     private sealed record SettingsSnapshot(
-        bool UseMockHardware,
         string Com4I4D, string ComZWD415, string Com218A, string ComDwsp, string ComPowerSupply, string ComAcPowerSource,
-        bool EnableTempHumiSensor, bool EnablePowerSupply, bool EnableAcPowerSource,
         bool EnableStandbyProductDetection, bool EnableRpmSensor, string ComRpm,
         double TestVoltage, double VoltageDifferenceLimitV, double DcVoltageCompensation, int DcVoltageDecimalPlaces,
-        int EnvironmentPolicyIndex, int PowerSupplyProtocolIndex,
+        int PowerSupplyProtocolIndex,
         int IoDcSupplyChannel, int IoAcSupplyChannel, int IoOpenCylinderChannel, int IoEtaCylinderChannel,
         int IoEtaCylinder2Channel, int IoEtaCylinder3Channel, int IoYellowLightChannel, int IoGreenLightChannel,
         int IoRedLightChannel, int IoBuzzerChannel, int IoEmergencyStopChannel, int IoLeftStartChannel, int IoRightStartChannel,
@@ -399,12 +374,10 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     private SettingsSnapshot? _savedSnapshot;
 
     private SettingsSnapshot CaptureSnapshot() => new(
-        UseMockHardware,
         Com4I4D, ComZWD415, Com218A, ComDwsp, ComPowerSupply, ComAcPowerSource,
-        EnableTempHumiSensor, EnablePowerSupply, EnableAcPowerSource,
         EnableStandbyProductDetection, EnableRpmSensor, ComRpm,
         TestVoltage, VoltageDifferenceLimitV, DcVoltageCompensation, DcVoltageDecimalPlaces,
-        EnvironmentPolicyIndex, PowerSupplyProtocolIndex,
+        PowerSupplyProtocolIndex,
         IoDcSupplyChannel, IoAcSupplyChannel, IoOpenCylinderChannel, IoEtaCylinderChannel,
         IoEtaCylinder2Channel, IoEtaCylinder3Channel, IoYellowLightChannel, IoGreenLightChannel,
         IoRedLightChannel, IoBuzzerChannel, IoEmergencyStopChannel, IoLeftStartChannel, IoRightStartChannel,
@@ -431,19 +404,13 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             return;
         }
         var changes = DescribeHighRiskChanges(
-            _savedSnapshot.UseMockHardware, _savedSnapshot.TestVoltage, _savedSnapshot.EnableStandbyProductDetection);
+            _savedSnapshot.TestVoltage, _savedSnapshot.EnableStandbyProductDetection);
         PendingHighRiskText = string.Join("\n", changes.Select(change => "· " + change));
     }
 
-    private List<string> DescribeHighRiskChanges(bool savedMock, double savedTestVoltage, bool savedStandby)
+    private List<string> DescribeHighRiskChanges(double savedTestVoltage, bool savedStandby)
     {
         var changes = new List<string>();
-        if (savedMock != UseMockHardware)
-        {
-            changes.Add(UseMockHardware
-                ? Loc.T("MsgHighRiskMockOn", "切换到 Mock 模拟运行：不访问物理串口，测试结果不保存。")
-                : Loc.T("MsgHighRiskMockOff", "关闭 Mock 切换到实机运行：返回测试台后按实机重新连接设备。"));
-        }
         if (Math.Abs(savedTestVoltage - TestVoltage) > 1e-9)
         {
             changes.Add(Loc.F("MsgHighRiskTestVoltage", "全局试验电压：{0:0.###} V → {1:0.###} V", savedTestVoltage, TestVoltage));
@@ -493,8 +460,7 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         {
             if (e.PropertyName is nameof(Com4I4D) or nameof(ComZWD415) or nameof(Com218A)
                 or nameof(ComDwsp) or nameof(ComPowerSupply) or nameof(ComAcPowerSource)
-                or nameof(EnableTempHumiSensor) or nameof(EnablePowerSupply) or nameof(EnableAcPowerSource)
-                or nameof(UseMockHardware) or nameof(PowerSupplyProtocolIndex))
+                or nameof(PowerSupplyProtocolIndex))
             {
                 ClearPortTestSummary();
                 RefreshPortDiagnostics();
@@ -509,9 +475,6 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
                 RefreshIoConflictState();
             }
 
-            if (e.PropertyName is nameof(EnvironmentPolicyIndex) or nameof(UseMockHardware))
-                OnPropertyChanged(nameof(EnvironmentPolicySummary));
-
             RefreshDirtyState();
         };
     }
@@ -522,16 +485,12 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         try
         {
             var runtime = await _repo.GetRuntimeSettingsAsync();
-            UseMockHardware = runtime.UseMockHardware;
             Com4I4D = runtime.Com4I4D;
             ComZWD415 = runtime.ComZWD415;
             Com218A = runtime.Com218A;
             ComDwsp = runtime.ComDwsp;
             ComPowerSupply = runtime.ComPowerSupply;
             ComAcPowerSource = runtime.ComAcPowerSource;
-            EnableTempHumiSensor = runtime.EnableTempHumiSensor;
-            EnablePowerSupply = runtime.EnablePowerSupply;
-            EnableAcPowerSource = runtime.EnableAcPowerSource;
             EnableStandbyProductDetection = runtime.EnableStandbyProductDetection;
             EnableRpmSensor = runtime.EnableRpmSensor;
             ComRpm = runtime.ComRpm ?? string.Empty;
@@ -539,12 +498,6 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             VoltageDifferenceLimitV = runtime.VoltageDifferenceLimitV;
             DcVoltageCompensation = runtime.DcVoltageCompensation;
             DcVoltageDecimalPlaces = runtime.DcVoltageDecimalPlaces;
-            EnvironmentPolicyIndex = runtime.EnvironmentProcessingPolicy switch
-            {
-                EnvironmentPolicy.Strict => 0,
-                EnvironmentPolicy.Engineering => 2,
-                _ => 1
-            };
             PowerSupplyProtocolIndex = runtime.PowerSupplyProtocol == PowerSupplyProtocol.Scpi ? 1 : 0;
 
             var ioMap = IoChannelMapping.FromJson(runtime.IoChannelMapJson);
@@ -663,8 +616,6 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
 
     private SystemSettingsValidationIssue? FindPortIssue()
     {
-        if (UseMockHardware) return null;
-
         var bad = CheckPorts().FirstOrDefault(c => c.State is "Empty" or "Invalid" or "Duplicate");
         if (bad == null) return null;
 
@@ -679,7 +630,7 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
 
     private static string? PortFieldForDevice(string device) => device switch
     {
-        "4I4D" => nameof(Com4I4D),
+        "IO板卡" => nameof(Com4I4D),
         "ZWD415" => nameof(ComZWD415),
         "218A" => nameof(Com218A),
         "BDSWL" => nameof(ComDwsp),
@@ -696,13 +647,13 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     }
 
     /// <summary>
-    /// 保存前的高风险差异摘要（Mock 切换、全局试验电压、待机自动开测）。
+    /// 保存前的高风险差异摘要（全局试验电压、待机自动开测）。
     /// 页面保存与离开/关闭时的保存共用，由界面弹确认框；无差异返回空列表。
     /// </summary>
     public async Task<IReadOnlyList<string>> GetHighRiskChangesAsync()
     {
         var saved = await _repo.GetRuntimeSettingsAsync();
-        return DescribeHighRiskChanges(saved.UseMockHardware, saved.TestVoltage, saved.EnableStandbyProductDetection);
+        return DescribeHighRiskChanges(saved.TestVoltage, saved.EnableStandbyProductDetection);
     }
 
     [RelayCommand]
@@ -896,16 +847,14 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
 
     private void ApplyFieldsTo(AppRuntimeSettings settings)
     {
-        settings.UseMockHardware = UseMockHardware;
+        // 模拟硬件能力已移除：恒写 false，旧值不保留。
+        settings.UseMockHardware = false;
         settings.Com4I4D = Com4I4D.Trim();
         settings.ComZWD415 = ComZWD415.Trim();
         settings.Com218A = Com218A.Trim();
         settings.ComDwsp = ComDwsp.Trim();
         settings.ComPowerSupply = ComPowerSupply.Trim();
         settings.ComAcPowerSource = ComAcPowerSource.Trim();
-        settings.EnableTempHumiSensor = EnableTempHumiSensor;
-        settings.EnablePowerSupply = EnablePowerSupply;
-        settings.EnableAcPowerSource = EnableAcPowerSource;
         settings.EnableStandbyProductDetection = EnableStandbyProductDetection;
         settings.EnableRpmSensor = EnableRpmSensor;
         settings.ComRpm = ComRpm?.Trim() ?? string.Empty;
@@ -913,12 +862,8 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         settings.VoltageDifferenceLimitV = VoltageDifferenceLimitV;
         settings.DcVoltageCompensation = DcVoltageCompensation;
         settings.DcVoltageDecimalPlaces = DcVoltageDecimalPlaces;
-        settings.EnvironmentProcessingPolicy = EnvironmentPolicyIndex switch
-        {
-            0 => EnvironmentPolicy.Strict,
-            2 => EnvironmentPolicy.Engineering,
-            _ => EnvironmentPolicy.Production
-        };
+        // 仅生产模式；旧库中的历史策略值在保存时归一化，避免脏值继续留存。
+        settings.EnvironmentProcessingPolicy = EnvironmentPolicy.Production;
         settings.PowerSupplyProtocol = CurrentPowerSupplyProtocol;
         settings.IoChannelMapJson = BuildIoChannelMapping().ToJson();
         settings.Language = SelectedLanguage;
@@ -993,12 +938,12 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             StringComparer.OrdinalIgnoreCase);
         var defs = new (string Device, DeviceKind Kind, string Value, bool Required)[]
         {
-            ("4I4D", DeviceKind.Io, Com4I4D, true),
+            ("IO板卡", DeviceKind.Io, Com4I4D, true),
             ("ZWD415", DeviceKind.Electric, ComZWD415, true),
             ("218A", DeviceKind.Pressure, Com218A, true),
-            ("BDSWL", DeviceKind.TempHumi, ComDwsp, EnableTempHumiSensor),
-            ("PSU", DeviceKind.PowerSupply, ComPowerSupply, EnablePowerSupply),
-            ("HEC-1110", DeviceKind.AcPowerSource, ComAcPowerSource, EnableAcPowerSource)
+            ("BDSWL", DeviceKind.TempHumi, ComDwsp, true),
+            ("PSU", DeviceKind.PowerSupply, ComPowerSupply, true),
+            ("HEC-1110", DeviceKind.AcPowerSource, ComAcPowerSource, true)
         };
 
         foreach (var (device, kind, value, required) in defs)
@@ -1107,13 +1052,6 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     public void RefreshPorts()
     {
         if (IsPortBusy) return;
-        if (UseMockHardware)
-        {
-            RefreshPortDiagnostics();
-            SetStatusNotice(Loc.T("MsgMockPortsRefreshed", "Mock hardware is active; no serial port scan is needed."));
-            return;
-        }
-
         var succeeded = RefreshDetectedPorts();
         RefreshPortDiagnostics();
         if (succeeded)
@@ -1127,12 +1065,6 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     [RelayCommand]
     public async Task AutoDetectPortsAsync()
     {
-        if (UseMockHardware)
-        {
-            SetAutoDetectSummary(Loc.T("MsgAutoDetectMock", "Auto detection is not needed in mock mode."), StatusTone.Idle);
-            return;
-        }
-
         if (IsPortBusy) return;
         IsAutoDetecting = true;
         ClearPortTestSummary();
@@ -1144,7 +1076,7 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             IReadOnlyList<SerialProbeResult> hits;
             if (_hardware != null)
             {
-                hits = await _hardware.AutoDetectAsync(EnableTempHumiSensor, EnablePowerSupply, EnableAcPowerSource);
+                hits = await _hardware.AutoDetectAsync();
             }
             else
             {
@@ -1159,7 +1091,7 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
                     [DeviceKind.AcPowerSource] = SerialConnectionParams.FromSettings(
                         DeviceKind.AcPowerSource, ComAcPowerSource)
                 };
-                hits = await _detector.DetectAllAsync(preferred, EnableTempHumiSensor, EnablePowerSupply, EnableAcPowerSource);
+                hits = await _detector.DetectAllAsync(preferred);
             }
 
             RefreshDetectedPorts();
@@ -1225,11 +1157,6 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     [RelayCommand]
     public async Task TestPortsAsync()
     {
-        if (UseMockHardware)
-        {
-            SetPortTestSummary(Loc.T("MsgAutoDetectMock", "Auto detection is not needed in mock mode."), StatusTone.Idle);
-            return;
-        }
         if (IsPortBusy) return;
 
         if (!ValidatePortSettings(out var validationError))
@@ -1246,12 +1173,12 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
             RefreshDetectedPorts();
             var defs = new (string Device, DeviceKind Kind, string Port, bool Enabled)[]
             {
-                ("4I4D", DeviceKind.Io, Com4I4D.Trim(), true),
+                ("IO板卡", DeviceKind.Io, Com4I4D.Trim(), true),
                 ("ZWD415", DeviceKind.Electric, ComZWD415.Trim(), true),
                 ("218A", DeviceKind.Pressure, Com218A.Trim(), true),
-                ("BDSWL", DeviceKind.TempHumi, ComDwsp.Trim(), EnableTempHumiSensor),
-                ("PSU", DeviceKind.PowerSupply, ComPowerSupply.Trim(), EnablePowerSupply),
-                ("HEC-1110", DeviceKind.AcPowerSource, ComAcPowerSource.Trim(), EnableAcPowerSource)
+                ("BDSWL", DeviceKind.TempHumi, ComDwsp.Trim(), true),
+                ("PSU", DeviceKind.PowerSupply, ComPowerSupply.Trim(), true),
+                ("HEC-1110", DeviceKind.AcPowerSource, ComAcPowerSource.Trim(), true)
             };
 
             int ok = 0;
@@ -1315,21 +1242,13 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
         ? Application.Current?.TryFindResource("Icon.Sun")
         : Application.Current?.TryFindResource("Icon.Moon")) as Geometry;
 
-    /// <summary>环境处理策略下方按当前选项动态说明后果；Mock 下明确提示按模拟处理。</summary>
-    public string EnvironmentPolicySummary => UseMockHardware
-        ? Loc.T("EnvPolicySummaryMock", "当前为 Mock 仿真：环境数据按模拟处理，不进入正式质量统计。")
-        : EnvironmentPolicyIndex switch
-        {
-            0 => Loc.T("EnvPolicySummaryStrict", "严格模式：环境数据无效时禁止开始正式测试，直到温湿度气压恢复有效。"),
-            2 => Loc.T("EnvPolicySummaryEngineering", "工程模式：环境无效时使用默认值继续，但记录与报告会明确标记。"),
-            _ => Loc.T("EnvPolicySummaryProduction", "生产模式：按当前配方对环境数据的要求决定，配方要求有效环境时无效即禁止测试。")
-        };
+    /// <summary>环境处理策略说明：仅生产模式（按配方要求）。</summary>
+    public string EnvironmentPolicySummary =>
+        Loc.T("EnvPolicySummaryProduction", "生产模式：按当前配方对环境数据的要求决定，配方要求有效环境时无效即禁止测试。");
 
     private void RefreshOverviewMetadata()
     {
-        CurrentModeText = UseMockHardware
-            ? Loc.T("SysModeMockShort", "Mock")
-            : Loc.T("SysModeRealShort", "Real bench");
+        CurrentModeText = Loc.T("SysModeRealShort", "Real bench");
         CurrentLanguageText = SelectedLanguage switch
         {
             "zh-CN" => Loc.T("LangChinese", "Chinese"),
@@ -1349,32 +1268,6 @@ public partial class SystemSettingsViewModel : ObservableObject, IThemeAware
     private void RefreshPortDiagnostics()
     {
         RefreshOverviewMetadata();
-
-        if (UseMockHardware)
-        {
-            var mockStatus = new PortStatus(Loc.T("PortStatusMock", "● simulated"), OkBrush);
-            var disabledStatus = new PortStatus(Loc.T("PortStatusDisabled", "— disabled"), IdleBrush);
-            Com4I4DStatus = mockStatus;
-            ComZWD415Status = mockStatus;
-            Com218AStatus = mockStatus;
-            ComDwspStatus = EnableTempHumiSensor ? mockStatus : disabledStatus;
-            ComPowerSupplyStatus = EnablePowerSupply ? mockStatus : disabledStatus;
-            ComAcPowerSourceStatus = EnableAcPowerSource ? mockStatus : disabledStatus;
-            PortValidationMessage = Loc.T("MsgMockPortConfig", "Mock hardware is active — all six devices are simulated; no wiring or serial ports are required.");
-            PortValidationBrush = OkBrush;
-            HasPortValidationMessage = !string.IsNullOrWhiteSpace(PortValidationMessage);
-
-            // 与实机模式同口径：只统计已启用设备，关闭温湿度/电源后分母同步减少。
-            int enabledCount = 3 + (EnableTempHumiSensor ? 1 : 0) + (EnablePowerSupply ? 1 : 0) + (EnableAcPowerSource ? 1 : 0);
-            DetectedPortsSummary = Loc.F("SysMockEnabledSummary", "{0} simulated device(s) enabled", enabledCount);
-            PortOverviewState = "Mock";
-            OverviewBadgeText = Loc.T("SysOverviewMockBadge", "Mock mode");
-            ReadyDevicesFractionText = $"{enabledCount} / {enabledCount}";
-            ReadyDevicesRatio = 100;
-            HasDevicesIssue = false;
-            ConnectionErrorTip = string.Empty;
-            return;
-        }
 
         var checks = CheckPorts();
         Com4I4DStatus = StatusFor(checks[0]);
