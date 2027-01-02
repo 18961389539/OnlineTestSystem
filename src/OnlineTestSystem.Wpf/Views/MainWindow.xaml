@@ -793,7 +793,7 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
-                                <!-- 工位头：机型 + 环境压缩成一行，不再独占整条横幅 -->
+                                <!-- 工位头：机型与供电方案 -->
                                 <StackPanel x:Name="BenchHeader" Grid.Row="0" Margin="0,0,0,10">
                                     <!-- 就绪灯：开班 / 换型前先看这 5 项。
                                          只聚合设备健康监控、配置校验、运行时设置与待补存队列的既有状态；
@@ -921,75 +921,7 @@
                                                     </Style>
                                                 </TextBlock.Style>
                                             </TextBlock>
-                                            <!-- 旧版主界面 AutoTest / ManualTest：手动模式开测时人工输入一次电参数，
-                                                 不使用电参数仪也不自动上电；测试进行中禁止切换。 -->
-                                            <Grid Margin="0,8,0,0" VerticalAlignment="Center"
-                                                  controls:ToolTipAssistant.Title="{DynamicResource ChkManualTestMode}"
-                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipManualTestMode}">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <ToggleButton x:Name="TglManualTestMode" Grid.Column="0"
-                                                              Style="{StaticResource ModernSwitchStyle}"
-                                                              IsChecked="{Binding IsManualTestMode, Mode=TwoWay}"
-                                                              IsEnabled="{Binding CanChangeTestMode}"
-                                                              Margin="0,0,8,0" VerticalAlignment="Center" />
-                                                <!-- 用 Grid 的 * 列约束说明文字宽度，满足 TextWrapping 换行条件（横向 StackPanel 下不换行、直接裁切） -->
-                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                    <TextBlock Text="{DynamicResource ChkManualTestMode}"
-                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                               FontWeight="SemiBold" TextWrapping="Wrap"
-                                                               Foreground="{DynamicResource Brush.TextPrimary}" />
-                                                    <TextBlock Text="{DynamicResource TipManualTestModeShort}"
-                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                               Foreground="{DynamicResource Brush.TextMuted}"
-                                                               TextWrapping="Wrap" />
-                                                </StackPanel>
-                                            </Grid>
                                     </StackPanel>
-                                    <WrapPanel Margin="0,7,0,0">
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,6,0"
-                                                    controls:ToolTipAssistant.Title="{DynamicResource LblTemperature}">
-                                            <TextBlock Text="{Binding TemperatureText}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                       FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
-                                                       Foreground="{DynamicResource Brush.ValueText}" />
-                                            <TextBlock Text="°C" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="2,0,0,1"
-                                                       VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,6,0"
-                                                    controls:ToolTipAssistant.Title="{DynamicResource LblHumidity}">
-                                            <TextBlock Text="{Binding HumidityText}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                       FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
-                                                       Foreground="{DynamicResource Brush.ValueText}" />
-                                            <TextBlock Text="%RH" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="2,0,0,1"
-                                                       VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,6,0"
-                                                    controls:ToolTipAssistant.Title="{DynamicResource LblAtmPressure}">
-                                            <TextBlock Text="{Binding PressureText}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                       FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
-                                                       Foreground="{DynamicResource Brush.ValueText}" />
-                                            <TextBlock Text="kPa" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="2,0,0,1"
-                                                       VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal"
-                                                    controls:ToolTipAssistant.Title="{DynamicResource LblTestTime}">
-                                            <TextBlock Text="{Binding TestTimeText}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                       FontSize="{DynamicResource FontSize.Caption}" FontWeight="Bold"
-                                                       Foreground="{DynamicResource Brush.ValueText}" />
-                                            <TextBlock Text="s" FontSize="{DynamicResource FontSize.CaptionSmall}" Margin="2,0,0,1"
-                                                       VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.TextMuted}" />
-                                        </StackPanel>
-                                    </WrapPanel>
-                                    <!-- 环境降级原因单独成行并自动换行：混在读数 WrapPanel 里会按单行测量，
-                                         在 252px 左栏（110% 缩放）被横向裁切成半句。 -->
-                                    <TextBlock Text="{Binding EnvironmentQualityHint}"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.WarningText}"
-                                               TextWrapping="Wrap"
-                                               Margin="0,3,0,0"
-                                               Visibility="{Binding IsEnvironmentFallback, Converter={StaticResource BoolToVisibilityConverter}}" />
                                 </StackPanel>
 
                                 <!-- 当前动作：原顶部大卡压缩进左轨，仍用 OperatorActionTone 驱动语义色。
@@ -1269,15 +1201,58 @@
                                              VerticalContentAlignment="Center" />
                                 </StackPanel>
 
-                                <!-- 流程步骤：竖向轨，当前步骤高亮；原底部横向步骤条已合并到这里 -->
+                                <!-- 流程步骤 + 耗时明细：头部显示总耗时与智能摘要（自适应节省/稳定超时/最耗时瓶颈），
+                                     每个步骤卡片显示计划/实际耗时与差值；重启后从最近一条记录的步骤明细恢复上次耗时。 -->
                                 <Grid Grid.Row="3" Margin="0,2,0,0">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Text="{DynamicResource TxtVerdictSopTitle}"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
-                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,6" />
+                                    <StackPanel Grid.Row="0" Margin="0,0,0,6"
+                                                controls:ToolTipAssistant.Title="{DynamicResource TxtWorkflowTimingTitle}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipDurationBreakdown}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{DynamicResource TxtWorkflowTimingTitle}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="6,0,0,0">
+                                                <TextBlock Text="{Binding DurationCaption}"
+                                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                                           VerticalAlignment="Bottom" Margin="0,0,3,1" />
+                                                <TextBlock x:Name="TxtDurationTotal" Text="{Binding DurationTotalText}"
+                                                           FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                           FontSize="{DynamicResource FontSize.BodyStrong}" FontWeight="Bold"
+                                                           Foreground="{DynamicResource Brush.InfoDeep}" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBlock x:Name="TxtDurationInsight" Text="{Binding DurationInsightText}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   TextWrapping="Wrap" Margin="0,3,0,0"
+                                                   Visibility="{Binding HasDurationInsight, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding DurationInsightTone}" Value="Good">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding DurationInsightTone}" Value="Warning">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding DurationInsightTone}" Value="Muted">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
                                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                                                   HorizontalScrollBarVisibility="Disabled">
                                         <ItemsControl ItemsSource="{Binding WorkflowSteps}">
@@ -1305,56 +1280,142 @@
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </Border.Style>
-                                                        <!-- 标题列用 * 约束宽度：德文「Voll geschlossener Test」等长步骤名自动换行，不再被裁成省略号 -->
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="Auto" />
-                                                                <ColumnDefinition Width="*" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10" Margin="0,0,8,0"
-                                                                    VerticalAlignment="Center">
-                                                                <Border.Style>
-                                                                    <Style TargetType="Border">
-                                                                        <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding State}" Value="Active">
-                                                                                <Setter Property="Background" Value="{DynamicResource Brush.Info}" />
-                                                                            </DataTrigger>
-                                                                            <DataTrigger Binding="{Binding State}" Value="Done">
-                                                                                <Setter Property="Background" Value="{DynamicResource Brush.Pass}" />
-                                                                            </DataTrigger>
-                                                                            <DataTrigger Binding="{Binding State}" Value="Failed">
-                                                                                <Setter Property="Background" Value="{DynamicResource Brush.Fail}" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Border.Style>
-                                                                <TextBlock Text="{Binding Number}" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                                           FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
-                                                                           HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                                    <TextBlock.Style>
-                                                                        <Style TargetType="TextBlock">
-                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                        <StackPanel>
+                                                            <!-- 标题列用 * 约束宽度：德文「Voll geschlossener Test」等长步骤名自动换行，不再被裁成省略号 -->
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10" Margin="0,0,8,0"
+                                                                        VerticalAlignment="Center">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceMuted}" />
                                                                             <Style.Triggers>
                                                                                 <DataTrigger Binding="{Binding State}" Value="Active">
-                                                                                    <Setter Property="Foreground" Value="White" />
+                                                                                    <Setter Property="Background" Value="{DynamicResource Brush.Info}" />
                                                                                 </DataTrigger>
                                                                                 <DataTrigger Binding="{Binding State}" Value="Done">
-                                                                                    <Setter Property="Foreground" Value="White" />
+                                                                                    <Setter Property="Background" Value="{DynamicResource Brush.Pass}" />
                                                                                 </DataTrigger>
                                                                                 <DataTrigger Binding="{Binding State}" Value="Failed">
-                                                                                    <Setter Property="Foreground" Value="White" />
+                                                                                    <Setter Property="Background" Value="{DynamicResource Brush.Fail}" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                    <TextBlock Text="{Binding Number}" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                                               FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="Bold"
+                                                                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                        <TextBlock.Style>
+                                                                            <Style TargetType="TextBlock">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding State}" Value="Active">
+                                                                                        <Setter Property="Foreground" Value="White" />
+                                                                                    </DataTrigger>
+                                                                                    <DataTrigger Binding="{Binding State}" Value="Done">
+                                                                                        <Setter Property="Foreground" Value="White" />
+                                                                                    </DataTrigger>
+                                                                                    <DataTrigger Binding="{Binding State}" Value="Failed">
+                                                                                        <Setter Property="Foreground" Value="White" />
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </TextBlock.Style>
+                                                                    </TextBlock>
+                                                                </Border>
+                                                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="{DynamicResource FontSize.Caption}"
+                                                                           FontWeight="SemiBold" VerticalAlignment="Center"
+                                                                           TextWrapping="Wrap"
+                                                                           Foreground="{DynamicResource Brush.TextPrimary}" />
+                                                                <TextBlock Grid.Column="2" Text="{Binding DurationText}"
+                                                                           FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                                           FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold"
+                                                                           Margin="6,0,0,0" VerticalAlignment="Center">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding DurationTone}" Value="Pending">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding DurationTone}" Value="Active">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding DurationTone}" Value="Fast">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding DurationTone}" Value="Slow">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding DurationTone}" Value="Timeout">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding DurationTone}" Value="Failed">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
                                                                                 </DataTrigger>
                                                                             </Style.Triggers>
                                                                         </Style>
                                                                     </TextBlock.Style>
                                                                 </TextBlock>
-                                                            </Border>
-                                                            <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="{DynamicResource FontSize.Caption}"
-                                                                       FontWeight="SemiBold" VerticalAlignment="Center"
-                                                                       TextWrapping="Wrap"
-                                                                       Foreground="{DynamicResource Brush.TextPrimary}" />
-                                                        </Grid>
+                                                            </Grid>
+                                                            <TextBlock Margin="28,3,0,0" Text="{Binding DurationDetailText}"
+                                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                                       TextWrapping="Wrap">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding DurationTone}" Value="Pending">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding DurationTone}" Value="Active">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.InfoDeep}" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding DurationTone}" Value="Fast">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.PassText}" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding DurationTone}" Value="Slow">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding DurationTone}" Value="Timeout">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.WarningText}" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding DurationTone}" Value="Failed">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.FailText}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <ProgressBar Margin="28,5,0,0" Height="3"
+                                                                         Minimum="0" Maximum="1" Value="{Binding DurationRatio}"
+                                                                         Visibility="{Binding ShowDurationBar, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                                <ProgressBar.Style>
+                                                                    <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+                                                                        <Setter Property="Background" Value="{DynamicResource Brush.Divider}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding DurationTone}" Value="Fast">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Pass}" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding DurationTone}" Value="Slow">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding DurationTone}" Value="Timeout">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding DurationTone}" Value="Failed">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Fail}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </ProgressBar.Style>
+                                                            </ProgressBar>
+                                                        </StackPanel>
                                                     </Border>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>

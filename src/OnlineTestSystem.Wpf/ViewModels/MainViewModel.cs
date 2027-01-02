@@ -27,7 +27,19 @@ public enum WorkbenchPage
     Quality
 }
 
-public sealed record WorkflowStepItem(int Number, string Title, string State);
+public sealed record WorkflowStepItem(int Number, string Title, string State)
+{
+    /// <summary>右侧耗时主数值：已完成/进行中显示实际秒数，待执行显示计划秒数。</summary>
+    public string DurationText { get; init; } = string.Empty;
+    /// <summary>耗时明细副标题：与配方基准的差值、自适应提前或稳定超时提示。</summary>
+    public string DurationDetailText { get; init; } = string.Empty;
+    /// <summary>耗时语义色：Pending / Active / Normal / Fast / Slow / Timeout / Failed。</summary>
+    public string DurationTone { get; init; } = "Pending";
+    /// <summary>步骤耗时条比例（实际/计划，0~1）。</summary>
+    public double DurationRatio { get; init; }
+    /// <summary>仅当步骤已开始或已完成时显示耗时条，待执行步骤保持紧凑。</summary>
+    public bool ShowDurationBar { get; init; }
+}
 
 public enum ResultSaveState
 {
@@ -555,6 +567,15 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<WaveformSample> WaveformSamples { get; } = new();
     private const int MaxWaveformPoints = 50;
 
+    // ── 耗时明细：总耗时 + 智能化摘要（自适应节省 / 稳定超时 / 最耗时瓶颈）──
+    [ObservableProperty] private string _durationCaption = string.Empty;
+    [ObservableProperty] private string _durationTotalText = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDurationInsight))]
+    private string _durationInsightText = string.Empty;
+    [ObservableProperty] private string _durationInsightTone = "Info";
+    public bool HasDurationInsight => !string.IsNullOrWhiteSpace(DurationInsightText);
+
     /// <summary>
     /// 旧版手动测试模式：开测时人工输入一次电参数，整轮沿用；不读取电参数仪、不自动上电。
     /// 与旧版主界面 AutoTest / ManualTest 一样，属于本次运行的操作模式（默认自动）。
@@ -782,9 +803,12 @@ public partial class MainViewModel : ObservableObject
 
         var stats = await _repo.GetShiftStatisticsAsync();
         var (recent, _) = await _repo.QueryRecordsPagedAsync(HistoryQueryType.All, null, null, null, 1);
-        RefreshWorkflowSteps(0, TestPhase.Idle, JudgementStatus.NotTested);
         ApplyStats(stats);
-        UpdateLastTestFromRecord(recent.FirstOrDefault());
+        var lastRecord = recent.FirstOrDefault();
+        UpdateLastTestFromRecord(lastRecord);
+        // 重启后从最近一条记录的原始步骤明细恢复「上次耗时」，主页待机也能看到逐步骤耗时。
+        await LoadPersistedRunTimingAsync(lastRecord);
+        RefreshWorkflowSteps(0, TestPhase.Idle, JudgementStatus.NotTested);
     }
 
     /// <summary>
@@ -900,7 +924,6 @@ public partial class MainViewModel : ObservableObject
         ILo = openLimit.CurLo.ToString("0.##");
         // 配方变了：吸入上下限与步骤标题不能沿用旧配方的变更检测缓存。
         _lastAppliedInletLimitStep = null;
-        _lastWorkflowKey = null;
         ApplyInletLimits(ActiveModel.GetStepLimit(TestSteps.Eta1));
         VacUp = vacLimit.VacHi.ToString("0.##");
         VacLo = vacLimit.VacLo.ToString("0.##");

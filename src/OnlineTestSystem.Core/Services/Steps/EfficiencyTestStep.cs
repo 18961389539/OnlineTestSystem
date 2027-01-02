@@ -45,16 +45,17 @@ public sealed class EfficiencyTestStep : ITestStep
         // 旧版口径：TestVolt 取本孔最后一拍原始瞬时电压，额定电压取全局试验电压。
         var res = AirParaCalculator.Compute(new IecComputeInput(
             holeSizeMm, samples.Value.LastVoltage, avgElec.Current, avgElec.Power, avgH,
-            context.TestVoltage, context.Environment.Temperature, context.Environment.Humidity,
+            context.RatedVoltage, context.Environment.Temperature, context.Environment.Humidity,
             context.Environment.AtmosphericPressure), model.Standard);
 
-        // 老程序取整时机：计算全程不取整，最终落库/判定按列小数位取整
-        //（吸入功率/效率/风量/真空度/电流 2 位，功率 1 位）。
+        // 落库/判定按列小数位取整（吸入功率/效率/风量/真空度/电流 2 位，功率 1 位）。
         double p2 = CalibrationMath.RoundInletPower(CalibrationMath.ApplyInletPower(calibration, res.TestP2));
-        // 效率分子必须用未乘 KP2 的原始 TestP2（对应 VB6 ComputeEta 读 g_AirPara.TestP2）
+        // 标准 7.3.7.5：效率 η = P2 / P1（P1 为修正后输入功率 CorrectPow）；
+        // 效率分子必须用未乘 KP2 的原始 TestP2（KP2 只校准显示/判定的吸入功率）。
         double eta = CalibrationMath.RoundEfficiency(CalibrationMath.ApplyEfficiency(
-            calibration, AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power)));
-        double power = CalibrationMath.RoundPower(avgElec.Power);
+            calibration, AirParaCalculator.RecomputeEta(res.TestP2, res.CorrectPow)));
+        // 标准 7.3.7.5 / ASTM F558-21 9.1.3：输入功率取标准修正后的 P1。
+        double power = CalibrationMath.RoundPower(res.CorrectPow);
         double current = CalibrationMath.RoundCurrent(avgElec.Current);
         // 效率档风量按配方单位（L/s / m³/min / CFM）换算；KOpenQ 是全开风量专属系数，不作用于效率档。
         // 真空度按标准单位（国标/欧标 kPa，美标 inH₂O）换算后记录与判定。
@@ -64,7 +65,7 @@ public sealed class EfficiencyTestStep : ITestStep
         double vacuum = CalibrationMath.RoundVacuum(
             CalibrationMath.ApplyVacuum(res.CorrectH, model.VacuumUnit));
 
-        // 美标 ASTM F558 空气瓦特 = CFM × inH₂O ÷ 8.5，取各效率档最大值
+        // 美标 ASTM F558-21 9.3 空气功率 AP = 0.117354 × CFM × inH₂O，取各效率档最大值
         double airWatts = FlowUnitConverter.AirWatts(
             FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, FlowUnit.Cfm),
             FlowUnitConverter.VacuumFromKpa(res.CorrectH, PressureUnit.InH2O));

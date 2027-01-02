@@ -86,6 +86,98 @@ public sealed class HhcR4I4DController : IIOController
         return false;
     }
 
+    /// <summary>
+    /// 批量写多个输出通道：按通道号排序后，把连续通道合并为一段段 FC0F 多线圈帧（段内每个通道都是本次要改的，
+    /// 段外的通道一帧都不碰，不需要先读回输出）；孤立的单通道仍走 FC05。
+    /// 某段 FC0F 未收到确认（含应答丢失）时对该段逐路 FC05 幂等重写兜底；任一段最终失败返回 false。
+    /// </summary>
+    public async Task<bool> SetChannelsAsync(
+        IReadOnlyList<(int Channel, bool On)> changes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        if (changes.Count == 0) return true;
+        if (!IsConnected) return false;
+        foreach (var (channel, _) in changes)
+        {
+            if (channel is < 1 or > OutputChannelCount)
+                throw new ArgumentOutOfRangeException(nameof(changes), "Channel must be 1..16.");
+        }
+
+        // 同一通道重复给出时以最后一次为准，并按通道号排序便于合并连续区间。
+        var desired = new SortedDictionary<int, bool>();
+        foreach (var (channel, on) in changes)
+            desired[channel] = on;
+        var items = desired.ToArray();
+
+        bool allOk = true;
+        int index = 0;
+        while (index < items.Length)
+        {
+            int end = index;
+            while (end + 1 < items.Length && items[end + 1].Key == items[end].Key + 1)
+                end++;
+            int runCount = items[end].Key - items[index].Key + 1;
+
+            bool runOk;
+            if (runCount == 1)
+            {
+                runOk = await SetChannelAsync(items[index].Key, items[index].Value, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                runOk = await WriteCoilRunAsync(items, index, end, ct).ConfigureAwait(false);
+                if (!runOk)
+                {
+                    // FC0F 未确认（含应答丢失但设备可能已执行）：该段逐路幂等重写，避免半写状态。
+                    runOk = true;
+                    for (int i = index; i <= end; i++)
+                    {
+                        if (!await SetChannelAsync(items[i].Key, items[i].Value, ct).ConfigureAwait(false))
+                            runOk = false;
+                    }
+                }
+            }
+            if (!runOk) allOk = false;
+            index = end + 1;
+        }
+        return allOk;
+    }
+
+    private async Task<bool> WriteCoilRunAsync(
+        KeyValuePair<int, bool>[] items, int from, int to, CancellationToken ct)
+    {
+        int minChannel = items[from].Key;
+        int count = items[to].Key - minChannel + 1;
+        int byteCount = (count + 7) / 8;
+        var data = new byte[byteCount];
+        for (int i = from; i <= to; i++)
+        {
+            if (!items[i].Value) continue;
+            int bit = items[i].Key - minChannel;
+            data[bit / 8] |= (byte)(1 << (bit % 8));
+        }
+
+        ushort startAddress = (ushort)(CoilStartAddress + (minChannel - 1));
+        var frame = BuildWriteMultipleCoilsRequest(SlaveAddress, startAddress, count, data);
+        var expectedEcho = Crc16Helper.AppendModbusCrc(new byte[]
+        {
+            SlaveAddress, 0x0F,
+            (byte)(startAddress >> 8), (byte)(startAddress & 0xFF),
+            (byte)(count >> 8), (byte)(count & 0xFF)
+        });
+
+        for (int attempt = 1; attempt <= 2; attempt++)
+        {
+            var resp = await _channel.SendAndReceiveBytesAsync(frame, 8, 50, 500, ct).ConfigureAwait(false);
+            if (resp != null && resp.Length >= 8 && resp.AsSpan(0, 8).SequenceEqual(expectedEcho))
+                return true;
+            if (ct.IsCancellationRequested || attempt >= 2)
+                return false;
+            await Task.Delay(60, ct).ConfigureAwait(false);
+        }
+        return false;
+    }
+
     public Task<bool> SetAllOffAsync(CancellationToken ct = default) => SetAllAsync(false, ct);
 
     public async Task<bool> SetAllAsync(bool on, CancellationToken ct = default)

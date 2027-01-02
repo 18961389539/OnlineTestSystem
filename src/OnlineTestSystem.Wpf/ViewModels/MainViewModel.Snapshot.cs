@@ -39,7 +39,6 @@ public partial class MainViewModel
     private JudgementStatus _lastNgStatus = JudgementStatus.NotTested;
     private IReadOnlyList<StepJudgement>? _lastNgJudgements;
     private (int StepIndex, int TotalSteps, int Remaining)? _lastProgressKey;
-    private (int StepIndex, TestPhase Phase, JudgementStatus Status, bool IsTesting)? _lastWorkflowKey;
     private JudgementStatus _lastReleaseOverallStatus = (JudgementStatus)(-1);
     private ResultSaveState _lastReleaseSaveState = (ResultSaveState)(-1);
 
@@ -176,7 +175,13 @@ public partial class MainViewModel
 
     private void ApplySnapshot(TestSnapshot snap)
     {
+        var previousSnapshot = _lastAppliedSnapshot;
         _lastAppliedSnapshot = snap;
+        // 耗时明细的实时秒数：新测试开始清零，其余帧取快照与实时帧的较大值，避免旧值回退。
+        if (snap.Phase == TestPhase.StartingStep && previousSnapshot?.Phase != TestPhase.StartingStep)
+            _liveElapsedSeconds = 0;
+        else if (snap.ElapsedSeconds > _liveElapsedSeconds)
+            _liveElapsedSeconds = snap.ElapsedSeconds;
         // 必须早于 CurrentPhase 赋值：其变更通知会重算 CanContinueAfterNgHold。
         _canContinueAfterNgHold = snap.CanContinueAfterNgHold;
         IsEmergencyStopActive = snap.IsEmergencyStopActive;
@@ -361,6 +366,7 @@ public partial class MainViewModel
             _lastAppliedElapsedSeconds = live.ElapsedSeconds;
             string elapsed = live.ElapsedSeconds.ToString();
             if (TestTimeText != elapsed) TestTimeText = elapsed;
+            OnLiveElapsedUpdated(live.ElapsedSeconds);
         }
 
         if (live.UpdatedAt is DateTimeOffset updatedAt)
@@ -418,7 +424,6 @@ public partial class MainViewModel
             : Loc.T("TxtMeterWaiting", "Waiting for meter data");
         UpdateLastTestFromRecord(_lastTestRecord);
         _engine.RefreshLocalizedWaitingMessage();
-        _lastWorkflowKey = null;
         RefreshWorkflowSteps(StepIndex, _engine.CurrentSnapshot.Phase, OverallStatus);
         // 测量行的步骤分组标题与指标名来自界面资源：语言切换后整组重建并回填当前数值。
         RebuildMeasurementRows();
@@ -494,39 +499,34 @@ public partial class MainViewModel
 
     public void RefreshWorkflowSteps(int activeStepIndex, TestPhase phase, JudgementStatus overallStatus)
     {
-        // 输入没变就不必重建步骤列表（Select/ToList/比较都是每帧的固定开销）。
-        var key = (activeStepIndex, phase, overallStatus, IsTesting);
-        if (_lastWorkflowKey == key) return;
-        _lastWorkflowKey = key;
-
         // 必须跟引擎同源：引擎按 EffectiveStepOrder 跑，主页面若还按写死的
         // 全开→效率1→效率2→效率3→全堵 显示，自定义顺序时进度会指错步骤。
-        var defs = ActiveModel.EffectiveStepOrder
+        var stepIds = ActiveModel.EffectiveStepOrder
             .Where(ActiveModel.IsStepEnabled)
-            .Select(StepDisplayName)
             .ToList();
+        var defs = stepIds.Select(StepDisplayName).ToList();
 
         WorkflowSummaryText = string.Join("  →  ", defs);
 
         if (defs.Count == 0)
         {
             WorkflowSteps.Clear();
+            UpdateEmptyDurationSummary();
             return;
         }
 
-        var next = new List<WorkflowStepItem>(defs.Count);
+        var states = new string[defs.Count];
         for (int i = 0; i < defs.Count; i++)
         {
             int num = i + 1;
-            string state;
             if (phase is TestPhase.Failed or TestPhase.Unsafe or TestPhase.WaitingNgConfirm)
             {
-                state = num < activeStepIndex ? "Done" : num == activeStepIndex ? "Failed" : "Pending";
+                states[i] = num < activeStepIndex ? "Done" : num == activeStepIndex ? "Failed" : "Pending";
             }
             else if (phase == TestPhase.Completed || overallStatus != JudgementStatus.NotTested && activeStepIndex >= defs.Count && !IsTesting)
             {
                 // 中途「结束判 NG」时后续步骤从未执行，必须保持 Pending，不能误标为 Done。
-                state = overallStatus == JudgementStatus.Ng && num == activeStepIndex
+                states[i] = overallStatus == JudgementStatus.Ng && num == activeStepIndex
                     ? "Failed"
                     : activeStepIndex < defs.Count && num > activeStepIndex
                         ? "Pending"
@@ -534,24 +534,24 @@ public partial class MainViewModel
             }
             else if (IsTesting && activeStepIndex > 0)
             {
-                state = num < activeStepIndex ? "Done" : num == activeStepIndex ? "Active" : "Pending";
+                states[i] = num < activeStepIndex ? "Done" : num == activeStepIndex ? "Active" : "Pending";
             }
             else
             {
-                state = "Pending";
+                states[i] = "Pending";
             }
-
-            next.Add(new WorkflowStepItem(num, defs[i], state));
         }
+
+        var next = BuildWorkflowStepItems(stepIds, defs, states, phase);
 
         if (WorkflowSteps.Count == next.Count)
         {
-            bool identical = true;
+            // 测试中每秒只更新当前步骤的耗时/摘要，原位替换变化项，避免整表 Clear/Add 造成滚动位置跳动。
             for (int i = 0; i < next.Count; i++)
             {
-                if (WorkflowSteps[i] != next[i]) { identical = false; break; }
+                if (WorkflowSteps[i] != next[i]) WorkflowSteps[i] = next[i];
             }
-            if (identical) return;
+            return;
         }
 
         WorkflowSteps.Clear();

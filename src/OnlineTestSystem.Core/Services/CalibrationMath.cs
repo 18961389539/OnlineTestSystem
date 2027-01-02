@@ -5,6 +5,8 @@ namespace OnlineTestSystem.Core.Services;
 /// <summary>
 /// 一次测试里"系数生效前"的原始量。用于标定页的试算预览：
 /// 有了它，改系数之前就能看到"同一组读数会被改成什么"。
+/// <para><c>Power</c> 与 <c>RawEta</c> 按标准修正口径：Power 是修正后输入功率 P1（未乘标定系数），
+/// RawEta = RawP2 / Power × 100。</para>
 /// </summary>
 public sealed record CalibrationRawSample(
     double Flow_Ls,

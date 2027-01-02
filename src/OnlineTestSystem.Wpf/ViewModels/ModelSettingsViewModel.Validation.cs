@@ -71,9 +71,7 @@ public partial class ModelSettingsViewModel
             }
         }
 
-        if (!double.IsFinite(VoltageTolerancePct) || VoltageTolerancePct < 0)
-            Add(issues, Loc.T("ValVoltageTolerance", "Voltage tolerance must not be negative."),
-                SectionKeys.ModelBasic, field: nameof(VoltageTolerancePct));
+        // 电压容差已从配方页移除（仅保留历史数据与自适应稳压默认阈值），不再校验以免隐藏字段阻断保存。
 
         double maxCurrentLimit = SupplyTypeRules.DefaultCurrentLimitA(supplyPlan.SupplyType);
         if (!double.IsFinite(CurrentLimitA) || CurrentLimitA <= 0 || CurrentLimitA > maxCurrentLimit)
@@ -190,6 +188,66 @@ public partial class ModelSettingsViewModel
                 SectionKeys.ModelOutput, field: nameof(LabelWidthMm));
         }
 
+        // 连续稳定采样（自适应稳定）参数：与引擎 TestConfigurationValidator 同口径，非法值阻断保存。
+        if (AdaptiveMinWaitMs < 0 || AdaptiveMaxWaitMs <= 0
+            || AdaptiveMaxWaitMs < AdaptiveMinWaitMs || AdaptiveMaxWaitMs > 600_000)
+        {
+            string waitField = AdaptiveMaxWaitMs <= 0 || AdaptiveMaxWaitMs < AdaptiveMinWaitMs
+                ? nameof(AdaptiveMaxWaitMs)
+                : nameof(AdaptiveMinWaitMs);
+            Add(issues, Loc.T("ValAdaptiveWaitRange",
+                    "Adaptive stability wait must satisfy 0 <= min wait <= max wait <= 600000 ms."),
+                SectionKeys.ModelSteps, field: waitField);
+        }
+
+        if (AdaptiveWindowSize is < 2 or > 200)
+        {
+            Add(issues, Loc.T("ValAdaptiveWindow",
+                    "Stability window size must be between 2 and 200 samples."),
+                SectionKeys.ModelSteps, field: nameof(AdaptiveWindowSize));
+        }
+
+        if (AdaptiveStableWindows is < 1 or > 100)
+        {
+            Add(issues, Loc.T("ValAdaptiveStableWindows",
+                    "Consecutive stable windows must be between 1 and 100."),
+                SectionKeys.ModelSteps, field: nameof(AdaptiveStableWindows));
+        }
+
+        if (!double.IsFinite(AdaptivePowerFluctuationPct)
+            || AdaptivePowerFluctuationPct <= 0 || AdaptivePowerFluctuationPct > 100)
+        {
+            Add(issues, Loc.T("ValAdaptivePowerFluctuation",
+                    "Power fluctuation threshold must be greater than 0 and at most 100%."),
+                SectionKeys.ModelSteps, field: nameof(AdaptivePowerFluctuationPct));
+        }
+
+        if (!double.IsFinite(AdaptiveVacuumFluctuationPct)
+            || AdaptiveVacuumFluctuationPct <= 0 || AdaptiveVacuumFluctuationPct > 100)
+        {
+            Add(issues, Loc.T("ValAdaptiveVacuumFluctuation",
+                    "Vacuum fluctuation threshold must be greater than 0 and at most 100%."),
+                SectionKeys.ModelSteps, field: nameof(AdaptiveVacuumFluctuationPct));
+        }
+
+        if (AdaptiveSamplingIntervalMs is < 1 or > 5000)
+        {
+            Add(issues, Loc.T("ValAdaptiveSamplingInterval",
+                    "Sampling interval must be between 1 and 5000 ms."),
+                SectionKeys.ModelSteps, field: nameof(AdaptiveSamplingIntervalMs));
+        }
+
+        if (!string.IsNullOrWhiteSpace(AdaptiveStabilitySteps) && !TestSteps.IsNone(AdaptiveStabilitySteps))
+        {
+            string? unknown = TestSteps.ParseItems(AdaptiveStabilitySteps)
+                .FirstOrDefault(step => !TestSteps.All.Contains(step, StringComparer.OrdinalIgnoreCase));
+            if (unknown != null)
+            {
+                Add(issues, Loc.F("ValAdaptiveSteps",
+                        "Unknown adaptive stability step: {0}.", unknown),
+                    SectionKeys.ModelSteps, field: nameof(AdaptiveStabilitySteps));
+            }
+        }
 
         return issues;
     }

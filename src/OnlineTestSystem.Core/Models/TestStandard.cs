@@ -99,8 +99,8 @@ public static class FlowUnitConverter
     /// <summary>1 kPa = 4.01463 inH₂O（1 inH₂O = 0.2490889 kPa）。</summary>
     public const double KpaToInH2O = 4.01463;
 
-    /// <summary>ASTM F558：Air Watts = CFM × inH₂O ÷ 8.5。</summary>
-    public const double AirWattsDivisor = 8.5;
+    /// <summary>ASTM F558-21 9.3：空气功率 AP = 0.117354 × Q(CFM) × hs(inH₂O)。</summary>
+    public const double AirWattsConstant = 0.117354;
 
     public static string Label(FlowUnit unit) => unit switch
     {
@@ -147,7 +147,7 @@ public static class FlowUnitConverter
     public static string VacuumLabel(PressureUnit unit)
         => unit == PressureUnit.InH2O ? "inH2O" : "kPa";
 
-    /// <summary>ASTM F558 空气瓦特（输入风量 CFM、真空度 inH₂O）。</summary>
+    /// <summary>ASTM F558-21 空气瓦特/空气功率 AP（输入风量 CFM、修正真空度 inH₂O）。</summary>
     public static double AirWatts(double flowCfm, double vacuumInH2O)
-        => flowCfm * vacuumInH2O / AirWattsDivisor;
+        => flowCfm * vacuumInH2O * AirWattsConstant;
 }

@@ -260,10 +260,10 @@
     <sys:String x:Key="LblFlowUnitHint">Affects how air volume is entered, displayed and exported.</sys:String>
     <sys:String x:Key="LblSearchPlaceholder">Filter by model name or line…</sys:String>
     <sys:String x:Key="LblRatedVoltage">Rated Voltage</sys:String>
-    <sys:String x:Key="LblPowerSupplyType">Power supply</sys:String>
-    <sys:String x:Key="LblSupplyAc">AC supply</sys:String>
-    <sys:String x:Key="LblSupplyDc">DC supply</sys:String>
-    <sys:String x:Key="LblCurrentLimit">Current limit</sys:String>
+    <sys:String x:Key="LblPowerSupplyType">Supply mode</sys:String>
+    <sys:String x:Key="LblSupplyAc">AC source</sys:String>
+    <sys:String x:Key="LblSupplyDc">DC source</sys:String>
+    <sys:String x:Key="LblCurrentLimit">Output current limit</sys:String>
     <sys:String x:Key="LblVacuum">Full Closed Vacuum</sys:String>
     <sys:String x:Key="GrpTestCombination">Test Combination</sys:String>
     <sys:String x:Key="ChkFullOpenTest">Full Open Test</sys:String>
@@ -321,7 +321,7 @@
     <sys:String x:Key="GrpTestCaliberColumn">Test caliber</sys:String>
     <sys:String x:Key="GrpBarcodeLabel">Barcode &amp; label</sys:String>
     <sys:String x:Key="LabelScaleReference">40 mm scale reference</sys:String>
-    <sys:String x:Key="LblTestCaliberHint">These settings are saved per model: switching the model switches the caliber without affecting others.</sys:String>
+    <sys:String x:Key="LblTestCaliberHint">Saved per recipe; other recipes are unaffected.</sys:String>
     <sys:String x:Key="TipModelLegacyVacDetail">Legacy vacuum aggregation: read 5 samples per hole, drop one max and one min, then average. Turn off to use the raw maximum.</sys:String>
     <sys:String x:Key="LblCalibrationProfile">Calibration profile</sys:String>
     <sys:String x:Key="TipModelCalibrationDetail">Auto: programmable supply picks by the recipe test voltage (&gt;150 V uses Amend3a, ≤150 V uses Amend3b) and verifies the stabilized measured voltage. Pick a profile to pin this model to that coefficient set.</sys:String>
@@ -1953,6 +1953,42 @@ Open file now?</sys:String>
     <sys:String x:Key="TxtLastTestSummary">Last: {0} · {1} · {2:yyyy-MM-dd HH:mm}</sys:String>
     <sys:String x:Key="TxtLastTestDetail">Air flow {0:0.00} {1} · Power {2:0.00} W · Vacuum {3:0.00} kPa</sys:String>
     <sys:String x:Key="TxtVerdictSopTitle">Test sequence</sys:String>
+    <!-- Test bench timing breakdown: total, per-step plan/actual and smart summary -->
+    <sys:String x:Key="TxtWorkflowTimingTitle">Test sequence · Timing</sys:String>
+    <sys:String x:Key="TipDurationBreakdown">Baseline = sum of configured step durations; total time includes power-on, cylinder switching and finalizing. Adaptive stability can finish early; a stability timeout means the product did not stabilize within the maximum wait. The summary highlights the slowest step and timeout risk automatically.</sys:String>
+    <sys:String x:Key="DurationCaptionPlan">Base</sys:String>
+    <sys:String x:Key="DurationCaptionElapsed">Elapsed</sys:String>
+    <sys:String x:Key="DurationCaptionTotal">Total</sys:String>
+    <sys:String x:Key="DurationCaptionLast">Last</sys:String>
+    <sys:String x:Key="DurationValuePlanned">{0:0} s</sys:String>
+    <sys:String x:Key="DurationValueSeconds">{0:0.0} s</sys:String>
+    <sys:String x:Key="DurationStepPending">Pending</sys:String>
+    <sys:String x:Key="DurationStepPendingAdaptive">Pending · adaptive</sys:String>
+    <sys:String x:Key="DurationStepActive">Running · base {0:0}s</sys:String>
+    <sys:String x:Key="DurationStepActiveAdaptive">Adaptive stabilizing · base {0:0}s</sys:String>
+    <sys:String x:Key="DurationStepBaseline">Base {0:0}s</sys:String>
+    <sys:String x:Key="DurationStepFailed">Not completed</sys:String>
+    <sys:String x:Key="DurationStepTimeout">Stability timeout · +{0:0.0}s</sys:String>
+    <sys:String x:Key="DurationStepAdaptiveFast">Adaptive · {0:0.0}s faster</sys:String>
+    <sys:String x:Key="DurationStepFast">{0:0.0}s faster</sys:String>
+    <sys:String x:Key="DurationStepSlow">{0:0.0}s slower</sys:String>
+    <sys:String x:Key="DurationStepOnTime">Base {0:0}s · on time</sys:String>
+    <sys:String x:Key="DurationStepBottleneckSuffix"> · slowest</sys:String>
+    <sys:String x:Key="DurationInsightPlan">Est. cycle {0:0.#} s · {1} step(s)</sys:String>
+    <sys:String x:Key="DurationInsightPlanAdaptive">Est. cycle {0:0.#} s · {1} step(s) · adaptive stability on</sys:String>
+    <sys:String x:Key="DurationInsightNgHold">Waiting for manual confirmation · {0:0.0}s elapsed</sys:String>
+    <sys:String x:Key="DurationInsightTestingOver">{0:0.0}s over base · ~{1:0}s left · ETA {2:0.0}s</sys:String>
+    <sys:String x:Key="DurationInsightTesting">~{0:0}s left · ETA {1:0.0}s · base {2:0.#}s</sys:String>
+    <sys:String x:Key="DurationInsightTestingFinishing">Sampling/finalizing · {0:0.0}s elapsed</sys:String>
+    <sys:String x:Key="DurationInsightAdaptiveSlow">Adaptive saved {0:0.0}s · step total {1:0.0}s slower</sys:String>
+    <sys:String x:Key="DurationInsightAdaptiveFast">Adaptive saved {0:0.0}s · step total {1:0.0}s faster</sys:String>
+    <sys:String x:Key="DurationInsightFast">Step total {0:0.0}s faster than base</sys:String>
+    <sys:String x:Key="DurationInsightSlow">Step total {0:0.0}s slower than base</sys:String>
+    <sys:String x:Key="DurationInsightOnTime">Step total matches the base</sys:String>
+    <sys:String x:Key="DurationInsightTimeout">Stability timeout: {0} (+{1:0.0}s) - check product stability or air seal</sys:String>
+    <sys:String x:Key="DurationInsightAborted">Test not completed · {0:0.0}s elapsed</sys:String>
+    <sys:String x:Key="DurationInsightPartial">{0}/{1} step(s) done · step total {2:0.0}s</sys:String>
+    <sys:String x:Key="DurationInsightSlowest">Slowest: {0} {1:0.0}s ({2:0}%)</sys:String>
     <sys:String x:Key="TxtVerdictPending">PENDING</sys:String>
     <sys:String x:Key="TxtVerdictUnsafe">UNSAFE</sys:String>
     <sys:String x:Key="TxtStepWaiting">Waiting for test…</sys:String>
@@ -1965,7 +2001,6 @@ Open file now?</sys:String>
 
     <!-- Page guides -->
     <sys:String x:Key="LblPageGuideTitle">Page guide</sys:String>
-    <sys:String x:Key="BtnPageGuide">Guide</sys:String>
     <sys:String x:Key="PageGuideWindowTitleFormat">Page guide · {0}</sys:String>
 <!-- User manual -->
     <sys:String x:Key="HelpWindowTitle">User manual</sys:String>
@@ -2116,8 +2151,8 @@ Open file now?</sys:String>
     <sys:String x:Key="TipModelHoleDetail">Test orifice size in mm, used to compute airflow.</sys:String>
     <sys:String x:Key="TipModelNgTimeDetail">Duration of the fail alarm in seconds.</sys:String>
     <sys:String x:Key="TipModelRatedVoltageDetail">Rated voltage (V) used for efficiency calculation.</sys:String>
-    <sys:String x:Key="TipModelPowerSupplyTypeDetail">Product supply type: AC uses the HEC-1110 AC power source, DC uses the programmable DC power supply. Setpoints are applied at test start; output is cut when the test ends, aborts, or outputs are stopped.</sys:String>
-    <sys:String x:Key="TipModelCurrentLimitDetail">Current limit of the programmable supply (A). Defaults to the device maximum: 30 A for AC, 20 A for DC. Values above the device maximum cannot be saved or used for a test.</sys:String>
+    <sys:String x:Key="TipModelPowerSupplyTypeDetail">Product supply mode: the AC source is the HEC-1110 AC power source, the DC source is the programmable DC power supply. Setpoints are applied at test start; output is cut when the test ends, aborts, or outputs are stopped. Battery products always run on the DC source.</sys:String>
+    <sys:String x:Key="TipModelCurrentLimitDetail">Upper limit of the programmable supply output current (A). Defaults to the device maximum: 30 A for AC, 20 A for DC. Actual current follows the load and the supply limits at this value. Values above the device maximum cannot be saved or used for a test.</sys:String>
     <sys:String x:Key="TipModelTabSetupDetail">Configure test steps and flow unit; the top Save Recipe button saves all recipe changes together.</sys:String>
     <sys:String x:Key="TipModelOpenTestDetail">Enable the full-open test item.</sys:String>
     <sys:String x:Key="TipModelEtaTestDetail">Enable the efficiency test item.</sys:String>
@@ -2489,13 +2524,13 @@ Open file now?</sys:String>
     <sys:String x:Key="StandardEU">EU (EN 60312-1:2017+A11:2022 / EN IEC 62885-2:2018)</sys:String>
     <sys:String x:Key="StandardUS">US (ASTM F558-21)</sys:String>
     <sys:String x:Key="LblRatedFrequency">Rated frequency</sys:String>
-    <sys:String x:Key="TipModelRatedFrequencyDetail">AC test supply frequency: choose 50 Hz or 60 Hz; not used for DC supply.</sys:String>
+    <sys:String x:Key="TipModelRatedFrequencyDetail">Output frequency of the AC source (rated frequency): choose 50 Hz or 60 Hz; a DC source does not use frequency.</sys:String>
     <sys:String x:Key="LblVoltageTolerance">Voltage tolerance</sys:String>
     <sys:String x:Key="TipModelVoltageToleranceDetail">Allowed voltage deviation percentage for programmable supply closed-loop monitoring (default ±1%); out of tolerance aborts the test.</sys:String>
     <sys:String x:Key="ValRatedFrequency">Rated frequency must be greater than 0 Hz.</sys:String>
     <sys:String x:Key="ValRatedFrequencyRange">AC supply frequency must be 50 Hz or 60 Hz.</sys:String>
     <sys:String x:Key="ValVoltageTolerance">Voltage tolerance must not be negative.</sys:String>
-    <sys:String x:Key="ValCurrentLimit">Current limit must be greater than 0 and at most {0:0.#} A (device maximum).</sys:String>
+    <sys:String x:Key="ValCurrentLimit">Output current limit must be greater than 0 and at most {0:0.#} A (device maximum).</sys:String>
     <sys:String x:Key="ValAcVoltageRange">AC power source voltage must not exceed 300 V.</sys:String>
     <sys:String x:Key="TemplateEu230Name">EU 230 V AC standard</sys:String>
     <sys:String x:Key="TemplateEu230Desc">Full open + efficiency 1 + full closed; 230 V / 50 Hz, flow in L/s, EN 60312-1:2017+A11:2022 / EN IEC 62885-2:2018. Confirm the limits against the process sheet.</sys:String>
@@ -2513,7 +2548,47 @@ Open file now?</sys:String>
     <sys:String x:Key="SupplyPlanExternalVoltage">Voltage supplied externally</sys:String>
     <sys:String x:Key="SupplyPlanReady">ready</sys:String>
     <sys:String x:Key="SupplyPlanNotReady">not ready</sys:String>
-    <sys:String x:Key="SupplyPlanConflictDetail">The recipe supply type ({0}) conflicts with the battery-product flag; this test runs on the DC supply. Fix the recipe.</sys:String>
+    <sys:String x:Key="SupplyPlanConflictDetail">The recipe supply mode ({0}) conflicts with the battery-product flag; this test runs on the DC source. Fix the recipe.</sys:String>
+    <sys:String x:Key="RecipeSupplyOutputAc">Output: {0} · {1:0.##} V · {2:0.##} Hz · output current {3:0.##} A</sys:String>
+    <sys:String x:Key="RecipeSupplyOutputDc">Output: {0} · {1:0.##} V · output current {2:0.##} A</sys:String>
+    <sys:String x:Key="RecipeSupplyOutputDcCompensated">Output: {0} · {1:0.###} V (test voltage {2:0.##} V + compensation {3:0.###} V) · output current {4:0.##} A</sys:String>
+    <!-- Basic info card "Actual output" strip: device chip + derived setpoint (test voltage appears once) -->
+    <sys:String x:Key="RecipeSupplyOutputCaption">Actual output</sys:String>
+    <sys:String x:Key="RecipeSupplyVoltageAc">Test voltage {0:0.##} V</sys:String>
+    <sys:String x:Key="RecipeSupplyVoltageDcSetpoint">PSU setpoint {0:0.###} V</sys:String>
+    <sys:String x:Key="RecipeSupplyVoltageDcCompDetail">Test voltage {0:0.##} V (global) + compensation {1:0.###} V</sys:String>
+    <sys:String x:Key="RecipeSupplyVoltageGlobal">Test voltage {0:0.##} V (global)</sys:String>
+    <sys:String x:Key="BtnGoVoltageSettings">Change</sys:String>
+    <sys:String x:Key="TipGoVoltageSettings">Open System Settings → Voltage to change the test voltage shared by all recipes</sys:String>
+    <sys:String x:Key="BtnUseDcSupply">Use DC</sys:String>
+    <sys:String x:Key="LblCurrentLimitMax">Max {0:0.#} A</sys:String>
+    <sys:String x:Key="LblLineLabel">Line</sys:String>
+    <!-- Basic info card · advanced groups and collapsed summary -->
+    <sys:String x:Key="GrpEnvRequirement">Environment requirement</sys:String>
+    <sys:String x:Key="GrpJudgeAndStart">Judgement &amp; start</sys:String>
+    <sys:String x:Key="LblBatteryForcesDcHint">Battery products always run on the DC source</sys:String>
+    <sys:String x:Key="LblEnvRangeInactiveHint">Only used with "Require measured in range"</sys:String>
+    <sys:String x:Key="LblReportParametersHint">Written to test records and reports only; not used for judgement</sys:String>
+    <sys:String x:Key="BasicAdvancedSummary">Advanced settings ({0}): {1}</sys:String>
+    <sys:String x:Key="BasicAdvancedItemMeasurementOnly">Measurement only</sys:String>
+    <sys:String x:Key="BasicAdvancedItemEnvMeasured">Environment: measured</sys:String>
+    <sys:String x:Key="BasicAdvancedItemEnvInRange">Environment: in range</sys:String>
+    <sys:String x:Key="BasicAdvancedItemStartGuard">Start guard changed</sys:String>
+    <sys:String x:Key="BasicAdvancedItemBarcodePattern">Barcode regex</sys:String>
+    <sys:String x:Key="TipModelBasicAdvancedDetail">Show or hide advanced settings: battery product, environment requirement, judgement &amp; start; non-default items are summarized while collapsed</sys:String>
+    <!-- Step card: merged summary, matrix header switch, more menu -->
+    <sys:String x:Key="ModelStepSummary">Enabled {0}/{1} steps · {2} judged · est. {3} s</sys:String>
+    <sys:String x:Key="TipMatrixStepEnable">When on, this step runs and is judged; when off, the whole column is disabled (not measured or judged).</sys:String>
+    <sys:String x:Key="TipStepMoreActions">Recipe history, reference data, and notes &amp; tools (hints / flow order / copy limits)</sys:String>
+    <!-- Caliber & label card: header summary, short standard names, barcode/label columns -->
+    <sys:String x:Key="StdShortCN">China (GB)</sys:String>
+    <sys:String x:Key="StdShortEU">Europe (EN)</sys:String>
+    <sys:String x:Key="StdShortUS">US (ASTM)</sys:String>
+    <sys:String x:Key="LblStandardSwitchHint">Switching the standard applies its default frequency and flow unit</sys:String>
+    <sys:String x:Key="GrpBarcodeSection">Barcode</sys:String>
+    <sys:String x:Key="GrpLabelPrint">Label &amp; print</sys:String>
+    <sys:String x:Key="LblLabelPreview">Label preview</sys:String>
+    <sys:String x:Key="LblPreviewClickToZoom">Click sample to enlarge</sys:String>
     <sys:String x:Key="SupplyPlanReasonDetail">Supply unavailable: {0}</sys:String>
     <sys:String x:Key="ErrSupplyInterlock">Supply interlock not confirmed - Test Fail</sys:String>
     <sys:String x:Key="ErrSupplySelect">Supply select failed - Test Fail</sys:String>
@@ -2592,13 +2667,13 @@ Open file now?</sys:String>
     <sys:String x:Key="XlsxSheetAstmRawRecords">ASTM Raw Records</sys:String>
     <!-- Battery product / rated voltage range (v3.6) -->
     <sys:String x:Key="LblBatteryProduct">Battery product</sys:String>
-    <sys:String x:Key="TipModelBatteryProductDetail">Battery-powered products are tested under the DC / full-charge convention (supply type switches to DC). When the programmable DC supply (PSU) substitutes for the battery, the snapshot and report are marked "PSU battery substitute".</sys:String>
+    <sys:String x:Key="TipModelBatteryProductDetail">Battery-powered products are tested under the DC / full-charge convention (automatically switched to the DC source). When the programmable DC power supply (PSU) substitutes for the battery, the snapshot and report are marked "PSU battery substitute".</sys:String>
     <sys:String x:Key="LblVoltageRange">Rated voltage range</sys:String>
     <sys:String x:Key="LblVoltageRangeMin">Min voltage</sys:String>
     <sys:String x:Key="LblVoltageRangeMax">Max voltage</sys:String>
     <sys:String x:Key="TipModelVoltageRangeDetail">Enter the rated voltage range (e.g. 220–240 V); the midpoint 230 V is used as the test voltage. Leave both 0 to test at the single rated voltage.</sys:String>
     <sys:String x:Key="ValVoltageRange">Rated voltage range requires both bounds &gt; 0 and min &lt;= max.</sys:String>
-    <sys:String x:Key="ValBatteryNeedsDc">Battery products must use the DC power supply type.</sys:String>
+    <sys:String x:Key="ValBatteryNeedsDc">Battery products must use the DC source.</sys:String>
     <sys:String x:Key="RptBatteryProduct">Battery product</sys:String>
     <sys:String x:Key="RptYes">Yes</sys:String>
     <sys:String x:Key="RptSupplyBatterySubstitute">PSU battery substitute</sys:String>
@@ -2971,7 +3046,7 @@ Open file now?</sys:String>
     <sys:String x:Key="SysVoltageSectionTitle">Voltage settings (global)</sys:String>
     <sys:String x:Key="SysVoltageSectionDesc">Legacy logic: one test voltage is shared by all recipes; at start a voltage difference reaching the limit opens a confirmation dialog; sampling is never aborted for voltage deviation.</sys:String>
     <sys:String x:Key="LblGlobalTestVoltage">Test voltage</sys:String>
-    <sys:String x:Key="TipGlobalTestVoltageDetail">Global test voltage in V (legacy RATEVOLTAGE). Used for the supply setpoint and IEC voltage correction; shared by all recipes.</sys:String>
+    <sys:String x:Key="TipGlobalTestVoltageDetail">Global test voltage in V (legacy RATEVOLTAGE). Used for the supply setpoint; shared by all recipes. IEC voltage correction uses the recipe rated voltage as Vrv.</sys:String>
     <sys:String x:Key="LblVoltageDifferenceLimit">Voltage difference limit</sys:String>
     <sys:String x:Key="TipVoltageDifferenceLimitDetail">When measured voltage differs from the test voltage by at least this value in V, a dialog asks whether to continue (legacy VolDiffer, default 5 V).</sys:String>
     <sys:String x:Key="LblDcVoltageCompensation">DC voltage compensation</sys:String>
@@ -2979,8 +3054,11 @@ Open file now?</sys:String>
     <sys:String x:Key="LblDcVoltageDecimalPlaces">DC voltage decimal places</sys:String>
     <sys:String x:Key="TipDcVoltageDecimalPlacesDetail">Decimal places used when writing the DC supply voltage setpoint (0-6, legacy DCVDecimalPlaces).</sys:String>
     <sys:String x:Key="SysVoltageLegacyHint">AC uses the HEC-1110 at test voltage, recipe frequency and recipe current limit; DC uses the PSU at test voltage + compensation and recipe current limit; after power-on the below-1 V check and the start voltage difference dialog apply.</sys:String>
-    <sys:String x:Key="LblTestVoltageGlobal">Test voltage (global)</sys:String>
-    <sys:String x:Key="TipModelTestVoltageGlobalDetail">The test voltage is configured globally in System Settings - Devices &amp; Ports - Voltage settings and shared by all recipes.</sys:String>
+    <sys:String x:Key="LblTestVoltageGlobal">Test voltage</sys:String>
+    <sys:String x:Key="LblGlobalShared">Global</sys:String>
+    <sys:String x:Key="LblTestVoltageGlobalHint">Set in System Settings − Voltage; shared by all recipes</sys:String>
+    <sys:String x:Key="LblRatedFrequencyDcHint">A DC source does not use frequency</sys:String>
+    <sys:String x:Key="TipModelTestVoltageGlobalDetail">Test voltage (V) is the target output voltage of the programmable supply. It is configured globally in System Settings - Devices &amp; Ports - Voltage settings, shared by all recipes, and read-only here.</sys:String>
     <sys:String x:Key="ValTestVoltage">Test voltage must be greater than 0 V.</sys:String>
     <sys:String x:Key="ValVoltageDifferenceLimit">Voltage difference limit must not be negative.</sys:String>
     <sys:String x:Key="ValDcVoltageCompensation">DC voltage compensation must be a valid number.</sys:String>
@@ -3006,5 +3084,27 @@ Open file now?</sys:String>
     <sys:String x:Key="MsgManualInputInvalid">Enter a valid voltage (greater than 0), current and power factor (not negative).</sys:String>
     <sys:String x:Key="ErrManualElectricInputCancelled">Manual electric parameter input cancelled - Test Aborted</sys:String>
     <sys:String x:Key="ErrManualElectricInputInvalid">Invalid manual electric parameters - Test Aborted</sys:String>
+
+    <!-- ===== Continuous stable sampling (adaptive stability) ===== -->
+    <sys:String x:Key="ChkAdaptiveStabilityEnabled">Continuous stable sampling (adaptive stability)</sys:String>
+    <sys:String x:Key="AdaptiveStabilityHint">Samples immediately after the cylinder moves; stops when stable and uses the last 5 samples as formal results; if never stable, samples until the set time and uses the last 5 samples</sys:String>
+    <sys:String x:Key="AdaptiveStabilityTailHint">Uses the last 5 samples as formal results; do not enable for steps whose standard mandates a fixed stabilization time</sys:String>
+    <sys:String x:Key="TipAdaptiveStabilityDetail">When enabled, only the checked steps use continuous stable sampling: right after the cylinder reaches position, electrical and vacuum readings are taken continuously at the sampling interval; it stops once the full stability window and the latest 5 samples are stable and the minimum wait has elapsed; if never stable, it stops at the smaller of Max wait and the configured step duration; either way the last 5 samples are used as formal samples for calculation and judgement. Max wait defaults to 10000 ms; if a step is configured longer (for example the standard 16 s), increase it accordingly. A sampling interval of 200 ms is recommended to match the legacy 5 × 200 ms formal-sampling cadence.</sys:String>
+    <sys:String x:Key="LblAdaptiveStabilitySteps">Enabled steps</sys:String>
+    <sys:String x:Key="LblAdaptiveMinWaitMs">Min wait</sys:String>
+    <sys:String x:Key="LblAdaptiveMaxWaitMs">Max wait</sys:String>
+    <sys:String x:Key="LblAdaptiveSamplingIntervalMs">Sampling interval</sys:String>
+    <sys:String x:Key="LblAdaptiveWindowSize">Window (samples)</sys:String>
+    <sys:String x:Key="LblAdaptiveStableWindows">Stable windows</sys:String>
+    <sys:String x:Key="LblAdaptivePowerFluctuationPct">Power fluctuation</sys:String>
+    <sys:String x:Key="LblAdaptiveVacuumFluctuationPct">Vacuum fluctuation</sys:String>
+    <sys:String x:Key="BasicAdvancedItemAdaptive">Continuous stable sampling</sys:String>
+    <sys:String x:Key="ValAdaptiveWaitRange">Adaptive stability wait must satisfy 0 ≤ min wait ≤ max wait ≤ 600000 ms.</sys:String>
+    <sys:String x:Key="ValAdaptiveWindow">Stability window size must be between 2 and 200 samples.</sys:String>
+    <sys:String x:Key="ValAdaptiveStableWindows">Consecutive stable windows must be between 1 and 100.</sys:String>
+    <sys:String x:Key="ValAdaptivePowerFluctuation">Power fluctuation threshold must be greater than 0 and at most 100%.</sys:String>
+    <sys:String x:Key="ValAdaptiveVacuumFluctuation">Vacuum fluctuation threshold must be greater than 0 and at most 100%.</sys:String>
+    <sys:String x:Key="ValAdaptiveSamplingInterval">Sampling interval must be between 1 and 5000 ms.</sys:String>
+    <sys:String x:Key="ValAdaptiveSteps">Unknown adaptive stability step: {0}.</sys:String>
 </ResourceDictionary>
 

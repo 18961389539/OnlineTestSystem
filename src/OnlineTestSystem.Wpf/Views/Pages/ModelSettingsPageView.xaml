@@ -80,6 +80,16 @@
             <Setter Property="Height" Value="26" />
             <Setter Property="Padding" Value="12,0" />
         </Style>
+        <!-- 矩阵列头的步骤启用开关：整列宽的胶囊开关，与单元格内的「是否判定」复选框明确区分 -->
+        <Style x:Key="MatrixStepToggle" TargetType="ToggleButton" BasedOn="{StaticResource ChipToggleStyle}">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSize.CaptionSmall}" />
+            <!-- 浅底上的默认 Divider 描边几乎看不见：停用态也要看得出是可点的开关 -->
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
         <!-- 步骤表格中的独立数值输入框：聚焦时强调边框；BasedOn 隐式样式以继承浅/深主题输入框底色 -->
         <Style x:Key="StepCellTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="BorderBrush" Value="{DynamicResource Brush.Outline}" />
@@ -587,24 +597,42 @@
                             controls:SectionHighlighter.Key="{x:Static services:SectionKeys.ModelBasic}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,8">
-                                <Button DockPanel.Dock="Right" Content="{Binding BasicAdvancedToggleText}"
+                                <!-- 编辑中机种由页面顶栏与左侧列表承担，卡头不再重复；折叠入口统一带 ▸/▾ 指示 -->
+                                <Button DockPanel.Dock="Right"
                                         Style="{StaticResource HeaderPillButton}" Height="36" Padding="10,0"
-                                        Margin="0,0,8,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                        Command="{Binding ToggleBasicAdvancedCommand}" />
-                                <Border DockPanel.Dock="Right" Style="{StaticResource HeaderBadge}" Margin="0,0,8,0">
+                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Command="{Binding ToggleBasicAdvancedCommand}"
+                                        controls:ToolTipAssistant.Title="{Binding BasicAdvancedToggleText}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipModelBasicAdvancedDetail}">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{DynamicResource LblEditingRecipe}"
-                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,5,0" />
-                                        <TextBlock Text="{Binding EditingModelName}"
-                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource Brush.WarningText}" />
+                                        <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" FontWeight="Bold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="▸" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsBasicAdvancedExpanded}" Value="True">
+                                                            <Setter Property="Text" Value="▾" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding BasicAdvancedToggleText}" VerticalAlignment="Center" />
                                     </StackPanel>
-                                </Border>
+                                </Button>
                                 <TextBlock Text="{DynamicResource GrpBasicInfo}" Style="{StaticResource CardTitle}"
                                            Margin="0" VerticalAlignment="Center" />
                             </DockPanel>
+                            <!-- 高级参数折叠摘要：收起时也能一眼看出里面设了哪些非默认项 -->
+                            <Border Margin="0,0,0,8" Padding="10,6"
+                                    Background="{DynamicResource Brush.InfoSurface}"
+                                    BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Sm}"
+                                    Visibility="{Binding ShowBasicAdvancedSummary, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock Text="{Binding BasicAdvancedSummaryText}" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                           Foreground="{DynamicResource Brush.InfoDeep}" />
+                            </Border>
                             <Grid IsEnabled="{Binding CanEditModels}">
                                 <Grid.Resources>
                                     <!-- 非法输入才显红：常态与全局输入框一致用普通描边，红框/错误小字只由 Validation.HasError 触发，
@@ -656,39 +684,30 @@
                                     <ColumnDefinition Width="1*" />
                                     <ColumnDefinition Width="1.2*" />
                                 </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Row="0" Grid.ColumnSpan="4" Style="{StaticResource BasicGroupHeader}" Text="{DynamicResource GrpBasicIdentity}" />
+                                    <TextBlock Grid.Row="0" Grid.ColumnSpan="4" Style="{StaticResource BasicGroupHeader}" Margin="0,0,0,6" Text="{DynamicResource GrpBasicIdentity}" />
                                     <TextBlock Grid.Row="2" Grid.ColumnSpan="4" Style="{StaticResource BasicGroupHeader}" Text="{DynamicResource GrpPowerSupply}" />
-                                    <TextBlock Grid.Row="5" Grid.ColumnSpan="4" Style="{StaticResource BasicGroupHeader}" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}" Text="{DynamicResource GrpBatteryProduct}" />
-                                    <TextBlock Grid.Row="8" Grid.ColumnSpan="4" Style="{StaticResource BasicGroupHeader}" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}" Text="{DynamicResource GrpEnvGuard}" />
-                                <StackPanel Grid.Column="0" Margin="0,0,14,0">
-                                    <!-- 改名影响做成标签行内的紧凑徽标，完整说明放 ToolTip，不再撑高整行 -->
-                                    <DockPanel Margin="0,0,8,0">
-                                        <Border DockPanel.Dock="Right" Style="{StaticResource HeaderBadge}" Padding="6,1"
-                                                ToolTip="{Binding OverwriteRecipeHintText}"
-                                                Visibility="{Binding ShowOverwriteRecipeHint, Converter={StaticResource BoolToVisibilityConverter}}">
-                                            <TextBlock Text="{DynamicResource LblWillOverwrite}"
-                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource Brush.WarningText}" />
-                                        </Border>
-                                        <Border DockPanel.Dock="Right" Style="{StaticResource HeaderBadge}" Padding="6,1"
-                                                Margin="0,0,4,0" ToolTip="{Binding SaveAsNewRecipeHintText}"
-                                                Visibility="{Binding ShowSaveAsNewRecipeHint, Converter={StaticResource BoolToVisibilityConverter}}">
-                                            <TextBlock Text="{DynamicResource LblSaveAsNew}"
-                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                       Foreground="{DynamicResource Brush.InfoDeep}" />
-                                        </Border>
-                                        <TextBlock Text="{DynamicResource LblModelColon}" Style="{StaticResource FormRowLabel}" />
-                                    </DockPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,14,0">
+                                    <TextBlock Text="{DynamicResource LblModelName}" Style="{StaticResource FormRowLabel}" />
                                     <TextBox x:Name="ModelNameBox" Height="36" VerticalContentAlignment="Center"
                                              Text="{Binding ModelName, UpdateSourceTrigger=PropertyChanged}"
-                                             controls:ToolTipAssistant.Title="{DynamicResource LblModelColon}"
+                                             controls:ToolTipAssistant.Title="{DynamicResource LblModelName}"
                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelNameDetail}" />
+                                    <!-- 改名/保存后果直接写在输入框下方：徽标贴标签行在触屏上容易漏看 -->
+                                    <TextBlock Text="{Binding SaveAsNewRecipeHintText}" TextWrapping="Wrap"
+                                               Margin="0,4,0,0"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.InfoDeep}"
+                                               Visibility="{Binding ShowSaveAsNewRecipeHint, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <TextBlock Text="{Binding OverwriteRecipeHintText}" TextWrapping="Wrap"
+                                               Margin="0,4,0,0"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.WarningText}"
+                                               Visibility="{Binding ShowOverwriteRecipeHint, Converter={StaticResource BoolToVisibilityConverter}}" />
                                 </StackPanel>
-                                <StackPanel Grid.Column="1" Margin="0,0,14,0">
-                                    <TextBlock Text="{DynamicResource LblLineNumColon}" Style="{StaticResource FormRowLabel}" />
+                                <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,14,0">
+                                    <TextBlock Text="{DynamicResource LblLineLabel}" Style="{StaticResource FormRowLabel}" />
                                     <TextBox Height="36" VerticalContentAlignment="Center"
-                                             controls:ToolTipAssistant.Title="{DynamicResource LblLineNumColon}"
+                                             controls:ToolTipAssistant.Title="{DynamicResource LblLineLabel}"
                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelLineDetail}">
                                         <TextBox.Text>
                                             <Binding Path="LineNum" UpdateSourceTrigger="PropertyChanged">
@@ -700,8 +719,8 @@
                                         </TextBox.Text>
                                     </TextBox>
                                 </StackPanel>
-                                <!-- 旧版电压口径：试验电压为全局配置（系统设置 → 电压设置），配方级电压字段不再参与测试。 -->
-                                <StackPanel Grid.Column="2" Margin="0,0,14,0" Visibility="Collapsed">
+                                <!-- 旧版电压口径：配方级额定电压字段仅保留隐藏绑定（兼容旧快照/导入/导出），不再参与校验或测试。 -->
+                                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,14,0" Visibility="Collapsed">
                                     <TextBlock Text="{DynamicResource LblRatedVoltage}" Style="{StaticResource FormRowLabel}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -725,25 +744,7 @@
                                                    Margin="6,0,0,0" VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Column="2" Margin="0,0,14,0">
-                                    <TextBlock Text="{DynamicResource LblTestVoltageGlobal}" Style="{StaticResource FormRowLabel}"
-                                               controls:ToolTipAssistant.Title="{DynamicResource LblTestVoltageGlobal}"
-                                               controls:ToolTipAssistant.Detail="{DynamicResource TipModelTestVoltageGlobalDetail}" />
-                                    <Border Height="36" Background="{DynamicResource Brush.SurfaceMuted}"
-                                            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                                            CornerRadius="{StaticResource Radius.Sm}">
-                                        <TextBlock Text="{Binding GlobalTestVoltage, StringFormat={}{0:0.##} V}"
-                                                   FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource Brush.TextPrimary}"
-                                                   VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0" />
-                                    </Border>
-                                    <TextBlock Text="{DynamicResource SysVoltageLegacyHint}"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}"
-                                               TextWrapping="Wrap" Margin="0,3,0,0" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="3">
+                                <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2">
                                     <TextBlock Text="{DynamicResource LblTestBox}" Style="{StaticResource FormRowLabel}" />
                                     <!-- 旧程序口径：配方选择 IEC62885-2（B 箱）或 ASTM F558（A 箱），测试使用该箱型标定档。 -->
                                     <ComboBox Height="36" VerticalContentAlignment="Center"
@@ -754,250 +755,334 @@
                                         <ComboBoxItem Content="{DynamicResource BoxNameA}" />
                                     </ComboBox>
                                 </StackPanel>
-                                <!-- 供电类型（随配方）：测试开始时按此选通交流/直流供电输出，两路软件互锁 -->
-                                <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,10,14,0">
-                                    <TextBlock Text="{DynamicResource LblPowerSupplyType}" Style="{StaticResource FormRowLabel}" />
-                                    <ComboBox Height="36" VerticalContentAlignment="Center"
-                                              SelectedIndex="{Binding PowerSupplyTypeIndex}"
-                                              controls:ToolTipAssistant.Title="{DynamicResource LblPowerSupplyType}"
-                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelPowerSupplyTypeDetail}">
-                                        <ComboBoxItem Content="{DynamicResource LblSupplyAc}" />
-                                        <ComboBoxItem Content="{DynamicResource LblSupplyDc}" />
-                                    </ComboBox>
-                                    <!-- 实际会用哪一路供电：与测试引擎、报告同源（电池产品恒为直流） -->
-                                    <TextBlock Text="{Binding SupplyPlanText}" Style="{StaticResource FieldLabel}"
-                                               Margin="0,4,0,0" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <!-- 适用标准 / 额定频率 / 供电方式（v3.5 欧标·国标·美标） -->
-                                <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,10,14,0">
-                                    <TextBlock Text="{DynamicResource LblStandard}" Style="{StaticResource FormRowLabel}" />
-                                    <ComboBox Height="36" VerticalContentAlignment="Center"
-                                              SelectedIndex="{Binding StandardIndex}"
-                                              controls:ToolTipAssistant.Title="{DynamicResource LblStandard}"
-                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelStandardDetail}">
-                                        <ComboBoxItem Content="{DynamicResource StandardCN}" />
-                                        <ComboBoxItem Content="{DynamicResource StandardEU}" />
-                                        <ComboBoxItem Content="{DynamicResource StandardUS}" />
-                                    </ComboBox>
-                                </StackPanel>
-                                <!-- 频率仅交流供电使用：50 Hz / 60 Hz 二选一；直流供电时隐藏 -->
-                                <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,10,14,0"
-                                            Visibility="{Binding IsAcSupply, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <TextBlock Text="{DynamicResource LblRatedFrequency}" Style="{StaticResource FormRowLabel}" />
-                                    <ComboBox Height="36" VerticalContentAlignment="Center"
-                                              ItemsSource="{Binding FrequencyOptions}"
-                                              SelectedItem="{Binding RatedFrequencyHz, UpdateSourceTrigger=PropertyChanged}"
-                                              ItemStringFormat="{}{0:0} Hz"
-                                              controls:ToolTipAssistant.Title="{DynamicResource LblRatedFrequency}"
-                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelRatedFrequencyDetail}" />
-                                </StackPanel>
-                                <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,10,14,0">
-                                    <TextBlock Text="{DynamicResource LblVoltageTolerance}" Style="{StaticResource FormRowLabel}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource LblVoltageTolerance}"
-                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelVoltageToleranceDetail}">
-                                            <TextBox.Text>
-                                                <Binding Path="VoltageTolerancePct" UpdateSourceTrigger="PropertyChanged">
-                                                    <Binding.ValidationRules>
-                                                        <controls:NumericValidationRule Minimum="0"
-                                                                                       ValidationStep="RawProposedValue" />
-                                                    </Binding.ValidationRules>
-                                                </Binding>
-                                            </TextBox.Text>
-                                        </TextBox>
-                                        <TextBlock Grid.Column="1" Text="%" Style="{StaticResource FieldLabel}"
+                                <!-- 供电与试验电源：只保留 3 个可编辑字段；试验电压（全局共用）并入下方「实际输出」条，不再单独占一列 -->
+                                <Grid Grid.Row="3" Grid.ColumnSpan="4" Margin="0,10,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.4*" />
+                                        <ColumnDefinition Width="1*" />
+                                        <ColumnDefinition Width="1.2*" />
+                                    </Grid.ColumnDefinitions>
+                                    <!-- 供电方式：交流电源 / 直流电源 -->
+                                    <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                        <TextBlock Text="{DynamicResource LblPowerSupplyType}" Style="{StaticResource FormRowLabel}" />
+                                        <ComboBox Height="36" VerticalContentAlignment="Center"
+                                                  SelectedIndex="{Binding PowerSupplyTypeIndex}"
+                                                  controls:ToolTipAssistant.Title="{DynamicResource LblPowerSupplyType}"
+                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelPowerSupplyTypeDetail}">
+                                            <ComboBoxItem Content="{DynamicResource LblSupplyAc}" />
+                                            <ComboBoxItem Content="{DynamicResource LblSupplyDc}" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <!-- 额定频率：仅交流电源可用；直流时给出占位（不再把置灰的 50 Hz 留在框里被误读）与说明 -->
+                                    <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                                        <TextBlock Text="{DynamicResource LblRatedFrequency}" Style="{StaticResource FormRowLabel}" />
+                                        <ComboBox Height="36" VerticalContentAlignment="Center"
+                                                  IsEnabled="{Binding IsAcSupply}"
+                                                  Visibility="{Binding IsAcSupply, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                  ItemsSource="{Binding FrequencyOptions}"
+                                                  SelectedItem="{Binding RatedFrequencyHz, UpdateSourceTrigger=PropertyChanged}"
+                                                  ItemStringFormat="{}{0:0} Hz"
+                                                  controls:ToolTipAssistant.Title="{DynamicResource LblRatedFrequency}"
+                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelRatedFrequencyDetail}" />
+                                        <StackPanel Visibility="{Binding IsAcSupply, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
+                                            <Border Height="36" Background="{DynamicResource Brush.SurfaceMuted}"
+                                                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                                    CornerRadius="{StaticResource Radius.Sm}">
+                                                <TextBlock Text="—" VerticalAlignment="Center" Margin="10,0,0,0"
+                                                           FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}" />
+                                            </Border>
+                                            <TextBlock Text="{DynamicResource LblRatedFrequencyDcHint}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       TextWrapping="Wrap" Margin="0,3,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <!-- 输出限流：程控电源输出电流上限，实际电流由负载决定；上限随供电方式联动 -->
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{DynamicResource LblCurrentLimit}" Style="{StaticResource FormRowLabel}" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="CurrentLimitBox" Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                     FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblCurrentLimit}"
+                                                     controls:ToolTipAssistant.Detail="{DynamicResource TipModelCurrentLimitDetail}">
+                                                <TextBox.Text>
+                                                    <Binding Path="CurrentLimitA" UpdateSourceTrigger="PropertyChanged">
+                                                        <Binding.ValidationRules>
+                                                            <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                                                           Maximum="30"
+                                                                                           ValidationStep="RawProposedValue" />
+                                                        </Binding.ValidationRules>
+                                                    </Binding>
+                                                </TextBox.Text>
+                                            </TextBox>
+                                            <TextBlock Grid.Column="1" Text="A" Style="{StaticResource FieldLabel}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding CurrentLimitMaxText}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                    Foreground="{DynamicResource Brush.TextMuted}"
-                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
-                                    </Grid>
-                                </StackPanel>
-                                <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,10,14,0">
-                                    <TextBlock Text="{DynamicResource LblCurrentLimit}" Style="{StaticResource FormRowLabel}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                   Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                                <!-- 实际输出确认条：设备芯片 + 派生设定值（试验电压只在出现一次，不再复述其他输入项）+ 全局电压修改入口 -->
+                                <Border Grid.Row="4" Grid.ColumnSpan="4" Margin="0,10,0,0" Padding="10,8"
+                                        Background="{DynamicResource Brush.SurfaceMuted}"
+                                        BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                        CornerRadius="{StaticResource Radius.Sm}">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <Button x:Name="GoVoltageSettingsButton" DockPanel.Dock="Right"
+                                                    Content="{DynamicResource BtnGoVoltageSettings}"
+                                                    Style="{StaticResource HeaderPillButton}" Height="32" Padding="12,0" Margin="10,0,0,0"
+                                                    FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                    Click="OnOpenVoltageSettingsClick"
+                                                    controls:ToolTipAssistant.Title="{DynamicResource BtnGoVoltageSettings}"
+                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipGoVoltageSettings}" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource RecipeSupplyOutputCaption}" VerticalAlignment="Center"
+                                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                           Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,8,0" />
+                                                <Border Background="{DynamicResource Brush.InfoSurface}"
+                                                        BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
+                                                        CornerRadius="{StaticResource Radius.Sm}" Padding="8,2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding SupplyPlanDeviceText}"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                               FontWeight="SemiBold" Foreground="{DynamicResource Brush.InfoDeep}" />
+                                                </Border>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Margin="0,6,0,0" TextWrapping="Wrap"
+                                                   controls:ToolTipAssistant.Title="{DynamicResource LblTestVoltageGlobal}"
+                                                   controls:ToolTipAssistant.Detail="{DynamicResource LblTestVoltageGlobalHint}">
+                                            <Run Text="{Binding SupplyPlanVoltageText, Mode=OneWay}" FontWeight="SemiBold"
                                                  FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource LblCurrentLimit}"
-                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelCurrentLimitDetail}">
-                                            <TextBox.Text>
-                                                <Binding Path="CurrentLimitA" UpdateSourceTrigger="PropertyChanged">
-                                                    <Binding.ValidationRules>
-                                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
-                                                                                       Maximum="30"
-                                                                                       ValidationStep="RawProposedValue" />
-                                                    </Binding.ValidationRules>
-                                                </Binding>
-                                            </TextBox.Text>
-                                        </TextBox>
-                                        <TextBlock Grid.Column="1" Text="A" Style="{StaticResource FieldLabel}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}"
-                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
-                                    </Grid>
-                                </StackPanel>
-                                <TextBlock Grid.Row="4" Grid.Column="3" Margin="0,26,0,0"
-                                           Text="{Binding StandardMethodText}" TextWrapping="Wrap"
-                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                           Foreground="{DynamicResource Brush.TextMuted}"
-                                           VerticalAlignment="Center" />
-                                <!-- 电池产品 / 额定电压范围（v3.6） -->
-                                <StackPanel Grid.Row="7" Grid.Column="0" Margin="0,12,14,0"
-                                            Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}"
-                                            VerticalAlignment="Center"
-                                            controls:ToolTipAssistant.Title="{DynamicResource LblBatteryProduct}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipModelBatteryProductDetail}">
-                                    <StackPanel Orientation="Horizontal">
+                                                 Foreground="{DynamicResource Brush.TextPrimary}" />
+                                            <Run Text="{Binding SupplyPlanVoltageDetailText, Mode=OneWay}"
+                                                 FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                 Foreground="{DynamicResource Brush.TextSecondary}" />
+                                        </TextBlock>
+                                        <Border Margin="0,6,0,0" Padding="8,5"
+                                                Background="{DynamicResource Brush.WarningSurface}"
+                                                BorderBrush="{DynamicResource Brush.WarningOutline}" BorderThickness="1"
+                                                CornerRadius="{StaticResource Radius.Sm}"
+                                                Visibility="{Binding HasSupplyPlanConflict, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="{DynamicResource BtnUseDcSupply}"
+                                                        Style="{StaticResource HeaderPillButton}" Height="32" Padding="12,0" Margin="10,0,0,0"
+                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                        Command="{Binding FixSupplyConflictCommand}"
+                                                        controls:ToolTipAssistant.Title="{DynamicResource BtnUseDcSupply}" />
+                                                <TextBlock Text="{Binding SupplyPlanConflictText}" VerticalAlignment="Center"
+                                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                           Foreground="{DynamicResource Brush.WarningText}"
+                                                           TextWrapping="Wrap" />
+                                            </DockPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                                <!-- 高级参数 · 电池产品（默认折叠，展开后独立成组） -->
+                                <TextBlock Grid.Row="5" Grid.ColumnSpan="4" Style="{StaticResource BasicGroupHeader}"
+                                           Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}"
+                                           Text="{DynamicResource GrpBatteryProduct}" />
+                                <Grid Grid.Row="6" Grid.ColumnSpan="4"
+                                      Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.4*" />
+                                        <ColumnDefinition Width="3*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,14,0" VerticalAlignment="Center"
+                                                controls:ToolTipAssistant.Title="{DynamicResource LblBatteryProduct}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipModelBatteryProductDetail}">
                                         <ToggleButton Style="{StaticResource ModernSwitchStyle}"
                                                       IsChecked="{Binding IsBatteryProduct}" Margin="0,0,10,0" />
                                         <TextBlock Text="{DynamicResource LblBatteryProduct}" VerticalAlignment="Center"
                                                    TextWrapping="Wrap" />
                                     </StackPanel>
-                                </StackPanel>
-                                <!-- 旧版电压口径：额定电压范围不再参与试验电压推导（由全局试验电压统一配置）。 -->
-                                <!-- 环境数据要求（v3.7）：范围随配方保存，按测试方法/客户标准配置 -->
-                                <StackPanel Grid.Row="9" Grid.Column="0" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <TextBlock Text="{DynamicResource LblEnvRequirement}" Style="{StaticResource FormRowLabel}" />
-                                    <ComboBox Height="36" VerticalContentAlignment="Center"
-                                              SelectedIndex="{Binding EnvironmentRequirementIndex}"
-                                              controls:ToolTipAssistant.Title="{DynamicResource LblEnvRequirement}"
-                                              controls:ToolTipAssistant.Detail="{DynamicResource TipModelEnvRequirementDetail}">
-                                        <ComboBoxItem Content="{DynamicResource EnvReqAllowFallback}" />
-                                        <ComboBoxItem Content="{DynamicResource EnvReqRequireMeasured}" />
-                                        <ComboBoxItem Content="{DynamicResource EnvReqRequireInRange}" />
-                                    </ComboBox>
-                                    <!-- 与左侧「电池产品」等开关一致：触屏可直接点按的 32 高开关，不再用 13px 原生复选框 -->
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource LblBatteryForcesDcHint}" VerticalAlignment="Center"
+                                               TextWrapping="Wrap" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" />
+                                </Grid>
+                                <!-- 高级参数 · 环境要求：范围只在「必须实测且在范围内」时生效，其余模式置灰并标注 -->
+                                <TextBlock Grid.Row="7" Grid.ColumnSpan="4" Style="{StaticResource BasicGroupHeader}"
+                                           Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}"
+                                           Text="{DynamicResource GrpEnvRequirement}" />
+                                <Grid Grid.Row="8" Grid.ColumnSpan="4"
+                                      Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.4*" />
+                                        <ColumnDefinition Width="0.8*" />
+                                        <ColumnDefinition Width="1*" />
+                                        <ColumnDefinition Width="1.2*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                        <TextBlock Text="{DynamicResource LblEnvRequirement}" Style="{StaticResource FormRowLabel}" />
+                                        <ComboBox Height="36" VerticalContentAlignment="Center"
+                                                  SelectedIndex="{Binding EnvironmentRequirementIndex}"
+                                                  controls:ToolTipAssistant.Title="{DynamicResource LblEnvRequirement}"
+                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelEnvRequirementDetail}">
+                                            <ComboBoxItem Content="{DynamicResource EnvReqAllowFallback}" />
+                                            <ComboBoxItem Content="{DynamicResource EnvReqRequireMeasured}" />
+                                            <ComboBoxItem Content="{DynamicResource EnvReqRequireInRange}" />
+                                        </ComboBox>
+                                        <TextBlock Text="{DynamicResource LblEnvRangeInactiveHint}"
+                                                   Visibility="{Binding IsEnvRangeEnabled, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   TextWrapping="Wrap" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,14,0" IsEnabled="{Binding IsEnvRangeEnabled}">
+                                        <TextBlock Text="{DynamicResource LblEnvTempRange}" Style="{StaticResource FormRowLabel}" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                     FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblEnvTempRange}"
+                                                     Text="{Binding EnvTempMinC, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBlock Grid.Column="1" Text="~" Margin="4,0" VerticalAlignment="Center" />
+                                            <TextBox Grid.Column="2" Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                     FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblEnvTempRange}"
+                                                     Text="{Binding EnvTempMaxC, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBlock Grid.Column="3" Text="°C" Style="{StaticResource FieldLabel}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="0,0,14,0" IsEnabled="{Binding IsEnvRangeEnabled}">
+                                        <TextBlock Text="{DynamicResource LblEnvHumidityRange}" Style="{StaticResource FormRowLabel}" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                     FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblEnvHumidityRange}"
+                                                     Text="{Binding EnvHumidityMinRh, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBlock Grid.Column="1" Text="~" Margin="4,0" VerticalAlignment="Center" />
+                                            <TextBox Grid.Column="2" Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                     FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblEnvHumidityRange}"
+                                                     Text="{Binding EnvHumidityMaxRh, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBlock Grid.Column="3" Text="%RH" Style="{StaticResource FieldLabel}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="3" IsEnabled="{Binding IsEnvRangeEnabled}">
+                                        <TextBlock Text="{DynamicResource LblEnvPressureRange}" Style="{StaticResource FormRowLabel}" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                     FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblEnvPressureRange}"
+                                                     Text="{Binding EnvPressureMinKpa, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBlock Grid.Column="1" Text="~" Margin="4,0" VerticalAlignment="Center" />
+                                            <TextBox Grid.Column="2" Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                     FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                     controls:ToolTipAssistant.Title="{DynamicResource LblEnvPressureRange}"
+                                                     Text="{Binding EnvPressureMaxKpa, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBlock Grid.Column="3" Text="kPa" Style="{StaticResource FieldLabel}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+                                <!-- 高级参数 · 判定与启动：仅测量模式 / 断电复位判据 / 条码校验正则 -->
+                                <TextBlock Grid.Row="9" Grid.ColumnSpan="4" Style="{StaticResource BasicGroupHeader}"
+                                           Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}"
+                                           Text="{DynamicResource GrpJudgeAndStart}" />
+                                <Grid Grid.Row="10" Grid.ColumnSpan="4"
+                                      Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.4*" />
+                                        <ColumnDefinition Width="1*" />
+                                        <ColumnDefinition Width="1.2*" />
+                                    </Grid.ColumnDefinitions>
+                                    <!-- 仅测量模式：32 高 ModernSwitch，触屏可直接点按 -->
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,14,8"
+                                                controls:ToolTipAssistant.Title="{DynamicResource ChkMeasurementOnly}"
+                                                controls:ToolTipAssistant.Detail="{DynamicResource TipModelMeasurementOnly}">
                                         <ToggleButton Style="{StaticResource ModernSwitchStyle}"
                                                       IsChecked="{Binding MeasurementOnlyMode}"
-                                                      Margin="0,0,10,0" VerticalAlignment="Center"
-                                                      controls:ToolTipAssistant.Title="{DynamicResource ChkMeasurementOnly}"
-                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipModelMeasurementOnly}" />
+                                                      Margin="0,0,10,0" VerticalAlignment="Center" />
                                         <TextBlock Text="{DynamicResource ChkMeasurementOnly}" VerticalAlignment="Center"
-                                                   controls:ToolTipAssistant.Title="{DynamicResource ChkMeasurementOnly}"
-                                                   controls:ToolTipAssistant.Detail="{DynamicResource TipModelMeasurementOnly}" />
+                                                   TextWrapping="Wrap" />
                                     </StackPanel>
-                                </StackPanel>
-                                <StackPanel Grid.Row="9" Grid.Column="1" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <TextBlock Text="{DynamicResource LblEnvTempRange}" Style="{StaticResource FormRowLabel}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource LblEnvTempRange}"
-                                                 Text="{Binding EnvTempMinC, UpdateSourceTrigger=PropertyChanged}" />
-                                        <TextBlock Grid.Column="1" Text="~" Margin="4,0" VerticalAlignment="Center" />
-                                        <TextBox Grid.Column="2" Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource LblEnvTempRange}"
-                                                 Text="{Binding EnvTempMaxC, UpdateSourceTrigger=PropertyChanged}" />
-                                        <TextBlock Grid.Column="3" Text="°C" Style="{StaticResource FieldLabel}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}"
-                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
-                                    </Grid>
-                                </StackPanel>
-                                <StackPanel Grid.Row="9" Grid.Column="2" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <TextBlock Text="{DynamicResource LblEnvHumidityRange}" Style="{StaticResource FormRowLabel}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource LblEnvHumidityRange}"
-                                                 Text="{Binding EnvHumidityMinRh, UpdateSourceTrigger=PropertyChanged}" />
-                                        <TextBlock Grid.Column="1" Text="~" Margin="4,0" VerticalAlignment="Center" />
-                                        <TextBox Grid.Column="2" Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource LblEnvHumidityRange}"
-                                                 Text="{Binding EnvHumidityMaxRh, UpdateSourceTrigger=PropertyChanged}" />
-                                        <TextBlock Grid.Column="3" Text="%RH" Style="{StaticResource FieldLabel}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}"
-                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
-                                    </Grid>
-                                </StackPanel>
-                                <StackPanel Grid.Row="9" Grid.Column="3" Margin="0,12,0,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <TextBlock Text="{DynamicResource LblEnvPressureRange}" Style="{StaticResource FormRowLabel}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource LblEnvPressureRange}"
-                                                 Text="{Binding EnvPressureMinKpa, UpdateSourceTrigger=PropertyChanged}" />
-                                        <TextBlock Grid.Column="1" Text="~" Margin="4,0" VerticalAlignment="Center" />
-                                        <TextBox Grid.Column="2" Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                 controls:ToolTipAssistant.Title="{DynamicResource LblEnvPressureRange}"
-                                                 Text="{Binding EnvPressureMaxKpa, UpdateSourceTrigger=PropertyChanged}" />
-                                        <TextBlock Grid.Column="3" Text="kPa" Style="{StaticResource FieldLabel}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}"
-                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
-                                    </Grid>
-                                </StackPanel>
-                                <!-- 启动/复位判据（统一启动守卫）：复位阈值与连续有效时间随产品功率配置 -->
-                                <StackPanel Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <TextBlock Text="{DynamicResource LblPowerOffResetCurrentA}" Style="{StaticResource FormRowLabel}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}">
-                                            <TextBox.Text>
-                                                <Binding Path="PowerOffResetCurrentA" UpdateSourceTrigger="PropertyChanged">
-                                                    <Binding.ValidationRules>
-                                                        <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
-                                                                                       ValidationStep="RawProposedValue" />
-                                                    </Binding.ValidationRules>
-                                                </Binding>
-                                            </TextBox.Text>
-                                        </TextBox>
-                                        <TextBlock Grid.Column="1" Text="A" Style="{StaticResource FieldLabel}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}"
-                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
-                                    </Grid>
-                                </StackPanel>
-                                <StackPanel Grid.Row="10" Grid.Column="3" Margin="0,12,0,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <TextBlock Text="{DynamicResource LblStartCurrentHoldMs}" Style="{StaticResource FormRowLabel}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
-                                                 FontFamily="{DynamicResource FontFamily.Numeric}">
-                                            <TextBox.Text>
-                                                <Binding Path="StartCurrentHoldMs" UpdateSourceTrigger="PropertyChanged">
-                                                    <Binding.ValidationRules>
-                                                        <controls:NumericValidationRule Integer="True" Minimum="0" Maximum="60000"
-                                                                                       ValidationStep="RawProposedValue" />
-                                                    </Binding.ValidationRules>
-                                                </Binding>
-                                            </TextBox.Text>
-                                        </TextBox>
-                                        <TextBlock Grid.Column="1" Text="ms" Style="{StaticResource FieldLabel}"
-                                                   Foreground="{DynamicResource Brush.TextMuted}"
-                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
-                                    </Grid>
-                                </StackPanel>
-                                <StackPanel Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,12,14,0" Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                                        <TextBlock Text="{DynamicResource LblPowerOffResetCurrentA}" Style="{StaticResource FormRowLabel}" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                     FontFamily="{DynamicResource FontFamily.Numeric}">
+                                                <TextBox.Text>
+                                                    <Binding Path="PowerOffResetCurrentA" UpdateSourceTrigger="PropertyChanged">
+                                                        <Binding.ValidationRules>
+                                                            <controls:NumericValidationRule Minimum="0" MinimumExclusive="True"
+                                                                                           ValidationStep="RawProposedValue" />
+                                                        </Binding.ValidationRules>
+                                                    </Binding>
+                                                </TextBox.Text>
+                                            </TextBox>
+                                            <TextBlock Grid.Column="1" Text="A" Style="{StaticResource FieldLabel}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="0,0,14,0">
+                                        <TextBlock Text="{DynamicResource LblStartCurrentHoldMs}" Style="{StaticResource FormRowLabel}" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                     FontFamily="{DynamicResource FontFamily.Numeric}">
+                                                <TextBox.Text>
+                                                    <Binding Path="StartCurrentHoldMs" UpdateSourceTrigger="PropertyChanged">
+                                                        <Binding.ValidationRules>
+                                                            <controls:NumericValidationRule Integer="True" Minimum="0" Maximum="60000"
+                                                                                           ValidationStep="RawProposedValue" />
+                                                        </Binding.ValidationRules>
+                                                    </Binding>
+                                                </TextBox.Text>
+                                            </TextBox>
+                                            <TextBlock Grid.Column="1" Text="ms" Style="{StaticResource FieldLabel}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,12,14,0"
+                                            Visibility="{Binding IsBasicAdvancedExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <TextBlock Text="{DynamicResource LblBarcodePattern}" Style="{StaticResource FormRowLabel}" />
                                     <TextBox Height="36" VerticalContentAlignment="Center"
                                              Text="{Binding BarcodePattern, UpdateSourceTrigger=PropertyChanged}" />
                                 </StackPanel>
-                                <!-- 报表参数（机型级）：随配方保存，测试时写入记录并显示在报告中；不参与判定。 -->
-                                <TextBlock Grid.Row="12" Grid.ColumnSpan="4" Style="{StaticResource BasicGroupHeader}"
-                                           Text="{DynamicResource GrpReportParameters}" />
+                                <!-- 报表参数（机型级）：随配方保存，测试时写入记录并显示在报告中；不参与判定，始终可见。 -->
+                                <Grid Grid.Row="12" Grid.ColumnSpan="4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Style="{StaticResource BasicGroupHeader}"
+                                               Text="{DynamicResource GrpReportParameters}" />
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource LblReportParametersHint}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               VerticalAlignment="Center" TextWrapping="Wrap" Margin="10,10,0,6" />
+                                </Grid>
                                 <Grid Grid.Row="13" Grid.ColumnSpan="4" Margin="0,0,0,4">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -1038,9 +1123,15 @@
                             controls:SectionHighlighter.Key="{x:Static services:SectionKeys.ModelSteps}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,8">
-                                <!-- 分段视图切换：表格适合批量录入，矩阵适合横向对照 -->
+                                <!-- 视图偏好同一组：舒适密度 / 表格 / 指标矩阵；规模摘要合并为一行，不再三处重复 -->
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
                                             Margin="0,0,10,0">
+                                    <CheckBox x:Name="DensityToggle" Tag="DensityToggle"
+                                              VerticalAlignment="Center" Margin="0,0,10,0"
+                                              Content="{DynamicResource LblComfortableDensity}"
+                                              IsChecked="{Binding IsComfortableDensity}"
+                                              controls:ToolTipAssistant.Title="{DynamicResource LblComfortableDensity}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipComfortableDensity}" />
                                     <RadioButton Style="{StaticResource SegmentedViewToggle}"
                                                  Content="{DynamicResource LblTableView}"
                                                  IsChecked="{Binding IsTableView}"
@@ -1055,104 +1146,254 @@
                                 <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.InfoSurface}"
                                         BorderBrush="{DynamicResource Brush.InfoOutline}" BorderThickness="1"
                                         CornerRadius="{StaticResource Radius.Sm}" Padding="8,2" VerticalAlignment="Center"
-                                        Margin="0,0,8,0">
-                                    <TextBlock Text="{Binding EstimatedTestDurationText}"
+                                        Margin="0,0,10,0">
+                                    <TextBlock Text="{Binding StepSummaryText}"
                                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.InfoTextAlt}" />
-                                </Border>
-                                <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.SurfaceMuted}"
-                                        BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                                        CornerRadius="{StaticResource Radius.Sm}" Padding="8,2" VerticalAlignment="Center"
-                                        Margin="0,0,6,0">
-                                    <TextBlock Text="{Binding StepScaleText}"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextSecondary}" />
                                 </Border>
                                 <TextBlock Text="{DynamicResource GrpStepLimits}" Style="{StaticResource CardTitle}"
                                            Margin="0" VerticalAlignment="Center" />
                             </DockPanel>
 
-                            <!-- 高频工具、辅助区入口与密度开关合并为一行：不再单独占一行说明文字，
-                                 把纵向空间留给下方的限值表。栅格说明收进辅助区抽屉与按钮提示。 -->
-                            <DockPanel Margin="0,0,0,6">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
-                                            VerticalAlignment="Center" Margin="12,0,0,0">
-                                    <Button Tag="StepToolsToggle"
-                                            Content="{Binding StepToolsToggleText}"
-                                            Style="{StaticResource HeaderPillButton}"
-                                            Height="36" Padding="10,0" Margin="0,0,10,0"
-                                            VerticalAlignment="Center"
-                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                            Command="{Binding ToggleStepToolsCommand}"
-                                            controls:ToolTipAssistant.Title="{DynamicResource LblStepTools}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipStepTools}" />
-                                    <CheckBox x:Name="DensityToggle" Tag="DensityToggle"
-                                              VerticalAlignment="Center"
-                                              Content="{DynamicResource LblComfortableDensity}"
-                                              IsChecked="{Binding IsComfortableDensity}"
-                                              controls:ToolTipAssistant.Title="{DynamicResource LblComfortableDensity}"
-                                              controls:ToolTipAssistant.Detail="{DynamicResource TipComfortableDensity}" />
+                            <!-- 一级工具只留预演流程 / 配方对比；低频入口（配方历史、实测参考、说明与工具）收进「更多」 -->
+                            <WrapPanel Margin="0,0,0,6" VerticalAlignment="Center">
+                                <Button Content="{Binding PlanToggleText}"
+                                        Style="{StaticResource HeaderPillButton}"
+                                        Height="36" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Command="{Binding TogglePlanPreviewCommand}"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewPlan}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewPlan}" />
+                                <Button Content="{DynamicResource BtnCompareRecipes}"
+                                        Style="{StaticResource HeaderPillButton}"
+                                        Height="36" Padding="10,0" Margin="8,0,0,0"
+                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Visibility="{Binding CanCompareRecipes, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        Click="OnCompareRecipesClick"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnCompareRecipes}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipCompareRecipes}" />
+                                <Button Tag="StepMoreActions"
+                                        Style="{StaticResource HeaderPillButton}"
+                                        Height="36" Padding="10,0" Margin="8,0,0,0"
+                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                        Click="OnStepMoreActionsClick"
+                                        controls:ToolTipAssistant.Title="{DynamicResource BtnMoreActions}"
+                                        controls:ToolTipAssistant.Detail="{DynamicResource TipStepMoreActions}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{DynamicResource BtnMoreActions}" VerticalAlignment="Center" />
+                                        <TextBlock Text="▾" Margin="5,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
+
+                            <!-- 连续稳定采样（自适应稳定）：气缸动作后立即连续采样，稳定即停并取最后 5 拍作为正式样本；
+                                 始终不稳定则采到设定上限时间后取最后 5 拍。默认关闭，仅勾选的步骤启用。 -->
+                            <Border Background="{DynamicResource Brush.Surface}"
+                                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Sm}" Padding="12,10" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <ToggleButton DockPanel.Dock="Left" Style="{StaticResource ModernSwitchStyle}"
+                                                      IsChecked="{Binding AdaptiveStabilityEnabled}"
+                                                      Margin="0,0,10,0" VerticalAlignment="Center"
+                                                      controls:ToolTipAssistant.Title="{DynamicResource ChkAdaptiveStabilityEnabled}"
+                                                      controls:ToolTipAssistant.Detail="{DynamicResource TipAdaptiveStabilityDetail}" />
+                                        <TextBlock Text="{DynamicResource ChkAdaptiveStabilityEnabled}"
+                                                   FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        <TextBlock Text="{DynamicResource AdaptiveStabilityHint}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    </DockPanel>
+                                    <StackPanel Visibility="{Binding AdaptiveStabilityEnabled, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                Margin="0,10,0,0">
+                                        <TextBlock Text="{DynamicResource LblAdaptiveStabilitySteps}" Style="{StaticResource FormRowLabel}" />
+                                        <WrapPanel Margin="0,2,0,8">
+                                            <CheckBox Content="{DynamicResource StepFullOpen}" IsChecked="{Binding IsAdaptiveStepOpen}"
+                                                      Margin="0,0,16,0" />
+                                            <CheckBox Content="{DynamicResource StepEfficiency1}" IsChecked="{Binding IsAdaptiveStepEta1}"
+                                                      Margin="0,0,16,0" />
+                                            <CheckBox Content="{DynamicResource StepEfficiency2}" IsChecked="{Binding IsAdaptiveStepEta2}"
+                                                      Margin="0,0,16,0" />
+                                            <CheckBox Content="{DynamicResource StepEfficiency3}" IsChecked="{Binding IsAdaptiveStepEta3}"
+                                                      Margin="0,0,16,0" />
+                                            <CheckBox Content="{DynamicResource StepVacuum}" IsChecked="{Binding IsAdaptiveStepVac}" />
+                                        </WrapPanel>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                                <TextBlock Text="{DynamicResource LblAdaptiveMinWaitMs}" Style="{StaticResource FormRowLabel}" />
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                    <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                             FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                             controls:ToolTipAssistant.Title="{DynamicResource LblAdaptiveMinWaitMs}"
+                                                             controls:ToolTipAssistant.Detail="{DynamicResource TipAdaptiveStabilityDetail}">
+                                                        <TextBox.Text>
+                                                            <Binding Path="AdaptiveMinWaitMs" UpdateSourceTrigger="PropertyChanged">
+                                                                <Binding.ValidationRules>
+                                                                    <controls:NumericValidationRule Integer="True" Minimum="0" Maximum="600000"
+                                                                                                   ValidationStep="RawProposedValue" />
+                                                                </Binding.ValidationRules>
+                                                            </Binding>
+                                                        </TextBox.Text>
+                                                    </TextBox>
+                                                    <TextBlock Grid.Column="1" Text="ms" Style="{StaticResource FieldLabel}"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                                                <TextBlock Text="{DynamicResource LblAdaptiveMaxWaitMs}" Style="{StaticResource FormRowLabel}" />
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                    <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                             FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                             controls:ToolTipAssistant.Title="{DynamicResource LblAdaptiveMaxWaitMs}"
+                                                             controls:ToolTipAssistant.Detail="{DynamicResource TipAdaptiveStabilityDetail}">
+                                                        <TextBox.Text>
+                                                            <Binding Path="AdaptiveMaxWaitMs" UpdateSourceTrigger="PropertyChanged">
+                                                                <Binding.ValidationRules>
+                                                                    <controls:NumericValidationRule Integer="True" Minimum="1" Maximum="600000"
+                                                                                                   ValidationStep="RawProposedValue" />
+                                                                </Binding.ValidationRules>
+                                                            </Binding>
+                                                        </TextBox.Text>
+                                                    </TextBox>
+                                                    <TextBlock Grid.Column="1" Text="ms" Style="{StaticResource FieldLabel}"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Margin="0,0,14,0">
+                                                <TextBlock Text="{DynamicResource LblAdaptiveSamplingIntervalMs}" Style="{StaticResource FormRowLabel}" />
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                    <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                             FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                             controls:ToolTipAssistant.Title="{DynamicResource LblAdaptiveSamplingIntervalMs}"
+                                                             controls:ToolTipAssistant.Detail="{DynamicResource TipAdaptiveStabilityDetail}">
+                                                        <TextBox.Text>
+                                                            <Binding Path="AdaptiveSamplingIntervalMs" UpdateSourceTrigger="PropertyChanged">
+                                                                <Binding.ValidationRules>
+                                                                    <controls:NumericValidationRule Integer="True" Minimum="1" Maximum="5000"
+                                                                                                   ValidationStep="RawProposedValue" />
+                                                                </Binding.ValidationRules>
+                                                            </Binding>
+                                                        </TextBox.Text>
+                                                    </TextBox>
+                                                    <TextBlock Grid.Column="1" Text="ms" Style="{StaticResource FieldLabel}"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="3">
+                                                <TextBlock Text="{DynamicResource LblAdaptiveWindowSize}" Style="{StaticResource FormRowLabel}" />
+                                                <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                         FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                         Text="{Binding AdaptiveWindowSize, UpdateSourceTrigger=PropertyChanged}"
+                                                         controls:ToolTipAssistant.Title="{DynamicResource LblAdaptiveWindowSize}"
+                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipAdaptiveStabilityDetail}" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                                <TextBlock Text="{DynamicResource LblAdaptiveStableWindows}" Style="{StaticResource FormRowLabel}" />
+                                                <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                         FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                         Text="{Binding AdaptiveStableWindows, UpdateSourceTrigger=PropertyChanged}"
+                                                         controls:ToolTipAssistant.Title="{DynamicResource LblAdaptiveStableWindows}"
+                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipAdaptiveStabilityDetail}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                                                <TextBlock Text="{DynamicResource LblAdaptivePowerFluctuationPct}" Style="{StaticResource FormRowLabel}" />
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                    <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                             FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                             controls:ToolTipAssistant.Title="{DynamicResource LblAdaptivePowerFluctuationPct}"
+                                                             controls:ToolTipAssistant.Detail="{DynamicResource TipAdaptiveStabilityDetail}">
+                                                        <TextBox.Text>
+                                                            <Binding Path="AdaptivePowerFluctuationPct" UpdateSourceTrigger="PropertyChanged">
+                                                                <Binding.ValidationRules>
+                                                                    <controls:NumericValidationRule Minimum="0" MinimumExclusive="True" Maximum="100"
+                                                                                                   ValidationStep="RawProposedValue" />
+                                                                </Binding.ValidationRules>
+                                                            </Binding>
+                                                        </TextBox.Text>
+                                                    </TextBox>
+                                                    <TextBlock Grid.Column="1" Text="%" Style="{StaticResource FieldLabel}"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Margin="0,0,14,0">
+                                                <TextBlock Text="{DynamicResource LblAdaptiveVacuumFluctuationPct}" Style="{StaticResource FormRowLabel}" />
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                    <TextBox Height="36" VerticalContentAlignment="Center" TextAlignment="Right"
+                                                             FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                             controls:ToolTipAssistant.Title="{DynamicResource LblAdaptiveVacuumFluctuationPct}"
+                                                             controls:ToolTipAssistant.Detail="{DynamicResource TipAdaptiveStabilityDetail}">
+                                                        <TextBox.Text>
+                                                            <Binding Path="AdaptiveVacuumFluctuationPct" UpdateSourceTrigger="PropertyChanged">
+                                                                <Binding.ValidationRules>
+                                                                    <controls:NumericValidationRule Minimum="0" MinimumExclusive="True" Maximum="100"
+                                                                                                   ValidationStep="RawProposedValue" />
+                                                                </Binding.ValidationRules>
+                                                            </Binding>
+                                                        </TextBox.Text>
+                                                    </TextBox>
+                                                    <TextBlock Grid.Column="1" Text="%" Style="{StaticResource FieldLabel}"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="3" Text="{DynamicResource AdaptiveStabilityTailHint}"
+                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       VerticalAlignment="Bottom" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                        </Grid>
+                                    </StackPanel>
                                 </StackPanel>
-                                <WrapPanel VerticalAlignment="Center">
-                                    <Button Content="{Binding PlanToggleText}"
-                                            Style="{StaticResource HeaderPillButton}"
-                                            Height="36" Padding="10,0" FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                            Command="{Binding TogglePlanPreviewCommand}"
-                                            controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewPlan}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewPlan}" />
-                                    <Button Content="{DynamicResource BtnRecipeHistory}"
-                                            Style="{StaticResource HeaderPillButton}"
-                                            Height="36" Padding="10,0" Margin="8,0,0,0"
-                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                            Visibility="{Binding CanViewRecipeHistory, Converter={StaticResource BoolToVisibilityConverter}}"
-                                            Click="OnOpenHistoryClick"
-                                            controls:ToolTipAssistant.Title="{DynamicResource BtnRecipeHistory}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipRecipeHistory}" />
-                                    <Button Content="{DynamicResource BtnReferenceData}"
-                                            Style="{StaticResource HeaderPillButton}"
-                                            Height="36" Padding="10,0" Margin="8,0,0,0"
-                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                            Visibility="{Binding CanUseReferenceData, Converter={StaticResource BoolToVisibilityConverter}}"
-                                            Click="OnOpenReferenceClick"
-                                            controls:ToolTipAssistant.Title="{DynamicResource BtnReferenceData}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipReferenceData}" />
-                                    <Button Content="{DynamicResource BtnCompareRecipes}"
-                                            Style="{StaticResource HeaderPillButton}"
-                                            Height="36" Padding="10,0" Margin="8,0,0,0"
-                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                            Visibility="{Binding CanCompareRecipes, Converter={StaticResource BoolToVisibilityConverter}}"
-                                            Click="OnCompareRecipesClick"
-                                            controls:ToolTipAssistant.Title="{DynamicResource BtnCompareRecipes}"
-                                            controls:ToolTipAssistant.Detail="{DynamicResource TipCompareRecipes}" />
-                                    <TextBlock Text="{Binding PlanSummaryText}" Margin="10,0,0,0"
-                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.TextMuted}"
-                                               VerticalAlignment="Center" />
-                                </WrapPanel>
-                            </DockPanel>
+                            </Border>
 
                             <!-- 预演执行计划：只读展示「机器会按什么顺序、什么气路跑」，
-                                 不切气缸、不采样、不产生记录；独立于辅助区折叠。 -->
+                                 不切气缸、不采样、不产生记录；独立于辅助区折叠。
+                                 列宽用共享尺寸组随内容自适应（德语/110% 下表头不再被定宽截断）。 -->
                             <Border Visibility="{Binding ShowPlanPreview, Converter={StaticResource BoolToVisibilityConverter}}"
+                                    Grid.IsSharedSizeScope="True"
                                     Background="{DynamicResource Brush.Surface}"
                                     BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
                                     CornerRadius="{StaticResource Radius.Sm}" Padding="10,8" Margin="0,0,0,10">
                                 <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding PlanSummaryText}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   VerticalAlignment="Center" Margin="10,0,0,0" />
+                                        <TextBlock Text="{DynamicResource BtnPreviewPlan}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.TextSecondary}"
+                                                   VerticalAlignment="Center" />
+                                    </DockPanel>
                                     <Grid Height="22">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="30" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="140" />
-                                            <ColumnDefinition Width="64" />
-                                            <ColumnDefinition Width="64" />
-                                            <ColumnDefinition Width="96" />
+                                            <ColumnDefinition Width="Auto" MinWidth="140" SharedSizeGroup="PlanChannels" />
+                                            <ColumnDefinition Width="Auto" MinWidth="64" SharedSizeGroup="PlanDuration" />
+                                            <ColumnDefinition Width="Auto" MinWidth="64" SharedSizeGroup="PlanHole" />
+                                            <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PlanJudges" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="#" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
                                         <TextBlock Grid.Column="1" Text="{DynamicResource ColTestItem}" Style="{StaticResource StepHeader}" />
-                                        <TextBlock Grid.Column="2" Text="{DynamicResource PlanColChannels}" Style="{StaticResource StepHeader}" />
-                                        <TextBlock Grid.Column="3" Text="{DynamicResource ColTestDuration}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
-                                        <TextBlock Grid.Column="4" Text="{DynamicResource ColHoleSize}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
-                                        <TextBlock Grid.Column="5" Text="{DynamicResource ColJudgeCount}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{DynamicResource PlanColChannels}" Style="{StaticResource StepHeader}" Margin="6,0" />
+                                        <TextBlock Grid.Column="3" Text="{DynamicResource ColTestDuration}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" Margin="6,0" />
+                                        <TextBlock Grid.Column="4" Text="{DynamicResource ColHoleSize}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" Margin="6,0" />
+                                        <TextBlock Grid.Column="5" Text="{DynamicResource ColJudgeCount}" Style="{StaticResource StepHeader}" HorizontalAlignment="Center" Margin="6,0" />
                                     </Grid>
 
                                     <ItemsControl ItemsSource="{Binding PlanSteps}">
@@ -1162,10 +1403,10 @@
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="30" />
                                                         <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="140" />
-                                                        <ColumnDefinition Width="64" />
-                                                        <ColumnDefinition Width="64" />
-                                                        <ColumnDefinition Width="96" />
+                                                        <ColumnDefinition Width="Auto" MinWidth="140" SharedSizeGroup="PlanChannels" />
+                                                        <ColumnDefinition Width="Auto" MinWidth="64" SharedSizeGroup="PlanDuration" />
+                                                        <ColumnDefinition Width="Auto" MinWidth="64" SharedSizeGroup="PlanHole" />
+                                                        <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PlanJudges" />
                                                     </Grid.ColumnDefinitions>
                                                     <Border Width="16" Height="16" CornerRadius="8"
                                                             Background="{DynamicResource Brush.AccentDeep}"
@@ -1180,21 +1421,21 @@
                                                     <TextBlock Grid.Column="2" Text="{Binding Channels}" VerticalAlignment="Center"
                                                                FontSize="{DynamicResource FontSize.Caption}"
                                                                FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                               Foreground="{DynamicResource Brush.TextSecondary}" />
+                                                               Foreground="{DynamicResource Brush.TextSecondary}" Margin="6,0" />
                                                     <TextBlock Grid.Column="3" Text="{Binding Duration}" VerticalAlignment="Center"
                                                                FontSize="{DynamicResource FontSize.Caption}"
                                                                FontFamily="{DynamicResource FontFamily.Numeric}"
                                                                Foreground="{DynamicResource Brush.TextPrimary}"
-                                                               HorizontalAlignment="Center" />
+                                                               HorizontalAlignment="Center" Margin="6,0" />
                                                     <TextBlock Grid.Column="4" Text="{Binding Hole}" VerticalAlignment="Center"
                                                                FontSize="{DynamicResource FontSize.Caption}"
                                                                FontFamily="{DynamicResource FontFamily.Numeric}"
                                                                Foreground="{DynamicResource Brush.TextPrimary}"
-                                                               HorizontalAlignment="Center" />
+                                                               HorizontalAlignment="Center" Margin="6,0" />
                                                     <TextBlock Grid.Column="5" Text="{Binding Judges}" VerticalAlignment="Center"
                                                                FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                                Foreground="{DynamicResource Brush.TextMuted}"
-                                                               HorizontalAlignment="Center" />
+                                                               HorizontalAlignment="Center" Margin="6,0" />
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -1210,18 +1451,25 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- 表格 / 矩阵与辅助区抽屉叠放：展开抽屉不把表格向下推 -->
-                            <Grid>
-                            <!-- 辅助区抽屉（说明 / 执行顺序 / 限值复制），默认折叠，查看偏好不写入配方 -->
-                            <Border Panel.ZIndex="5" VerticalAlignment="Top" HorizontalAlignment="Stretch"
-                                    MaxHeight="380" Margin="0,0,4,0" Padding="12"
-                                    Background="{DynamicResource Brush.Surface}"
-                                    BorderBrush="{DynamicResource Brush.DividerStrong}" BorderThickness="1"
-                                    CornerRadius="{StaticResource Radius.Md}"
+                            <!-- 辅助区（说明 / 执行顺序 / 限值复制）：就地展开把表格向下推，不再用浮层遮住限值表 -->
+                            <Border Margin="0,0,0,10" Padding="12"
+                                    Background="{DynamicResource Brush.SurfaceMuted}"
+                                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Sm}"
                                     Visibility="{Binding ShowStepTools, Converter={StaticResource BoolToVisibilityConverter}}">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="360">
                             <StackPanel x:Name="StepToolsPanel"
                                         Visibility="{Binding ShowStepTools, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Content="✕" Width="30" Height="30" Padding="0"
+                                            Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                            Command="{Binding ToggleStepToolsCommand}"
+                                            controls:ToolTipAssistant.Title="{DynamicResource BtnHideStepTools}" />
+                                    <TextBlock Text="{DynamicResource LblStepTools}" VerticalAlignment="Center"
+                                               FontSize="{DynamicResource FontSize.Caption}"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.TextSecondary}" />
+                                </DockPanel>
                                 <TextBlock Text="{Binding StepGridHintText}"
                                            FontSize="{DynamicResource FontSize.Caption}"
                                            Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap"
@@ -1307,14 +1555,9 @@
                                     </DockPanel>
                                 </Border>
 
-                                <Button Content="✕" Width="30" Height="30" Padding="0" Margin="0,0,0,6"
-                                        Background="Transparent" BorderThickness="0" Cursor="Hand"
-                                        Command="{Binding ToggleStepToolsCommand}"
-                                        HorizontalAlignment="Right"
-                                        controls:ToolTipAssistant.Title="{DynamicResource BtnHideStepTools}" />
                                 <!-- 限值复制：效率 1/2/3 往往只有孔径不同、六组限值是同一套，
                                      逐格重填要 18 个数字。启用/时长/孔径不会被带走。 -->
-                                <DockPanel Margin="0,0,0,6"
+                                <DockPanel Margin="0,0,0,2"
                                            IsEnabled="{Binding CanEditModels}"
                                            controls:ToolTipAssistant.Title="{DynamicResource LblCopyLimits}"
                                            controls:ToolTipAssistant.Detail="{DynamicResource TipCopyLimits}">
@@ -1332,7 +1575,7 @@
                                             IsEnabled="{Binding CanCopyLimits}" />
                                     <ComboBox ItemsSource="{Binding StepRows}" DisplayMemberPath="Label"
                                               SelectedItem="{Binding LimitCopySource}"
-                                              Width="132" Height="36" HorizontalAlignment="Left"
+                                              MinWidth="132" Height="36" HorizontalAlignment="Left"
                                               VerticalContentAlignment="Center"
                                               FontSize="{DynamicResource FontSize.Caption}" />
                                     <TextBlock Text="&#x2192;" Margin="8,0" VerticalAlignment="Center"
@@ -1340,7 +1583,7 @@
                                                Foreground="{DynamicResource Brush.TextMuted}" />
                                     <ComboBox ItemsSource="{Binding StepRows}" DisplayMemberPath="Label"
                                               SelectedItem="{Binding LimitCopyTarget}"
-                                              Width="132" Height="36" HorizontalAlignment="Left"
+                                              MinWidth="132" Height="36" HorizontalAlignment="Left"
                                               VerticalContentAlignment="Center"
                                               FontSize="{DynamicResource FontSize.Caption}" />
                                 </DockPanel>
@@ -1917,17 +2160,17 @@
                             </Grid>
 
                             <!-- 指标优先矩阵：行 = 指标，列 = 步骤；与表格共用同一份 StepRows。
-                                 默认仍显示表格，这里只是可切换的对照视图。 -->
+                                 列头用整列胶囊开关启用步骤，与单元格内「是否判定」复选框区分；停用列显示 — 而非 0 值。 -->
                             <ScrollViewer x:Name="StepMatrixView"
                                           Visibility="{Binding IsMatrixView, Converter={StaticResource BoolToVisibilityConverter}}"
                                           HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                                <StackPanel MinWidth="780" IsEnabled="{Binding CanEditModels}">
+                                <StackPanel MinWidth="780" IsEnabled="{Binding CanEditModels}" Grid.IsSharedSizeScope="True">
                                     <Border Background="{DynamicResource Brush.SurfaceMuted}"
                                             BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,2"
                                             Margin="0,0,0,2">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="132" />
+                                                <ColumnDefinition Width="Auto" MinWidth="132" SharedSizeGroup="MatrixMetricColumn" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Grid.Column="0" Text="{DynamicResource LblMetricVsStep}"
@@ -1943,28 +2186,17 @@
                                                     <DataTemplate>
                                                         <Border BorderBrush="{DynamicResource Brush.Divider}"
                                                                 BorderThickness="1,0,1,0" Padding="6,4">
-                                                            <Border.Style>
-                                                                <Style TargetType="Border">
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsRowEditable}" Value="False">
-                                                                            <Setter Property="Opacity" Value="0.55" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Border.Style>
                                                             <StackPanel>
-                                                                <DockPanel>
-                                                                    <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsEnabled}"
+                                                                <ToggleButton Style="{StaticResource MatrixStepToggle}"
+                                                                              IsChecked="{Binding IsEnabled}"
                                                                               AutomationProperties.Name="{Binding Label}"
                                                                               AutomationProperties.HelpText="{DynamicResource ColEnabled}"
-                                                                              VerticalAlignment="Center" Margin="0,0,5,0" />
-                                                                    <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}"
-                                                                               FontSize="{DynamicResource FontSize.Caption}"
-                                                                               FontWeight="SemiBold"
-                                                                               TextTrimming="CharacterEllipsis"
-                                                                               VerticalAlignment="Center" />
-                                                                </DockPanel>
-                                                                <TextBlock Text="{Binding SubLabel}" Margin="23,2,0,0"
+                                                                              controls:ToolTipAssistant.Title="{Binding Label}"
+                                                                              controls:ToolTipAssistant.Detail="{DynamicResource TipMatrixStepEnable}">
+                                                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold"
+                                                                               TextTrimming="CharacterEllipsis" />
+                                                                </ToggleButton>
+                                                                <TextBlock Text="{Binding SubLabel}" Margin="4,4,0,0"
                                                                            FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                                            Foreground="{DynamicResource Brush.TextMuted}"
                                                                            TextTrimming="CharacterEllipsis" />
@@ -1982,14 +2214,13 @@
                                                 <Border BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="132" />
+                                                            <ColumnDefinition Width="Auto" MinWidth="132" SharedSizeGroup="MatrixMetricColumn" />
                                                             <ColumnDefinition Width="*" />
                                                         </Grid.ColumnDefinitions>
                                                         <StackPanel Grid.Column="0" Margin="8,0" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Label}"
+                                                            <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}"
                                                                        FontSize="{DynamicResource FontSize.Caption}"
-                                                                       FontWeight="SemiBold"
-                                                                       TextTrimming="CharacterEllipsis" />
+                                                                       FontWeight="SemiBold" />
                                                             <TextBlock Text="{Binding Unit}"
                                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                                        Foreground="{DynamicResource Brush.TextMuted}" />
@@ -2003,33 +2234,36 @@
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
                                                                     <Border BorderBrush="{DynamicResource Brush.Divider}"
-                                                                            BorderThickness="1,0,0,0" Padding="4,6">
-                                                                        <Border.Style>
-                                                                            <Style TargetType="Border">
-                                                                                <Style.Triggers>
-                                                                                    <DataTrigger Binding="{Binding IsRowEditable}" Value="False">
-                                                                                        <Setter Property="Opacity" Value="0.55" />
-                                                                                    </DataTrigger>
-                                                                                </Style.Triggers>
-                                                                            </Style>
-                                                                        </Border.Style>
+                                                                            BorderThickness="1,0,0,0" Padding="4,6" MinHeight="36">
                                                                         <Grid>
-                                                                            <Grid.ColumnDefinitions>
-                                                                                <ColumnDefinition Width="*" />
-                                                                                <ColumnDefinition Width="Auto" />
-                                                                            </Grid.ColumnDefinitions>
-                                                                            <controls:RangeCell Grid.Column="0" Margin="0,0,4,0"
-                                                                                                InputHeight="{Binding DataContext.RangeInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                                                LowerText="{Binding Lo}" UpperText="{Binding Hi}"
-                                                                                                IsEnabled="{Binding IsRowEditable}"
-                                                                                                IsMuted="{Binding IsJudged, Converter={StaticResource InverseBoolConverter}}"
-                                                                                                controls:ToolTipAssistant.Title="{Binding MetricLabel}"
-                                                                                                controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
-                                                                            <CheckBox Grid.Column="1" IsChecked="{Binding IsJudged}"
-                                                                                      IsEnabled="{Binding IsRowEditable}"
-                                                                                      AutomationProperties.Name="{Binding MetricLabel}"
-                                                                                      AutomationProperties.HelpText="{Binding StepLabel}"
-                                                                                      VerticalAlignment="Center" />
+                                                                            <!-- 启用步骤：可编辑限值 + 是否判定 -->
+                                                                            <Grid Visibility="{Binding IsRowEditable, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                                                <Grid.ColumnDefinitions>
+                                                                                    <ColumnDefinition Width="*" />
+                                                                                    <ColumnDefinition Width="Auto" />
+                                                                                </Grid.ColumnDefinitions>
+                                                                                <controls:RangeCell Grid.Column="0" Margin="0,0,4,0"
+                                                                                                    InputHeight="{Binding DataContext.RangeInputHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                                                    LowerText="{Binding Lo}" UpperText="{Binding Hi}"
+                                                                                                    IsEnabled="{Binding IsRowEditable}"
+                                                                                                    IsMuted="{Binding IsJudged, Converter={StaticResource InverseBoolConverter}}"
+                                                                                                    controls:ToolTipAssistant.Title="{Binding MetricLabel}"
+                                                                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
+                                                                                <CheckBox Grid.Column="1" IsChecked="{Binding IsJudged}"
+                                                                                          IsEnabled="{Binding IsRowEditable}"
+                                                                                          Width="28" Height="28"
+                                                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                                          AutomationProperties.Name="{Binding MetricLabel}"
+                                                                                          AutomationProperties.HelpText="{Binding StepLabel}"
+                                                                                          controls:ToolTipAssistant.Title="{Binding MetricLabel}"
+                                                                                          controls:ToolTipAssistant.Detail="{DynamicResource TipJudgeToggle}" />
+                                                                            </Grid>
+                                                                            <!-- 停用步骤：整列不显示 0 值，统一显示 — -->
+                                                                            <TextBlock Text="—"
+                                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                                       FontWeight="SemiBold"
+                                                                                       Foreground="{DynamicResource Brush.TextDisabled}"
+                                                                                       Visibility="{Binding IsRowEditable, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
                                                                         </Grid>
                                                                     </Border>
                                                                 </DataTemplate>
@@ -2043,7 +2277,6 @@
                                 </StackPanel>
                             </ScrollViewer>
                             </StackPanel>
-                            </Grid>
                         </StackPanel>
                     </Border>
 
@@ -2052,35 +2285,69 @@
                             controls:SectionHighlighter.Key="{x:Static services:SectionKeys.ModelOutput}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,8">
+                                <!-- 卡头徽标改为口径摘要（标准简称 · 风量单位）；标签尺寸只留在标签列，不再两处重复 -->
                                 <Border DockPanel.Dock="Right" Style="{StaticResource HeaderBadge}" Margin="0,0,8,0">
-                                    <TextBlock FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                               Foreground="{DynamicResource Brush.InfoDeep}" FontWeight="SemiBold">
-                                        <TextBlock.Text>
-                                            <MultiBinding StringFormat="{}{0:0.#} × {1:0.#} mm">
-                                                <Binding Path="LabelWidthMm" />
-                                                <Binding Path="LabelHeightMm" />
-                                            </MultiBinding>
-                                        </TextBlock.Text>
-                                    </TextBlock>
+                                    <TextBlock Text="{Binding CaliberSummaryText}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.InfoDeep}" FontWeight="SemiBold" />
                                 </Border>
                                 <StackPanel>
                                     <TextBlock Text="{DynamicResource GrpTestCaliber}" Style="{StaticResource CardTitle}"
                                                Margin="0" />
                                     <TextBlock Text="{DynamicResource LblTestCaliberHint}"
-                                               FontSize="{DynamicResource FontSize.Caption}"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
                                                Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap"
                                                Margin="0,3,0,0" />
                                 </StackPanel>
                             </DockPanel>
+                            <!-- 三栏职责：测试口径 | 条码 | 标签与打印（条码区展开不再推动标签尺寸与预览） -->
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="1.15*" />
                                     <ColumnDefinition Width="1" />
-                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="0.82*" />
+                                    <ColumnDefinition Width="1" />
+                                    <ColumnDefinition Width="1.05*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Margin="0,0,18,0">
                                     <TextBlock Text="{DynamicResource GrpTestCaliberColumn}"
                                                Style="{StaticResource ColumnGroupTitle}" />
+                                    <!-- 适用标准：下拉只显示简称（国标/欧标/美标），下方次级行给标准号与联动说明 -->
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" MinWidth="130" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource LblStandard}" Style="{StaticResource FormRowLabel}"
+                                                   Margin="0,0,10,0"
+                                                   controls:ToolTipAssistant.Title="{DynamicResource LblStandard}"
+                                                   controls:ToolTipAssistant.Detail="{DynamicResource TipModelStandardDetail}" />
+                                        <ComboBox Grid.Row="0" Grid.Column="1" Height="36" VerticalContentAlignment="Center"
+                                                  IsEnabled="{Binding CanEditModels}"
+                                                  SelectedIndex="{Binding StandardIndex}"
+                                                  controls:ToolTipAssistant.Title="{DynamicResource LblStandard}"
+                                                  controls:ToolTipAssistant.Detail="{DynamicResource TipModelStandardDetail}">
+                                            <ComboBoxItem Content="{DynamicResource StdShortCN}" />
+                                            <ComboBoxItem Content="{DynamicResource StdShortEU}" />
+                                            <ComboBoxItem Content="{DynamicResource StdShortUS}" />
+                                        </ComboBox>
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding StandardMethodText}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.TextSecondary}"
+                                                   TextWrapping="Wrap" Margin="0,4,0,0"
+                                                   controls:ToolTipAssistant.Title="{DynamicResource LblStandard}"
+                                                   controls:ToolTipAssistant.Detail="{DynamicResource TipModelStandardDetail}" />
+                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource LblStandardSwitchHint}"
+                                                   FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                   TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </Grid>
                                     <!-- 单位标签与单选并排：和下面「报警时长」用同一套行式排布，省掉一整行高度。 -->
                                     <Grid Margin="0,0,0,4">
                                         <Grid.ColumnDefinitions>
@@ -2170,7 +2437,6 @@
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <Button Grid.Column="0" Style="{StaticResource HeaderPillButton}" Height="36" Padding="9,0"
                                                         Command="{Binding ToggleCaliberCommand}"
@@ -2202,10 +2468,6 @@
                                                                Foreground="{DynamicResource Brush.WarningText}"
                                                                FontSize="{DynamicResource FontSize.CaptionSmall}" FontWeight="SemiBold" />
                                                 </Border>
-                                                <TextBlock Grid.Column="2" Text="{DynamicResource LblAdvancedCaliberHint}"
-                                                           VerticalAlignment="Center" TextWrapping="Wrap" Margin="10,0,0,0"
-                                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                           Foreground="{DynamicResource Brush.TextMuted}" />
                                             </Grid>
 
                                             <!-- 折叠按钮本身始终可点（只读也要能展开查看），
@@ -2213,6 +2475,11 @@
                                             <StackPanel Margin="0,10,0,0"
                                                         IsEnabled="{Binding CanEditModels}"
                                                         Visibility="{Binding IsCaliberExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                <!-- 说明只在展开时出现：收起态只留标题 + 已自定义徽标，不常驻警告句 -->
+                                                <TextBlock Text="{DynamicResource LblAdvancedCaliberHint}"
+                                                           TextWrapping="Wrap" Margin="0,0,0,8"
+                                                           FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                           Foreground="{DynamicResource Brush.TextMuted}" />
                                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4"
                                                             controls:ToolTipAssistant.Title="{DynamicResource ChkLegacyVacDiv3}"
                                                             controls:ToolTipAssistant.Detail="{DynamicResource TipModelLegacyVacDetail}">
@@ -2225,118 +2492,149 @@
                                     </Border>
                                 </StackPanel>
                                 <Border Grid.Column="1" Background="{DynamicResource Brush.Divider}" Margin="0,2,0,2" />
-                                <StackPanel Grid.Column="2" Margin="18,0,0,0"
+                                <!-- 条码：只放条码与 SN 比对，条件字段在本列内展开，不影响右侧标签区 -->
+                                <StackPanel Grid.Column="2" Margin="18,0,18,0"
                                             IsEnabled="{Binding CanEditModels}">
-                                    <TextBlock Text="{DynamicResource GrpBarcodeLabel}"
+                                    <TextBlock Text="{DynamicResource GrpBarcodeSection}"
                                                Style="{StaticResource ColumnGroupTitle}" />
-                                    <Grid>
+                                    <Grid Margin="0,0,0,12"
+                                          controls:ToolTipAssistant.Title="{DynamicResource ChkUseBarcode}"
+                                          controls:ToolTipAssistant.Detail="{DynamicResource TipModelUseBarcodeDetail}">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <!-- 两个开关并排，省下一行高度；窗口窄时自动换行。 -->
-                                            <WrapPanel Margin="0,0,0,12">
-                                                <StackPanel Orientation="Horizontal" Margin="0,0,18,0"
-                                                            controls:ToolTipAssistant.Title="{DynamicResource ChkUseBarcode}"
-                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipModelUseBarcodeDetail}">
-                                                    <ToggleButton Style="{StaticResource ModernSwitchStyle}"
-                                                                  IsChecked="{Binding UseBarcode}" Margin="0,0,10,0" />
-                                                    <TextBlock Text="{DynamicResource ChkUseBarcode}" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                                <StackPanel Orientation="Horizontal"
-                                                            controls:ToolTipAssistant.Title="{DynamicResource ChkAutoPrintLabel}"
-                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipAutoPrintLabel}">
-                                                    <ToggleButton Style="{StaticResource ModernSwitchStyle}"
-                                                                  IsChecked="{Binding AutoPrintLabel}" Margin="0,0,10,0" />
-                                                    <TextBlock Text="{DynamicResource ChkAutoPrintLabel}" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </WrapPanel>
-                                            <!-- 仅启用条码时显示 SN 比对：判定 SN 必须包含的连续字符串 -->
-                                            <StackPanel Margin="0,0,0,12"
-                                                        Visibility="{Binding UseBarcode, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6"
-                                                            controls:ToolTipAssistant.Title="{DynamicResource ChkBarcodeMatchEnabled}"
-                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipBarcodeMatchEnabled}">
-                                                    <ToggleButton Style="{StaticResource ModernSwitchStyle}"
-                                                                  IsChecked="{Binding BarcodeMatchEnabled}" Margin="0,0,10,0" />
-                                                    <TextBlock Text="{DynamicResource ChkBarcodeMatchEnabled}" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                                <StackPanel Visibility="{Binding BarcodeMatchEnabled, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                            controls:ToolTipAssistant.Title="{DynamicResource LblBarcodeMatchText}"
-                                                            controls:ToolTipAssistant.Detail="{DynamicResource TipBarcodeMatchText}">
-                                                    <TextBlock Text="{DynamicResource LblBarcodeMatchText}"
-                                                               Style="{StaticResource FormRowLabel}" />
-                                                    <TextBox Height="36" VerticalContentAlignment="Center"
-                                                             Text="{Binding BarcodeMatchText, UpdateSourceTrigger=PropertyChanged}" />
-                                                </StackPanel>
-                                            </StackPanel>
-                                            <TextBlock Text="{DynamicResource LblLabelSize}" Style="{StaticResource FieldLabel}"
-                                                       FontWeight="SemiBold" Margin="0,0,0,6" />
-                                            <Grid Margin="0,0,0,6">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{DynamicResource SettingsLabelWidth}"
-                                                           VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}"
-                                                           Margin="0,0,8,0" />
-                                                <TextBox Grid.Column="1" MinWidth="78" Height="36" VerticalContentAlignment="Center"
-                                                         TextAlignment="Right" FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                         controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelWidth}"
-                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipModelLabelWidthDetail}">
-                                                    <TextBox.Text>
-                                                        <Binding Path="LabelWidthMm" UpdateSourceTrigger="PropertyChanged">
-                                                            <Binding.ValidationRules>
-                                                                <controls:NumericValidationRule Minimum="20" Maximum="150"
-                                                                                               ValidationStep="RawProposedValue" />
-                                                            </Binding.ValidationRules>
-                                                        </Binding>
-                                                    </TextBox.Text>
-                                                </TextBox>
-                                                <TextBlock Grid.Column="2" Text="×" Margin="10,0" VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource Brush.TextMuted}" />
-                                                <TextBlock Grid.Column="3" Text="{DynamicResource SettingsLabelHeight}"
-                                                           VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}"
-                                                           Margin="0,0,8,0" />
-                                                <TextBox Grid.Column="4" MinWidth="78" Height="36" VerticalContentAlignment="Center"
-                                                         TextAlignment="Right" Margin="0,0,10,0"
-                                                         FontFamily="{DynamicResource FontFamily.Numeric}"
-                                                         controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelHeight}"
-                                                         controls:ToolTipAssistant.Detail="{DynamicResource TipModelLabelHeightDetail}">
-                                                    <TextBox.Text>
-                                                        <Binding Path="LabelHeightMm" UpdateSourceTrigger="PropertyChanged">
-                                                            <Binding.ValidationRules>
-                                                                <controls:NumericValidationRule Minimum="15" Maximum="150"
-                                                                                               ValidationStep="RawProposedValue" />
-                                                            </Binding.ValidationRules>
-                                                        </Binding>
-                                                    </TextBox.Text>
-                                                </TextBox>
-                                                <TextBlock Grid.Column="5" Text="mm" VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource Brush.TextMuted}" />
-                                            </Grid>
-                                            <TextBlock Text="{DynamicResource SettingsLabelSizeHint}" TextWrapping="Wrap"
-                                                       FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                                        <ToggleButton Grid.Column="0" Style="{StaticResource ModernSwitchStyle}"
+                                                      IsChecked="{Binding UseBarcode}" Margin="0,0,10,0" VerticalAlignment="Top" />
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource ChkUseBarcode}"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    </Grid>
+                                    <!-- 仅启用条码时显示 SN 比对：判定 SN 必须包含的连续字符串 -->
+                                    <StackPanel Visibility="{Binding UseBarcode, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <Grid Margin="0,0,0,8"
+                                              controls:ToolTipAssistant.Title="{DynamicResource ChkBarcodeMatchEnabled}"
+                                              controls:ToolTipAssistant.Detail="{DynamicResource TipBarcodeMatchEnabled}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <ToggleButton Grid.Column="0" Style="{StaticResource ModernSwitchStyle}"
+                                                          IsChecked="{Binding BarcodeMatchEnabled}" Margin="0,0,10,0" VerticalAlignment="Top" />
+                                            <TextBlock Grid.Column="1" Text="{DynamicResource ChkBarcodeMatchEnabled}"
+                                                       VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        </Grid>
+                                        <StackPanel Visibility="{Binding BarcodeMatchEnabled, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                    controls:ToolTipAssistant.Title="{DynamicResource LblBarcodeMatchText}"
+                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipBarcodeMatchText}">
+                                            <TextBlock Text="{DynamicResource LblBarcodeMatchText}"
+                                                       Style="{StaticResource FormRowLabel}" />
+                                            <TextBox Height="36" VerticalContentAlignment="Center"
+                                                     Text="{Binding BarcodeMatchText, UpdateSourceTrigger=PropertyChanged}" />
                                         </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                                <Border Grid.Column="3" Background="{DynamicResource Brush.Divider}" Margin="0,2,0,2" />
+                                <!-- 标签与打印：自动打印开关 + 标签尺寸 + 实时预览/试打，位置固定不被条码区推动 -->
+                                <StackPanel Grid.Column="4" Margin="18,0,0,0"
+                                            IsEnabled="{Binding CanEditModels}">
+                                    <TextBlock Text="{DynamicResource GrpLabelPrint}"
+                                               Style="{StaticResource ColumnGroupTitle}" />
+                                    <Grid Margin="0,0,0,12"
+                                          controls:ToolTipAssistant.Title="{DynamicResource ChkAutoPrintLabel}"
+                                          controls:ToolTipAssistant.Detail="{DynamicResource TipAutoPrintLabel}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <ToggleButton Grid.Column="0" Style="{StaticResource ModernSwitchStyle}"
+                                                      IsChecked="{Binding AutoPrintLabel}" Margin="0,0,10,0" VerticalAlignment="Top" />
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource ChkAutoPrintLabel}"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    </Grid>
+                                    <TextBlock Text="{DynamicResource LblLabelSize}" Style="{StaticResource FieldLabel}"
+                                               FontWeight="SemiBold" Margin="0,0,0,6" />
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource SettingsLabelWidth}"
+                                                   VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}"
+                                                   Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="1" MinWidth="70" Height="36" VerticalContentAlignment="Center"
+                                                 TextAlignment="Right" FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelWidth}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelLabelWidthDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="LabelWidthMm" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="20" Maximum="150"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="2" Text="×" Margin="8,0" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                        <TextBlock Grid.Column="3" Text="{DynamicResource SettingsLabelHeight}"
+                                                   VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}"
+                                                   Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="4" MinWidth="70" Height="36" VerticalContentAlignment="Center"
+                                                 TextAlignment="Right" Margin="0,0,8,0"
+                                                 FontFamily="{DynamicResource FontFamily.Numeric}"
+                                                 controls:ToolTipAssistant.Title="{DynamicResource SettingsLabelHeight}"
+                                                 controls:ToolTipAssistant.Detail="{DynamicResource TipModelLabelHeightDetail}">
+                                            <TextBox.Text>
+                                                <Binding Path="LabelHeightMm" UpdateSourceTrigger="PropertyChanged">
+                                                    <Binding.ValidationRules>
+                                                        <controls:NumericValidationRule Minimum="15" Maximum="150"
+                                                                                       ValidationStep="RawProposedValue" />
+                                                    </Binding.ValidationRules>
+                                                </Binding>
+                                            </TextBox.Text>
+                                        </TextBox>
+                                        <TextBlock Grid.Column="5" Text="mm" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                    </Grid>
+                                    <TextBlock Text="{DynamicResource SettingsLabelSizeHint}" TextWrapping="Wrap"
+                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                               Foreground="{DynamicResource Brush.TextMuted}" />
 
-                                        <!-- 标签尺寸所见即所得：样张按 1px = 1mm 随宽高变化，附 40mm 等比例刻度；
-                                             点击样张可直接打开完整标签预览。 -->
-                                        <Border Grid.Column="1" Padding="7" Margin="12,0,0,0" VerticalAlignment="Top"
-                                                Background="{DynamicResource Brush.SurfaceMuted}"
-                                                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
-                                                CornerRadius="{StaticResource Radius.Sm}"
-                                                Cursor="Hand" MouseLeftButtonUp="OnLabelSampleClick"
-                                                controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewLabel}"
-                                                controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewLabel}">
-                                            <StackPanel>
-                                                <Viewbox Stretch="Uniform" MaxHeight="72" HorizontalAlignment="Left">
+                                    <!-- 标签尺寸所见即所得：样张按 1px = 1mm 随宽高变化，附 40mm 等比例刻度；
+                                         点击样张或「试打样张」都打开完整标签预览（先看再决定是否试打）。 -->
+                                    <Border Margin="0,10,0,0" Padding="8"
+                                            Background="{DynamicResource Brush.SurfaceMuted}"
+                                            BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="1"
+                                            CornerRadius="{StaticResource Radius.Sm}">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,6">
+                                                <Button DockPanel.Dock="Right" Content="{DynamicResource BtnPreviewLabel}"
+                                                        Style="{StaticResource HeaderPillButton}"
+                                                        Height="32" Padding="10,0"
+                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                        Click="OnPreviewLabelClick"
+                                                        controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewLabel}"
+                                                        controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewLabel}" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource LblLabelPreview}"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource Brush.TextSecondary}" />
+                                                    <TextBlock Text="{DynamicResource LblPreviewClickToZoom}"
+                                                               FontSize="{DynamicResource FontSize.CaptionSmall}"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <!-- 样张永远代表白纸打印效果：纸面内的文字固定用墨色，
+                                                 不能继承深色主题的浅色前景，否则白底白字看不见。
+                                                 OK 徽标用固定墨绿（浅色 PassText 值），保持全应用只有一种绿。 -->
+                                            <Border Background="Transparent" Cursor="Hand"
+                                                    MouseLeftButtonUp="OnLabelSampleClick"
+                                                    controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewLabel}"
+                                                    controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewLabel}">
+                                                <Viewbox Stretch="Uniform" MaxHeight="86" HorizontalAlignment="Left">
                                                     <StackPanel>
-                                                        <!-- 标签样张永远代表白纸打印效果：纸面内的文字固定用墨色，
-                                                             不能继承深色主题的浅色前景，否则白底白字看不见。
-                                                             OK 徽标用固定墨绿（浅色 PassText 值），保持全应用只有一种绿。 -->
                                                         <Border Width="{Binding LabelWidthMm}" Height="{Binding LabelHeightMm}"
                                                                 MinWidth="20" MinHeight="15" Background="White"
                                                                 TextElement.Foreground="#FF111827"
@@ -2380,17 +2678,9 @@
                                                         </StackPanel>
                                                     </StackPanel>
                                                 </Viewbox>
-                                                <Button Content="{DynamicResource BtnPreviewLabel}"
-                                                        Style="{StaticResource HeaderPillButton}"
-                                                        Height="36" Padding="10,0" Margin="0,6,0,0"
-                                                        HorizontalAlignment="Left"
-                                                        FontSize="{DynamicResource FontSize.CaptionSmall}"
-                                                        Click="OnPreviewLabelClick"
-                                                        controls:ToolTipAssistant.Title="{DynamicResource BtnPreviewLabel}"
-                                                        controls:ToolTipAssistant.Detail="{DynamicResource TipPreviewLabel}" />
-                                            </StackPanel>
-                                        </Border>
-                                    </Grid>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Grid>
                         </StackPanel>

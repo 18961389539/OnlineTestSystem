@@ -283,6 +283,76 @@ public class IoCardProtocolTests
         Assert.Equal(3, channel.Requests.Count);
     }
 
+    [Fact]
+    public async Task SetChannelsAsync_MergesContiguousChangesIntoFc15_AndNeverTouchesGapChannels()
+    {
+        // 改通道 3/4 与 9/10（中间 5~8 不在改动集合里）：按连续段拆成两个 FC0F，
+        // 段外通道完全不写、也无需先读回输出。
+        var echo34 = Crc16Helper.AppendModbusCrc(new byte[] { 0x01, 0x0F, 0x00, 0x02, 0x00, 0x02 });
+        var echo910 = Crc16Helper.AppendModbusCrc(new byte[] { 0x01, 0x0F, 0x00, 0x08, 0x00, 0x02 });
+        var channel = new FakeChannel()
+            .Enqueue(echo34)
+            .Enqueue(echo910);
+
+        await using var io = new HhcR4I4DController(channel);
+        await io.ConnectAsync("COM1");
+
+        Assert.True(await io.SetChannelsAsync(new[]
+        {
+            (3, true), (4, true), (9, false), (10, false)
+        }));
+
+        Assert.Equal(2, channel.Requests.Count);
+        // 通道 3/4：地址 2、数量 2、位图 bit0=通道3=1、bit1=通道4=1 → 0x03
+        Assert.Equal(
+            HhcR4I4DController.BuildWriteMultipleCoilsRequest(0x01, 0x0002, 2, new byte[] { 0x03 }),
+            channel.Requests[0]);
+        // 通道 9/10：地址 8、数量 2、两位都 OFF → 0x00
+        Assert.Equal(
+            HhcR4I4DController.BuildWriteMultipleCoilsRequest(0x01, 0x0008, 2, new byte[] { 0x00 }),
+            channel.Requests[1]);
+    }
+
+    [Fact]
+    public async Task SetChannelsAsync_IsolatedSingleChannelUsesFc05_WithoutReadback()
+    {
+        var channel = new FakeChannel { EchoWrites = true }
+            .Enqueue(Crc16Helper.AppendModbusCrc(new byte[] { 0x01, 0x0F, 0x00, 0x02, 0x00, 0x02 }));
+
+        await using var io = new HhcR4I4DController(channel);
+        await io.ConnectAsync("COM1");
+
+        // 3/4 连续走一帧 FC0F；9 孤立走 FC05。
+        Assert.True(await io.SetChannelsAsync(new[] { (9, true), (4, true), (3, true) }));
+
+        Assert.Equal(2, channel.Requests.Count);
+        Assert.Equal(
+            HhcR4I4DController.BuildWriteMultipleCoilsRequest(0x01, 0x0002, 2, new byte[] { 0x03 }),
+            channel.Requests[0]);
+        Assert.Equal(HhcR4I4DController.BuildWriteSingleCoilRequest(0x01, 0x0008, true), channel.Requests[1]);
+    }
+
+    [Fact]
+    public async Task SetChannelsAsync_FallsBackToSingleCoilWrites_WhenBatchWriteNotAcknowledged()
+    {
+        var channel = new FakeChannel { EchoWrites = true }
+            .Enqueue((byte[]?)null)   // 连续段 3/4 的 FC0F 第一次无应答
+            .Enqueue((byte[]?)null);  // FC0F 重试仍无应答
+
+        await using var io = new HhcR4I4DController(channel);
+        await io.ConnectAsync("COM1");
+
+        Assert.True(await io.SetChannelsAsync(new[] { (3, true), (4, true), (9, true) }));
+
+        // 2 次 FC0F 尝试 + 对段内 3/4 逐路 FC05 兜底 + 孤立通道 9 的 FC05
+        Assert.Equal(5, channel.Requests.Count);
+        Assert.Equal(0x0F, channel.Requests[0][1]);
+        Assert.Equal(0x0F, channel.Requests[1][1]);
+        Assert.Equal(HhcR4I4DController.BuildWriteSingleCoilRequest(0x01, 0x0002, true), channel.Requests[2]);
+        Assert.Equal(HhcR4I4DController.BuildWriteSingleCoilRequest(0x01, 0x0003, true), channel.Requests[3]);
+        Assert.Equal(HhcR4I4DController.BuildWriteSingleCoilRequest(0x01, 0x0008, true), channel.Requests[4]);
+    }
+
     // ── 通道模式 / 参数寄存器 ──────────────────────────────────────────
 
     [Fact]

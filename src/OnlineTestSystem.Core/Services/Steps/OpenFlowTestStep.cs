@@ -36,17 +36,18 @@ public sealed class OpenFlowTestStep : ITestStep
         var res = AirParaCalculator.Compute(new IecComputeInput(
             holeSizeMm,
             samples.Value.LastVoltage, avgElec.Current, avgElec.Power, avgH,
-            context.TestVoltage, context.Environment.Temperature, context.Environment.Humidity,
+            context.RatedVoltage, context.Environment.Temperature, context.Environment.Humidity,
             context.Environment.AtmosphericPressure), model.Standard);
 
-        double rawEta = AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power);
+        // 标准 7.3.7.5：η = P2 / P1（P1 为修正后输入功率 CorrectPow）。
+        double rawEta = AirParaCalculator.RecomputeEta(res.TestP2, res.CorrectPow);
 
         // 系数作用点统一走 CalibrationMath：标定页的试算预览用的是同一份实现，
         // 界面另写一遍必然与实际判定漂移。
-        // 老程序取整时机：乘完/换算完再按数据库列小数位取整（风量/电流/P2/效率/真空度 2 位，功率 1 位）。
+        // 乘完/换算完再按数据库列小数位取整（风量/电流/P2/效率/真空度 2 位，功率 1 位）。
         double qVal = CalibrationMath.RoundFlow(
             CalibrationMath.ApplyFlow(calibration, res.TestQ_Ls, res.TestQ_M3Min, model.FlowUnit));
-        double pVal = CalibrationMath.RoundPower(CalibrationMath.ApplyPower(calibration, avgElec.Power));
+        double pVal = CalibrationMath.RoundPower(CalibrationMath.ApplyPower(calibration, res.CorrectPow));
         double curVal = CalibrationMath.RoundCurrent(CalibrationMath.ApplyCurrent(calibration, avgElec.Current));
         double vacVal = CalibrationMath.RoundVacuum(CalibrationMath.ApplyVacuum(res.CorrectH, model.VacuumUnit));
         // 全开阶段同样能算出吸入功率与效率（同一组压力/功率/孔径），以前只是没记录。
@@ -62,15 +63,16 @@ public sealed class OpenFlowTestStep : ITestStep
         double rawAvgH = holeFactor > 0 ? avgH / holeFactor : avgH;
         var rawSampleRes = AirParaCalculator.Compute(new IecComputeInput(
             holeSizeMm, samples.Value.LastVoltage, avgElec.Current, avgElec.Power, rawAvgH,
-            context.TestVoltage, context.Environment.Temperature, context.Environment.Humidity,
+            context.RatedVoltage, context.Environment.Temperature, context.Environment.Humidity,
             context.Environment.AtmosphericPressure), model.Standard);
         context.LastRawSample = new CalibrationRawSample(
             Flow_Ls: rawSampleRes.TestQ_Ls,
             Flow_M3Min: rawSampleRes.TestQ_M3Min,
-            Power: avgElec.Power,
+            // 样本中的 Power 与落库功率同口径：标准修正后的输入功率 P1（未乘标定系数）。
+            Power: rawSampleRes.CorrectPow,
             Current: avgElec.Current,
             RawP2: rawSampleRes.TestP2,
-            RawEta: AirParaCalculator.RecomputeEta(rawSampleRes.TestP2, avgElec.Power),
+            RawEta: AirParaCalculator.RecomputeEta(rawSampleRes.TestP2, rawSampleRes.CorrectPow),
             CorrectH: rawSampleRes.CorrectH,
             FlowUnit: model.FlowUnit,
             HoleSizeMm: holeSizeMm,

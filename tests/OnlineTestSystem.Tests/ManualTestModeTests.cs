@@ -79,10 +79,14 @@ public class ManualTestModeTests
         Assert.NotNull(record);
         Assert.Equal(1, promptCount);
         Assert.Equal(0, meter.ReadCount);
-        // 旧版 frmElecInput：输入功率 = V × I × PF = 220 × 4 × 0.5 = 440 W，整轮沿用。
-        Assert.Equal(440, record.TestOpenPower, 2);
+        // 旧版 frmElecInput：输入功率 = V × I × PF = 220 × 4 × 0.5 = 440 W，整轮沿用；
+        // 落库功率按标准 7.3.7.5 取修正后的 P1 = 440 × Dm^-0.5（环境 20℃/60%/101.3kPa，Vm=额定 220V）。
+        double prh = 0.001 * (0.44 - 60 * (2.32 + 0.212 * 20 + 0.00028 * Math.Pow(20, 3)));
+        double dM = ((101.3 + prh) / 101.3) * (293.0 / 293.0);
+        double expectedPower = Math.Round(440.0 * Math.Pow(dM, -0.5), 1);
+        Assert.Equal(expectedPower, record.TestOpenPower, 2);
         Assert.Equal(4, record.TestOpenCurrent, 2);
-        Assert.Equal(440, record.TestVacPower, 2);
+        Assert.Equal(expectedPower, record.TestVacPower, 2);
         Assert.Equal(4, record.TestVacCurrent, 2);
     }
 

@@ -35,18 +35,18 @@ public sealed class VacuumTestStep : ITestStep
         // 旧版口径：TestVolt 取本孔最后一拍原始瞬时电压，额定电压取全局试验电压。
         var res = AirParaCalculator.Compute(new IecComputeInput(
             0, samples.Value.LastVoltage, avgElec.Current, avgElec.Power, avgH,
-            context.TestVoltage, context.Environment.Temperature, context.Environment.Humidity,
+            context.RatedVoltage, context.Environment.Temperature, context.Environment.Humidity,
             context.Environment.AtmosphericPressure), model.Standard);
 
-        // 老程序取整时机：计算全程不取整，最终落库/判定按列小数位取整
-        //（真空度/风量/P2/效率/电流 2 位，功率 1 位）。
+        // 落库/判定按列小数位取整（真空度/风量/P2/效率/电流 2 位，功率 1 位）。
         double hVal = CalibrationMath.RoundVacuum(CalibrationMath.ApplyVacuum(res.CorrectH, model.VacuumUnit));
         double vacQ = CalibrationMath.RoundFlow(
             FlowUnitConverter.FromLitersPerSecond(res.TestQ_Ls, model.FlowUnit));
         double vacP2 = CalibrationMath.RoundInletPower(CalibrationMath.ApplyInletPower(calibration, res.TestP2));
+        // 标准 7.3.7.5：η = P2 / P1，P1 为修正后输入功率 CorrectPow。
         double vacEta = CalibrationMath.RoundEfficiency(CalibrationMath.ApplyEfficiency(
-            calibration, AirParaCalculator.RecomputeEta(res.TestP2, avgElec.Power)));
-        double vacPower = CalibrationMath.RoundPower(avgElec.Power);
+            calibration, AirParaCalculator.RecomputeEta(res.TestP2, res.CorrectPow)));
+        double vacPower = CalibrationMath.RoundPower(res.CorrectPow);
         double vacCurrent = CalibrationMath.RoundCurrent(avgElec.Current);
 
         context.Measurements.AddRange(new[]

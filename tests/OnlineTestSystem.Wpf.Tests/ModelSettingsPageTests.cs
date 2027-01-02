@@ -4,6 +4,7 @@ using System.Windows;
 using ClosedXML.Excel;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using Microsoft.EntityFrameworkCore;
@@ -1114,6 +1115,95 @@ public class ModelSettingsPageTests : IDisposable
             await Task.CompletedTask;
         });
 
+    [Fact]
+    public Task AdaptiveStabilitySettings_LoadSaveStepCheckboxesAndValidation()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            var source = vm.BuildModelFromFields();
+            source.AdaptiveStabilityEnabled = true;
+            source.AdaptiveStabilitySteps = "Open,Eta2";
+            source.AdaptiveMinWaitMs = 1200;
+            source.AdaptiveMaxWaitMs = 8000;
+            source.AdaptiveWindowSize = 12;
+            source.AdaptiveStableWindows = 4;
+            source.AdaptivePowerFluctuationPct = 0.8;
+            source.AdaptiveVacuumFluctuationPct = 0.4;
+            source.AdaptiveSamplingIntervalMs = 200;
+
+            vm.ApplyModelToFields(source);
+            Assert.True(vm.AdaptiveStabilityEnabled);
+            Assert.True(vm.IsAdaptiveStepOpen);
+            Assert.False(vm.IsAdaptiveStepEta1);
+            Assert.True(vm.IsAdaptiveStepEta2);
+            Assert.False(vm.IsAdaptiveStepEta3);
+            Assert.False(vm.IsAdaptiveStepVac);
+
+            var built = vm.BuildModelFromFields();
+            Assert.True(built.AdaptiveStabilityEnabled);
+            Assert.Equal("Open,Eta2", built.AdaptiveStabilitySteps);
+            Assert.Equal(1200, built.AdaptiveMinWaitMs);
+            Assert.Equal(8000, built.AdaptiveMaxWaitMs);
+            Assert.Equal(12, built.AdaptiveWindowSize);
+            Assert.Equal(4, built.AdaptiveStableWindows);
+            Assert.Equal(0.8, built.AdaptivePowerFluctuationPct);
+            Assert.Equal(0.4, built.AdaptiveVacuumFluctuationPct);
+            Assert.Equal(200, built.AdaptiveSamplingIntervalMs);
+
+            // 全部取消勾选必须写 None，引擎不能把空串当作「全部启用」。
+            vm.IsAdaptiveStepOpen = false;
+            vm.IsAdaptiveStepEta2 = false;
+            Assert.Equal(TestSteps.None, vm.BuildModelFromFields().AdaptiveStabilitySteps);
+            Assert.False(vm.IsAdaptiveStepOpen);
+            Assert.True(vm.IsAdaptiveStepVac == false);
+
+            vm.IsAdaptiveStepVac = true;
+            Assert.Equal(TestSteps.Vac, vm.BuildModelFromFields().AdaptiveStabilitySteps);
+
+            // 空白步骤列表沿用引擎语义表示全部步骤，加载时所有勾选框都应是选中态。
+            source.AdaptiveStabilitySteps = string.Empty;
+            vm.ApplyModelToFields(source);
+            Assert.True(vm.IsAdaptiveStepOpen);
+            Assert.True(vm.IsAdaptiveStepEta1);
+            Assert.True(vm.IsAdaptiveStepEta2);
+            Assert.True(vm.IsAdaptiveStepEta3);
+            Assert.True(vm.IsAdaptiveStepVac);
+
+            // 参数范围校验与引擎一致：最大等待 < 最小等待、窗口/波动阈值/采样间隔非法都必须拦截。
+            vm.AdaptiveMinWaitMs = 9000;
+            vm.AdaptiveMaxWaitMs = 8000;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.AdaptiveMaxWaitMs));
+            vm.AdaptiveMaxWaitMs = 9000;
+
+            vm.AdaptiveWindowSize = 1;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.AdaptiveWindowSize));
+            vm.AdaptiveWindowSize = 10;
+
+            vm.AdaptiveStableWindows = 0;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.AdaptiveStableWindows));
+            vm.AdaptiveStableWindows = 3;
+
+            vm.AdaptivePowerFluctuationPct = 0;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.AdaptivePowerFluctuationPct));
+            vm.AdaptivePowerFluctuationPct = 1.0;
+
+            vm.AdaptiveVacuumFluctuationPct = 101;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.AdaptiveVacuumFluctuationPct));
+            vm.AdaptiveVacuumFluctuationPct = 0.5;
+
+            vm.AdaptiveSamplingIntervalMs = 0;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.AdaptiveSamplingIntervalMs));
+            vm.AdaptiveSamplingIntervalMs = 150;
+
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i =>
+                i.Field is nameof(vm.AdaptiveMaxWaitMs) or nameof(vm.AdaptiveWindowSize)
+                    or nameof(vm.AdaptiveStableWindows) or nameof(vm.AdaptivePowerFluctuationPct)
+                    or nameof(vm.AdaptiveVacuumFluctuationPct) or nameof(vm.AdaptiveSamplingIntervalMs));
+        });
+
     /// <summary>
     /// 限值表在默认 1360 窗口的内容区宽度（1360 − 82 导航栏 − 28 页边距 = 1250）下必须一屏可见，
     /// 不能出现横向滚动——否则吸入效率列默认被裁掉，现场要拖动才看得到。
@@ -1795,6 +1885,164 @@ public class ModelSettingsPageTests : IDisposable
             Assert.Equal(60, vm.RatedFrequencyHz);
             Assert.Equal(20, vm.CurrentLimitA);
             Assert.Equal(20, vm.BuildModelFromFields().CurrentLimitA);
+        });
+
+    /// <summary>
+    /// 配方页供电区按国标口径命名：试验电压 / 供电方式（交流电源、直流电源）/ 额定频率 / 输出电流；
+    /// 电压容差不再出现在页面上；实际输出摘要随供电方式、频率和输出电流实时变化。
+    /// </summary>
+    [Fact]
+    public Task RecipePowerSection_UsesGbTerms_RemovesVoltageTolerance_AndShowsOutputSummary()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var settings = await repo.GetRuntimeSettingsAsync();
+            settings.DcVoltageCompensation = 0.55;
+            await repo.SaveRuntimeSettingsAsync(settings);
+
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+            vm.CanEditModels = true;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            Assert.Equal("供电方式", Application.Current.FindResource("LblPowerSupplyType"));
+            Assert.Equal("交流电源", Application.Current.FindResource("LblSupplyAc"));
+            Assert.Equal("直流电源", Application.Current.FindResource("LblSupplyDc"));
+            Assert.Equal("试验电压", Application.Current.FindResource("LblTestVoltageGlobal"));
+            Assert.Equal("输出限流", Application.Current.FindResource("LblCurrentLimit"));
+            Assert.Equal("线别", Application.Current.FindResource("LblLineLabel"));
+
+            var boxes = Descendants(page).OfType<TextBox>().ToList();
+            Assert.DoesNotContain(boxes, box =>
+                BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == "VoltageTolerancePct");
+            Assert.Contains(boxes, box =>
+                BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == "CurrentLimitA");
+
+            // 交流：实际输出条用结构化字段——设备芯片 + 全局试验电压 + 「全局共用」，不再整句复述频率/限流。
+            Assert.Equal("HEC-1110（交流）", vm.SupplyPlanDeviceText);
+            Assert.Equal("试验电压 220 V", vm.SupplyPlanVoltageText);
+            Assert.Contains("全局共用", vm.SupplyPlanVoltageDetailText);
+            Assert.DoesNotContain("50 Hz", vm.SupplyPlanVoltageText + vm.SupplyPlanVoltageDetailText);
+            Assert.Equal(30, vm.CurrentLimitMaxA);
+            Assert.Contains("30", vm.CurrentLimitMaxText);
+            Assert.Contains("实际输出", vm.SupplyPlanText);
+            Assert.Contains("HEC-1110", vm.SupplyPlanText);
+            Assert.Contains("220 V", vm.SupplyPlanText);
+            Assert.Contains("50 Hz", vm.SupplyPlanText);
+            vm.CurrentLimitA = 12;
+            Assert.Contains("输出电流 12 A", vm.SupplyPlanText);
+
+            // 直流：频率控件保留但置灰隐藏，由占位说明替代；摘要显示 PSU 与 试验电压 + 补偿 后的设定值。
+            vm.PowerSupplyTypeIndex = 1;
+            page.UpdateLayout();
+            var frequencyCombo = Descendants(page).OfType<ComboBox>().Single(box =>
+                BindingOperations.GetBinding(box, System.Windows.Controls.Primitives.Selector.SelectedItemProperty)?.Path.Path == "RatedFrequencyHz");
+            Assert.False(frequencyCombo.IsEnabled);
+            Assert.Equal(Visibility.Collapsed, frequencyCombo.Visibility);
+            Assert.Equal("PSU（直流）", vm.SupplyPlanDeviceText);
+            Assert.Equal("PSU 设定 220.55 V", vm.SupplyPlanVoltageText);
+            Assert.Contains("补偿 0.55 V", vm.SupplyPlanVoltageDetailText);
+            Assert.Contains("全局共用", vm.SupplyPlanVoltageDetailText);
+            Assert.DoesNotContain(" Hz", vm.SupplyPlanVoltageText + vm.SupplyPlanVoltageDetailText);
+            Assert.Equal(20, vm.CurrentLimitMaxA);
+            Assert.Contains("20", vm.CurrentLimitMaxText);
+            Assert.Contains("PSU", vm.SupplyPlanText);
+            Assert.Contains("220.55 V", vm.SupplyPlanText);
+            Assert.Contains("补偿 0.55 V", vm.SupplyPlanText);
+            Assert.DoesNotContain(" Hz", vm.SupplyPlanText);
+
+            // 输出限流行内校验上限随供电方式联动：直流 20 A，不再硬编码 30。
+            var limitBox = VisualDescendants(page).OfType<TextBox>().Single(b => b.Name == "CurrentLimitBox");
+            var limitRule = BindingOperations.GetBinding(limitBox, TextBox.TextProperty)!
+                .ValidationRules.OfType<NumericValidationRule>().Single();
+            Assert.Equal(20, limitRule.Maximum);
+            vm.PowerSupplyTypeIndex = 0;
+            Assert.Equal(30, limitRule.Maximum);
+        });
+
+    /// <summary>
+    /// 基本信息卡：高级参数折叠摘要、环境范围仅「范围内」模式可用、改名保存后果写在输入框下方、
+    /// 「去修改」跳系统设置电压、供电冲突一键改为直流。
+    /// </summary>
+    [Fact]
+    public Task BasicInfo_AdvancedSummary_EnvRangeGate_SaveHints_And_VoltageLink()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+            vm.IsMatrixView = false;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            bool requestVoltageSettings = false;
+            page.OnOpenVoltageSettingsRequested = () => requestVoltageSettings = true;
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            // 高级参数折叠摘要：默认无自定义项不显示；设了非默认项后折叠态显示摘要。
+            Assert.False(vm.HasBasicAdvancedCustom);
+            Assert.False(vm.ShowBasicAdvancedSummary);
+            vm.MeasurementOnlyMode = true;
+            Assert.True(vm.HasBasicAdvancedCustom);
+            Assert.True(vm.ShowBasicAdvancedSummary);
+            Assert.Contains("仅测量模式", vm.BasicAdvancedSummaryText);
+            var summaryBlock = VisualDescendants(page).OfType<TextBlock>()
+                .Single(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "BasicAdvancedSummaryText");
+            var summaryBorder = (Border)VisualTreeHelper.GetParent(summaryBlock);
+            Assert.Equal(Visibility.Visible, summaryBorder.Visibility);
+            Assert.Contains("仅测量模式", summaryBlock.Text);
+
+            // 展开高级参数后摘要条收起，分组标题全部出现。
+            vm.ToggleBasicAdvancedCommand.Execute(null);
+            page.UpdateLayout();
+            Assert.False(vm.ShowBasicAdvancedSummary);
+            Assert.Equal(Visibility.Collapsed, summaryBorder.Visibility);
+            var texts = VisualDescendants(page).OfType<TextBlock>().Select(t => t.Text).ToList();
+            Assert.Contains((string)Application.Current.FindResource("GrpBatteryProduct"), texts);
+            Assert.Contains((string)Application.Current.FindResource("GrpEnvRequirement"), texts);
+            Assert.Contains((string)Application.Current.FindResource("GrpJudgeAndStart"), texts);
+
+            // 环境范围只在「必须实测且在范围内」可用；离开该模式时非法范围自动回默认，避免禁用后被校验卡死。
+            vm.EnvironmentRequirementIndex = 0;
+            Assert.False(vm.IsEnvRangeEnabled);
+            var envCombo = Descendants(page).OfType<ComboBox>().Single(b =>
+                BindingOperations.GetBinding(b, System.Windows.Controls.Primitives.Selector.SelectedIndexProperty)?.Path.Path == "EnvironmentRequirementIndex");
+            Assert.True(envCombo.IsEnabled);
+            vm.EnvironmentRequirementIndex = 2;
+            Assert.True(vm.IsEnvRangeEnabled);
+            vm.EnvTempMinC = 30;
+            vm.EnvTempMaxC = 20;
+            Assert.Contains(vm.CollectValidationIssues(), i => i.Field == nameof(vm.EnvTempMinC));
+            vm.EnvironmentRequirementIndex = 1;
+            Assert.False(vm.IsEnvRangeEnabled);
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.EnvTempMinC));
+            Assert.Equal(5, vm.EnvTempMinC);
+
+            // 改名后果写在输入框下方；另存新名/覆盖已有名分别显示对应说明。
+            vm.ModelName = "BASIC-INFO-NEW-NAME-X";
+            page.UpdateLayout();
+            var saveHint = VisualDescendants(page).OfType<TextBlock>()
+                .Single(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "SaveAsNewRecipeHintText");
+            Assert.Equal(Visibility.Visible, saveHint.Visibility);
+            Assert.Contains("BASIC-INFO-NEW-NAME-X", saveHint.Text);
+
+            // 「去修改」把全局试验电压入口交给主窗口导航。
+            var goButton = VisualDescendants(page).OfType<Button>().Single(b => b.Name == "GoVoltageSettingsButton");
+            goButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Assert.True(requestVoltageSettings);
+
+            // 供电冲突（电池产品 + 配方仍写交流）一键改为直流。
+            vm.IsBatteryProduct = true;
+            vm.PowerSupplyTypeIndex = 0;
+            Assert.True(vm.HasSupplyPlanConflict);
+            vm.FixSupplyConflictCommand.Execute(null);
+            Assert.False(vm.HasSupplyPlanConflict);
+            Assert.Equal(1, vm.PowerSupplyTypeIndex);
         });
 
     /// <summary>L/s → CFM 切换必须提示并可按标准换算系数 2.11888 换算限值。</summary>
@@ -2682,7 +2930,7 @@ public class ModelSettingsPageTests : IDisposable
             Assert.True(vm.IsComfortableDensity);
         });
 
-    /// <summary>辅助区（说明/执行顺序/预演/历史/参考/对比/限值复制）默认折叠，一键展开且不标脏。</summary>
+    /// <summary>辅助区（说明/执行顺序/限值复制）默认折叠，收进「更多」菜单；一键展开且不标脏。</summary>
     [Fact]
     public Task Page_StepTools_DefaultCollapsedAndToggle()
         => _ui.RunAsync(async () =>
@@ -2697,33 +2945,42 @@ public class ModelSettingsPageTests : IDisposable
             page.UpdateLayout();
 
             var panel = (StackPanel)page.FindName("StepToolsPanel");
-            var toggle = VisualDescendants(page).OfType<Button>().Single(b => Equals(b.Tag, "StepToolsToggle"));
+            var more = VisualDescendants(page).OfType<Button>().Single(b => Equals(b.Tag, "StepMoreActions"));
 
-            // 默认折叠：首屏只留标题行、工具行和限值表/矩阵。
+            // 默认折叠：首屏只留标题行、工具行和限值表/矩阵；低频入口收进「更多」菜单。
             Assert.False(vm.ShowStepTools);
             Assert.Equal(Visibility.Collapsed, panel.Visibility);
-            Assert.Equal(vm.StepToolsToggleText, toggle.Content);
-            Assert.Same(vm.ToggleStepToolsCommand, toggle.Command);
             Assert.False(vm.IsDirty);
 
-            // 展开/收起只是查看偏好，不能把配方记成「有未保存改动」。
-            vm.ToggleStepToolsCommand.Execute(null);
+            // 菜单里的「显示说明与工具」展开辅助区，且只是查看偏好，不能把配方记成有未保存改动。
+            more.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            var menu = more.ContextMenu;
+            Assert.NotNull(menu);
+            var showItem = menu!.Items.OfType<MenuItem>().Single(m => Equals(m.Header, vm.StepToolsToggleText));
+            Assert.Equal((string)Application.Current.FindResource("BtnShowStepTools"), showItem.Header);
+            showItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             page.UpdateLayout();
             Assert.True(vm.ShowStepTools);
             Assert.Equal(Visibility.Visible, panel.Visibility);
-            Assert.Equal((string)Application.Current.FindResource("BtnHideStepTools"), toggle.Content);
             Assert.False(vm.IsDirty);
 
-            vm.ToggleStepToolsCommand.Execute(null);
+            // 再次打开菜单：标题随展开态变为「收起说明与工具」，点击后收起。
+            more.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            var hideItem = more.ContextMenu!.Items.OfType<MenuItem>().Single(m => Equals(m.Header, vm.StepToolsToggleText));
+            Assert.Equal((string)Application.Current.FindResource("BtnHideStepTools"), hideItem.Header);
+            hideItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             page.UpdateLayout();
+            Assert.False(vm.ShowStepTools);
             Assert.Equal(Visibility.Collapsed, panel.Visibility);
             Assert.False(vm.IsDirty);
         });
 
-    /// <summary>工具行压成一行：预演 / 辅助区入口 / 密度开关同排，说明文字收进辅助区抽屉，
-    /// 表格紧跟在工具行下方，不再被独立的说明行向下挤。</summary>
+    /// <summary>
+    /// 步骤卡头部与工具行：摘要合并成一行；舒适密度与表格/矩阵切换同组（标题行）；
+    /// 一级工具只留预演流程 / 配方对比 / 更多；辅助区就地展开把表格向下推，不再浮层遮挡。
+    /// </summary>
     [Fact]
-    public Task Page_StepToolbar_SingleRowAboveTable()
+    public Task Page_StepToolbar_CompactHeaderAndInlineTools()
         => _ui.RunAsync(async () =>
         {
             var repo = new OnlineTestRepository(_factory);
@@ -2738,27 +2995,173 @@ public class ModelSettingsPageTests : IDisposable
 
             var preview = VisualDescendants(page).OfType<Button>()
                 .Single(b => ReferenceEquals(b.Command, vm.TogglePlanPreviewCommand));
-            var tools = VisualDescendants(page).OfType<Button>()
-                .Single(b => Equals(b.Tag, "StepToolsToggle"));
+            var more = VisualDescendants(page).OfType<Button>()
+                .Single(b => Equals(b.Tag, "StepMoreActions"));
             var density = VisualDescendants(page).OfType<CheckBox>()
                 .Single(c => Equals(c.Tag, "DensityToggle"));
+            var viewRadios = VisualDescendants(page).OfType<RadioButton>()
+                .Where(r => r.GroupName == "StepViewMode").ToList();
 
             double CenterY(FrameworkElement e) => e.TranslatePoint(new Point(0, e.ActualHeight / 2), page).Y;
-            Assert.InRange(CenterY(tools), CenterY(preview) - 2, CenterY(preview) + 2);
-            Assert.InRange(CenterY(density), CenterY(preview) - 2, CenterY(preview) + 2);
+
+            // 预演流程与「更多」同一行；舒适密度与表格/矩阵分段切换同一行（位于标题行）。
+            Assert.InRange(CenterY(more), CenterY(preview) - 2, CenterY(preview) + 2);
+            Assert.Equal(2, viewRadios.Count);
+            Assert.InRange(CenterY(density), CenterY(viewRadios[0]) - 3, CenterY(viewRadios[0]) + 3);
+            Assert.True(CenterY(density) < CenterY(preview));
+
+            // 摘要合并成一处：不再同时出现规模摘要 / 预计单台耗时 / 预演摘要三段重复文案。
+            var summaryBlocks = VisualDescendants(page).OfType<TextBlock>()
+                .Where(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path
+                    is "StepSummaryText" or "StepScaleText" or "EstimatedTestDurationText").ToList();
+            Assert.Single(summaryBlocks);
+            Assert.Equal("StepSummaryText", BindingOperations.GetBinding(summaryBlocks[0], TextBlock.TextProperty)!.Path.Path);
+            Assert.Contains("启用", summaryBlocks[0].Text);
+
+            // 预演流程只是查看计划：打开/收起同样不能把配方标成「未保存」。
+            Assert.False(vm.IsDirty);
+            vm.ShowPlanPreview = true;
+            Assert.True(vm.ShowPlanPreview);
+            Assert.False(vm.IsDirty);
+            vm.ShowPlanPreview = false;
+            Assert.False(vm.IsDirty);
 
             // 表头紧贴工具行：中间不再夹一行说明文字。
             var tableView = VisualDescendants(page).OfType<Grid>().Single(g => g.Name == "StepTableView");
             double gap = tableView.TranslatePoint(new Point(0, 0), page).Y
                 - (preview.TranslatePoint(new Point(0, 0), page).Y + preview.ActualHeight);
-            Assert.InRange(gap, 0, 16);
+            Assert.InRange(gap, 0, 20);
 
-            // 说明文字仍完整保留在辅助区抽屉里。
+            // 说明与工具改为就地展开：展开后把表格向下推，而不是用浮层盖住限值表第一屏。
+            double tableTopBefore = tableView.TranslatePoint(new Point(0, 0), page).Y;
             vm.ShowStepTools = true;
             page.UpdateLayout();
             var panel = (StackPanel)page.FindName("StepToolsPanel");
             Assert.Contains(VisualDescendants(panel).OfType<TextBlock>(), t => t.Text == vm.StepGridHintText);
+            double tableTopAfter = tableView.TranslatePoint(new Point(0, 0), page).Y;
+            Assert.True(tableTopAfter > tableTopBefore);
         });
+
+    /// <summary>
+    /// 步骤卡摘要随启用/节拍变化；矩阵列头改为整列胶囊开关启用步骤，停用列不显示 0 值占位而是 —。
+    /// </summary>
+    [Fact]
+    public Task StepCard_Summary_MergedAndMatrixColumnSemantics()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            string expectedSummary = $"启用 {vm.StepRows.Count(r => r.IsEnabled)}/{vm.StepRows.Count} 步"
+                + $" · 判定 {vm.StepRows.Sum(r => r.JudgeCount)} 项 · 预计 {vm.EstimatedTestDurationSeconds} s";
+            Assert.Equal(expectedSummary, vm.StepSummaryText);
+
+            // 启用/停用任一步骤，摘要立即变化。
+            var eta1 = vm.StepRows.Single(r => r.Step == TestSteps.Eta1);
+            string before = vm.StepSummaryText;
+            eta1.IsEnabled = !eta1.IsEnabled;
+            Assert.NotEqual(before, vm.StepSummaryText);
+            eta1.IsEnabled = !eta1.IsEnabled;
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            var matrix = VisualDescendants(page).OfType<ScrollViewer>().Single(s => s.Name == "StepMatrixView");
+            var stepToggles = VisualDescendants(matrix).OfType<ToggleButton>()
+                .Where(t => BindingOperations.GetBinding(t, ToggleButton.IsCheckedProperty)?.Path.Path == "IsEnabled").ToList();
+            Assert.Equal(vm.StepRows.Count, stepToggles.Count);
+
+            // 矩阵列头开关直接驱动对应步骤的启用状态；停用列整列显示 —（每列 6 项指标）。
+            var eta1Toggle = stepToggles[vm.StepRows.IndexOf(eta1)];
+            Assert.Equal(eta1.IsEnabled, eta1Toggle.IsChecked);
+            bool target = !eta1.IsEnabled;
+            eta1Toggle.IsChecked = target;
+            page.UpdateLayout();
+            Assert.Equal(target, eta1.IsEnabled);
+
+            int disabledSteps = vm.StepRows.Count(r => !r.IsEnabled);
+            int dashCount = VisualDescendants(matrix).OfType<TextBlock>()
+                .Count(t => t.Text == "—" && t.Visibility == Visibility.Visible);
+            Assert.Equal(disabledSteps * vm.StepMatrixRows.Count, dashCount);
+        });
+
+    /// <summary>
+    /// 口径与标签卡：卡头显示口径摘要；标准下拉用简称 + 下方标准号/联动说明；
+    /// 兼容口径说明只在展开时出现；条码区展开不推动标签尺寸列。
+    /// </summary>
+    [Fact]
+    public Task CaliberLabelCard_ThreeColumnLayout_Summary_StandardShort_AndCollapsedHint()
+        => _ui.RunAsync(async () =>
+        {
+            var repo = new OnlineTestRepository(_factory);
+            var vm = new ModelSettingsViewModel(repo);
+            await vm.LoadAsync();
+
+            var page = new ModelSettingsPageView { DataContext = vm };
+            page.Measure(new Size(1400, 900));
+            page.Arrange(new Rect(0, 0, 1400, 900));
+            page.UpdateLayout();
+
+            // 卡头徽标绑定口径摘要：标准简称 · 风量单位，随选择实时变化。
+            var summary = VisualDescendants(page).OfType<TextBlock>()
+                .Single(t => BindingOperations.GetBinding(t, TextBlock.TextProperty)?.Path.Path == "CaliberSummaryText");
+            Assert.Equal(vm.CaliberSummaryText, summary.Text);
+            vm.StandardIndex = 2; // US → ASTM F558-21 / CFM
+            page.UpdateLayout();
+            Assert.Contains("美标 ASTM", vm.CaliberSummaryText);
+            Assert.Contains("CFM", vm.CaliberSummaryText);
+            Assert.Equal("ASTM F558-21", vm.StandardMethodText);
+            Assert.Equal(vm.CaliberSummaryText, summary.Text);
+            vm.StandardIndex = 0; // CN
+            page.UpdateLayout();
+            Assert.Contains("国标 GB", vm.CaliberSummaryText);
+
+            // 适用标准下拉只放简称，标准号与联动说明显示在下方次级行。
+            var combo = VisualDescendants(page).OfType<ComboBox>().Single(c =>
+                BindingOperations.GetBinding(c, System.Windows.Controls.Primitives.Selector.SelectedIndexProperty)?.Path.Path == "StandardIndex");
+            var items = combo.Items.OfType<ComboBoxItem>().Select(i => i.Content?.ToString()).ToList();
+            Assert.Equal(new[] { "国标 GB", "欧标 EN", "美标 ASTM" }, items);
+            Assert.Contains(VisualDescendants(page).OfType<TextBlock>(), t => t.Text == vm.StandardMethodText);
+
+            // 兼容口径说明只在展开时出现；收起态只留标题 + 已自定义徽标。
+            var caliberHint = VisualDescendants(page).OfType<TextBlock>()
+                .Single(t => t.Text == (string)Application.Current.FindResource("LblAdvancedCaliberHint"));
+            Assert.False(vm.IsCaliberExpanded);
+            Assert.False(IsEffectivelyVisible(caliberHint, page));
+            vm.ToggleCaliberCommand.Execute(null);
+            page.UpdateLayout();
+            Assert.True(IsEffectivelyVisible(caliberHint, page));
+            vm.ToggleCaliberCommand.Execute(null);
+
+            // 条码区展开 SN 比对不推动标签尺寸与预览：标签列独立于条码列。
+            var labelWidthBox = VisualDescendants(page).OfType<TextBox>()
+                .Single(t => BindingOperations.GetBinding(t, TextBox.TextProperty)?.Path.Path == "LabelWidthMm");
+            double beforeY = labelWidthBox.TranslatePoint(new Point(0, 0), page).Y;
+            vm.BarcodeMatchText = "SN123";
+            vm.UseBarcode = true;
+            vm.BarcodeMatchEnabled = true;
+            page.UpdateLayout();
+            Assert.True(vm.UseBarcode && vm.BarcodeMatchEnabled);
+            Assert.DoesNotContain(vm.CollectValidationIssues(), i => i.Field == nameof(vm.BarcodeMatchText));
+            double afterY = labelWidthBox.TranslatePoint(new Point(0, 0), page).Y;
+            Assert.Equal(beforeY, afterY, 1);
+        });
+
+    /// <summary>逐级看 Visibility 而不是 IsVisible：离屏页面没有挂进窗口时 IsVisible 恒为 false。</summary>
+    private static bool IsEffectivelyVisible(DependencyObject element, DependencyObject root)
+    {
+        DependencyObject? current = element;
+        while (current is not null)
+        {
+            if (current is UIElement { Visibility: not Visibility.Visible }) return false;
+            if (ReferenceEquals(current, root)) return true;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return true;
+    }
 
     /// <summary>矩阵单元格编辑必须直接写回分步行，并触发脏状态。</summary>
     [Fact]

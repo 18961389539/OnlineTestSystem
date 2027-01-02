@@ -260,9 +260,9 @@
     <sys:String x:Key="LblFlowUnitHint">Beeinflusst Eingabe, Anzeige und Export des Luftvolumens.</sys:String>
     <sys:String x:Key="LblSearchPlaceholder">Nach Modellname oder Linie filtern…</sys:String>
     <sys:String x:Key="LblRatedVoltage">Nennspannung</sys:String>
-    <sys:String x:Key="LblPowerSupplyType">Stromversorgung</sys:String>
-    <sys:String x:Key="LblSupplyAc">AC-Versorgung</sys:String>
-    <sys:String x:Key="LblSupplyDc">DC-Versorgung</sys:String>
+    <sys:String x:Key="LblPowerSupplyType">Versorgungsart</sys:String>
+    <sys:String x:Key="LblSupplyAc">AC-Quelle</sys:String>
+    <sys:String x:Key="LblSupplyDc">DC-Quelle</sys:String>
     <sys:String x:Key="LblCurrentLimit">Strombegrenzung</sys:String>
     <sys:String x:Key="LblVacuum">Vollgeschlossenes Vakuum</sys:String>
     <sys:String x:Key="GrpTestCombination">Testkombination</sys:String>
@@ -321,7 +321,7 @@
     <sys:String x:Key="GrpTestCaliberColumn">Testkaliber</sys:String>
     <sys:String x:Key="GrpBarcodeLabel">Barcode &amp; Etikett</sys:String>
     <sys:String x:Key="LabelScaleReference">40 mmreferenz</sys:String>
-    <sys:String x:Key="LblTestCaliberHint">Diese Werte werden pro Modell gespeichert: Ein Modellwechsel wechselt das Kaliber, ohne andere Modelle zu beeinflussen.</sys:String>
+    <sys:String x:Key="LblTestCaliberHint">Pro Rezept gespeichert; andere Rezepte bleiben unberührt.</sys:String>
     <sys:String x:Key="TipModelLegacyVacDetail">Altprogramm-Vakuum: 5 Messwerte pro Loch, ein Maximum und ein Minimum verwerfen, dann mitteln. Aus = Rohmaximum verwenden.</sys:String>
     <sys:String x:Key="LblCalibrationProfile">Kalibrierprofil</sys:String>
     <sys:String x:Key="TipModelCalibrationDetail">Automatisch: Die programmierbare Versorgung wählt anhand der Rezept-Prüfspannung (&gt;150 V: Amend3a, ≤150 V: Amend3b) und prüft die stabile Messspannung. Ein festes Profil bindet dieses Modell an diesen Koeffizientensatz.</sys:String>
@@ -1947,6 +1947,42 @@
     <sys:String x:Key="TxtLastTestSummary">Zuletzt: {0} · {1} · {2:yyyy-MM-dd HH:mm}</sys:String>
     <sys:String x:Key="TxtLastTestDetail">Luftvolumen {0:0.00} {1} · Leistung {2:0.00} W · Vakuum {3:0.00} kPa</sys:String>
     <sys:String x:Key="TxtVerdictSopTitle">Testablauf</sys:String>
+    <!-- Prüftisch-Zeitdetails: Gesamtzeit, Plandauer je Schritt und intelligente Zusammenfassung -->
+    <sys:String x:Key="TxtWorkflowTimingTitle">Testablauf · Zeiten</sys:String>
+    <sys:String x:Key="TipDurationBreakdown">Basis = Summe der konfigurierten Schrittdauern; Gesamtzeit enthält Einschalten, Zylinderwechsel und Abschluss. Adaptive Stabilität kann früher beenden; ein Stabilitätstimeout bedeutet, dass das Produkt innerhalb der maximalen Wartezeit nicht stabil war. Die Zusammenfassung hebt automatisch den langsamsten Schritt und das Timeout-Risiko hervor.</sys:String>
+    <sys:String x:Key="DurationCaptionPlan">Basis</sys:String>
+    <sys:String x:Key="DurationCaptionElapsed">Bisher</sys:String>
+    <sys:String x:Key="DurationCaptionTotal">Gesamt</sys:String>
+    <sys:String x:Key="DurationCaptionLast">Letzte</sys:String>
+    <sys:String x:Key="DurationValuePlanned">{0:0} s</sys:String>
+    <sys:String x:Key="DurationValueSeconds">{0:0.0} s</sys:String>
+    <sys:String x:Key="DurationStepPending">Ausstehend</sys:String>
+    <sys:String x:Key="DurationStepPendingAdaptive">Ausstehend · adaptiv</sys:String>
+    <sys:String x:Key="DurationStepActive">Läuft · Basis {0:0}s</sys:String>
+    <sys:String x:Key="DurationStepActiveAdaptive">Adaptiv stabilisiert · Basis {0:0}s</sys:String>
+    <sys:String x:Key="DurationStepBaseline">Basis {0:0}s</sys:String>
+    <sys:String x:Key="DurationStepFailed">Nicht abgeschlossen</sys:String>
+    <sys:String x:Key="DurationStepTimeout">Stabilitätstimeout · +{0:0.0}s</sys:String>
+    <sys:String x:Key="DurationStepAdaptiveFast">Adaptiv · {0:0.0}s schneller</sys:String>
+    <sys:String x:Key="DurationStepFast">{0:0.0}s schneller</sys:String>
+    <sys:String x:Key="DurationStepSlow">{0:0.0}s langsamer</sys:String>
+    <sys:String x:Key="DurationStepOnTime">Basis {0:0}s · im Plan</sys:String>
+    <sys:String x:Key="DurationStepBottleneckSuffix"> · langsamster</sys:String>
+    <sys:String x:Key="DurationInsightPlan">Geschätzte Taktzeit {0:0.#} s · {1} Schritt(e)</sys:String>
+    <sys:String x:Key="DurationInsightPlanAdaptive">Geschätzte Taktzeit {0:0.#} s · {1} Schritt(e) · adaptive Stabilität aktiv</sys:String>
+    <sys:String x:Key="DurationInsightNgHold">Warten auf Bestätigung · {0:0.0} s verstrichen</sys:String>
+    <sys:String x:Key="DurationInsightTestingOver">{0:0.0} s über Basis · noch ca. {1:0} s · geschätzt {2:0.0} s</sys:String>
+    <sys:String x:Key="DurationInsightTesting">noch ca. {0:0} s · geschätzt {1:0.0} s · Basis {2:0.#} s</sys:String>
+    <sys:String x:Key="DurationInsightTestingFinishing">Messung/Abschluss läuft · {0:0.0} s verstrichen</sys:String>
+    <sys:String x:Key="DurationInsightAdaptiveSlow">Adaptiv {0:0.0} s gespart · Schrittsumme {1:0.0} s langsamer</sys:String>
+    <sys:String x:Key="DurationInsightAdaptiveFast">Adaptiv {0:0.0} s gespart · Schrittsumme {1:0.0} s schneller</sys:String>
+    <sys:String x:Key="DurationInsightFast">Schrittsumme {0:0.0} s schneller als Basis</sys:String>
+    <sys:String x:Key="DurationInsightSlow">Schrittsumme {0:0.0} s langsamer als Basis</sys:String>
+    <sys:String x:Key="DurationInsightOnTime">Schrittsumme entspricht der Basis</sys:String>
+    <sys:String x:Key="DurationInsightTimeout">Stabilitätstimeout: {0} (+{1:0.0} s) – Produktstabilität oder Luftdichtheit prüfen</sys:String>
+    <sys:String x:Key="DurationInsightAborted">Prüfung nicht abgeschlossen · {0:0.0} s verstrichen</sys:String>
+    <sys:String x:Key="DurationInsightPartial">{0}/{1} Schritt(e) fertig · Schrittsumme {2:0.0} s</sys:String>
+    <sys:String x:Key="DurationInsightSlowest">Langsamster: {0} {1:0.0} s ({2:0}%)</sys:String>
     <sys:String x:Key="TxtVerdictPending">AUSSTEHEND</sys:String>
     <sys:String x:Key="TxtVerdictUnsafe">UNSICHER</sys:String>
     <sys:String x:Key="TxtStepWaiting">Warten auf Test…</sys:String>
@@ -1959,7 +1995,6 @@
 
     <!-- Seitenhinweise -->
     <sys:String x:Key="LblPageGuideTitle">Seitenhinweise</sys:String>
-    <sys:String x:Key="BtnPageGuide">Hinweise</sys:String>
     <sys:String x:Key="PageGuideWindowTitleFormat">Seitenhinweise · {0}</sys:String>
 <!-- Benutzerhandbuch -->
     <sys:String x:Key="HelpWindowTitle">Benutzerhandbuch</sys:String>
@@ -2110,8 +2145,8 @@
     <sys:String x:Key="TipModelHoleDetail">Testöffnung in mm zur Berechnung des Luftstroms.</sys:String>
     <sys:String x:Key="TipModelNgTimeDetail">Dauer des Fehleralarms in Sekunden.</sys:String>
     <sys:String x:Key="TipModelRatedVoltageDetail">Nennspannung (V) für die Effizienzberechnung.</sys:String>
-    <sys:String x:Key="TipModelPowerSupplyTypeDetail">Versorgungstyp des Produkts: AC nutzt die HEC-1110-Wechselstromquelle, DC das programmierbare DC-Netzteil. Sollwerte werden bei Testbeginn gesetzt; bei Testende, Abbruch oder Stopp wird die Ausgabe getrennt.</sys:String>
-    <sys:String x:Key="TipModelCurrentLimitDetail">Strombegrenzung der programmierbaren Stromversorgung (A). Standard ist das Gerätemaximum: 30 A für AC, 20 A für DC. Werte über dem Gerätemaximum können nicht gespeichert oder für einen Test verwendet werden.</sys:String>
+    <sys:String x:Key="TipModelPowerSupplyTypeDetail">Versorgungsart des Produkts: Die AC-Quelle ist die HEC-1110-Wechselstromquelle, die DC-Quelle das programmierbare DC-Netzteil. Sollwerte werden bei Testbeginn gesetzt; bei Testende, Abbruch oder Stopp wird die Ausgabe getrennt. Batterieprodukte laufen immer über die DC-Quelle.</sys:String>
+    <sys:String x:Key="TipModelCurrentLimitDetail">Obergrenze des Ausgangsstroms der programmierbaren Quelle (A). Standard ist das Gerätemaximum: 30 A für AC, 20 A für DC. Der tatsächliche Strom folgt der Last; die Quelle begrenzt auf diesen Wert. Werte über dem Gerätemaximum können nicht gespeichert oder für einen Test verwendet werden.</sys:String>
     <sys:String x:Key="TipModelTabSetupDetail">Testschritte und Durchflusseinheit konfigurieren; Rezept speichern oben sichert alle Änderungen gemeinsam.</sys:String>
     <sys:String x:Key="TipModelOpenTestDetail">Testelement „voll geöffnet“ aktivieren.</sys:String>
     <sys:String x:Key="TipModelEtaTestDetail">Effizienz-Testelement aktivieren.</sys:String>
@@ -2483,7 +2518,7 @@
     <sys:String x:Key="StandardEU">EU (EN 60312-1:2017+A11:2022 / EN IEC 62885-2:2018)</sys:String>
     <sys:String x:Key="StandardUS">US (ASTM F558-21)</sys:String>
     <sys:String x:Key="LblRatedFrequency">Nennfrequenz</sys:String>
-    <sys:String x:Key="TipModelRatedFrequencyDetail">Prüffrequenz für Wechselstrom: 50 Hz oder 60 Hz; bei Gleichstrom nicht erforderlich.</sys:String>
+    <sys:String x:Key="TipModelRatedFrequencyDetail">Ausgangsfrequenz der AC-Quelle (Nennfrequenz): 50 Hz oder 60 Hz; eine DC-Quelle nutzt keine Frequenz.</sys:String>
     <sys:String x:Key="LblVoltageTolerance">Spannungstoleranz</sys:String>
     <sys:String x:Key="TipModelVoltageToleranceDetail">Zulässige Spannungsabweichung der programmierbaren Quelle (Standard ±1 %); Überschreitung bricht den Test ab.</sys:String>
     <sys:String x:Key="ValRatedFrequency">Nennfrequenz muss größer als 0 Hz sein.</sys:String>
@@ -2515,7 +2550,47 @@
     <sys:String x:Key="SupplyPlanExternalVoltage">Spannung extern versorgt</sys:String>
     <sys:String x:Key="SupplyPlanReady">bereit</sys:String>
     <sys:String x:Key="SupplyPlanNotReady">nicht bereit</sys:String>
-    <sys:String x:Key="SupplyPlanConflictDetail">Rezept-Versorgungsart ({0}) widerspricht dem Batterieprodukt-Merkmal; dieser Test läuft über das Gleichstromnetzgerät.</sys:String>
+    <sys:String x:Key="SupplyPlanConflictDetail">Die Rezept-Versorgungsart ({0}) widerspricht dem Batterieprodukt-Merkmal; dieser Test läuft über die DC-Quelle. Rezept bitte korrigieren.</sys:String>
+    <sys:String x:Key="RecipeSupplyOutputAc">Ausgang: {0} · {1:0.##} V · {2:0.##} Hz · Ausgangsstrom {3:0.##} A</sys:String>
+    <sys:String x:Key="RecipeSupplyOutputDc">Ausgang: {0} · {1:0.##} V · Ausgangsstrom {2:0.##} A</sys:String>
+    <sys:String x:Key="RecipeSupplyOutputDcCompensated">Ausgang: {0} · {1:0.###} V (Prüfspannung {2:0.##} V + Kompensation {3:0.###} V) · Ausgangsstrom {4:0.##} A</sys:String>
+    <!-- Basic info card "Actual output" strip: device chip + derived setpoint (test voltage appears once) -->
+    <sys:String x:Key="RecipeSupplyOutputCaption">Tatsächliche Ausgabe</sys:String>
+    <sys:String x:Key="RecipeSupplyVoltageAc">Prüfspannung {0:0.##} V</sys:String>
+    <sys:String x:Key="RecipeSupplyVoltageDcSetpoint">PSU-Sollwert {0:0.###} V</sys:String>
+    <sys:String x:Key="RecipeSupplyVoltageDcCompDetail">Prüfspannung {0:0.##} V (global) + Kompensation {1:0.###} V</sys:String>
+    <sys:String x:Key="RecipeSupplyVoltageGlobal">Prüfspannung {0:0.##} V (global)</sys:String>
+    <sys:String x:Key="BtnGoVoltageSettings">Ändern</sys:String>
+    <sys:String x:Key="TipGoVoltageSettings">Systemeinstellungen → Spannung öffnen, um die gemeinsame Prüfspannung zu ändern</sys:String>
+    <sys:String x:Key="BtnUseDcSupply">Auf DC umstellen</sys:String>
+    <sys:String x:Key="LblCurrentLimitMax">Max. {0:0.#} A</sys:String>
+    <sys:String x:Key="LblLineLabel">Linie</sys:String>
+    <!-- Basic info card · advanced groups and collapsed summary -->
+    <sys:String x:Key="GrpEnvRequirement">Umgebungsanforderung</sys:String>
+    <sys:String x:Key="GrpJudgeAndStart">Bewertung &amp; Start</sys:String>
+    <sys:String x:Key="LblBatteryForcesDcHint">Batterieprodukte laufen immer über die DC-Quelle</sys:String>
+    <sys:String x:Key="LblEnvRangeInactiveHint">Gilt nur bei „Messwerte im Bereich verlangen“</sys:String>
+    <sys:String x:Key="LblReportParametersHint">Nur für Prüfprotokoll und Bericht; keine Bewertung</sys:String>
+    <sys:String x:Key="BasicAdvancedSummary">Erweiterte Einstellungen ({0}): {1}</sys:String>
+    <sys:String x:Key="BasicAdvancedItemMeasurementOnly">Nur-Messung</sys:String>
+    <sys:String x:Key="BasicAdvancedItemEnvMeasured">Umgebung: Messwerte</sys:String>
+    <sys:String x:Key="BasicAdvancedItemEnvInRange">Umgebung: im Bereich</sys:String>
+    <sys:String x:Key="BasicAdvancedItemStartGuard">Startschutz geändert</sys:String>
+    <sys:String x:Key="BasicAdvancedItemBarcodePattern">Barcode-Regex</sys:String>
+    <sys:String x:Key="TipModelBasicAdvancedDetail">Erweiterte Einstellungen ein-/ausblenden: Batterieprodukt, Umgebungsanforderung, Bewertung &amp; Start; Abweichungen werden eingeklappt zusammengefasst</sys:String>
+    <!-- Step card: merged summary, matrix header switch, more menu -->
+    <sys:String x:Key="ModelStepSummary">Aktiv {0}/{1} Schritte · {2} bewertet · ca. {3} s</sys:String>
+    <sys:String x:Key="TipMatrixStepEnable">Ein: Schritt läuft und wird bewertet. Aus: gesamte Spalte deaktiviert (keine Messung/Bewertung).</sys:String>
+    <sys:String x:Key="TipStepMoreActions">Rezeptverlauf, Referenzdaten und Hinweise &amp; Tools (Hinweise / Ablauf / Grenzwerte kopieren)</sys:String>
+    <!-- Caliber & label card: header summary, short standard names, barcode/label columns -->
+    <sys:String x:Key="StdShortCN">China (GB)</sys:String>
+    <sys:String x:Key="StdShortEU">Europa (EN)</sys:String>
+    <sys:String x:Key="StdShortUS">USA (ASTM)</sys:String>
+    <sys:String x:Key="LblStandardSwitchHint">Standardwechsel übernimmt Standardfrequenz und Durchflusseinheit</sys:String>
+    <sys:String x:Key="GrpBarcodeSection">Barcode</sys:String>
+    <sys:String x:Key="GrpLabelPrint">Etikett &amp; Druck</sys:String>
+    <sys:String x:Key="LblLabelPreview">Etikettenvorschau</sys:String>
+    <sys:String x:Key="LblPreviewClickToZoom">Muster zum Vergrößern anklicken</sys:String>
     <sys:String x:Key="SupplyPlanReasonDetail">Versorgung nicht verfügbar: {0}</sys:String>
     <sys:String x:Key="ShortcutStartTest">Test starten</sys:String>
     <sys:String x:Key="BtnStartTest">Test starten</sys:String>
@@ -2586,13 +2661,13 @@
     <sys:String x:Key="XlsxSheetAstmRawRecords">ASTM-Rohdaten</sys:String>
     <!-- Batterieprodukt / Nennspannungsbereich (v3.6) -->
     <sys:String x:Key="LblBatteryProduct">Batterieprodukt</sys:String>
-    <sys:String x:Key="TipModelBatteryProductDetail">Batteriebetriebene Produkte werden nach dem DC-/Vollade-Verfahren geprüft (Versorgungsart wechselt auf DC). Wenn die programmierbare DC-Quelle (PSU) die Batterie ersetzt, werden Snapshot und Bericht mit „PSU als Batterieersatz“ gekennzeichnet.</sys:String>
+    <sys:String x:Key="TipModelBatteryProductDetail">Batteriebetriebene Produkte werden nach dem DC-/Vollade-Verfahren geprüft (automatisch auf die DC-Quelle umgeschaltet). Wenn das programmierbare DC-Netzteil (PSU) die Batterie ersetzt, werden Snapshot und Bericht mit „PSU als Batterieersatz“ gekennzeichnet.</sys:String>
     <sys:String x:Key="LblVoltageRange">Nennspannungsbereich</sys:String>
     <sys:String x:Key="LblVoltageRangeMin">Spannung min</sys:String>
     <sys:String x:Key="LblVoltageRangeMax">Spannung max</sys:String>
     <sys:String x:Key="TipModelVoltageRangeDetail">Nennspannungsbereich eingeben (z. B. 220–240 V); der Mittelwert 230 V wird als Prüfspannung verwendet. Beide 0 = Prüfung mit der einzelnen Nennspannung.</sys:String>
     <sys:String x:Key="ValVoltageRange">Der Nennspannungsbereich erfordert beide Grenzen &gt; 0 und min &lt;= max.</sys:String>
-    <sys:String x:Key="ValBatteryNeedsDc">Batterieprodukte müssen die DC-Versorgungsart verwenden.</sys:String>
+    <sys:String x:Key="ValBatteryNeedsDc">Batterieprodukte müssen die DC-Quelle verwenden.</sys:String>
     <sys:String x:Key="RptBatteryProduct">Batterieprodukt</sys:String>
     <sys:String x:Key="RptYes">Ja</sys:String>
     <sys:String x:Key="RptSupplyBatterySubstitute">PSU als Batterieersatz</sys:String>
@@ -2965,7 +3040,7 @@
     <sys:String x:Key="SysVoltageSectionTitle">Spannungseinstellungen (global)</sys:String>
     <sys:String x:Key="SysVoltageSectionDesc">Logik der Altversion: Eine Prüfspannung gilt für alle Rezepte; bei der Startabweichung erscheint ein Bestätigungsdialog; die Probenahme wird wegen Spannungsabweichung nicht abgebrochen.</sys:String>
     <sys:String x:Key="LblGlobalTestVoltage">Prüfspannung</sys:String>
-    <sys:String x:Key="TipGlobalTestVoltageDetail">Globale Prüfspannung in V (RATEVOLTAGE); wird für Sollwert und IEC-Spannungskorrektur verwendet und gilt für alle Rezepte.</sys:String>
+    <sys:String x:Key="TipGlobalTestVoltageDetail">Globale Prüfspannung in V (RATEVOLTAGE); wird als Sollwert verwendet und gilt für alle Rezepte. Die IEC-Spannungskorrektur nutzt die Rezept-Nennspannung als Vrv.</sys:String>
     <sys:String x:Key="LblVoltageDifferenceLimit">Spannungsdifferenz</sys:String>
     <sys:String x:Key="TipVoltageDifferenceLimitDetail">Ab dieser Differenz (V) zwischen Mess- und Prüfspannung wird gefragt, ob der Test fortgesetzt wird (VolDiffer, Standard 5 V).</sys:String>
     <sys:String x:Key="LblDcVoltageCompensation">DC-Kompensation</sys:String>
@@ -2973,8 +3048,11 @@
     <sys:String x:Key="LblDcVoltageDecimalPlaces">DC-Nachkommastellen</sys:String>
     <sys:String x:Key="TipDcVoltageDecimalPlacesDetail">Nachkommastellen beim Schreiben des DC-Spannungssollwerts (0-6, DCVDecimalPlaces).</sys:String>
     <sys:String x:Key="SysVoltageLegacyHint">AC über HEC-1110 mit Prüfspannung, Rezeptfrequenz und Rezept-Strombegrenzung; DC über PSU-Sollwert = Prüfspannung + Kompensation und Rezept-Strombegrenzung; nach dem Einschalten Unter-1-V-Prüfung und Startabweichungsdialog.</sys:String>
-    <sys:String x:Key="LblTestVoltageGlobal">Prüfspannung (global)</sys:String>
-    <sys:String x:Key="TipModelTestVoltageGlobalDetail">Die Prüfspannung wird global unter Systemeinstellungen - Geräte &amp; Anschlüsse - Spannungseinstellungen konfiguriert und für alle Rezepte verwendet.</sys:String>
+    <sys:String x:Key="LblTestVoltageGlobal">Prüfspannung</sys:String>
+    <sys:String x:Key="LblGlobalShared">Global</sys:String>
+    <sys:String x:Key="LblTestVoltageGlobalHint">Unter Systemeinstellungen − Spannung; gilt für alle Rezepte</sys:String>
+    <sys:String x:Key="LblRatedFrequencyDcHint">Eine DC-Quelle nutzt keine Frequenz</sys:String>
+    <sys:String x:Key="TipModelTestVoltageGlobalDetail">Die Prüfspannung (V) ist die Ziel-Ausgangsspannung der programmierbaren Quelle. Sie wird global unter Systemeinstellungen - Geräte &amp; Anschlüsse - Spannungseinstellungen konfiguriert, gilt für alle Rezepte und ist hier schreibgeschützt.</sys:String>
     <sys:String x:Key="ValTestVoltage">Die Prüfspannung muss größer als 0 V sein.</sys:String>
     <sys:String x:Key="ValVoltageDifferenceLimit">Die Spannungsdifferenz-Grenze darf nicht negativ sein.</sys:String>
     <sys:String x:Key="ValDcVoltageCompensation">Die DC-Spannungskompensation muss eine gültige Zahl sein.</sys:String>
@@ -3000,5 +3078,27 @@
     <sys:String x:Key="MsgManualInputInvalid">Gültige Spannung (größer als 0), Strom und Leistungsfaktor (nicht negativ) eingeben.</sys:String>
     <sys:String x:Key="ErrManualElectricInputCancelled">Manuelle elektrische Eingabe abgebrochen - Test abgebrochen</sys:String>
     <sys:String x:Key="ErrManualElectricInputInvalid">Ungültige manuelle elektrische Werte - Test abgebrochen</sys:String>
+
+    <!-- ===== Kontinuierliche Stabilitätsmessung (adaptive Stabilität) ===== -->
+    <sys:String x:Key="ChkAdaptiveStabilityEnabled">Kontinuierliche Stabilitätsmessung (adaptive Stabilität)</sys:String>
+    <sys:String x:Key="AdaptiveStabilityHint">Misst sofort nach der Zylinderbewegung; stoppt bei Stabilität und nutzt die letzten 5 Messwerte als formale Ergebnisse; bei anhaltender Instabilität bis zur eingestellten Zeit und nutzt die letzten 5 Messwerte</sys:String>
+    <sys:String x:Key="AdaptiveStabilityTailHint">Die letzten 5 Messwerte gelten als formale Ergebnisse; nicht für Schritte aktivieren, deren Norm eine feste Stabilisierungszeit vorschreibt</sys:String>
+    <sys:String x:Key="TipAdaptiveStabilityDetail">Wenn aktiviert, nutzen nur die angehakten Schritte die kontinuierliche Stabilitätsmessung: Direkt nach Erreichen der Zylinderposition werden elektrische Werte und Vakuum im Messintervall kontinuierlich gelesen; gestoppt wird, sobald das vollständige Stabilitätsfenster und die letzten 5 Messwerte stabil sind und die Mindestwartezeit erreicht ist; bei anhaltender Instabilität wird bei dem kleineren Wert aus Max. Wartezeit und konfigurierter Schrittdauer gestoppt; in beiden Fällen werden die letzten 5 Messwerte als formale Messwerte für Berechnung und Bewertung verwendet. Die max. Wartezeit beträgt standardmäßig 10000 ms; bei längeren Schritten (z. B. 16 s nach Norm) entsprechend erhöhen. Ein Messintervall von 200 ms wird empfohlen, um dem bisherigen formalen 5 × 200-ms-Raster zu entsprechen.</sys:String>
+    <sys:String x:Key="LblAdaptiveStabilitySteps">Aktive Schritte</sys:String>
+    <sys:String x:Key="LblAdaptiveMinWaitMs">Min. Wartezeit</sys:String>
+    <sys:String x:Key="LblAdaptiveMaxWaitMs">Max. Wartezeit</sys:String>
+    <sys:String x:Key="LblAdaptiveSamplingIntervalMs">Messintervall</sys:String>
+    <sys:String x:Key="LblAdaptiveWindowSize">Fenster (Messwerte)</sys:String>
+    <sys:String x:Key="LblAdaptiveStableWindows">Stabile Fenster</sys:String>
+    <sys:String x:Key="LblAdaptivePowerFluctuationPct">Leistungsschwankung</sys:String>
+    <sys:String x:Key="LblAdaptiveVacuumFluctuationPct">Vakuumschwankung</sys:String>
+    <sys:String x:Key="BasicAdvancedItemAdaptive">Kontinuierliche Stabilitätsmessung</sys:String>
+    <sys:String x:Key="ValAdaptiveWaitRange">Die adaptive Wartezeit muss 0 ≤ Min. Wartezeit ≤ Max. Wartezeit ≤ 600000 ms erfüllen.</sys:String>
+    <sys:String x:Key="ValAdaptiveWindow">Die Fenstergröße muss zwischen 2 und 200 Messwerten liegen.</sys:String>
+    <sys:String x:Key="ValAdaptiveStableWindows">Die Anzahl stabiler Fenster muss zwischen 1 und 100 liegen.</sys:String>
+    <sys:String x:Key="ValAdaptivePowerFluctuation">Die Leistungsschwankung muss größer als 0 und höchstens 100 % sein.</sys:String>
+    <sys:String x:Key="ValAdaptiveVacuumFluctuation">Die Vakuumschwankung muss größer als 0 und höchstens 100 % sein.</sys:String>
+    <sys:String x:Key="ValAdaptiveSamplingInterval">Das Messintervall muss zwischen 1 und 5000 ms liegen.</sys:String>
+    <sys:String x:Key="ValAdaptiveSteps">Unbekannter Schritt der adaptiven Stabilität: {0}.</sys:String>
 </ResourceDictionary>
 

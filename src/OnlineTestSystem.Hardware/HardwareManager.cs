@@ -731,6 +731,8 @@ public sealed class HardwareManager : IAsyncDisposable
         public Task ConnectAsync(string portName, CancellationToken ct = default) => owner.ActiveIo.ConnectAsync(portName, ct);
         public Task DisconnectAsync() => owner.ActiveIo.DisconnectAsync();
         public Task<bool> SetChannelAsync(int channel, bool on, CancellationToken ct = default) => owner.ActiveIo.SetChannelAsync(channel, on, ct);
+        public Task<bool> SetChannelsAsync(IReadOnlyList<(int Channel, bool On)> changes, CancellationToken ct = default)
+            => owner.ActiveIo.SetChannelsAsync(changes, ct);
         public Task<bool> SetAllOffAsync(CancellationToken ct = default) => owner.ActiveIo.SetAllOffAsync(ct);
         public Task<bool> SetAllAsync(bool on, CancellationToken ct = default) => owner.ActiveIo.SetAllAsync(on, ct);
         public Task<bool> SetBitmaskAsync(int bitmask, CancellationToken ct = default) => owner.ActiveIo.SetBitmaskAsync(bitmask, ct);

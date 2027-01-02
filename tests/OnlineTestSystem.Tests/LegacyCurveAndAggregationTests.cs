@@ -153,16 +153,18 @@ public class LegacyCurveAndAggregationTests
             CancellationToken.None);
 
         Assert.NotNull(record);
-        Assert.Equal(120.0, record!.TestOpenPower, 6);
         Assert.Equal(3.5, record.TestOpenCurrent, 6);
-        // 计算用的 TestVolt 取最后一拍 224V，额定 220V → VrvVm=220/224
+        // 电参数聚合仍是去极值平均 120 W，但落库功率按标准 7.3.7.5 取修正后的输入功率 P1：
+        // P1 = 120 × Dm^-0.5 × (Vrv/Vm)^2，Vm 取最后一拍 224V，额定 220V → Vrv/Vm=220/224。
         Assert.NotNull(engine.LastRawSample);
         double prh = 0.001 * (0.44 - 60 * (2.32 + 0.212 * 20 + 0.00028 * Math.Pow(20, 3)));
         double dM = ((101.3 + prh) / 101.3) * (293.0 / (273.0 + 20.0));
-        // 压力由 Mock 给出，这里只验证计算链用的是最后一拍电压（与输入 220V 不同）
         double vrv = 220.0 / 224.0;
-        Assert.Equal(Math.Pow(dM, 0.17) * Math.Pow(vrv, 0.67),
-            engine.LastRawSample.FlowCorrectionFactor, 9);
+        double expectedPower = Math.Round(120.0 * Math.Pow(dM, -0.5) * Math.Pow(vrv, 2), 1);
+        Assert.Equal(expectedPower, record!.TestOpenPower, 6);
+        Assert.NotEqual(120.0, record.TestOpenPower);
+        // B 法孔板风量直接由修正真空度算出，不再乘额外密度/电压因子。
+        Assert.Equal(1.0, engine.LastRawSample.FlowCorrectionFactor, 9);
     }
 
     private static VacuumModelSetting BuildModel(string name)

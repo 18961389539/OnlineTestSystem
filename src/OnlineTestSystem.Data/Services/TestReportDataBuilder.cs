@@ -286,7 +286,7 @@ public sealed class TestReportDataBuilder
                     ErrorCode: "InvalidEfficiency"));
         }
 
-        // 美标 ASTM F558：空气瓦特（CFM × inH₂O ÷ 8.5）属于效率档测量结果，0 也如实呈现。
+        // 美标 ASTM F558-21：空气功率 AP = 0.117354 × CFM × inH₂O，属于效率档测量结果，0 也如实呈现。
         if (steps.Eta && TestStandardCatalog.Parse(snapshot.Standard) == TestStandard.US)
         {
             items.Add(Item("AirWatts", record.ExportAirWatts, "AW", 0, 0, false, etaStatus));

@@ -826,6 +826,14 @@ public partial class MainWindow : Window
                 modelSettingsPage.DataContext = _modelSettingsVm;
                 // 走降级路径：配方被拒时只弹顶部告警条 + 暂停生产，不把异常抛进 async void 处理器
                 modelSettingsPage.OnModelSettingsCommittedAsync = () => _vm.TryReloadConfigurationAsync();
+                // 「实际输出」条的「去修改」：跳到系统设置 · 电压设置（离开前照常走未保存配方确认）
+                modelSettingsPage.OnOpenVoltageSettingsRequested = () =>
+                {
+                    if (_switchingPage) return;
+                    AsyncHandler.Run(
+                        () => GoToSectionAsync(new ConfigErrorTarget(WorkbenchPage.SystemSettings, SectionKeys.SystemVoltage, "TestVoltage")),
+                        Loc.T("ActGoToField", "Go to the setting"));
+                };
                 break;
 
             case WorkbenchPage.SystemSettings:

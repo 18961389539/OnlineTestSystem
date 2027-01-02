@@ -52,7 +52,6 @@ public partial class MainViewModel
         await _repo.SaveRuntimeSettingsAsync(RuntimeSettings);
         App.ApplyLanguage(language);
         CurrentLanguageLabel = LanguageLabel(language);
-        _lastWorkflowKey = null;
         RefreshWorkflowSteps(StepIndex, _engine.CurrentSnapshot.Phase, OverallStatus);
         UpdateHardwareConnectionStatus();
         UiNotifier.Info(Loc.T("MsgLanguageSwitched", "Language switched"));

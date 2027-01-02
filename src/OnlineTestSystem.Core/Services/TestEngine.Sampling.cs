@@ -317,66 +317,80 @@ public sealed partial class TestEngine
         // 配方时间按整步总时长约定：稳定等待 targetSeconds-1 秒，随后正式采样（5 次×200ms）约 1 秒。
         // 要满足 GB/T 38048.2-2021 / IEC 62885-2 调节后稳定 15 s 再记录，步骤时间应配置为 16 s。
         int waitSec = Math.Max(1, targetSeconds - 1);
+        // 稳定等待按 1 秒起始间隔调度：每拍只用「1s 减去读表/记录耗时」的剩余时间等待，
+        // 不再把串口读表耗时叠加到每一秒上（旧写法是 读表耗时 + Task.Delay(1000)）。
+        // 最后一拍后仍等到第 waitSec 个整秒边界，保证稳定等待总时长不缩短、正式采样起点不提前。
+        var scheduler = new SamplingScheduler(1000);
         for (int i = 0; i < waitSec; i++)
         {
-            // 旧版电压口径：稳压阶段不监控电压容差（电压偏差只记录，不中止），
-            // 只检查电表通讯与产品是否下电（电流低于复位阈值）。
-            var batch = await ReadSampleBatchAsync(readPressure: false, ct);
-
-            // 稳压阶段的两种失败必须分开记：读不到电表是通讯问题，电流跌落才是产品下电。
-            // 以前两者都直接返回 false，调用方统一报 "Power Off - Test Fail"，
-            // 现场拿着「产品下电」去查产品，实际坏的是串口线或电表。
-            if (batch.ElectricError != null) RethrowPreservingStack(batch.ElectricError);
-            var elec = batch.Electric;
-            if (!elec.HasValue)
+            await scheduler.WaitForNextTickAsync(ct);
+            try
             {
-                LogMessage?.Invoke("[Wait] Electric meter read failed (no response or CRC mismatch)");
-                _lastSampleFailure = L("ErrElectricRead", "Electric Read Error - Test Fail");
-                return false;
+                // 旧版电压口径：稳压阶段不监控电压容差（电压偏差只记录，不中止），
+                // 只检查电表通讯与产品是否下电（电流低于复位阈值）。
+                var batch = await ReadSampleBatchAsync(readPressure: false, ct);
+
+                // 稳压阶段的两种失败必须分开记：读不到电表是通讯问题，电流跌落才是产品下电。
+                // 以前两者都直接返回 false，调用方统一报 "Power Off - Test Fail"，
+                // 现场拿着「产品下电」去查产品，实际坏的是串口线或电表。
+                if (batch.ElectricError != null) RethrowPreservingStack(batch.ElectricError);
+                var elec = batch.Electric;
+                if (!elec.HasValue)
+                {
+                    LogMessage?.Invoke("[Wait] Electric meter read failed (no response or CRC mismatch)");
+                    _lastSampleFailure = L("ErrElectricRead", "Electric Read Error - Test Fail");
+                    return false;
+                }
+
+                var elecNow = elec.Value;
+                // 手动测试模式没有实时电流，输入值不参与掉电判定，也不能当作实时值时序做冻结/漂移告警。
+                if (!ManualTestMode && elecNow.Current <= _model.PowerOffResetCurrentA)
+                {
+                    LogMessage?.Invoke("[Wait] Current dropped during voltage stabilization; treating as product power-off");
+                    _lastSampleFailure = L("ErrPowerOff", "Power Off - Test Fail");
+                    return false;
+                }
+
+                var sampledAt = DateTimeOffset.Now;
+                long elapsedMs = (long)Math.Max(0, (DateTime.UtcNow - _currentTestStartedUtc).TotalMilliseconds);
+                var recorded = RecordTestSample(
+                    "Stability", i + 1,
+                    elapsedMs,
+                    elecNow.Voltage, elecNow.Current, elecNow.Power, elecNow.Frequency,
+                    rawPressureKpa: null, vacuumKpa: null, flowLps: null,
+                    inletPowerW: null, inletEfficiencyPct: null);
+                if (recorded != null) recorded.SampledAt = sampledAt.LocalDateTime;
+
+                var qualityFlags = DataQualityIssueFlags.None;
+                if (!ManualTestMode)
+                {
+                    qualityFlags |= ObserveStepQuality("Voltage", elecNow.Voltage, sampledAt, elapsedMs);
+                    qualityFlags |= ObserveStepQuality("Current", elecNow.Current, sampledAt, elapsedMs);
+                    qualityFlags |= ObserveStepQuality("Power", elecNow.Power, sampledAt, elapsedMs);
+                    qualityFlags |= ObserveStepQuality("Frequency", elecNow.Frequency, sampledAt, elapsedMs);
+                }
+                ApplyQualityFlagsToSample(recorded, qualityFlags);
+
+                Publish(CurrentSnapshot with
+                {
+                    Phase = TestPhase.WaitingStabilize,
+                    ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
+                    StepMessage = $"{label}：{i + 1}s",
+                    StepIndex = _stepIndex,
+                    TotalSteps = _totalSteps,
+                    StepProgress = (i + 1.0) / waitSec,
+                    StepRemainingSeconds = waitSec - i - 1,
+                    LiveElectric = elecNow
+                });
             }
-
-            var elecNow = elec.Value;
-            // 手动测试模式没有实时电流，输入值不参与掉电判定，也不能当作实时值时序做冻结/漂移告警。
-            if (!ManualTestMode && elecNow.Current <= _model.PowerOffResetCurrentA)
+            finally
             {
-                LogMessage?.Invoke("[Wait] Current dropped during voltage stabilization; treating as product power-off");
-                _lastSampleFailure = L("ErrPowerOff", "Power Off - Test Fail");
-                return false;
+                scheduler.MarkTickCompleted();
             }
-
-            var sampledAt = DateTimeOffset.Now;
-            long elapsedMs = (long)Math.Max(0, (DateTime.UtcNow - _currentTestStartedUtc).TotalMilliseconds);
-            var recorded = RecordTestSample(
-                "Stability", i + 1,
-                elapsedMs,
-                elecNow.Voltage, elecNow.Current, elecNow.Power, elecNow.Frequency,
-                rawPressureKpa: null, vacuumKpa: null, flowLps: null,
-                inletPowerW: null, inletEfficiencyPct: null);
-            if (recorded != null) recorded.SampledAt = sampledAt.LocalDateTime;
-
-            var qualityFlags = DataQualityIssueFlags.None;
-            if (!ManualTestMode)
-            {
-                qualityFlags |= ObserveStepQuality("Voltage", elecNow.Voltage, sampledAt, elapsedMs);
-                qualityFlags |= ObserveStepQuality("Current", elecNow.Current, sampledAt, elapsedMs);
-                qualityFlags |= ObserveStepQuality("Power", elecNow.Power, sampledAt, elapsedMs);
-                qualityFlags |= ObserveStepQuality("Frequency", elecNow.Frequency, sampledAt, elapsedMs);
-            }
-            ApplyQualityFlagsToSample(recorded, qualityFlags);
-
-            Publish(CurrentSnapshot with
-            {
-                Phase = TestPhase.WaitingStabilize,
-                ElapsedSeconds = (int)(DateTime.UtcNow - startedAt).TotalSeconds,
-                StepMessage = $"{label}：{i + 1}s",
-                StepIndex = _stepIndex,
-                TotalSteps = _totalSteps,
-                StepProgress = (i + 1.0) / waitSec,
-                StepRemainingSeconds = waitSec - i - 1,
-                LiveElectric = elecNow
-            });
-            await Task.Delay(1000, ct);
         }
+        // 与旧流程一致：稳定等待占用满 waitSec 秒（最后一个 1 秒节拍）后才开始正式采样。
+        await scheduler.WaitForNextTickAsync(ct);
+        scheduler.MarkTickCompleted();
 
         _currentStabilityResults.Add(new StepStabilityResult(
             _currentStepId,
@@ -393,31 +407,76 @@ public sealed partial class TestEngine
         return true;
     }
 
+    /// <summary>连续稳定采样停止后缓存的最后 5 拍结果：随后 CollectSamplesAsync 直接复用，不再额外采一轮。</summary>
+    private PendingAdaptiveTailFormal? _pendingAdaptiveTailFormal;
+
+    private readonly record struct ContinuousStableSample(
+        ElectricReading Elec,
+        double RawPressure,
+        double Pressure,
+        double FlowLps,
+        double? InletPowerW,
+        double? EfficiencyPct,
+        long ElapsedSinceStartMs,
+        DateTimeOffset SampledAt,
+        TestSample? Recorded);
+
+    private readonly record struct RawFormalSample(
+        ElectricReading Elec,
+        double RawPressure,
+        double Pressure,
+        long ElapsedMs,
+        DateTimeOffset SampledAt,
+        DataQualityIssueFlags OnlineFlags,
+        TestSample? Sample);
+
+    private readonly record struct PendingAdaptiveTailFormal(
+        string Step,
+        int Count,
+        double ShutHFactor,
+        bool ApplyShutH,
+        CollectedSamples Samples);
+
     /// <summary>
-    /// 自适应稳定等待：按配置间隔采样电参数与真空度，滑动窗口连续稳定后提前结束等待；
-    /// 到达最大等待仍未稳定则标记不稳定并继续正式采样（不丢弃本轮测量）。
+    /// 连续稳定采样（自适应模式）：气缸动作后立即按配置间隔连续采电参数与真空度；
+    /// 完整稳定窗口 + 最近 5 点也稳定且达到最小等待后立即停止；始终不稳定则采到设定上限时间后停止。
+    /// 停止时取最后 5 个采样点改标为 Formal，走与普通正式采样相同的数据质量/平均值/判定链路并缓存给 CollectSamplesAsync 复用。
     /// </summary>
     private async Task<bool> WaitPhaseAdaptiveAsync(
         string label, int targetSeconds, DateTime startedAt, CancellationToken ct)
     {
         var options = StabilityOptions.FromModel(_model);
-        int fixedWaitMs = Math.Max(1, targetSeconds - 1) * 1000;
-        // 自适应只允许提前，不延长原固定等待；同时不超过配置的最大等待。
-        int maxWaitMs = Math.Min(options.MaxWaitMs, Math.Max(1000, fixedWaitMs));
+        // 连续模式不再单独留 1 秒正式采样：上限取「配方步骤设定时间」与自适应最大等待的较小值；
+        // 若始终不稳定，到设定时间停止并取最后 5 点，耗时与原「稳定等待 + 正式采样」总时长一致。
+        int stepDurationMs = Math.Max(1, targetSeconds) * 1000;
+        int maxWaitMs = Math.Min(options.MaxWaitMs, stepDurationMs);
         maxWaitMs = Math.Max(1, maxWaitMs);
         int minWaitMs = Math.Min(options.MinWaitMs, maxWaitMs);
         int intervalMs = Math.Max(1, options.SamplingIntervalMs);
+        const int tailSize = AirParaCalculator.LegacyReadCount; // 最后 5 个采样结果作为正式样本
 
         var stability = new AdaptiveStabilitySession(options, _testVoltage);
+        var tailOptions = options with { WindowSize = tailSize };
+        var tailAnalyzer = new StabilityAnalyzer(tailOptions, _testVoltage);
         var scheduler = new SamplingScheduler(intervalMs);
+        var pendingTail = new Queue<ContinuousStableSample>(tailSize + 1);
+
+        double hole = TestSteps.HoleSize(_model, _currentStepId);
+        double stepHoleFactor = CalibrationMath.ResolveHoleFactor(_activeCalibration, hole);
+        double pressureFactor = stepHoleFactor;
+
         int elapsedMs = 0;
         bool stable = false;
         bool timedOut = false;
+        int sampleCount = 0;
+        StabilityEvaluation? tailEvaluation = null;
 
         while (true)
         {
-            // 只补目标起始间隔的剩余时间，且不超过本阶段最大等待的剩余时间。
+            // 只补目标起始间隔的剩余时间；超时兜底但尚未凑满最后 5 点时允许立即补采。
             int remainingBeforeTick = Math.Max(0, maxWaitMs - elapsedMs);
+            if (elapsedMs >= maxWaitMs && pendingTail.Count < tailSize)
+                remainingBeforeTick = 0;
             var tick = await scheduler.WaitForNextTickAsync(ct, maxDelayMs: remainingBeforeTick);
             try
             {
@@ -449,49 +508,60 @@ public sealed partial class TestEngine
                     return false;
                 }
 
-                double stepHoleFactor = CalibrationMath.ResolveHoleFactor(
-                    _activeCalibration, TestSteps.HoleSize(_model, _currentStepId));
-                double pressureKpa = press.Value * stepHoleFactor;
+                double pressureKpa = press.Value * pressureFactor;
                 double flowLs = 0;
                 double efficiencyPct = 0;
                 double inletPowerW = 0;
-                double hole = TestSteps.HoleSize(_model, _currentStepId);
                 if (hole > 0.1)
                 {
                     var res = AirParaCalculator.Compute(new IecComputeInput(
                         hole, elecNow.Voltage, elecNow.Current, elecNow.Power, pressureKpa,
-                        _testVoltage,
+                        _model.EffectiveTestVoltage,
                         _activeEnvironment.Temperature, _activeEnvironment.Humidity,
                         _activeEnvironment.AtmosphericPressure), _model.Standard);
                     flowLs = res.TestQ_Ls;
                     inletPowerW = res.TestP2;
-                    efficiencyPct = AirParaCalculator.RecomputeEta(res.TestP2, elecNow.Power);
+                    efficiencyPct = res.TestEta;
                 }
 
-                stability.AddSample(new StabilitySample(
-                    elecNow.Voltage, elecNow.Current, elecNow.Power, pressureKpa, flowLs, efficiencyPct));
+                var stabilitySample = new StabilitySample(
+                    elecNow.Voltage, elecNow.Current, elecNow.Power, pressureKpa, flowLs, efficiencyPct);
+                stability.AddSample(stabilitySample);
+                // 最近 5 点单独做同阈值稳定性校验：确保停止时取用的 5 个结果全部落在稳定区内。
+                tailAnalyzer.AddSample(stabilitySample);
+                if (tailAnalyzer.TryEvaluate(out var tailEval))
+                    tailEvaluation = tailEval;
+                sampleCount++;
                 elapsedMs = (int)Math.Round(tick.ElapsedSinceStartMs);
                 var sampledAtAdaptive = tick.SampledAt;
-                long elapsedMsAdaptive = (long)Math.Max(0, (sampledAtAdaptive.UtcDateTime - _currentTestStartedUtc).TotalMilliseconds);
+                long elapsedSinceStartMs = (long)Math.Max(0,
+                    (sampledAtAdaptive.UtcDateTime - _currentTestStartedUtc).TotalMilliseconds);
+                // 连续采样阶段也记录转速样本（最终取最后一拍，与旧版正式采样尾拍口径一致）。
+                CaptureRpmForSample();
+
                 var adaptiveRecorded = RecordTestSample(
-                    "Stability", stability.SampleCount,
-                    elapsedMsAdaptive,
+                    "Stability", sampleCount,
+                    elapsedSinceStartMs,
                     elecNow.Voltage, elecNow.Current, elecNow.Power, elecNow.Frequency,
                     press.Value, pressureKpa, flowLs,
                     hole > 0.1 ? inletPowerW : null,
                     hole > 0.1 ? efficiencyPct : null);
                 if (adaptiveRecorded != null) adaptiveRecorded.SampledAt = sampledAtAdaptive.LocalDateTime;
 
-                var adaptiveFlags = DataQualityIssueFlags.None;
-                if (!ManualTestMode)
+                pendingTail.Enqueue(new ContinuousStableSample(
+                    elecNow, press.Value, pressureKpa, flowLs,
+                    hole > 0.1 ? inletPowerW : null,
+                    hole > 0.1 ? efficiencyPct : null,
+                    elapsedSinceStartMs, sampledAtAdaptive, adaptiveRecorded));
+
+                // 超出最近 5 点的样本才进入稳定阶段质量监视基线：
+                // 这样最后 5 点的质量监控/参考基线仍由正式处理链路负责，与「稳定等待 + 正式采样」口径一致且不重复观测。
+                if (pendingTail.Count > tailSize)
                 {
-                    adaptiveFlags |= ObserveStepQuality("Voltage", elecNow.Voltage, sampledAtAdaptive, elapsedMsAdaptive);
-                    adaptiveFlags |= ObserveStepQuality("Current", elecNow.Current, sampledAtAdaptive, elapsedMsAdaptive);
-                    adaptiveFlags |= ObserveStepQuality("Power", elecNow.Power, sampledAtAdaptive, elapsedMsAdaptive);
-                    adaptiveFlags |= ObserveStepQuality("Frequency", elecNow.Frequency, sampledAtAdaptive, elapsedMsAdaptive);
+                    var old = pendingTail.Dequeue();
+                    var oldFlags = ObserveContinuousQuality(old);
+                    ApplyQualityFlagsToSample(old.Recorded, oldFlags);
                 }
-                adaptiveFlags |= ObserveStepQuality("Pressure", press.Value, sampledAtAdaptive, elapsedMsAdaptive);
-                ApplyQualityFlagsToSample(adaptiveRecorded, adaptiveFlags);
 
                 int remainingMs = Math.Max(0, maxWaitMs - elapsedMs);
                 double progress = Math.Clamp((double)elapsedMs / maxWaitMs, 0, 1);
@@ -507,13 +577,15 @@ public sealed partial class TestEngine
                     LiveElectric = elecNow
                 });
 
-                if (stability.IsStable && elapsedMs >= minWaitMs)
+                bool tailStable = pendingTail.Count >= tailSize
+                                  && tailEvaluation is { IsStable: true };
+                if (stability.IsStable && tailStable && elapsedMs >= minWaitMs)
                 {
                     stable = true;
                     break;
                 }
 
-                if (elapsedMs >= maxWaitMs)
+                if (elapsedMs >= maxWaitMs && pendingTail.Count >= tailSize)
                 {
                     timedOut = true;
                     break;
@@ -529,6 +601,54 @@ public sealed partial class TestEngine
         if (timing.OverrunCount > 0)
             LogMessage?.Invoke($"[Stability] Step '{_currentStepId}' sampling cadence: {timing.FormatSummary()}");
 
+        // 冻结稳定阶段（前 N-5 点）的参考基线，再把最后 5 点送入正式质量处理链路。
+        _stepQualityMonitor ??= new DataQualityStreamMonitor(DataQualityOptions, _currentStepId, "Stability");
+        var referenceBefore = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Voltage"] = _stepQualityMonitor.GetObservedValues("Voltage"),
+            ["Current"] = _stepQualityMonitor.GetObservedValues("Current"),
+            ["Power"] = _stepQualityMonitor.GetObservedValues("Power"),
+            ["Frequency"] = _stepQualityMonitor.GetObservedValues("Frequency"),
+            ["Pressure"] = _stepQualityMonitor.GetObservedValues("Pressure")
+        };
+
+        var tail = pendingTail.ToArray();
+        var rawFormal = new List<RawFormalSample>(tail.Length);
+        for (int i = 0; i < tail.Length; i++)
+        {
+            var item = tail[i];
+            var onlineFlags = ObserveContinuousQuality(item);
+            if (item.Recorded != null)
+            {
+                // 最后 5 拍就是本步骤的正式样本：直接改标为 Formal，避免原始数据里同一拍重复落两条。
+                item.Recorded.Stage = "Formal";
+                item.Recorded.Sequence = i + 1;
+                item.Recorded.Quality = "Ok";
+                item.Recorded.QualityReason = string.Empty;
+                item.Recorded.DataQualityFlags = string.Empty;
+                item.Recorded.Discarded = false;
+                item.Recorded.DiscardReason = string.Empty;
+            }
+            _currentSamplePoints.Add(new ReportSamplePoint(
+                _currentStepId,
+                i + 1,
+                item.ElapsedSinceStartMs,
+                item.Elec.Voltage,
+                item.Elec.Current,
+                item.Elec.Power,
+                item.Elec.Frequency,
+                item.Pressure,
+                null));
+            rawFormal.Add(new RawFormalSample(
+                item.Elec, item.RawPressure, item.Pressure,
+                item.ElapsedSinceStartMs, item.SampledAt, onlineFlags, item.Recorded));
+        }
+
+        var formal = FinalizeFormalSamples(_currentStepId, rawFormal, applyShutH: true, pressureFactor, referenceBefore);
+        if (formal == null) return false;
+        _pendingAdaptiveTailFormal = new PendingAdaptiveTailFormal(
+            _currentStepId, tailSize, pressureFactor, ApplyShutH: true, formal.Value);
+
         var metrics = stability.LastEvaluation?.Metrics;
         _currentStabilityResults.Add(new StepStabilityResult(
             _currentStepId,
@@ -536,7 +656,7 @@ public sealed partial class TestEngine
             IsStable: stable,
             TimedOut: timedOut,
             ElapsedMs: elapsedMs,
-            SampleCount: stability.SampleCount,
+            SampleCount: sampleCount,
             VoltageRangePct: metrics?.VoltageRangePct,
             VoltageDeviationPct: metrics?.VoltageDeviationPct,
             CurrentStdPct: metrics?.CurrentStdPct,
@@ -554,23 +674,36 @@ public sealed partial class TestEngine
         });
 
         if (stable)
-            LogMessage?.Invoke($"[Stability] Step '{_currentStepId}' stable after {elapsedMs} ms ({stability.SampleCount} samples)");
+            LogMessage?.Invoke($"[Stability] Step '{_currentStepId}' stable after {elapsedMs} ms ({sampleCount} samples)");
         else
         {
-            LogMessage?.Invoke($"[Stability] Step '{_currentStepId}' not stable within {maxWaitMs} ms ({stability.SampleCount} samples) - marked unstable");
-            var lastSample = _currentRunData?.Samples.LastOrDefault(x =>
-                string.Equals(x.Step, _currentStepId, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(x.Stage, "Stability", StringComparison.OrdinalIgnoreCase));
+            LogMessage?.Invoke($"[Stability] Step '{_currentStepId}' not stable within {maxWaitMs} ms ({sampleCount} samples) - marked unstable");
+            var lastSample = rawFormal[^1].Sample;
             if (lastSample != null)
             {
                 lastSample.Quality = "Abnormal";
                 lastSample.QualityReason = "StabilityTimeout";
             }
             RecordTestEvent("DataQuality", "StabilityTimeout",
-                $"Step '{_currentStepId}' not stable within {maxWaitMs} ms ({stability.SampleCount} samples)", success: false);
+                $"Step '{_currentStepId}' not stable within {maxWaitMs} ms ({sampleCount} samples)", success: false);
         }
 
         return true;
+    }
+
+    /// <summary>对连续采样点做在线数据质量观测（电参数 + 真空度）；DataQuality 关闭时为空操作。</summary>
+    private DataQualityIssueFlags ObserveContinuousQuality(in ContinuousStableSample sample)
+    {
+        var flags = DataQualityIssueFlags.None;
+        if (!ManualTestMode)
+        {
+            flags |= ObserveStepQuality("Voltage", sample.Elec.Voltage, sample.SampledAt, sample.ElapsedSinceStartMs);
+            flags |= ObserveStepQuality("Current", sample.Elec.Current, sample.SampledAt, sample.ElapsedSinceStartMs);
+            flags |= ObserveStepQuality("Power", sample.Elec.Power, sample.SampledAt, sample.ElapsedSinceStartMs);
+            flags |= ObserveStepQuality("Frequency", sample.Elec.Frequency, sample.SampledAt, sample.ElapsedSinceStartMs);
+        }
+        flags |= ObserveStepQuality("Pressure", sample.RawPressure, sample.SampledAt, sample.ElapsedSinceStartMs);
+        return flags;
     }
 
     private async Task<CollectedSamples?> CollectSamplesAsync(
@@ -580,23 +713,22 @@ public sealed partial class TestEngine
         bool applyShutH,
         CancellationToken ct)
     {
+        // 连续稳定采样模式：上一阶段已经取最后 5 拍作为正式样本并完成质量处理，这里直接复用，不再单独采一轮。
+        if (_pendingAdaptiveTailFormal is { } pending
+            && string.Equals(pending.Step, step, StringComparison.OrdinalIgnoreCase)
+            && pending.Count == count
+            && pending.ApplyShutH == applyShutH
+            && Math.Abs(pending.ShutHFactor - shutHFactor) < 1e-12)
+        {
+            _pendingAdaptiveTailFormal = null;
+            return pending.Samples;
+        }
+        _pendingAdaptiveTailFormal = null;
+
         // 旧版手动测试模式把 ReadCount 设为 1：电参数固定为人工输入值，每孔只取一次真空度读数。
         if (ManualTestMode) count = 1;
 
-        var volts = new List<double>(count);
-        var curs = new List<double>(count);
-        var pows = new List<double>(count);
-        var freqs = new List<double>(count);
-        var rawPressures = new List<double>(count);
-        var pressures = new List<double>(count);
-        var rawSamples = new List<(
-            ElectricReading Elec,
-            double RawPressure,
-            double Pressure,
-            long ElapsedMs,
-            DateTimeOffset SampledAt,
-            DataQualityIssueFlags OnlineFlags,
-            TestSample? Sample)>(count);
+        var rawSamples = new List<RawFormalSample>(count);
 
         // 正式采样前冻结稳定阶段的参考基线，避免正式阶段的坏值反向污染基线。
         _stepQualityMonitor ??= new DataQualityStreamMonitor(DataQualityOptions, step, "Stability");
@@ -661,12 +793,6 @@ public sealed partial class TestEngine
                 double pressureFactor = applyShutH ? shutHFactor : 1.0;
                 double rawPressure = press.Value;
                 double pressure = rawPressure * pressureFactor;
-                volts.Add(elecNow.Voltage);
-                curs.Add(elecNow.Current);
-                pows.Add(elecNow.Power);
-                freqs.Add(elecNow.Frequency);
-                rawPressures.Add(rawPressure);
-                pressures.Add(pressure);
 
                 // 报告原始曲线：保留每个采样点的原始电参数与压力，供事后追溯。
                 _currentSamplePoints.Add(new ReportSamplePoint(
@@ -688,12 +814,12 @@ public sealed partial class TestEngine
                 {
                     var formalRes = AirParaCalculator.Compute(new IecComputeInput(
                         formalHole, elecNow.Voltage, elecNow.Current, elecNow.Power, pressure,
-                        _testVoltage,
+                        _model.EffectiveTestVoltage,
                         _activeEnvironment.Temperature, _activeEnvironment.Humidity,
                         _activeEnvironment.AtmosphericPressure), _model.Standard);
                     formalFlow = formalRes.TestQ_Ls;
                     formalInletPower = formalRes.TestP2;
-                    formalEta = AirParaCalculator.RecomputeEta(formalRes.TestP2, elecNow.Power);
+                    formalEta = formalRes.TestEta;
                 }
 
                 var recorded = RecordTestSample(
@@ -718,7 +844,8 @@ public sealed partial class TestEngine
                     onlineFlags |= ObserveStepQuality("Pressure", rawPressure, sampledAt, elapsedMs);
                 }
 
-                rawSamples.Add((elecNow, rawPressure, pressure, elapsedMs, sampledAt, onlineFlags, recorded));
+                rawSamples.Add(new RawFormalSample(
+                    elecNow, rawPressure, pressure, elapsedMs, sampledAt, onlineFlags, recorded));
             }
             finally
             {
@@ -729,6 +856,37 @@ public sealed partial class TestEngine
         var formalTiming = scheduler.Metrics;
         if (formalTiming.OverrunCount > 0)
             LogMessage?.Invoke($"[Sampling] Step '{step}' sampling cadence: {formalTiming.FormatSummary()}");
+
+        return FinalizeFormalSamples(step, rawSamples, applyShutH, shutHFactor, referenceBefore);
+    }
+
+    /// <summary>
+    /// 正式样本的统一收尾：数据质量处理、剔除/处理后值回填、去极值平均与压力列表生成。
+    /// 普通固定等待后的 5 拍正式采样与连续稳定采样复用的最后 5 拍都走这一份实现，保证判定口径一致。
+    /// </summary>
+    private CollectedSamples? FinalizeFormalSamples(
+        string step,
+        IReadOnlyList<RawFormalSample> rawSamples,
+        bool applyShutH,
+        double shutHFactor,
+        IReadOnlyDictionary<string, double[]> referenceBefore)
+    {
+        int count = rawSamples.Count;
+        var volts = new List<double>(count);
+        var curs = new List<double>(count);
+        var pows = new List<double>(count);
+        var freqs = new List<double>(count);
+        var rawPressures = new List<double>(count);
+        var pressures = new List<double>(count);
+        foreach (var sample in rawSamples)
+        {
+            volts.Add(sample.Elec.Voltage);
+            curs.Add(sample.Elec.Current);
+            pows.Add(sample.Elec.Power);
+            freqs.Add(sample.Elec.Frequency);
+            rawPressures.Add(sample.RawPressure);
+            pressures.Add(sample.Pressure);
+        }
 
         // 手动测试模式只有单次人工电参数（ReadCount=1），不套用多拍统计质量控制，
         // 与旧版直接取原始读数一致；否则单样本会因 MinValidSamples=2 被误判为无效。

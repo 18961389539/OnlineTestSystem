@@ -35,6 +35,7 @@ public sealed partial class TestEngine
             _currentTestStartedUtc = startedAt;
             _currentSamplePoints.Clear();
             _currentStabilityResults.Clear();
+            _pendingAdaptiveTailFormal = null;
             _currentStepId = string.Empty;
             _lastSampleFailure = null;
             // 旧版手动测试：每轮测试只弹一次电参数输入框（_IsFirstReadManualElec 在 StopTest 复位）。
@@ -48,6 +49,8 @@ public sealed partial class TestEngine
             // 步数由「顺序表 ∩ 启用开关」算出来，与下面的执行循环同源。
             // 之前这里又手写了一遍五个开关，新增/调整步骤时极易与 IsStepEnabled 分叉。
             _totalSteps = _model.EffectiveStepOrder.Count(_model.IsStepEnabled);
+            // 每次测试开始都按当前配方重建耗时明细，避免上一台的实际耗时串到本台。
+            ResetStepTimings();
             int completedSteps = 0;
             var executedSteps = new List<string>(_totalSteps);
             // 操作员在 NG 停机确认中选择「结束判 NG」：终态按 Failed 收口，而不是因剩余步骤未跑判 Incomplete。
@@ -213,18 +216,22 @@ public sealed partial class TestEngine
                 Environment = env,
                 Record = record,
                 IoMap = _ioMap,
-                TestVoltage = _testVoltage,
+                // 标准 7.3.7.5 的 Vrv 是产品额定电压（配方字段）；全局试验电压仍只用于电源设定。
+                RatedVoltage = _model.EffectiveTestVoltage,
                 StartedAt = startedAt,
                 TotalSteps = _totalSteps,
                 GetSnapshot = () => CurrentSnapshot,
                 PublishSnapshot = Publish,
                 SetChannelAsyncCore = TrySetChannelAsync,
+                SetChannelsAsyncCore = TrySetChannelsAsync,
                 WaitPhaseAsyncCore = WaitPhaseAsync,
                 CollectSamplesAsyncCore = CollectSamplesAsync,
                 LocalizeCore = L,
                 LogCore = message => LogMessage?.Invoke(message),
                 GetLastSampleFailureCore = () => _lastSampleFailure
             };
+            // 上面的开测初始化已确认四路堵孔气缸全部缩回：后续步骤只下发与本步目标不同的通道。
+            context.MarkCylindersRetracted();
 
             foreach (var step in _model.EffectiveStepOrder)
             {
@@ -247,6 +254,8 @@ public sealed partial class TestEngine
 
                 int judgementCountBefore = context.Judgements.Count;
                 var stepStartedUtc = DateTime.UtcNow;
+                BeginStepTiming(step, _stepIndex, stepStartedUtc);
+                _pendingAdaptiveTailFormal = null;
                 StepResult stepResult;
                 try
                 {
@@ -256,13 +265,16 @@ public sealed partial class TestEngine
                 {
                     if (context.LastRawSample != null)
                         LastRawSample = context.LastRawSample;
+                    var stepEndedUtc = DateTime.UtcNow;
+                    var stability = _currentStabilityResults.LastOrDefault(x =>
+                        string.Equals(x.Step, step, StringComparison.OrdinalIgnoreCase));
                     RecordTestStep(
                         step,
                         _stepIndex,
                         stepStartedUtc,
-                        DateTime.UtcNow,
-                        _currentStabilityResults.LastOrDefault(x =>
-                            string.Equals(x.Step, step, StringComparison.OrdinalIgnoreCase)));
+                        stepEndedUtc,
+                        stability);
+                    CompleteStepTiming(step, _stepIndex, stepStartedUtc, stepEndedUtc, stability);
                 }
 
                 if (!stepResult.Success)
@@ -318,6 +330,8 @@ public sealed partial class TestEngine
                             _lastSampleFailure ?? L("ErrCylinderInit", "Cylinder Init Error - Test Fail"), ct);
                         return null;
                     }
+                    // NG 停机把四路气缸复位为全缩回，随后重新初始化也再次确认缩回：同步已知状态后再继续剩余步骤。
+                    context.MarkCylindersRetracted();
                     // 重新上电同样必须等电源建立并做 <1V/电压偏差检查：
                     // 否则下一步稳定等待的首个采样会读到程控电源软启动期间的 0A，被误判为产品掉电。
                     if (!await VerifyPowerOnVoltageAsync(ct))
@@ -636,6 +650,8 @@ public sealed partial class TestEngine
                 Phase = finalOutputsSafe ? TestPhase.Completed : TestPhase.Unsafe,
                 IsWaitingPowerOff = false,
                 OutputsSafe = finalOutputsSafe,
+                // 完成态定格本次测试总耗时（含上电、切换与收尾），供主页耗时明细使用。
+                ElapsedSeconds = (int)Math.Max(0, (DateTime.UtcNow - startedAt).TotalSeconds),
                 OverallStatus = overall,
                 TestVerdict = verdict.Verdict,
                 VerdictReasonCode = verdict.ReasonCode,

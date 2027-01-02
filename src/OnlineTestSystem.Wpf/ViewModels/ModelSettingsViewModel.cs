@@ -209,6 +209,78 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private int _etaTime3;
     [ObservableProperty] private int _vacTime;
 
+    // 连续稳定采样（自适应稳定）：气缸动作后立即连续采样，稳定即停并取最后 5 拍作为正式样本；
+    // 始终不稳定则采到设定上限时间后取最后 5 拍。默认关闭、按步骤勾选启用，标准要求固定时长的步骤请勿勾选。
+    [ObservableProperty] private bool _adaptiveStabilityEnabled;
+    [ObservableProperty] private string _adaptiveStabilitySteps = string.Empty;
+    [ObservableProperty] private int _adaptiveMinWaitMs = 1000;
+    [ObservableProperty] private int _adaptiveMaxWaitMs = 10000;
+    [ObservableProperty] private int _adaptiveWindowSize = 10;
+    [ObservableProperty] private int _adaptiveStableWindows = 3;
+    [ObservableProperty] private double _adaptivePowerFluctuationPct = 1.0;
+    [ObservableProperty] private double _adaptiveVacuumFluctuationPct = 0.5;
+    [ObservableProperty] private int _adaptiveSamplingIntervalMs = 150;
+
+    partial void OnAdaptiveStabilityStepsChanged(string value) => NotifyAdaptiveStepSelections();
+
+    private void NotifyAdaptiveStepSelections()
+    {
+        OnPropertyChanged(nameof(IsAdaptiveStepOpen));
+        OnPropertyChanged(nameof(IsAdaptiveStepEta1));
+        OnPropertyChanged(nameof(IsAdaptiveStepEta2));
+        OnPropertyChanged(nameof(IsAdaptiveStepEta3));
+        OnPropertyChanged(nameof(IsAdaptiveStepVac));
+    }
+
+    /// <summary>允许步骤勾选：空串沿用引擎「全部允许」语义，None 表示全部不启用，其余为逗号分隔步骤。</summary>
+    private bool IsAdaptiveStepSelected(string step)
+    {
+        if (string.IsNullOrWhiteSpace(AdaptiveStabilitySteps)) return true;
+        if (TestSteps.IsNone(AdaptiveStabilitySteps)) return false;
+        return TestSteps.ParseItems(AdaptiveStabilitySteps).Contains(step, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private void SetAdaptiveStepSelected(string step, bool selected)
+    {
+        var current = TestSteps.All.Where(IsAdaptiveStepSelected).ToList();
+        bool contains = current.Contains(step, StringComparer.OrdinalIgnoreCase);
+        if (selected && !contains) current.Add(step);
+        else if (!selected && contains) current.RemoveAll(x => string.Equals(x, step, StringComparison.OrdinalIgnoreCase));
+        var ordered = TestSteps.All.Where(x => current.Contains(x, StringComparer.OrdinalIgnoreCase)).ToList();
+        // 全部取消时明确写 None，避免空串被引擎解释成「全部启用」。
+        AdaptiveStabilitySteps = ordered.Count == 0 ? TestSteps.None : string.Join(',', ordered);
+    }
+
+    public bool IsAdaptiveStepOpen
+    {
+        get => IsAdaptiveStepSelected(TestSteps.Open);
+        set => SetAdaptiveStepSelected(TestSteps.Open, value);
+    }
+
+    public bool IsAdaptiveStepEta1
+    {
+        get => IsAdaptiveStepSelected(TestSteps.Eta1);
+        set => SetAdaptiveStepSelected(TestSteps.Eta1, value);
+    }
+
+    public bool IsAdaptiveStepEta2
+    {
+        get => IsAdaptiveStepSelected(TestSteps.Eta2);
+        set => SetAdaptiveStepSelected(TestSteps.Eta2, value);
+    }
+
+    public bool IsAdaptiveStepEta3
+    {
+        get => IsAdaptiveStepSelected(TestSteps.Eta3);
+        set => SetAdaptiveStepSelected(TestSteps.Eta3, value);
+    }
+
+    public bool IsAdaptiveStepVac
+    {
+        get => IsAdaptiveStepSelected(TestSteps.Vac);
+        set => SetAdaptiveStepSelected(TestSteps.Vac, value);
+    }
+
     [ObservableProperty] private bool _useBarcode;
     // 启动/复位判据（随机型配置，抑制短时电流尖峰并适配不同功率产品）
     [ObservableProperty] private double _powerOffResetCurrentA = 0.05;
@@ -239,6 +311,18 @@ public partial class ModelSettingsViewModel : ObservableObject
         StepRows.Count,
         StepRows.Count(r => r.IsEnabled),
         StepRows.Sum(r => r.JudgeCount));
+
+    /// <summary>
+    /// 步骤卡标题旁的一行摘要：启用步数 / 判定项 / 预计节拍。
+    /// 原来「规模摘要 + 预计耗时 + 预演摘要」三处重复，合并成这一处。
+    /// </summary>
+    public string StepSummaryText => Loc.F(
+        "ModelStepSummary",
+        "Enabled {0}/{1} steps · {2} judged · est. {3} s",
+        StepRows.Count(r => r.IsEnabled),
+        StepRows.Count,
+        StepRows.Sum(r => r.JudgeCount),
+        EstimatedTestDurationSeconds);
 
     // ── 风量单位：L/s、m³/min、CFM（美标）──────────────────────────────
     [ObservableProperty] private FlowUnit _flowUnit = FlowUnit.LiterPerSecond;
@@ -285,6 +369,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(FlowUnitLabel));
         OnPropertyChanged(nameof(FlowColumnHeader));
         OnPropertyChanged(nameof(FlowUnitConversionHintText));
+        OnPropertyChanged(nameof(CaliberSummaryText));
         EvaluateFlowUnitConversion();
 
         // 矩阵里风量行的单位要跟着配方单位走。
@@ -316,11 +401,24 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     public string VacuumUnitLabel => TestStandardCatalog.VacuumUnitLabel(Standard);
 
+    /// <summary>适用标准简称（下拉显示用；完整标准号在选中项下方由 StandardMethodText 显示）。</summary>
+    public string StandardShortName => Standard switch
+    {
+        TestStandard.EU => Loc.T("StdShortEU", "Europe (EN)"),
+        TestStandard.US => Loc.T("StdShortUS", "US (ASTM)"),
+        _ => Loc.T("StdShortCN", "China (GB)")
+    };
+
+    /// <summary>口径卡头徽标：适用标准简称 + 当前风量单位，随标准/单位切换实时更新。</summary>
+    public string CaliberSummaryText => $"{StandardShortName} · {FlowUnitLabel}";
+
     partial void OnStandardIndexChanged(int value)
     {
         OnPropertyChanged(nameof(Standard));
         OnPropertyChanged(nameof(StandardMethodText));
         OnPropertyChanged(nameof(VacuumUnitLabel));
+        OnPropertyChanged(nameof(StandardShortName));
+        OnPropertyChanged(nameof(CaliberSummaryText));
 
         // 用户切换标准时自动带出该标准的默认试验条件；载入配方时静默，避免覆盖已保存值。
         if (_isLoading || _applyingModel) return;
@@ -332,6 +430,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         RatedFrequencyHz = info.DefaultFrequencyHz;
         FlowUnit = info.DefaultFlowUnit;
         BuildStepMatrix();
+        RefreshSupplyPlanDisplay();
     }
 
     /// <summary>交流试验频率只允许 50 Hz / 60 Hz 二选一。</summary>
@@ -344,8 +443,20 @@ public partial class ModelSettingsViewModel : ObservableObject
     [ObservableProperty] private double _ratedFrequencyHz = 50;
     [ObservableProperty] private double _voltageTolerancePct = 1.0;
 
-    /// <summary>配方限流（A）；默认取当前生效供电类型的设备最大电流（交流 30 A / 直流 20 A）。</summary>
+    /// <summary>配方输出电流上限（A）；默认取当前生效供电类型的设备最大电流（交流 30 A / 直流 20 A）。</summary>
     [ObservableProperty] private double _currentLimitA = SupplyTypeRules.AcCurrentLimitA;
+
+    partial void OnRatedFrequencyHzChanged(double value)
+    {
+        if (_isLoading || _applyingModel) return;
+        RefreshSupplyPlanDisplay();
+    }
+
+    partial void OnCurrentLimitAChanged(double value)
+    {
+        if (_isLoading || _applyingModel) return;
+        RefreshSupplyPlanDisplay();
+    }
 
     private PowerSupplyType _lastEffectiveSupplyType = PowerSupplyType.Ac;
 
@@ -371,6 +482,38 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     public EnvironmentRequirement EnvironmentRequirementValue
         => (EnvironmentRequirement)Math.Clamp(EnvironmentRequirementIndex, 0, 2);
+
+    /// <summary>温度/湿度/气压允许范围只对「必须实测且在范围内」生效；其余模式置灰并标注说明。</summary>
+    public bool IsEnvRangeEnabled => EnvironmentRequirementValue == EnvironmentRequirement.RequireInRange;
+
+    partial void OnEnvironmentRequirementIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(EnvironmentRequirementValue));
+        OnPropertyChanged(nameof(IsEnvRangeEnabled));
+        if (_isLoading || _applyingModel) return;
+        // 离开「范围内」模式时范围输入会置灰；若此前填了非法范围（会阻断保存且用户改不了），
+        // 自动恢复默认范围，避免出现「校验拦着但输入框不可编辑」的死角。
+        if (!IsEnvRangeEnabled && !IsEnvRangeValid())
+            ResetEnvRangeToDefaults();
+    }
+
+    private bool IsEnvRangeValid()
+        => double.IsFinite(EnvTempMinC) && double.IsFinite(EnvTempMaxC) && EnvTempMinC < EnvTempMaxC
+           && double.IsFinite(EnvHumidityMinRh) && double.IsFinite(EnvHumidityMaxRh)
+           && EnvHumidityMinRh >= 0 && EnvHumidityMaxRh <= 100 && EnvHumidityMinRh < EnvHumidityMaxRh
+           && double.IsFinite(EnvPressureMinKpa) && double.IsFinite(EnvPressureMaxKpa)
+           && EnvPressureMinKpa > 0 && EnvPressureMaxKpa <= 200 && EnvPressureMinKpa < EnvPressureMaxKpa;
+
+    private void ResetEnvRangeToDefaults()
+    {
+        var defaults = EnvironmentRange.Default;
+        EnvTempMinC = defaults.TemperatureMinC;
+        EnvTempMaxC = defaults.TemperatureMaxC;
+        EnvHumidityMinRh = defaults.HumidityMinRh;
+        EnvHumidityMaxRh = defaults.HumidityMaxRh;
+        EnvPressureMinKpa = defaults.PressureMinKpa;
+        EnvPressureMaxKpa = defaults.PressureMaxKpa;
+    }
 
     // ── 电池产品 / 额定电压范围（v3.6）──────────────────────────────────
     [ObservableProperty]
@@ -412,10 +555,40 @@ public partial class ModelSettingsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 当前表单对应的供电方案摘要。电池产品即使原始字段写着交流，实际也走直流电源，
-    /// 界面必须如实显示「实际会用哪一路」，否则现场会按界面显示接线。
+    /// 当前表单对应的实际输出摘要（供主界面/诊断/测试与审计同源比对）。
+    /// 界面「实际输出」条改用结构化字段 <see cref="SupplyPlanDeviceText"/>/<see cref="SupplyPlanVoltageText"/>，
+    /// 不再整句复述字段。电池产品即使原始字段写着交流，实际也走直流电源。
     /// </summary>
     public string SupplyPlanText { get; private set; } = string.Empty;
+
+    /// <summary>实际使用的供电设备文案（HEC-1110（交流）/ PSU（直流）），作为「实际输出」条的设备芯片。</summary>
+    public string SupplyPlanDeviceText { get; private set; } = string.Empty;
+
+    /// <summary>实际输出主值：交流为全局试验电压；直流为 PSU 设定值（试验电压 + 直流补偿）。</summary>
+    public string SupplyPlanVoltageText { get; private set; } = string.Empty;
+
+    /// <summary>实际输出补充说明（全局共用 / 补偿拆分），拼在主值后面；空串表示无。</summary>
+    public string SupplyPlanVoltageDetailText { get; private set; } = string.Empty;
+
+    /// <summary>供电方式与电池产品标记冲突时为 true；冲突文案单独用警告条展示。</summary>
+    public bool HasSupplyPlanConflict { get; private set; }
+
+    /// <summary>冲突说明；无冲突时为空串。</summary>
+    public string SupplyPlanConflictText { get; private set; } = string.Empty;
+
+    /// <summary>当前生效供电类型对应的输出限流上限（交流 30 A / 直流 20 A）。</summary>
+    public double CurrentLimitMaxA => SupplyTypeRules.DefaultCurrentLimitA(EffectiveSupplyTypeFromFields);
+
+    /// <summary>输出限流上限提示（随供电方式联动，贴在输入框下方）。</summary>
+    public string CurrentLimitMaxText => Loc.F("LblCurrentLimitMax", "Max {0:0.#} A", CurrentLimitMaxA);
+
+    /// <summary>一键修正供电冲突：电池产品固定走直流，把配方的供电方式切到直流。</summary>
+    [RelayCommand]
+    private void FixSupplyConflict()
+    {
+        if (!HasSupplyPlanConflict) return;
+        PowerSupplyTypeIndex = 1;
+    }
 
     /// <summary>
     /// 按表单当前值解析供电方案（配方级校验用，忽略硬件在线状态）。
@@ -426,7 +599,7 @@ public partial class ModelSettingsViewModel : ObservableObject
         return SupplyPlanResolver.Default.ResolveSupplyPlan(model, HardwareAvailability.RecipeOnly, _runtimeTestVoltage);
     }
 
-    /// <summary>刷新供电方案显示。</summary>
+    /// <summary>刷新「实际输出」摘要：设备 + 电压/频率/输出电流，冲突说明单独暴露。</summary>
     private void RefreshSupplyPlanDisplay()
     {
         var plan = CurrentSupplyPlan();
@@ -438,18 +611,79 @@ public partial class ModelSettingsViewModel : ObservableObject
             _ => string.Empty
         };
 
-        string text = Loc.F("SupplyPlanSummary", "Supply: {0}", device);
-
-        if (plan.HasConfigurationConflict)
+        string text;
+        string voltageText;
+        string voltageDetail;
+        if (plan.SupplyType == PowerSupplyType.Ac)
         {
-            text += " · " + Loc.F(
-                "SupplyPlanConflictDetail",
-                "The recipe supply type ({0}) conflicts with the battery-product flag; this test runs on the DC supply. Fix the recipe.",
-                plan.ConfiguredSupplyType == PowerSupplyType.Ac ? "AC" : "DC");
+            text = Loc.F(
+                "RecipeSupplyOutputAc",
+                "Output: {0} · {1:0.##} V · {2:0.##} Hz · output current {3:0.##} A",
+                device, plan.TestVoltage, plan.RatedFrequencyHz, plan.CurrentLimitA);
+            // 交流：主值就是全局试验电压，补充说明标出「全局共用」，修改入口在右侧按钮。
+            voltageText = Loc.F(
+                "RecipeSupplyVoltageAc",
+                "Test voltage {0:0.##} V",
+                plan.TestVoltage);
+            voltageDetail = " · " + Loc.T("LblGlobalShared", "Global");
+        }
+        else
+        {
+            // 与供电控制器同源：PSU 实际设定 = 试验电压 + 直流补偿，按配置小数位截断。
+            double dcSetpoint = SupplyController.ComputeDcOutputVoltage(
+                plan.TestVoltage,
+                new AppRuntimeSettings
+                {
+                    DcVoltageCompensation = _runtimeDcCompensation,
+                    DcVoltageDecimalPlaces = _runtimeDcDecimalPlaces
+                });
+
+            text = Math.Abs(_runtimeDcCompensation) > 1e-9
+                ? Loc.F(
+                    "RecipeSupplyOutputDcCompensated",
+                    "Output: {0} · {1:0.###} V (test voltage {2:0.##} V + compensation {3:0.###} V) · output current {4:0.##} A",
+                    device, dcSetpoint, plan.TestVoltage, _runtimeDcCompensation, plan.CurrentLimitA)
+                : Loc.F(
+                    "RecipeSupplyOutputDc",
+                    "Output: {0} · {1:0.##} V · output current {2:0.##} A",
+                    device, plan.TestVoltage, plan.CurrentLimitA);
+
+            // 直流：主值是 PSU 派生设定值（试验电压 + 补偿），输入过的电压/补偿放到补充说明里。
+            voltageText = Loc.F(
+                "RecipeSupplyVoltageDcSetpoint",
+                "PSU setpoint {0:0.###} V",
+                dcSetpoint);
+            voltageDetail = Math.Abs(_runtimeDcCompensation) > 1e-9
+                ? " · " + Loc.F(
+                    "RecipeSupplyVoltageDcCompDetail",
+                    "Test voltage {0:0.##} V (global) + compensation {1:0.###} V",
+                    plan.TestVoltage, _runtimeDcCompensation)
+                : " · " + Loc.F(
+                    "RecipeSupplyVoltageGlobal",
+                    "Test voltage {0:0.##} V (global)",
+                    plan.TestVoltage);
         }
 
+        HasSupplyPlanConflict = plan.HasConfigurationConflict;
+        SupplyPlanConflictText = HasSupplyPlanConflict
+            ? Loc.F(
+                "SupplyPlanConflictDetail",
+                "The recipe supply mode ({0}) conflicts with the battery-product flag; testing runs on the DC supply.",
+                plan.ConfiguredSupplyType == PowerSupplyType.Ac ? "AC" : "DC")
+            : string.Empty;
+
         SupplyPlanText = text;
+        SupplyPlanDeviceText = device;
+        SupplyPlanVoltageText = voltageText;
+        SupplyPlanVoltageDetailText = voltageDetail;
         OnPropertyChanged(nameof(SupplyPlanText));
+        OnPropertyChanged(nameof(SupplyPlanDeviceText));
+        OnPropertyChanged(nameof(SupplyPlanVoltageText));
+        OnPropertyChanged(nameof(SupplyPlanVoltageDetailText));
+        OnPropertyChanged(nameof(HasSupplyPlanConflict));
+        OnPropertyChanged(nameof(SupplyPlanConflictText));
+        OnPropertyChanged(nameof(CurrentLimitMaxA));
+        OnPropertyChanged(nameof(CurrentLimitMaxText));
     }
 
     partial void OnRatedVoltageMinChanged(double value) => SyncTestVoltageFromRangeFields();
@@ -535,7 +769,56 @@ public partial class ModelSettingsViewModel : ObservableObject
         ? Loc.T("BtnCollapseBasicAdvanced", "Collapse advanced")
         : Loc.T("BtnExpandBasicAdvanced", "Advanced");
 
-    partial void OnIsBasicAdvancedExpandedChanged(bool value) => OnPropertyChanged(nameof(BasicAdvancedToggleText));
+    partial void OnIsBasicAdvancedExpandedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(BasicAdvancedToggleText));
+        OnPropertyChanged(nameof(ShowBasicAdvancedSummary));
+    }
+
+    /// <summary>高级参数里是否有非默认项（电池产品 / 仅测量 / 环境要求 / 启动判据 / 条码正则）。</summary>
+    public bool HasBasicAdvancedCustom => BuildBasicAdvancedSummaryItems().Count > 0;
+
+    /// <summary>折叠态才显示摘要条：展开后各字段已直接可见，不再重复占一行。</summary>
+    public bool ShowBasicAdvancedSummary => HasBasicAdvancedCustom && !IsBasicAdvancedExpanded;
+
+    /// <summary>折叠态摘要条文案：「高级参数已设 N 项：…」，避免非默认项被折叠藏起来。</summary>
+    public string BasicAdvancedSummaryText
+    {
+        get
+        {
+            var items = BuildBasicAdvancedSummaryItems();
+            return items.Count == 0
+                ? string.Empty
+                : Loc.F("BasicAdvancedSummary", "Advanced set ({0}): {1}", items.Count, string.Join(" · ", items));
+        }
+    }
+
+    private List<string> BuildBasicAdvancedSummaryItems()
+    {
+        var items = new List<string>();
+        if (IsBatteryProduct)
+            items.Add(Loc.T("LblBatteryProduct", "Battery product"));
+        if (MeasurementOnlyMode)
+            items.Add(Loc.T("BasicAdvancedItemMeasurementOnly", "Measurement only"));
+        if (EnvironmentRequirementValue == EnvironmentRequirement.RequireMeasured)
+            items.Add(Loc.T("BasicAdvancedItemEnvMeasured", "Environment: measured"));
+        else if (EnvironmentRequirementValue == EnvironmentRequirement.RequireInRange)
+            items.Add(Loc.T("BasicAdvancedItemEnvInRange", "Environment: within range"));
+        if (Math.Abs(PowerOffResetCurrentA - 0.05) > 1e-9 || StartCurrentHoldMs != 250)
+            items.Add(Loc.T("BasicAdvancedItemStartGuard", "Start guard changed"));
+        if (!string.IsNullOrWhiteSpace(BarcodePattern))
+            items.Add(Loc.T("BasicAdvancedItemBarcodePattern", "Barcode regex"));
+        if (AdaptiveStabilityEnabled)
+            items.Add(Loc.T("BasicAdvancedItemAdaptive", "Continuous stable sampling"));
+        return items;
+    }
+
+    private void NotifyBasicAdvancedSummary()
+    {
+        OnPropertyChanged(nameof(HasBasicAdvancedCustom));
+        OnPropertyChanged(nameof(BasicAdvancedSummaryText));
+        OnPropertyChanged(nameof(ShowBasicAdvancedSummary));
+    }
     [ObservableProperty] private string _planSkippedText = string.Empty;
     [ObservableProperty] private bool _hasSkippedSteps;
 
@@ -562,6 +845,10 @@ public partial class ModelSettingsViewModel : ObservableObject
 
     /// <summary>运行设置里的全局试验电压（旧版 RATEVOLTAGE）；配方页只读展示，实际试验用它。</summary>
     private double _runtimeTestVoltage = 220;
+
+    /// <summary>全局直流补偿与小数位：配方页「实际输出」摘要按与供电控制器相同的规则显示 PSU 设定值。</summary>
+    private double _runtimeDcCompensation;
+    private int _runtimeDcDecimalPlaces = 3;
 
     /// <summary>配方页只读展示的全局试验电压（在系统设置 → 电压设置里修改）。</summary>
     [ObservableProperty] private double _globalTestVoltage = 220;
@@ -617,6 +904,15 @@ public partial class ModelSettingsViewModel : ObservableObject
                 RefreshCaliberState();
             }
 
+            // 高级参数折叠态摘要随这些字段实时变化（收起也要能看出里面设了什么）
+            if (e.PropertyName is nameof(IsBatteryProduct) or nameof(MeasurementOnlyMode)
+                or nameof(EnvironmentRequirementIndex) or nameof(PowerOffResetCurrentA)
+                or nameof(StartCurrentHoldMs) or nameof(BarcodePattern)
+                or nameof(AdaptiveStabilityEnabled))
+            {
+                NotifyBasicAdvancedSummary();
+            }
+
             // 编辑中的机种是否就是生产中机种，决定编辑区顶部的影响提示是否显示
             if (e.PropertyName is nameof(ActiveModelName) or nameof(EditingModelName))
             {
@@ -631,6 +927,7 @@ public partial class ModelSettingsViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(EstimatedTestDurationSeconds));
                 OnPropertyChanged(nameof(EstimatedTestDurationText));
+                OnPropertyChanged(nameof(StepSummaryText));
             }
 
             if (!_isLoading && e.PropertyName is not (
@@ -641,8 +938,9 @@ public partial class ModelSettingsViewModel : ObservableObject
                 nameof(FlowUnitLabel) or nameof(FlowColumnHeader) or nameof(UnitIsM3PerMin) or
                 nameof(UnitIsLiterPerSec) or nameof(UnitIsCfm) or
                 nameof(Standard) or nameof(StandardMethodText) or nameof(VacuumUnitLabel) or
+                nameof(StandardShortName) or nameof(CaliberSummaryText) or
                 nameof(EstimatedTestDurationSeconds) or nameof(EstimatedTestDurationText) or
-                nameof(StepScaleText) or
+                nameof(StepScaleText) or nameof(StepSummaryText) or
                 // 折叠区的展开/收起与"是否自定义"只是展示态：点一下折叠就标脏的话，
                 // 保存按钮会凭空空亮，还会把「选用」锁住（CanActivate 要求 !IsDirty）。
                 nameof(IsCaliberExpanded) or nameof(HasCustomCaliber) or
@@ -665,8 +963,16 @@ public partial class ModelSettingsViewModel : ObservableObject
                 nameof(TableInputHeight) or nameof(RangeInputHeight) or
                 nameof(IsMatrixView) or nameof(IsTableView) or nameof(StepGridHintText) or
                 nameof(ShowStepTools) or nameof(StepToolsToggleText) or
+                // 预演流程只是查看计划，不切气缸不采样；打开/收起不能把配方标成「未保存」。
+                nameof(ShowPlanPreview) or nameof(PlanToggleText) or nameof(PlanSummaryText) or
+                nameof(PlanSkippedText) or nameof(HasSkippedSteps) or
                 nameof(ActiveSectionKey) or nameof(ShowScrollToTop) or
                 nameof(IsBasicAdvancedExpanded) or nameof(BasicAdvancedToggleText) or
+                nameof(HasBasicAdvancedCustom) or nameof(BasicAdvancedSummaryText) or nameof(ShowBasicAdvancedSummary) or
+                nameof(EnvironmentRequirementValue) or nameof(IsEnvRangeEnabled) or
+                nameof(SupplyPlanText) or nameof(HasSupplyPlanConflict) or nameof(SupplyPlanConflictText) or
+                nameof(SupplyPlanDeviceText) or nameof(SupplyPlanVoltageText) or nameof(SupplyPlanVoltageDetailText) or
+                nameof(CurrentLimitMaxA) or nameof(CurrentLimitMaxText) or
                 nameof(IsDirty)))
             {
                 SetDirty(true);
@@ -687,6 +993,8 @@ public partial class ModelSettingsViewModel : ObservableObject
             var runtime = await _repo.GetRuntimeSettingsAsync();
             ActiveModelName = runtime.ActiveModelName;
             _runtimeTestVoltage = runtime.TestVoltage;
+            _runtimeDcCompensation = runtime.DcVoltageCompensation;
+            _runtimeDcDecimalPlaces = runtime.DcVoltageDecimalPlaces;
             GlobalTestVoltage = runtime.TestVoltage;
             _ioMap = IoChannelMapping.FromJson(runtime.IoChannelMapJson);
 
@@ -749,6 +1057,16 @@ public partial class ModelSettingsViewModel : ObservableObject
         EtaTime2 = m.EtaTime2;
         EtaTime3 = m.EtaTime3;
         VacTime = m.VacTime;
+        AdaptiveStabilityEnabled = m.AdaptiveStabilityEnabled;
+        AdaptiveStabilitySteps = m.AdaptiveStabilitySteps?.Trim() ?? string.Empty;
+        AdaptiveMinWaitMs = m.AdaptiveMinWaitMs;
+        AdaptiveMaxWaitMs = m.AdaptiveMaxWaitMs;
+        AdaptiveWindowSize = m.AdaptiveWindowSize;
+        AdaptiveStableWindows = m.AdaptiveStableWindows;
+        AdaptivePowerFluctuationPct = m.AdaptivePowerFluctuationPct;
+        AdaptiveVacuumFluctuationPct = m.AdaptiveVacuumFluctuationPct;
+        AdaptiveSamplingIntervalMs = m.AdaptiveSamplingIntervalMs;
+        NotifyAdaptiveStepSelections();
         _previousFlowUnit = m.FlowUnit;
         FlowUnit = m.FlowUnit;
         ShowFlowUnitConversionHint = false;
@@ -858,6 +1176,15 @@ public partial class ModelSettingsViewModel : ObservableObject
         EtaTime2 = EtaTime2,
         EtaTime3 = EtaTime3,
         VacTime = VacTime,
+        AdaptiveStabilityEnabled = AdaptiveStabilityEnabled,
+        AdaptiveStabilitySteps = AdaptiveStabilitySteps?.Trim() ?? string.Empty,
+        AdaptiveMinWaitMs = AdaptiveMinWaitMs,
+        AdaptiveMaxWaitMs = AdaptiveMaxWaitMs,
+        AdaptiveWindowSize = AdaptiveWindowSize,
+        AdaptiveStableWindows = AdaptiveStableWindows,
+        AdaptivePowerFluctuationPct = AdaptivePowerFluctuationPct,
+        AdaptiveVacuumFluctuationPct = AdaptiveVacuumFluctuationPct,
+        AdaptiveSamplingIntervalMs = AdaptiveSamplingIntervalMs,
         FlowUnit = FlowUnit,
         Standard = Standard,
         RatedFrequencyHz = RatedFrequencyHz,
@@ -916,13 +1243,22 @@ public partial class ModelSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(FlowUnitConversionHintText));
         OnPropertyChanged(nameof(StandardMethodText));
         OnPropertyChanged(nameof(VacuumUnitLabel));
+        OnPropertyChanged(nameof(StandardShortName));
+        OnPropertyChanged(nameof(CaliberSummaryText));
         OnPropertyChanged(nameof(ActivateBlockedReason));
         OnPropertyChanged(nameof(ActivateToolTipDetail));
         OnPropertyChanged(nameof(EstimatedTestDurationText));
         OnPropertyChanged(nameof(StepScaleText));
+        OnPropertyChanged(nameof(StepSummaryText));
         OnPropertyChanged(nameof(PostSaveActivateHintText));
         OnPropertyChanged(nameof(StepGridHintText));
         OnPropertyChanged(nameof(StepToolsToggleText));
+        OnPropertyChanged(nameof(BasicAdvancedToggleText));
+        OnPropertyChanged(nameof(HasBasicAdvancedCustom));
+        OnPropertyChanged(nameof(BasicAdvancedSummaryText));
+        OnPropertyChanged(nameof(ShowBasicAdvancedSummary));
+        // 实际输出条用三语文案拼装，语言切换后要重算；不涉及任何配方字段变更。
+        RefreshSupplyPlanDisplay();
         PopulateRecipeListOptions();
         PopulateRecipeTemplates();
         RefreshStepRowLabels();

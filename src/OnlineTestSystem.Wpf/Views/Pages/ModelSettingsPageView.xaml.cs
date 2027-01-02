@@ -22,6 +22,10 @@ namespace OnlineTestSystem.Wpf.Views.Pages;
 public partial class ModelSettingsPageView : UserControl
 {
     public Func<Task>? OnModelSettingsCommittedAsync { get; set; }
+
+    /// <summary>点击「实际输出」条里的「去修改」：请求主窗口跳到系统设置 · 电压设置。</summary>
+    public Action? OnOpenVoltageSettingsRequested { get; set; }
+
     private bool _restoringSelection;
     private bool _viewPreferencesRestored;
     private ModelSettingsViewModel? _hookedVm;
@@ -48,10 +52,15 @@ public partial class ModelSettingsPageView : UserControl
         if (_hookedVm != null) _hookedVm.PropertyChanged -= OnVmPropertyChanged;
         _hookedVm = DataContext as ModelSettingsViewModel;
         if (_hookedVm != null) _hookedVm.PropertyChanged += OnVmPropertyChanged;
+        SyncCurrentLimitValidationMaximum();
     }
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // 输出限流上限随供电方式联动（交流 30 A / 直流 20 A）：输入框的行内校验规则同步收紧/放宽。
+        if (e.PropertyName == nameof(ModelSettingsViewModel.CurrentLimitMaxA))
+            SyncCurrentLimitValidationMaximum();
+
         // 切换配方后回到顶部，避免停在上一个配方的半页看不到警告与机种名。
         if (e.PropertyName == nameof(ModelSettingsViewModel.SelectedModelRow))
         {
@@ -552,6 +561,36 @@ public partial class ModelSettingsPageView : UserControl
         if (button.IsLoaded) menu.IsOpen = true;
     }
 
+    /// <summary>步骤卡「更多 ▾」：低频入口收进菜单，一级只留预演流程 / 配方对比。</summary>
+    private void OnStepMoreActionsClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ModelSettingsViewModel vm || sender is not Button button) return;
+
+        var menu = new ContextMenu { PlacementTarget = button };
+        if (vm.CanViewRecipeHistory)
+            AddStepMenuItem(menu, Loc.T("BtnRecipeHistory", "Recipe history"), OnOpenHistoryClick);
+        if (vm.CanUseReferenceData)
+            AddStepMenuItem(menu, Loc.T("BtnReferenceData", "Reference data"), OnOpenReferenceClick);
+        if (menu.Items.Count > 0)
+            menu.Items.Add(new Separator());
+
+        // 说明与工具是展开/收起开关：菜单每次打开时按当前状态重算标题。
+        var toolsItem = new MenuItem { Header = vm.StepToolsToggleText };
+        toolsItem.Click += (_, _) => vm.ToggleStepToolsCommand.Execute(null);
+        menu.Items.Add(toolsItem);
+
+        button.ContextMenu = menu;
+        // 离屏页面没有弹出层宿主，直接 Open 会触发 Popup 定位异常；菜单已挂到按钮上仍可读。
+        if (button.IsLoaded) menu.IsOpen = true;
+    }
+
+    private static void AddStepMenuItem(ContextMenu menu, string header, RoutedEventHandler handler)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += handler;
+        menu.Items.Add(item);
+    }
+
     private void OnExportRecipeClick(object sender, RoutedEventArgs e)
         => AsyncHandler.Run(ExportRecipeAsync, Loc.T("ActExportRecipe", "Exporting recipe"));
 
@@ -683,6 +722,30 @@ public partial class ModelSettingsPageView : UserControl
     /// <summary>点击标签小样张直接打开完整试打预览。</summary>
     private void OnLabelSampleClick(object sender, MouseButtonEventArgs e)
         => OnPreviewLabelClick(sender, e);
+
+    /// <summary>「实际输出」条上的「去修改」：把全局试验电压入口交给主窗口导航。</summary>
+    private void OnOpenVoltageSettingsClick(object sender, RoutedEventArgs e)
+        => OnOpenVoltageSettingsRequested?.Invoke();
+
+    /// <summary>
+    /// 输出限流输入框的行内上限跟随供电方式（交流 30 A / 直流 20 A）。
+    /// ValidationRule 不是 DependencyObject 不能直接绑定，这里按 VM 的 CurrentLimitMaxA 同步并重跑校验，
+    /// 避免直流下输入 25 A 时输入框不标红、保存时才被拦。
+    /// </summary>
+    private void SyncCurrentLimitValidationMaximum()
+    {
+        if (_hookedVm == null || CurrentLimitBox == null) return;
+
+        var rule = BindingOperations.GetBinding(CurrentLimitBox, TextBox.TextProperty)?
+            .ValidationRules.OfType<NumericValidationRule>().FirstOrDefault();
+        if (rule == null) return;
+
+        double max = _hookedVm.CurrentLimitMaxA;
+        if (Math.Abs(rule.Maximum - max) < 1e-9) return;
+
+        rule.Maximum = max;
+        CurrentLimitBox.GetBindingExpression(TextBox.TextProperty)?.ValidateWithoutUpdate();
+    }
 
     /// <summary>标签试打样张：用当前配方的尺寸渲染一张合成记录，不写库。</summary>
     private void OnPreviewLabelClick(object sender, RoutedEventArgs e)

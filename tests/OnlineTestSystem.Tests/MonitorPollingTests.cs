@@ -168,6 +168,29 @@ public class MonitorPollingTests
     }
 
     [Fact]
+    public async Task Monitor_StandbyAutoDetectionArmed_UsesFastPowerDetectCadence()
+    {
+        var options = new MonitorPollingOptions
+        {
+            StandbyIntervalMs = 500,
+            WaitingPowerOnIntervalMs = 100,
+            PowerOffResetIntervalMs = 250,
+            DisplayIntervalMs = 250
+        };
+        await using var h = await CreateHarnessAsync(
+            options, new ElectricReading(220, 0, 0, 50), enableEnvironment: false, enableStandby: true);
+        h.Engine.StartMonitor();
+        await WaitUntilAsync(() => h.Meter.ReadCount >= 7, TimeSpan.FromSeconds(8));
+        await h.Engine.StopMonitorAsync();
+
+        List<long> ticks = h.Meter.GetReadTicks().ToList();
+        List<double> gaps = GapsMs(ticks.Skip(Math.Max(0, ticks.Count - 4)).ToList());
+        double average = gaps.Average();
+        // 待机接入自动开测已布防且待机供电保持时，插入检测按 WaitingPowerOnIntervalMs 快周期轮询，而不是 500ms 无产品待机周期。
+        Assert.True(average < 350, $"armed standby detection should poll fast, average gap={average:0}ms");
+    }
+
+    [Fact]
     public async Task Monitor_EnvironmentUsesSlowRefresh_AndUnchangedStateDoesNotRepeatStructuralUiNotify()
     {
         MonitorPollingOptions options = new()
@@ -335,10 +358,16 @@ public class MonitorPollingTests
         MonitorPollingOptions options,
         ElectricReading reading,
         bool enableEnvironment,
-        int startHoldMs = 250)
+        int startHoldMs = 250,
+        bool enableStandby = false)
     {
         var hw = new HardwareManager();
-        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var settings = new AppRuntimeSettings
+        {
+            UseMockHardware = true,
+            EnableStandbyProductDetection = enableStandby,
+            TestVoltage = 220
+        };
         await hw.ApplySettingsAsync(settings, 220);
         var meter = new RecordingElectricMeter(reading);
         var sensor = new RecordingTempHumiSensor();
@@ -348,6 +377,7 @@ public class MonitorPollingTests
         {
             ModelName = "MONITOR-POLLING",
             RotateVol = 220,
+            PowerSupplyType = PowerSupplyType.Ac,
             StartCurrentHoldMs = startHoldMs,
             // 环境仪表是否启用由配方环境数据要求决定：允许默认值 = 不启用传感器
             EnvironmentRequirementMode = enableEnvironment

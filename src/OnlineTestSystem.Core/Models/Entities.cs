@@ -52,19 +52,20 @@ public class VacuumModelSetting
     public int EtaTime3 { get; set; } = 10;
     public int VacTime { get; set; } = 5;
 
-    // ── 自适应稳定判断（v3.8）──────────────────────────────────────────
+    // ── 连续稳定采样 / 自适应稳定判断（v3.8）────────────────────────────
     // 默认关闭：标准规定固定测试时长的步骤保持原等待；只有显式启用并允许的步骤
-    // 才使用滑动窗口提前结束稳定等待。超时仍未稳定时标记不稳定后继续正式采样。
-    /// <summary>是否启用自适应稳定判断（默认关闭，避免缩短标准规定的固定时长）。</summary>
+    // 才在气缸动作后立即连续采样、稳定即停；始终不稳定则在到达上限时间后停止，
+    // 两种停止方式都取最后 5 个采样点作为正式样本（不再额外采一轮）。
+    /// <summary>是否启用连续稳定采样/自适应稳定判断（默认关闭，避免缩短标准规定的固定时长）。</summary>
     public bool AdaptiveStabilityEnabled { get; set; }
 
-    /// <summary>允许使用自适应判断的步骤（逗号分隔，见 TestSteps）；空串表示启用时作用于全部启用步骤。</summary>
+    /// <summary>允许使用自适应判断的步骤（逗号分隔，见 TestSteps）；空串表示启用时作用于全部启用步骤，None 表示全部不启用。</summary>
     public string AdaptiveStabilitySteps { get; set; } = string.Empty;
 
-    /// <summary>自适应稳定判断最小等待时间（ms）。</summary>
+    /// <summary>连续稳定采样最小等待时间（ms）。</summary>
     public int AdaptiveMinWaitMs { get; set; } = 1000;
 
-    /// <summary>自适应稳定判断最大等待时间（ms）。</summary>
+    /// <summary>连续稳定采样最大等待时间（ms）；实际停止上限取它与步骤设定时长（QTime 等）的较小值。</summary>
     public int AdaptiveMaxWaitMs { get; set; } = 10000;
 
     /// <summary>滑动窗口样本数。</summary>
@@ -585,7 +586,7 @@ public class TestRecord
     /// <summary>适用标准代码（CN/EU/US）。</summary>
     public string Standard { get; set; } = "CN";
 
-    /// <summary>美标空气瓦特最大值（ASTM F558：CFM × inH₂O ÷ 8.5）；0 表示未计算。</summary>
+    /// <summary>美标空气瓦特最大值（ASTM F558-21：0.117354 × CFM × inH₂O）；0 表示未计算。</summary>
     public double ExportAirWatts { get; set; }
 
     // ── 报告与追溯所需的现场快照 ────────────────────────────────────────

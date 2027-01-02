@@ -684,13 +684,18 @@ public sealed partial class TestEngine : IAsyncDisposable
 
         // 结构快照携带发布时的实时版本号；界面据此丢弃比结构快照更旧的实时帧。
         // 急停状态以原子字段为准，任何一帧快照都必须带上当前真实值。
+        long elapsedMs = snapshot.ElapsedMilliseconds;
+        if (Volatile.Read(ref _isExecuting) != 0 && _currentTestStartedUtc != default)
+            elapsedMs = (long)Math.Max(0, (DateTime.UtcNow - _currentTestStartedUtc).TotalMilliseconds);
         snapshot = snapshot with
         {
             LiveElectric = _latestLiveElectric,
             LiveElectricUpdatedAt = _latestLiveUpdatedAt,
             IsLiveElectricAvailable = _latestLiveAvailable,
             LiveRevision = Volatile.Read(ref _liveRevision),
-            IsEmergencyStopActive = IsEmergencyStopActive
+            IsEmergencyStopActive = IsEmergencyStopActive,
+            ElapsedMilliseconds = elapsedMs,
+            StepTimings = BuildStepTimingsForSnapshot()
         };
         CurrentSnapshot = snapshot;
         return snapshot;
@@ -935,6 +940,8 @@ public sealed partial class TestEngine : IAsyncDisposable
                                 {
                                     Publish(CurrentSnapshot with { IsWaitingPowerOff = false });
                                 }
+                                // 断电复位刚确认：立刻进入下一拍开始检测插入，不再白等一个断电复位轮询周期。
+                                continue;
                             }
                             else if (!CurrentSnapshot.IsWaitingPowerOff)
                             {
@@ -947,7 +954,16 @@ public sealed partial class TestEngine : IAsyncDisposable
                             if (!CurrentSnapshot.IsWaitingPowerOff)
                                 Publish(CurrentSnapshot with { IsWaitingPowerOff = true });
                         }
-                        await DelayMonitorAsync(options.PowerOffResetIntervalMs, ct);
+                        // 安全轮询周期保持 ≤250ms；若保持时间短于轮询周期，下一拍只等到刚好满足 StartCurrentHoldMs。
+                        int powerOffDelayMs = options.PowerOffResetIntervalMs;
+                        if (_resetCurrentQualifiedAt is { } qualifiedAt)
+                        {
+                            double holdMs = Math.Max(0, _model.StartCurrentHoldMs);
+                            double remainingMs = holdMs - (now - qualifiedAt).TotalMilliseconds;
+                            if (remainingMs > 0)
+                                powerOffDelayMs = Math.Min(powerOffDelayMs, Math.Max(1, (int)Math.Ceiling(remainingMs)));
+                        }
+                        await DelayMonitorAsync(powerOffDelayMs, ct);
                         continue;
                     }
 
@@ -1017,11 +1033,21 @@ public sealed partial class TestEngine : IAsyncDisposable
                                     _activeTestCts = null;
                             }
                         }
-                        await DelayMonitorAsync(options.PowerOffResetIntervalMs, ct);
+                        // 测试序列已返回：不再先睡一个轮询周期，立刻回到循环顶部读电表判断是否已拔出并重新布防，
+                        // 缩短「拔电→布防→插下一台→再启动」的空窗。
                         continue;
                     }
 
-                    await DelayMonitorAsync(ResolveStandbyPollIntervalMs(options, liveElec), ct);
+                    int standbyDelayMs = ResolveStandbyPollIntervalMs(options, liveElec);
+                    // 插入电流已确认但还没满 StartCurrentHoldMs：下一拍只等到刚好满足保持时间，避免轮询粒度带来的额外等待。
+                    if (_standbyDetectQualifiedAt is { } standbyQualifiedAt)
+                    {
+                        double holdMs = Math.Max(0, _model.StartCurrentHoldMs);
+                        double remainingMs = holdMs - (DateTimeOffset.UtcNow - standbyQualifiedAt).TotalMilliseconds;
+                        if (remainingMs > 0)
+                            standbyDelayMs = Math.Min(standbyDelayMs, Math.Max(1, (int)Math.Ceiling(remainingMs)));
+                    }
+                    await DelayMonitorAsync(standbyDelayMs, ct);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -1061,6 +1087,15 @@ public sealed partial class TestEngine : IAsyncDisposable
         if (_waitingPowerOffAfterTest || CurrentSnapshot.IsWaitingPowerOff)
         {
             state = MonitorPollingState.PowerOffReset;
+        }
+        else if (_settings.EnableStandbyProductDetection
+                 && _standbySupplyActive
+                 && _standbyDetectionArmed
+                 && CurrentSnapshot.Phase == TestPhase.WaitingStart)
+        {
+            // 待机接入自动开测已布防且待机供电保持中：产品随时可能插入，按「等待上电」快周期轮询（默认 200ms），
+            // 不再用无产品待机的 500ms 慢周期拖慢插入检测。
+            state = MonitorPollingState.WaitingPowerOn;
         }
         else
         {

@@ -8,6 +8,9 @@ namespace OnlineTestSystem.Core.Services;
 /// </summary>
 public sealed partial class TestEngine
 {
+    /// <summary>最近一次开测初始化是否沿用了已就绪的待机供电（决定是否还需要等新上电稳定时间）。</summary>
+    private bool _lastInitKeptStandbySupply;
+
     private async Task<bool> TrySetChannelAsync(int channel, bool on, CancellationToken ct)
     {
         bool ok;
@@ -34,6 +37,42 @@ public sealed partial class TestEngine
     }
 
     /// <summary>
+    /// 批量下发一组输出变化（批量能力由 IO 驱动提供，默认逐路写保持兼容）。
+    /// 任一通道失败整批返回 false：调用方按失败中止测试并走安全复位，不再基于错误气路继续。
+    /// </summary>
+    private async Task<bool> TrySetChannelsAsync(IReadOnlyList<(int Channel, bool On)> changes, CancellationToken ct)
+    {
+        if (changes.Count == 0) return true;
+        bool ok;
+        try
+        {
+            ok = await _io.SetChannelsAsync(changes, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            foreach (var (channel, on) in changes)
+            {
+                LogMessage?.Invoke($"[IO] Relay channel {channel} set {(on ? "ON" : "OFF")} threw an exception: {ex.Message}");
+                RecordTestEvent("DeviceAction", "IOChannel", $"Y{channel}={(on ? "ON" : "OFF")}: {ex.Message}", success: false);
+            }
+            return false;
+        }
+
+        if (!ok)
+        {
+            foreach (var (channel, on) in changes)
+                LogMessage?.Invoke($"[IO] Relay channel {channel} set {(on ? "ON" : "OFF")} failed (no response or mismatched response)");
+        }
+        foreach (var (channel, on) in changes)
+            RecordTestEvent("DeviceAction", "IOChannel", $"Y{channel}={(on ? "ON" : "OFF")}", success: ok);
+        return ok;
+    }
+
+    /// <summary>
     /// 复位气缸与红绿灯到安全姿态：灯全灭、供电继电器全断、四路堵孔气缸全部缩回（所有孔通大气）。
     /// 通道号按 <see cref="IoChannelMapping"/> 取（默认 Y3 全开、Y4 效率1、Y9 效率2、Y10 效率3、Y6 绿灯、Y7 红灯）。
     /// 四路气缸全部成功才返回 true；任一路失败说明气路状态不可信，测试不得开始 / 输出不安全。
@@ -49,19 +88,27 @@ public sealed partial class TestEngine
     {
         _redLightCts?.Cancel();
         await DeassertReleaseAsync(CancellationToken.None);
-        bool ok = await TrySetChannelAsync(_ioMap.RedLight, false, ct);
-        ok &= await TrySetChannelAsync(_ioMap.GreenLight, false, ct);
+        // 红/绿灯、供电继电器与四路气缸一次性批量下发：真机驱动用 FC0F 多线圈合并为一个帧（先读回现状避免误动未列出的通道）；
+        // 兼容实现/测试替身逐路执行，语义与原来逐路 TrySetChannelAsync 完全一致（全部都要尝试，不短路）。
+        var changes = new List<(int Channel, bool On)>(8)
+        {
+            (_ioMap.RedLight, false),
+            (_ioMap.GreenLight, false)
+        };
         if (includeSupplyRelays)
         {
             // 任何上电前先确认两路供电继电器断开（上电时按供电类型再合对应一路，先断后合）。
-            ok &= await TrySetChannelAsync(_ioMap.AcSupply, false, ct);
-            ok &= await TrySetChannelAsync(_ioMap.DcSupply, false, ct);
-            MarkStandbySupplyInactive();
+            changes.Add((_ioMap.AcSupply, false));
+            changes.Add((_ioMap.DcSupply, false));
         }
-        ok &= await TrySetChannelAsync(_ioMap.OpenCylinder, false, ct);
-        ok &= await TrySetChannelAsync(_ioMap.EtaCylinder, false, ct);
-        ok &= await TrySetChannelAsync(_ioMap.EtaCylinder2, false, ct);
-        ok &= await TrySetChannelAsync(_ioMap.EtaCylinder3, false, ct);
+        changes.Add((_ioMap.OpenCylinder, false));
+        changes.Add((_ioMap.EtaCylinder, false));
+        changes.Add((_ioMap.EtaCylinder2, false));
+        changes.Add((_ioMap.EtaCylinder3, false));
+
+        bool ok = await TrySetChannelsAsync(changes, ct);
+        if (includeSupplyRelays)
+            MarkStandbySupplyInactive();
         return ok;
     }
 
@@ -72,6 +119,7 @@ public sealed partial class TestEngine
     private async Task<bool> InitCylindersAsync(CancellationToken ct, bool keepStandbySupply = false)
     {
         bool keepStandby = keepStandbySupply && CanKeepStandbySupplyForTestStart();
+        _lastInitKeptStandbySupply = keepStandby;
         if (!await ResetCylindersAndLightsAsync(ct, includeSupplyRelays: !keepStandby)) return false;
         if (ManualTestMode)
         {
@@ -191,8 +239,20 @@ public sealed partial class TestEngine
             return await ConfirmVoltageMismatchIfNeededAsync(manualVoltage);
         }
 
-        if (!_settings.UseMockHardware && PowerOnSettleDelay > TimeSpan.Zero)
-            await Task.Delay(PowerOnSettleDelay, ct);
+        if (!_settings.UseMockHardware)
+        {
+            // 待机供电一直保持且开测前已回读确认源输出 ON/继电器闭合：无需再等上电稳定；
+            // 刚从断电状态重新上电（含 NG 恢复继续步骤）才需要等待程控电源/产品建立。
+            if (_lastInitKeptStandbySupply)
+            {
+                if (PowerOnSettleDelay > TimeSpan.Zero)
+                    LogMessage?.Invoke("[Supply] Power-on settle delay skipped: standby supply already stable");
+            }
+            else if (PowerOnSettleDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(PowerOnSettleDelay, ct);
+            }
+        }
 
         ElectricReading? reading;
         try

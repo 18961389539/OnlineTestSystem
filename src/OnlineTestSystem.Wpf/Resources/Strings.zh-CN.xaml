@@ -260,10 +260,10 @@
     <sys:String x:Key="LblFlowUnitHint">影响风量的录入、显示与导出单位。</sys:String>
     <sys:String x:Key="LblSearchPlaceholder">按机种名或产线筛选…</sys:String>
     <sys:String x:Key="LblRatedVoltage">额定电压</sys:String>
-    <sys:String x:Key="LblPowerSupplyType">供电类型</sys:String>
-    <sys:String x:Key="LblSupplyAc">交流供电</sys:String>
-    <sys:String x:Key="LblSupplyDc">直流供电</sys:String>
-    <sys:String x:Key="LblCurrentLimit">电流上限</sys:String>
+    <sys:String x:Key="LblPowerSupplyType">供电方式</sys:String>
+    <sys:String x:Key="LblSupplyAc">交流电源</sys:String>
+    <sys:String x:Key="LblSupplyDc">直流电源</sys:String>
+    <sys:String x:Key="LblCurrentLimit">输出限流</sys:String>
     <sys:String x:Key="LblVacuum">全闭真空度</sys:String>
     <sys:String x:Key="GrpTestCombination">测试项目组合</sys:String>
     <sys:String x:Key="ChkFullOpenTest">全开测试</sys:String>
@@ -321,7 +321,7 @@
     <sys:String x:Key="GrpTestCaliberColumn">测试口径</sys:String>
     <sys:String x:Key="GrpBarcodeLabel">条码与标签</sys:String>
     <sys:String x:Key="LabelScaleReference">40 mm 参考刻度</sys:String>
-    <sys:String x:Key="LblTestCaliberHint">以下参数随当前机型保存：切换机型即切换口径，不影响其他机型。</sys:String>
+    <sys:String x:Key="LblTestCaliberHint">随本机种保存，不影响其他机种。</sys:String>
     <sys:String x:Key="TipModelLegacyVacDetail">老程序真空口径：每孔自动读 5 次，去掉一个最大值和一个最小值后求平均；关闭则直接取最大值。</sys:String>
     <sys:String x:Key="LblCalibrationProfile">标定档</sys:String>
     <sys:String x:Key="TipModelCalibrationDetail">选「自动」时：程控供电按配方试验电压选档（&gt;150 V 用 Amend3a，≤150 V 用 Amend3b），供电稳定后校验实测电压；指定档名则本机型固定使用该套系数。</sys:String>
@@ -1955,6 +1955,42 @@
     <sys:String x:Key="TxtLastTestSummary">上次：{0} · {1} · {2:yyyy-MM-dd HH:mm}</sys:String>
     <sys:String x:Key="TxtLastTestDetail">风量 {0:0.00} {1} · 功率 {2:0.00} W · 真空 {3:0.00} kPa</sys:String>
     <sys:String x:Key="TxtVerdictSopTitle">测试流程</sys:String>
+    <!-- 主页耗时明细：总耗时、逐步骤计划/实际耗时与智能摘要 -->
+    <sys:String x:Key="TxtWorkflowTimingTitle">测试流程 · 耗时明细</sys:String>
+    <sys:String x:Key="TipDurationBreakdown">基准 = 配方各步骤设定时长之和；总耗时包含上电、气缸切换与收尾。自适应稳定可提前完成，稳定超时说明产品在最大等待内未稳定；摘要会自动提示最耗时步骤与超时风险。</sys:String>
+    <sys:String x:Key="DurationCaptionPlan">基准</sys:String>
+    <sys:String x:Key="DurationCaptionElapsed">已用</sys:String>
+    <sys:String x:Key="DurationCaptionTotal">总耗时</sys:String>
+    <sys:String x:Key="DurationCaptionLast">上次耗时</sys:String>
+    <sys:String x:Key="DurationValuePlanned">{0:0} s</sys:String>
+    <sys:String x:Key="DurationValueSeconds">{0:0.0} s</sys:String>
+    <sys:String x:Key="DurationStepPending">待执行</sys:String>
+    <sys:String x:Key="DurationStepPendingAdaptive">待执行 · 自适应</sys:String>
+    <sys:String x:Key="DurationStepActive">进行中 · 基准 {0:0}s</sys:String>
+    <sys:String x:Key="DurationStepActiveAdaptive">自适应稳定中 · 基准 {0:0}s</sys:String>
+    <sys:String x:Key="DurationStepBaseline">基准 {0:0}s</sys:String>
+    <sys:String x:Key="DurationStepFailed">未完成</sys:String>
+    <sys:String x:Key="DurationStepTimeout">稳定超时 · +{0:0.0}s</sys:String>
+    <sys:String x:Key="DurationStepAdaptiveFast">自适应 · 快 {0:0.0}s</sys:String>
+    <sys:String x:Key="DurationStepFast">快 {0:0.0}s</sys:String>
+    <sys:String x:Key="DurationStepSlow">慢 {0:0.0}s</sys:String>
+    <sys:String x:Key="DurationStepOnTime">基准 {0:0}s · 正常</sys:String>
+    <sys:String x:Key="DurationStepBottleneckSuffix"> · 最耗时</sys:String>
+    <sys:String x:Key="DurationInsightPlan">预计单台耗时 {0:0.#} s · 共 {1} 步</sys:String>
+    <sys:String x:Key="DurationInsightPlanAdaptive">预计单台耗时 {0:0.#} s · 共 {1} 步 · 已启用自适应稳定</sys:String>
+    <sys:String x:Key="DurationInsightNgHold">等待人工确认 · 已用 {0:0.0} s</sys:String>
+    <sys:String x:Key="DurationInsightTestingOver">已超基准 {0:0.0} s · 预计还需 {1:0} s · 预计总耗时 {2:0.0} s</sys:String>
+    <sys:String x:Key="DurationInsightTesting">预计还需 {0:0} s · 预计总耗时 {1:0.0} s · 基准 {2:0.#} s</sys:String>
+    <sys:String x:Key="DurationInsightTestingFinishing">正在采样/收尾 · 已用 {0:0.0} s</sys:String>
+    <sys:String x:Key="DurationInsightAdaptiveSlow">自适应稳定节省 {0:0.0} s · 步骤合计慢 {1:0.0} s</sys:String>
+    <sys:String x:Key="DurationInsightAdaptiveFast">自适应稳定节省 {0:0.0} s · 步骤合计快 {1:0.0} s</sys:String>
+    <sys:String x:Key="DurationInsightFast">步骤合计比基准快 {0:0.0} s</sys:String>
+    <sys:String x:Key="DurationInsightSlow">步骤合计比基准慢 {0:0.0} s</sys:String>
+    <sys:String x:Key="DurationInsightOnTime">步骤合计与基准持平</sys:String>
+    <sys:String x:Key="DurationInsightTimeout">稳定超时：{0}（+{1:0.0} s），建议检查产品稳定性或气路密封</sys:String>
+    <sys:String x:Key="DurationInsightAborted">本次测试未完成 · 已用 {0:0.0} s</sys:String>
+    <sys:String x:Key="DurationInsightPartial">已完成 {0}/{1} 步 · 步骤合计 {2:0.0} s</sys:String>
+    <sys:String x:Key="DurationInsightSlowest">最耗时：{0} {1:0.0} s（{2:0}%）</sys:String>
     <sys:String x:Key="TxtVerdictPending">待测</sys:String>
     <sys:String x:Key="TxtVerdictUnsafe">安全异常</sys:String>
     <sys:String x:Key="TxtStepWaiting">等待测试……</sys:String>
@@ -1967,7 +2003,6 @@
 
     <!-- 各页面统一使用说明 -->
     <sys:String x:Key="LblPageGuideTitle">本页说明</sys:String>
-    <sys:String x:Key="BtnPageGuide">说明</sys:String>
     <sys:String x:Key="PageGuideWindowTitleFormat">本页说明 · {0}</sys:String>
 <!-- 使用手册 -->
     <sys:String x:Key="HelpWindowTitle">使用手册</sys:String>
@@ -2118,8 +2153,8 @@
     <sys:String x:Key="TipModelHoleDetail">测试孔尺寸（mm），用于计算风量。</sys:String>
     <sys:String x:Key="TipModelNgTimeDetail">不合格报警的持续时间（秒）。</sys:String>
     <sys:String x:Key="TipModelRatedVoltageDetail">额定电压（V），用于效率计算。</sys:String>
-    <sys:String x:Key="TipModelPowerSupplyTypeDetail">产品供电类型：交流供电使用 HEC-1110 变频电源，直流供电使用数控直流电源；测试开始按配方设定并上电，结束、中止或停止输出时自动断电。</sys:String>
-    <sys:String x:Key="TipModelCurrentLimitDetail">程控电源输出电流上限（A）；默认取设备最大电流：交流 30 A、直流 20 A。超过设备最大值的配方不能保存或开测。</sys:String>
+    <sys:String x:Key="TipModelPowerSupplyTypeDetail">产品供电方式：交流电源使用 HEC-1110 变频电源，直流电源使用数控直流电源；测试开始按配方设定并上电，结束、中止或停止输出时自动断电。电池产品固定按直流电源测试。</sys:String>
+    <sys:String x:Key="TipModelCurrentLimitDetail">测试时程控电源的输出电流上限（A）；默认取设备最大电流：交流 30 A、直流 20 A。实际电流由负载决定，达到上限时电源限流保护；超过设备最大值的配方不能保存或开测。</sys:String>
     <sys:String x:Key="TipModelTabSetupDetail">配置测试组合与流量单位；全部修改由顶部“保存配方”一次保存。</sys:String>
     <sys:String x:Key="TipModelOpenTestDetail">启用全开测试项。</sys:String>
     <sys:String x:Key="TipModelEtaTestDetail">启用效率测试项。</sys:String>
@@ -2491,13 +2526,13 @@
     <sys:String x:Key="StandardEU">欧标 (EN 60312-1:2017+A11:2022 / EN IEC 62885-2:2018)</sys:String>
     <sys:String x:Key="StandardUS">美标 (ASTM F558-21)</sys:String>
     <sys:String x:Key="LblRatedFrequency">额定频率</sys:String>
-    <sys:String x:Key="TipModelRatedFrequencyDetail">交流试验供电频率：50 Hz 与 60 Hz 二选一；直流供电时无需频率。</sys:String>
+    <sys:String x:Key="TipModelRatedFrequencyDetail">交流电源的输出频率（额定频率）：50 Hz 与 60 Hz 二选一；直流电源不使用频率。</sys:String>
     <sys:String x:Key="LblVoltageTolerance">电压容差</sys:String>
     <sys:String x:Key="TipModelVoltageToleranceDetail">程控电源闭环监控允许的电压偏差百分比（默认 ±1%），超差中止测试。</sys:String>
     <sys:String x:Key="ValRatedFrequency">额定频率必须大于 0 Hz。</sys:String>
     <sys:String x:Key="ValRatedFrequencyRange">交流供电频率仅支持 50 Hz 或 60 Hz。</sys:String>
     <sys:String x:Key="ValVoltageTolerance">电压容差不能为负数。</sys:String>
-    <sys:String x:Key="ValCurrentLimit">电流上限必须大于 0 且不超过设备最大值 {0:0.#} A。</sys:String>
+    <sys:String x:Key="ValCurrentLimit">输出限流必须大于 0 且不超过设备最大值 {0:0.#} A。</sys:String>
     <sys:String x:Key="ValAcVoltageRange">交流变频电源电压不能超过 300 V。</sys:String>
     <sys:String x:Key="TemplateEu230Name">欧标 230V 交流机种</sys:String>
     <sys:String x:Key="TemplateEu230Desc">全开 + 效率1 + 全闭；230V / 50Hz，风量单位 L/s，适用 EN 60312-1:2017+A11:2022 / EN IEC 62885-2:2018。限值需按工艺单确认。</sys:String>
@@ -2515,7 +2550,47 @@
     <sys:String x:Key="SupplyPlanExternalVoltage">电压由外部供电提供</sys:String>
     <sys:String x:Key="SupplyPlanReady">就绪</sys:String>
     <sys:String x:Key="SupplyPlanNotReady">不可用</sys:String>
-    <sys:String x:Key="SupplyPlanConflictDetail">配方供电类型（{0}）与电池产品标记冲突：本次按直流电源执行，请修正配方。</sys:String>
+    <sys:String x:Key="SupplyPlanConflictDetail">配方选择的供电方式（{0}）与电池产品标记冲突：本次按直流电源执行，请修正配方。</sys:String>
+    <sys:String x:Key="RecipeSupplyOutputAc">实际输出：{0} · {1:0.##} V · {2:0.##} Hz · 输出电流 {3:0.##} A</sys:String>
+    <sys:String x:Key="RecipeSupplyOutputDc">实际输出：{0} · {1:0.##} V · 输出电流 {2:0.##} A</sys:String>
+    <sys:String x:Key="RecipeSupplyOutputDcCompensated">实际输出：{0} · {1:0.###} V（试验电压 {2:0.##} V + 补偿 {3:0.###} V）· 输出电流 {4:0.##} A</sys:String>
+    <!-- 基本信息卡「实际输出」确认条：设备芯片 + 派生设定值（试验电压只在出现一次） -->
+    <sys:String x:Key="RecipeSupplyOutputCaption">实际输出</sys:String>
+    <sys:String x:Key="RecipeSupplyVoltageAc">试验电压 {0:0.##} V</sys:String>
+    <sys:String x:Key="RecipeSupplyVoltageDcSetpoint">PSU 设定 {0:0.###} V</sys:String>
+    <sys:String x:Key="RecipeSupplyVoltageDcCompDetail">试验电压 {0:0.##} V（全局共用）+ 补偿 {1:0.###} V</sys:String>
+    <sys:String x:Key="RecipeSupplyVoltageGlobal">试验电压 {0:0.##} V（全局共用）</sys:String>
+    <sys:String x:Key="BtnGoVoltageSettings">去修改</sys:String>
+    <sys:String x:Key="TipGoVoltageSettings">打开系统设置 → 电压设置，修改所有机种共用的试验电压</sys:String>
+    <sys:String x:Key="BtnUseDcSupply">改为直流</sys:String>
+    <sys:String x:Key="LblCurrentLimitMax">最大 {0:0.#} A</sys:String>
+    <sys:String x:Key="LblLineLabel">线别</sys:String>
+    <!-- 基本信息卡 · 高级参数分组与折叠摘要 -->
+    <sys:String x:Key="GrpEnvRequirement">环境要求</sys:String>
+    <sys:String x:Key="GrpJudgeAndStart">判定与启动</sys:String>
+    <sys:String x:Key="LblBatteryForcesDcHint">电池产品固定使用直流电源测试</sys:String>
+    <sys:String x:Key="LblEnvRangeInactiveHint">仅在选择「必须实测且在范围内」时生效</sys:String>
+    <sys:String x:Key="LblReportParametersHint">仅写入测试记录与报告，不参与判定</sys:String>
+    <sys:String x:Key="BasicAdvancedSummary">高级参数已设 {0} 项：{1}</sys:String>
+    <sys:String x:Key="BasicAdvancedItemMeasurementOnly">仅测量模式</sys:String>
+    <sys:String x:Key="BasicAdvancedItemEnvMeasured">环境需实测</sys:String>
+    <sys:String x:Key="BasicAdvancedItemEnvInRange">环境需在范围内</sys:String>
+    <sys:String x:Key="BasicAdvancedItemStartGuard">启动判据已改</sys:String>
+    <sys:String x:Key="BasicAdvancedItemBarcodePattern">条码校验正则</sys:String>
+    <sys:String x:Key="TipModelBasicAdvancedDetail">展开或收起高级参数：电池产品、环境要求、判定与启动；有非默认项时会在折叠态显示摘要</sys:String>
+    <!-- 步骤卡：标题摘要合并、矩阵列头开关、更多菜单 -->
+    <sys:String x:Key="ModelStepSummary">启用 {0}/{1} 步 · 判定 {2} 项 · 预计 {3} s</sys:String>
+    <sys:String x:Key="TipMatrixStepEnable">开启后该步骤参与测试与判定；关闭则整列停用，不采集也不判定。</sys:String>
+    <sys:String x:Key="TipStepMoreActions">配方历史、历史实测参考、说明与工具（说明 / 执行顺序 / 限值复制）</sys:String>
+    <!-- 口径与标签卡：卡头口径摘要、标准简称与联动说明、条码/标签分栏 -->
+    <sys:String x:Key="StdShortCN">国标 GB</sys:String>
+    <sys:String x:Key="StdShortEU">欧标 EN</sys:String>
+    <sys:String x:Key="StdShortUS">美标 ASTM</sys:String>
+    <sys:String x:Key="LblStandardSwitchHint">切换标准会带出该标准的默认频率与风量单位</sys:String>
+    <sys:String x:Key="GrpBarcodeSection">条码</sys:String>
+    <sys:String x:Key="GrpLabelPrint">标签与打印</sys:String>
+    <sys:String x:Key="LblLabelPreview">标签预览</sys:String>
+    <sys:String x:Key="LblPreviewClickToZoom">点击样张可放大</sys:String>
     <sys:String x:Key="SupplyPlanReasonDetail">供电不可用：{0}</sys:String>
     <sys:String x:Key="ErrSupplyInterlock">供电互锁未确认断开 - 测试中止</sys:String>
     <sys:String x:Key="ErrSupplySelect">供电选通失败 - 测试中止</sys:String>
@@ -2594,13 +2669,13 @@
     <sys:String x:Key="XlsxSheetAstmRawRecords">ASTM 原始记录</sys:String>
     <!-- 电池产品 / 额定电压范围（v3.6） -->
     <sys:String x:Key="LblBatteryProduct">电池产品</sys:String>
-    <sys:String x:Key="TipModelBatteryProductDetail">电池供电产品按直流/满电口径测试（自动切为直流供电）；用程控直流电源（PSU）替代电池时，快照与报告会标注“PSU 替代电池”。</sys:String>
+    <sys:String x:Key="TipModelBatteryProductDetail">电池供电产品按直流/满电口径测试（自动切换为直流电源）；用程控直流电源（PSU）替代电池时，快照与报告会标注“PSU 替代电池”。</sys:String>
     <sys:String x:Key="LblVoltageRange">额定电压范围</sys:String>
     <sys:String x:Key="LblVoltageRangeMin">电压下限</sys:String>
     <sys:String x:Key="LblVoltageRangeMax">电压上限</sys:String>
     <sys:String x:Key="TipModelVoltageRangeDetail">填写额定电压范围（如 220–240 V）后自动取中值 230 V 作为试验电压；两项都填 0 表示按单值额定电压试验。</sys:String>
     <sys:String x:Key="ValVoltageRange">额定电压范围需上下限都大于 0 且下限不大于上限。</sys:String>
-    <sys:String x:Key="ValBatteryNeedsDc">电池产品必须使用直流供电类型。</sys:String>
+    <sys:String x:Key="ValBatteryNeedsDc">电池产品必须使用直流电源。</sys:String>
     <sys:String x:Key="RptBatteryProduct">电池产品</sys:String>
     <sys:String x:Key="RptYes">是</sys:String>
     <sys:String x:Key="RptSupplyBatterySubstitute">PSU 替代电池</sys:String>
@@ -2974,7 +3049,7 @@
     <sys:String x:Key="SysVoltageSectionTitle">电压设置（全局）</sys:String>
     <sys:String x:Key="SysVoltageSectionDesc">沿用旧版程序口径：所有机型共用同一个试验电压；测试启动时若实测电压与设定相差达到阈值则弹窗确认；采样期间不因电压偏差中止。</sys:String>
     <sys:String x:Key="LblGlobalTestVoltage">试验电压</sys:String>
-    <sys:String x:Key="TipGlobalTestVoltageDetail">全局试验电压（V），对应旧版 RATEVOLTAGE；用于电源设定与 IEC 电压修正，所有机型共用。</sys:String>
+    <sys:String x:Key="TipGlobalTestVoltageDetail">全局试验电压（V），对应旧版 RATEVOLTAGE；用于电源设定，所有机型共用。IEC 电压修正的额定电压 Vrv 取配方额定电压。</sys:String>
     <sys:String x:Key="LblVoltageDifferenceLimit">电压差阈值</sys:String>
     <sys:String x:Key="TipVoltageDifferenceLimitDetail">启动时实测电压与试验电压相差达到该值（V）即弹窗询问是否继续，对应旧版 VolDiffer，默认 5 V。</sys:String>
     <sys:String x:Key="LblDcVoltageCompensation">直流电压补偿</sys:String>
@@ -2982,8 +3057,11 @@
     <sys:String x:Key="LblDcVoltageDecimalPlaces">直流电压小数位</sys:String>
     <sys:String x:Key="TipDcVoltageDecimalPlacesDetail">写入直流电源设定电压时保留的小数位数（0~6），对应旧版 DCVDecimalPlaces。</sys:String>
     <sys:String x:Key="SysVoltageLegacyHint">交流由 HEC-1110 按试验电压、配方频率与配方限流输出；直流由 PSU 按「试验电压 + 补偿」与配方限流输出；上电后检查实测电压是否低于 1V 及启动电压偏差。</sys:String>
-    <sys:String x:Key="LblTestVoltageGlobal">试验电压（全局）</sys:String>
-    <sys:String x:Key="TipModelTestVoltageGlobalDetail">试验电压在「系统设置 → 设备与连接 → 电压设置」统一配置，所有机型共用，不再按配方单独设置。</sys:String>
+    <sys:String x:Key="LblTestVoltageGlobal">试验电压</sys:String>
+    <sys:String x:Key="LblGlobalShared">全局共用</sys:String>
+    <sys:String x:Key="LblTestVoltageGlobalHint">在「系统设置 → 电压设置」修改，所有机种共用</sys:String>
+    <sys:String x:Key="LblRatedFrequencyDcHint">直流电源不使用频率</sys:String>
+    <sys:String x:Key="TipModelTestVoltageGlobalDetail">试验电压（V）是程控电源的目标输出电压，在「系统设置 → 设备与连接 → 电压设置」统一配置，所有机种共用，配方中只读。</sys:String>
     <sys:String x:Key="ValTestVoltage">试验电压必须大于 0 V。</sys:String>
     <sys:String x:Key="ValVoltageDifferenceLimit">电压差阈值不能为负数。</sys:String>
     <sys:String x:Key="ValDcVoltageCompensation">直流电压补偿必须是有效数字。</sys:String>
@@ -3009,5 +3087,27 @@
     <sys:String x:Key="MsgManualInputInvalid">请输入有效的电压（大于 0）、电流和功率因数（不小于 0）。</sys:String>
     <sys:String x:Key="ErrManualElectricInputCancelled">手动输入电参数已取消 - 测试中止</sys:String>
     <sys:String x:Key="ErrManualElectricInputInvalid">手动输入电参数无效 - 测试中止</sys:String>
+
+    <!-- ===== 连续稳定采样（自适应稳定）===== -->
+    <sys:String x:Key="ChkAdaptiveStabilityEnabled">连续稳定采样（自适应稳定）</sys:String>
+    <sys:String x:Key="AdaptiveStabilityHint">气缸动作后立即采样，稳定即停并取最后 5 拍作为正式结果；始终不稳定则采到设定时间后取最后 5 拍</sys:String>
+    <sys:String x:Key="AdaptiveStabilityTailHint">停止时取最后 5 拍作为正式样本；标准要求固定稳定时长的步骤请勿勾选</sys:String>
+    <sys:String x:Key="TipAdaptiveStabilityDetail">启用后仅勾选的步骤使用连续稳定采样：气缸到位立即按采样间隔连续读取电参数与真空度，完整稳定窗口与最近 5 点都稳定且达到最小等待后停止；始终不稳定则达到「最大等待」与步骤设定时长中的较小值后停止；两种停止方式都取最后 5 个采样结果按正式样本口径计算与判定。最大等待默认 10000ms，若步骤设定更长（如标准 16s）需同步调大。采样间隔推荐 200ms，与旧版正式采样 5×200ms 口径一致。</sys:String>
+    <sys:String x:Key="LblAdaptiveStabilitySteps">启用步骤</sys:String>
+    <sys:String x:Key="LblAdaptiveMinWaitMs">最小等待</sys:String>
+    <sys:String x:Key="LblAdaptiveMaxWaitMs">最大等待</sys:String>
+    <sys:String x:Key="LblAdaptiveSamplingIntervalMs">采样间隔</sys:String>
+    <sys:String x:Key="LblAdaptiveWindowSize">稳定窗口(点)</sys:String>
+    <sys:String x:Key="LblAdaptiveStableWindows">连续稳定窗口</sys:String>
+    <sys:String x:Key="LblAdaptivePowerFluctuationPct">功率波动阈值</sys:String>
+    <sys:String x:Key="LblAdaptiveVacuumFluctuationPct">真空波动阈值</sys:String>
+    <sys:String x:Key="BasicAdvancedItemAdaptive">连续稳定采样</sys:String>
+    <sys:String x:Key="ValAdaptiveWaitRange">自适应稳定等待时间必须满足 0 ≤ 最小等待 ≤ 最大等待 ≤ 600000 ms。</sys:String>
+    <sys:String x:Key="ValAdaptiveWindow">稳定窗口样本数必须在 2~200 之间。</sys:String>
+    <sys:String x:Key="ValAdaptiveStableWindows">连续稳定窗口数必须在 1~100 之间。</sys:String>
+    <sys:String x:Key="ValAdaptivePowerFluctuation">功率波动阈值必须大于 0 且不超过 100%。</sys:String>
+    <sys:String x:Key="ValAdaptiveVacuumFluctuation">真空波动阈值必须大于 0 且不超过 100%。</sys:String>
+    <sys:String x:Key="ValAdaptiveSamplingInterval">采样间隔必须在 1~5000 ms 之间。</sys:String>
+    <sys:String x:Key="ValAdaptiveSteps">未知的自适应稳定步骤：{0}。</sys:String>
 </ResourceDictionary>
 

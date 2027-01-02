@@ -15,7 +15,7 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- 标题行：图标 + 「本页说明 · 当前页名」 + 关闭按钮 -->
+            <!-- 标题行：灯泡图标（与顶栏入口一致）+ 「本页说明 · 当前页名」 + 关闭按钮 -->
             <Grid Grid.Row="0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -23,7 +23,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <Path Data="{DynamicResource Icon.Info}" Fill="{DynamicResource Brush.Info}"
+                <Path Data="{DynamicResource Icon.Lightbulb}" Fill="{DynamicResource Brush.Info}"
                       Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" />
                 <TextBlock x:Name="HeaderTitleText" Grid.Column="1" Margin="10,0,8,0"
                            Text="{DynamicResource LblPageGuideTitle}"

@@ -54,8 +54,9 @@ public class StandardSupportTests
         Assert.Equal(4.01463, FlowUnitConverter.VacuumFromKpa(1, PressureUnit.InH2O), 4);
         Assert.Equal(1, FlowUnitConverter.VacuumFromKpa(1, PressureUnit.KPa), 6);
 
-        // ASTM F558：Air Watts = CFM × inH2O ÷ 8.5
-        Assert.Equal(10, FlowUnitConverter.AirWatts(85, 1), 6);
+        // ASTM F558-21 9.3：AP = 0.117354 × CFM × inH2O
+        Assert.Equal(85 * 0.117354, FlowUnitConverter.AirWatts(85, 1), 9);
+        Assert.Equal(0.117354, FlowUnitConverter.AirWattsConstant, 12);
     }
 
     [Fact]
@@ -246,6 +247,53 @@ public class StandardSupportTests
         Assert.Contains(report.Rows, r => r.Key == "Q" && r.Unit == "CFM");
         Assert.Contains(report.Rows, r => r.Key == "Vacuum" && r.Unit == "inH2O");
         Assert.Contains(report.Rows, r => r.Key == "AirWatts" && r.Unit == "AW");
+    }
+
+    [Fact]
+    public async Task Engine_IecVoltageCorrection_UsesRecipeRatedVoltageAsVrv()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true, TestVoltage = 230 };
+        // 全局试验电压 230 V 只用于电源设定；标准 7.3.7.5 的 Vrv 取配方额定电压 180 V。
+        var model = BuildWideModel(
+            standard: TestStandard.CN,
+            voltage: 180,
+            frequency: 50,
+            flowUnit: FlowUnit.LiterPerSecond,
+            supplyType: PowerSupplyType.Ac);
+        await hw.ApplySettingsAsync(settings, settings.TestVoltage);
+        hw.MockState.CleanerPoweredOn = true;
+
+        const double rawPressureKpa = 10.0;
+        var engine = new TestEngine(
+            hw.IO, new FixedPressureMeter(rawPressureKpa), hw.Electric,
+            hw.TempHumi, hw.PowerSupply, hw.AcPowerSource)
+        {
+            DataQualityOptions = new DataQualityOptions { Enabled = false }
+        };
+        engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b(180));
+
+        var record = await engine.RunSingleTestSequenceAsync(
+            new ElectricReading(230, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+
+        Assert.NotNull(record);
+        double prh = 0.001 * (0.44 - 60 * (2.32 + 0.212 * 20 + 0.00028 * Math.Pow(20, 3)));
+        double dM = ((101.3 + prh) / 101.3) * (293.0 / 293.0);
+        double expectedVac = Math.Round(
+            rawPressureKpa * Math.Pow(dM, -0.67) * Math.Pow(180.0 / 230.0, 1.33), 2);
+        Assert.Equal(expectedVac, record!.TestOpenVac, 6);
+    }
+
+    private sealed class FixedPressureMeter(double pressureKpa) : IPressureMeter
+    {
+        public bool IsConnected => true;
+        public Task ConnectAsync(string portName, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DisconnectAsync() => Task.CompletedTask;
+        public Task<double?> ReadPressureAsync(CancellationToken ct = default) => Task.FromResult<double?>(pressureKpa);
+        public Task<bool> SwitchUnitAsync(PressureUnit unit, CancellationToken ct = default) => Task.FromResult(true);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     [Fact]

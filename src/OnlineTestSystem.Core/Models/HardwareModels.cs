@@ -305,11 +305,30 @@ public static class JudgeItemKeys
     public const string InletEfficiency = "InletEfficiency";
 }
 
+/// <summary>
+/// 单个测试步骤的耗时明细（引擎随快照发布，供主页「耗时明细」实时展示）：
+/// 计划时长来自配方，ElapsedMs 为已完成/进行中步骤的实际耗时，稳定模式用于识别自适应提前完成或超时。
+/// </summary>
+public readonly record struct StepTimingInfo(
+    string Step,
+    int Order,
+    int PlannedSeconds,
+    long StartOffsetMs,
+    long ElapsedMs,
+    bool IsActive,
+    bool IsCompleted,
+    string StabilityMode,
+    bool StabilityTimedOut);
+
 public sealed record TestSnapshot
 {
     public TestPhase Phase { get; init; } = TestPhase.Idle;
     public string StepMessage { get; init; } = "Waiting Test ……";
     public int ElapsedSeconds { get; init; }
+    /// <summary>本次测试开始以来的毫秒级耗时（测试进行中/完成态用于耗时明细；老快照或测试桩可为 0）。</summary>
+    public long ElapsedMilliseconds { get; init; }
+    /// <summary>本次测试各步骤的计划与实际耗时明细；未开始测试时为空。</summary>
+    public IReadOnlyList<StepTimingInfo> StepTimings { get; init; } = Array.Empty<StepTimingInfo>();
     /// <summary>
     /// 发布该快照时的实时信号版本号。界面据此判断结构快照与高频实时帧的新旧，
     /// 避免较旧的实时帧覆盖较新的结构快照。

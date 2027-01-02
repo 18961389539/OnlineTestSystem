@@ -192,7 +192,7 @@ public class LegacyCalibrationAlignmentTests
     }
 
     [Fact]
-    public void ComputeIec_IncludesDensityAndVoltageFlowFactor_FromLegacy()
+    public void ComputeIec_MatchesIecStandardFormulas_NoExtraFlowFactor_UsesCorrectedPower()
     {
         var input = new IecComputeInput(
             HoleSizeMm: 23, TestVolt: 205, TestCurrent: 5.2, TestPower: 880, TestH: 6.4,
@@ -200,22 +200,28 @@ public class LegacyCalibrationAlignmentTests
 
         var res = AirParaCalculator.Compute(input, TestStandard.EU);
 
+        // IEC 60312-1 / GB/T 38048.2 / EN 60312-1 7.3.7.5 + 7.3.7.3（B 法孔板）：
+        // h = hm·Dm^-0.67·(Vrv/Vm)^1.33；q = α·0.032·d²·√h；P1 = P1m·Dm^-0.5·(Vrv/Vm)^2；η = P2/P1。
         double prh = 0.001 * (0.44 - 72 * (2.32 + 0.212 * 31 + 0.00028 * Math.Pow(31, 3)));
         double dM = ((99.2 + prh) / 101.3) * (293.0 / (273.0 + 31));
         double vrvVm = 220.0 / 205.0;
         double expectedH = 6.4 * Math.Pow(dM, -0.67) * Math.Pow(vrvVm, 1.33);
         double alfa = 0.595 + 0.0776 * 2 / 23 - 0.0017 * expectedH;
-        double expectedQ = alfa * 0.032 * 23 * 23 * Math.Sqrt(expectedH)
-                           * Math.Pow(dM, 0.17) * Math.Pow(vrvVm, 0.67);
+        double expectedQ = alfa * 0.032 * 23 * 23 * Math.Sqrt(expectedH);
+        double expectedP2 = expectedH * expectedQ;
+        double expectedP1 = 880 * Math.Pow(dM, -0.5) * Math.Pow(vrvVm, 2);
+        double expectedEta = expectedP2 / expectedP1 * 100.0;
 
         Assert.Equal(expectedH, res.CorrectH, 9);
         Assert.Equal(expectedQ, res.TestQ_Ls, 9);
-        Assert.Equal(expectedH * expectedQ, res.TestP2, 9);
-        Assert.Equal(Math.Pow(dM, 0.17) * Math.Pow(vrvVm, 0.67), res.FlowCorrectionFactor, 9);
+        Assert.Equal(1.0, res.FlowCorrectionFactor, 9);
+        Assert.Equal(expectedP2, res.TestP2, 9);
+        Assert.Equal(expectedP1, res.CorrectPow, 9);
+        Assert.Equal(expectedEta, res.TestEta, 9);
     }
 
     [Fact]
-    public void ComputeAstm_MatchesLegacyAirParaComputeFormulas()
+    public void ComputeAstm_MatchesF558_21Formulas()
     {
         const double holeMm = 50.8; // 2.0 in
         const double testHkPa = 4.25;
@@ -229,7 +235,7 @@ public class LegacyCalibrationAlignmentTests
 
         var res = AirParaCalculator.Compute(input, TestStandard.US);
 
-        // 逐行按 oldsrc/AirPerformanceTestSystem/AirParaCompute.cs 的 ASTM 公式独立计算
+        // 按 ASTM F558-21 9.1~9.3 独立计算
         double bt = pressKpa / 3.3864;
         double tw = -5.806 + 0.672 * tempC - 0.006 * tempC * tempC
                     + (0.061 + 0.004 * tempC + 0.000099 * tempC * tempC) * humi
@@ -242,20 +248,24 @@ public class LegacyCalibrationAlignmentTests
         double cs = 1 + 0.667 * (1 - dr);
         double cp = 1 + 0.5 * (1 - dr);
 
-        double testHIn = testHkPa * 4.018622;
+        double testHIn = testHkPa * FlowUnitConverter.KpaToInH2O;
         double correctHIn = testHIn * cs;
-        // case 3: 2.0 in
-        double k1 = (0.020765 * testHIn + 0.004715 * bt) / (0.03607 * testHIn + 0.0077118 * bt);
+        // 表 1，2.000 in：K1 = (0.5757·r² − 0.5853)/(r² − 1.0157)，
+        // r = (0.4912·Bt − 0.03607·h)/(0.4912·Bt)，h 为未修正真空度（inH₂O）。
+        double r = (0.4912 * bt - 0.03607 * testHIn) / (0.4912 * bt);
+        double r2 = r * r;
+        double k1 = (0.5757 * r2 - 0.5853) / (r2 - 1.0157);
         double expectedQCfm = 21.844 * 2.0 * 2.0 * k1 * Math.Sqrt(correctHIn);
         double expectedP2 = 0.117354 * expectedQCfm * correctHIn;
-        double expectedEta = expectedP2 / power * 100;
+        double expectedP1 = power * cp;
+        double expectedEta = expectedP2 / expectedP1 * 100;
 
         Assert.True(res.IsAstm);
         Assert.Equal(expectedQCfm, res.TestQ_Ls * FlowUnitConverter.LiterPerSecondToCfm, 8);
         Assert.Equal(Math.Round(correctHIn, 6), Math.Round(res.CorrectH * FlowUnitConverter.KpaToInH2O, 6));
         Assert.Equal(expectedP2, res.TestP2, 8);
+        Assert.Equal(expectedP1, res.CorrectPow, 8);
         Assert.Equal(expectedEta, res.TestEta, 8);
-        Assert.Equal(power * cp, res.CorrectPow, 8);
         Assert.Equal(cs, res.AstmCs, 9);
         Assert.Equal(bt, res.AstmBtInHg, 9);
     }

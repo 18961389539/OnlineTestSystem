@@ -11,6 +11,23 @@ public interface IIOController : IAsyncDisposable
     /// <summary>写单个线圈开关输出通道 1~16（Y1~Y16，FC05）。</summary>
     Task<bool> SetChannelAsync(int channel, bool on, CancellationToken ct = default);
 
+    /// <summary>
+    /// 批量写多个输出通道（改动集合按通道号给出）。默认实现逐通道调用 <see cref="SetChannelAsync"/>，
+    /// 支持批量协议（如 FC0F 多线圈）的驱动可覆盖本方法减少串口往返；任一通道失败返回 false。
+    /// </summary>
+    async Task<bool> SetChannelsAsync(
+        IReadOnlyList<(int Channel, bool On)> changes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        bool allOk = true;
+        foreach (var (channel, on) in changes)
+        {
+            if (!await SetChannelAsync(channel, on, ct).ConfigureAwait(false))
+                allOk = false;
+        }
+        return allOk;
+    }
+
     /// <summary>批量全关（FC0F 写 16 路线圈，并用 FC01 回读确认）。</summary>
     Task<bool> SetAllOffAsync(CancellationToken ct = default);
 

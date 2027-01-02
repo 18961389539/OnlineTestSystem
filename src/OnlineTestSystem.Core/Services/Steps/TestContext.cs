@@ -22,8 +22,8 @@ public sealed class TestContext
     public required DateTime StartedAt { get; init; }
     public required int TotalSteps { get; init; }
 
-    /// <summary>本次测试的全局试验电压（V，旧版 RATEVOLTAGE）；计算 VrvVm 的分子。</summary>
-    public double TestVoltage { get; init; } = 220;
+    /// <summary>配方额定电压（V，标准 7.3.7.5 的 Vrv）；电压修正比 (Vrv/Vm) 的分子。</summary>
+    public double RatedVoltage { get; init; } = 220;
 
     /// <summary>当前步骤序号（1-based），由引擎在调用步骤前设置。</summary>
     public int StepIndex { get; internal set; }
@@ -57,6 +57,7 @@ public sealed class TestContext
     internal Action<TestSnapshot> PublishSnapshot { get; init; } = _ => { };
     internal Func<int, bool, CancellationToken, Task<bool>> SetChannelAsyncCore { get; init; }
         = (_, _, _) => Task.FromResult(false);
+    internal Func<IReadOnlyList<(int Channel, bool On)>, CancellationToken, Task<bool>>? SetChannelsAsyncCore { get; init; }
     internal Func<string, int, DateTime, CancellationToken, Task<bool>> WaitPhaseAsyncCore { get; init; }
         = (_, _, _, _) => Task.FromResult(false);
     internal Func<string, int, double, bool, CancellationToken, Task<CollectedSamples?>>
@@ -76,13 +77,53 @@ public sealed class TestContext
     public Task<bool> SetChannelAsync(int channel, bool on, CancellationToken ct)
         => SetChannelAsyncCore(channel, on, ct);
 
-    /// <summary>按步骤标识设置继电器通道，与预演执行计划共用同一份通道表。</summary>
+    /// <summary>
+    /// 当前已知的堵孔气缸输出状态（通道 → 电平）。开测初始化把四路气缸全部缩回后由引擎标记为 false，
+    /// 之后每步只下发与本步目标不同的通道；任一写入失败即整批视为失败，当前步骤中止。
+    /// </summary>
+    private readonly Dictionary<int, bool> _knownCylinderStates = new();
+
+    /// <summary>开测初始化/NG 恢复确认四路堵孔气缸已全部缩回：同步已知状态，避免下一步重复写回缩回电平。</summary>
+    public void MarkCylindersRetracted()
+    {
+        _knownCylinderStates[IoMap.OpenCylinder] = false;
+        _knownCylinderStates[IoMap.EtaCylinder] = false;
+        _knownCylinderStates[IoMap.EtaCylinder2] = false;
+        _knownCylinderStates[IoMap.EtaCylinder3] = false;
+    }
+
+    /// <summary>
+    /// 按步骤标识设置继电器通道，与预演执行计划共用同一份通道表。
+    /// 只写与当前已知状态不同的通道（首次调用且未标记安全复位时全写，保证独立使用 TestContext 时行为不变）；
+    /// 改动通道通过批量接口一次下发，减少逐路串口往返和气缸无谓伸缩。
+    /// </summary>
     public async Task<bool> ApplyStepChannelsAsync(string step, CancellationToken ct)
     {
+        var changed = new List<(int Channel, bool On)>(4);
         foreach (var (channel, on) in TestSteps.Channels(step, Model, IoMap))
         {
-            if (!await SetChannelAsync(channel, on, ct)) return false;
+            if (_knownCylinderStates.TryGetValue(channel, out bool known) && known == on) continue;
+            changed.Add((channel, on));
         }
+        if (changed.Count == 0) return true;
+
+        bool ok;
+        if (SetChannelsAsyncCore != null)
+        {
+            ok = await SetChannelsAsyncCore(changed, ct);
+        }
+        else
+        {
+            ok = true;
+            foreach (var (channel, on) in changed)
+            {
+                if (!await SetChannelAsync(channel, on, ct)) ok = false;
+            }
+        }
+        if (!ok) return false;
+
+        foreach (var (channel, on) in changed)
+            _knownCylinderStates[channel] = on;
         return true;
     }
 

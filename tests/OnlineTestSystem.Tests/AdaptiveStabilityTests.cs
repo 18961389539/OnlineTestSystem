@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using OnlineTestSystem.Core.Interfaces;
 using OnlineTestSystem.Core.Models;
 using OnlineTestSystem.Core.Services;
@@ -311,6 +312,137 @@ public class AdaptiveStabilityTests
         Assert.NotNull(stability.PowerCvPct);
         Assert.Equal(StabilityModes.AdaptiveStable, engine.CurrentSnapshot.StabilityStatus);
         Assert.False(engine.CurrentSnapshot.StabilityTimedOut);
+
+        // 连续稳定采样：气缸动作后边采边判稳定，稳定立即停止，最后 5 拍直接作为正式样本，不再额外采一轮。
+        Assert.Equal(1 + stability.SampleCount, electric.ReadCount);
+        Assert.Equal(stability.SampleCount, pressure.ReadCount);
+        var runData = engine.LastTestRunData;
+        Assert.NotNull(runData);
+        var stepSamples = runData!.Samples
+            .Where(x => string.Equals(x.Step, TestSteps.Open, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var formal = stepSamples.Where(x => x.Stage == "Formal").ToList();
+        Assert.Equal(5, formal.Count);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, formal.Select(x => x.Sequence));
+        // 尾部 5 拍改标为 Formal，其余仍是 Stability 原始轨迹，不重复落库。
+        Assert.Equal(stability.SampleCount - 5, stepSamples.Count(x => x.Stage == "Stability"));
+        Assert.All(formal, x => Assert.Equal(690, x.PowerW!.Value, 6));
+        Assert.All(formal, x => Assert.Equal(10.0, x.RawPressureKpa!.Value, 6));
+    }
+
+    [Fact]
+    public async Task Engine_AdaptiveStability_StopsOnlyAfterLastFiveSamplesAreAlsoStable()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = BuildModel(10);
+        model.AdaptiveStabilityEnabled = true;
+        model.AdaptiveMinWaitMs = 0;
+        model.AdaptiveMaxWaitMs = 5000;
+        model.AdaptiveWindowSize = 3;
+        model.AdaptiveStableWindows = 1;
+        model.AdaptiveSamplingIntervalMs = 30;
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        // 第 1 次读电表是上电电压检查；连续采样的前 2 拍功率 500W，之后稳定在 690W。
+        // 3 点窗口在第 5 拍已判稳，但此时最后 5 点仍包含 500W 瞬态，必须等到第 7 拍最后 5 点全为 690W 才停止。
+        int electricReads = 0;
+        var electric = new SequenceElectricMeter(() =>
+        {
+            int n = Interlocked.Increment(ref electricReads);
+            double power = n is 2 or 3 ? 500 : 690;
+            return new ElectricReading(220, 3.45, power, 50);
+        });
+        var pressure = new SequencePressureMeter(() => 10.0);
+        var engine = new TestEngine(hw.IO, pressure, electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
+        engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b());
+        engine.DataQualityOptions = engine.DataQualityOptions with { Enabled = false };
+
+        var record = await engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+
+        Assert.NotNull(record);
+        var spec = SpecSnapshot.TryParse(record!.SpecSnapshotJson);
+        var stability = Assert.Single(spec!.StabilityResults);
+        Assert.Equal(StabilityModes.AdaptiveStable, stability.Mode);
+        // 3 点窗口在第 5 拍已判稳，但最后 5 点仍含瞬态，绝不能在第 5 拍提前停止；
+        // 尾窗效率一致性会在瞬态滑出后再确认一拍，至少采满 7 拍才可能停止。
+        Assert.True(stability.SampleCount >= 7, $"stopped too early at sample {stability.SampleCount}");
+        Assert.Equal(1 + stability.SampleCount, electric.ReadCount);
+        Assert.Equal(stability.SampleCount, pressure.ReadCount);
+
+        var formal = engine.LastTestRunData!.Samples
+            .Where(x => x.Step == TestSteps.Open && x.Stage == "Formal")
+            .OrderBy(x => x.Sequence)
+            .ToList();
+        Assert.Equal(5, formal.Count);
+        Assert.All(formal, x => Assert.Equal(690, x.PowerW!.Value, 6));
+    }
+
+    [Fact]
+    public async Task Engine_AdaptiveStability_Timeout_UsesLastFiveSamplesAsFormalWithoutExtraSampling()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = BuildModel(5);
+        model.AdaptiveStabilityEnabled = true;
+        model.AdaptiveMinWaitMs = 0;
+        model.AdaptiveMaxWaitMs = 300;
+        model.AdaptiveWindowSize = 3;
+        model.AdaptiveStableWindows = 2;
+        model.AdaptiveSamplingIntervalMs = 40;
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        int reads = 0;
+        var electric = new SequenceElectricMeter(() =>
+        {
+            int n = Interlocked.Increment(ref reads);
+            double power = n % 2 == 0 ? 500 : 900;
+            return new ElectricReading(220, 3.45, power, 50);
+        });
+        var pressureReadings = new List<double>();
+        var pressure = new SequencePressureMeter(() =>
+        {
+            double value = 0.1 * (pressureReadings.Count + 1);
+            pressureReadings.Add(value);
+            return value;
+        });
+        var engine = new TestEngine(hw.IO, pressure, electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
+        engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b());
+        engine.DataQualityOptions = engine.DataQualityOptions with { Enabled = false };
+
+        var record = await engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+
+        Assert.NotNull(record);
+        var spec = SpecSnapshot.TryParse(record!.SpecSnapshotJson);
+        var stability = Assert.Single(spec!.StabilityResults);
+        Assert.Equal(StabilityModes.AdaptiveTimeout, stability.Mode);
+        Assert.True(stability.TimedOut);
+        Assert.InRange(stability.ElapsedMs, 250, 2000);
+
+        // 连续采样到上限直接停止：真空计读取次数 == 稳定阶段样本数，没有额外再采 5 拍正式样本。
+        Assert.Equal(stability.SampleCount, pressure.ReadCount);
+        Assert.Equal(stability.SampleCount, pressureReadings.Count);
+        Assert.Equal(1 + stability.SampleCount, electric.ReadCount);
+        Assert.True(pressureReadings.Count >= 5);
+
+        var stepSamples = engine.LastTestRunData!.Samples
+            .Where(x => x.Step == TestSteps.Open)
+            .ToList();
+        var formal = stepSamples.Where(x => x.Stage == "Formal").OrderBy(x => x.Sequence).ToList();
+        Assert.Equal(5, formal.Count);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, formal.Select(x => x.Sequence));
+        Assert.Equal(stability.SampleCount - 5, stepSamples.Count(x => x.Stage == "Stability"));
+        // 超时停止取的就是连续采样的最后 5 个结果（按原始真空度逐点对应）。
+        Assert.Equal(pressureReadings.TakeLast(5), formal.Select(x => x.RawPressureKpa!.Value));
+        Assert.Equal("StabilityTimeout", formal[^1].QualityReason);
     }
 
     [Fact]
@@ -414,6 +546,41 @@ public class AdaptiveStabilityTests
         var spec = SpecSnapshot.TryParse(record!.SpecSnapshotJson);
         var stability = Assert.Single(spec!.StabilityResults);
         Assert.Equal(StabilityModes.Fixed, stability.Mode);
+    }
+
+    [Fact]
+    public async Task Engine_FixedWait_CompensatesMeterReadLatencyToKeepOneSecondCadence()
+    {
+        await using var hw = new HardwareManager();
+        var settings = new AppRuntimeSettings { UseMockHardware = true };
+        var model = BuildModel(3); // waitSec = 3 - 1 = 2 个 1 秒稳定节拍
+        model.AdaptiveStabilityEnabled = false;
+        await hw.ApplySettingsAsync(settings, model.RotateVol);
+        hw.MockState.CleanerPoweredOn = true;
+
+        // 前 3 次电表读取（上电电压检查 + 2 拍稳定等待）各耗时 300ms：
+        // 旧写法「读表 300ms + Task.Delay(1000)」节拍约 1300ms；新调度应保持约 1000ms 起始间隔。
+        var electric = new SlowRecordingElectricMeter(
+            new ElectricReading(220, 3.45, 690, 50), slowReads: 3, delayMs: 300);
+        var engine = new TestEngine(hw.IO, hw.Pressure, electric, hw.TempHumi, hw.PowerSupply, hw.AcPowerSource);
+        engine.UpdateConfiguration(model, settings, Amend3a(), Amend3b());
+
+        var record = await engine.RunSingleTestSequenceAsync(
+            new ElectricReading(220, 3.45, 690, 50),
+            new EnvironmentReading(20, 60, 101.3),
+            CancellationToken.None);
+
+        Assert.NotNull(record);
+        var ticks = electric.GetReadTicks();
+        Assert.True(ticks.Count >= 3, $"expected power-on + 2 stability reads, got {ticks.Count}");
+        double gapMs = Stopwatch.GetElapsedTime(ticks[1], ticks[2]).TotalMilliseconds;
+        Assert.InRange(gapMs, 850, 1180);
+
+        var spec = SpecSnapshot.TryParse(record!.SpecSnapshotJson);
+        var stability = Assert.Single(spec!.StabilityResults);
+        Assert.Equal(StabilityModes.Fixed, stability.Mode);
+        // 固定等待总时长口径不变：仍按配方占满 waitSec 秒（不因补偿读表耗时提前进入正式采样）。
+        Assert.Equal(2000, stability.ElapsedMs);
     }
 
     /// <summary>
@@ -555,23 +722,66 @@ public class AdaptiveStabilityTests
     private static CalibrationProfile Amend3a() => new() { ProfileKey = "Amend3a", StandardVoltage = 220 };
     private static CalibrationProfile Amend3b() => new() { ProfileKey = "Amend3b", StandardVoltage = 120 };
 
+    /// <summary>前 slowReads 次读取各延迟 delayMs，并记录每次读取起始时间戳（用于验证固定等待节拍）。</summary>
+    private sealed class SlowRecordingElectricMeter(
+        ElectricReading reading, int slowReads, int delayMs) : IElectricMeter
+    {
+        private readonly object _gate = new();
+        private readonly List<long> _readTicks = new();
+        private int _reads;
+
+        public bool IsConnected => true;
+        public Task ConnectAsync(string portName, CancellationToken ct = default) => Task.CompletedTask;
+        public Task DisconnectAsync() => Task.CompletedTask;
+
+        public IReadOnlyList<long> GetReadTicks()
+        {
+            lock (_gate) return _readTicks.ToArray();
+        }
+
+        public async Task<ElectricReading?> ReadAsync(CancellationToken ct = default)
+        {
+            int index;
+            lock (_gate)
+            {
+                _readTicks.Add(Stopwatch.GetTimestamp());
+                index = _reads++;
+            }
+            if (index < slowReads)
+                await Task.Delay(delayMs, ct);
+            return reading;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     private sealed class SequenceElectricMeter(Func<ElectricReading> factory) : IElectricMeter
     {
+        private int _reads;
+        public int ReadCount => Volatile.Read(ref _reads);
         public bool IsConnected => true;
         public Task ConnectAsync(string portName, CancellationToken ct = default) => Task.CompletedTask;
         public Task DisconnectAsync() => Task.CompletedTask;
         public Task<ElectricReading?> ReadAsync(CancellationToken ct = default)
-            => Task.FromResult<ElectricReading?>(factory());
+        {
+            Interlocked.Increment(ref _reads);
+            return Task.FromResult<ElectricReading?>(factory());
+        }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class SequencePressureMeter(Func<double> factory) : IPressureMeter
     {
+        private int _reads;
+        public int ReadCount => Volatile.Read(ref _reads);
         public bool IsConnected => true;
         public Task ConnectAsync(string portName, CancellationToken ct = default) => Task.CompletedTask;
         public Task DisconnectAsync() => Task.CompletedTask;
         public Task<double?> ReadPressureAsync(CancellationToken ct = default)
-            => Task.FromResult<double?>(factory());
+        {
+            Interlocked.Increment(ref _reads);
+            return Task.FromResult<double?>(factory());
+        }
         public Task<bool> SwitchUnitAsync(PressureUnit unit, CancellationToken ct = default)
             => Task.FromResult(true);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
