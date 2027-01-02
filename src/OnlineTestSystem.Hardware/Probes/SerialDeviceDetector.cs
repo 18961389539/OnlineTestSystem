@@ -120,8 +120,6 @@ public sealed class SerialDeviceDetector
             ? preferred.Values.First().SlaveAddress
             : null;
 
-        // 同一条端口允许挂多个兼容的 Modbus 从站：按从站轮次反复扫描，
-        // 直到一整轮都没有新命中（通常两轮内完成：1 号从站轮 + 其余从站轮）。
         // 全量扫描是兜底路径：某个设备离线或探测失败时可能扫遍所有端口×波特率×从站，
         // 慢且会拖住启动/调用方；scanBudget 到点即停止并返回已命中的设备（配置端口仍会照常连接）。
         long deadline = scanBudget.HasValue && scanBudget.Value > TimeSpan.Zero
@@ -129,6 +127,18 @@ public sealed class SerialDeviceDetector
             : long.MaxValue;
         bool OutOfTime() => Environment.TickCount64 >= deadline;
 
+        // 兜底第一层：按各设备自己的首选线路参数（波特率/停止位/从站）对所有候选端口各扫一遍。
+        // 最常见的错配是端口号漂移（换 USB 转串口后 COM 号变化）而线路参数不变：这一层每台设备在每个
+        // 端口只发一帧，能在启动的 4 秒预算内覆盖全部端口；若直接进入「端口×波特率×从站」深度扫描，
+        // 预算会在排在前面的端口（往往已命中或为空）上耗尽，真正挂设备的新端口反而扫不到。
+        if (preferred != null)
+        {
+            await QuickPreferredSweepAsync(preferred, devices, results, found, hints, OutOfTime, ct);
+            if (found.Count == devices.Length) return results;
+        }
+
+        // 同一条端口允许挂多个兼容的 Modbus 从站：按从站轮次反复扫描，
+        // 直到一整轮都没有新命中（通常两轮内完成：1 号从站轮 + 其余从站轮）。
         var slavePasses = SlavePasses(preferredSlave).ToList();
         bool progress = true;
         while (progress && found.Count < devices.Length && !OutOfTime())
@@ -162,6 +172,83 @@ public sealed class SerialDeviceDetector
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// 兜底扫描第一层：只用每台剩余设备的首选参数（来自 communication.json 的波特率/停止位/从站）、
+    /// 逐个候选端口发一帧只读探针。已挂有其它命中的端口只接受可共用总线的设备
+    /// （如 4I4D 与 ZWD415），非多从站设备（218A、变频电源）直接跳过，避免浪费预算。
+    /// </summary>
+    private async Task QuickPreferredSweepAsync(
+        IReadOnlyDictionary<DeviceKind, SerialConnectionParams> preferred,
+        DeviceKind[] devices,
+        List<SerialProbeResult> results,
+        HashSet<DeviceKind> found,
+        IReadOnlyList<string> hints,
+        Func<bool> outOfTime,
+        CancellationToken ct)
+    {
+        foreach (var port in OrderedPorts(hints.ToArray()))
+        {
+            if (found.Count == devices.Length || outOfTime()) return;
+            var remaining = devices.Where(d => !found.Contains(d) && preferred.ContainsKey(d)).ToArray();
+            if (remaining.Length == 0) return;
+
+            foreach (var group in remaining.GroupBy(d => (preferred[d].BaudRate, preferred[d].StopBits)))
+            {
+                if (found.Count == devices.Length || outOfTime()) return;
+                var candidates = remaining
+                    .Where(d => !found.Contains(d)
+                                && preferred[d].BaudRate == group.Key.BaudRate
+                                && preferred[d].StopBits == group.Key.StopBits)
+                    .Select(d => (Device: d, Params: preferred[d] with { PortName = port }))
+                    .Where(c => CanShareWithPort(results, port, c.Device, c.Params))
+                    .ToArray();
+                if (candidates.Length == 0) continue;
+
+                await using var channel = _channelFactory();
+                try
+                {
+                    await channel.OpenAsync(port, group.Key.BaudRate, Parity.None, 8, group.Key.StopBits, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // 端口不存在或被占用与波特率/从站无关，该端口整体跳过（继续下一个端口）。
+                    break;
+                }
+
+                try
+                {
+                    foreach (var (device, p) in candidates)
+                    {
+                        if (found.Count == devices.Length || outOfTime()) return;
+                        if (found.Contains(device)) continue;
+                        // 同端口新增命中后需重新核对兼容性（从站地址不可重复）。
+                        if (!CanShareWithPort(results, port, device, p)) continue;
+                        var hit = await ProbeOnceAsync(channel, device, p, ct);
+                        if (hit == null || !CanShareWithPort(results, port, hit.Device, hit.Parameters)) continue;
+                        results.Add(hit);
+                        found.Add(device);
+                    }
+                }
+                finally
+                {
+                    try { await channel.CloseAsync(); } catch { /* 关端口失败不影响探测结论 */ }
+                }
+            }
+        }
+    }
+
+    /// <summary>候选设备/参数能否与指定端口上已命中的设备共存（无已命中或可共用总线）。</summary>
+    private static bool CanShareWithPort(
+        IReadOnlyList<SerialProbeResult> results, string port, DeviceKind device, SerialConnectionParams p)
+    {
+        foreach (var existing in results)
+        {
+            if (!string.Equals(existing.Parameters.PortName, port, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!SerialPortSharing.CanShare(existing.Device, existing.Parameters, device, p)) return false;
+        }
+        return true;
     }
 
     private async Task<SerialProbeResult?> TryProbeAsync(

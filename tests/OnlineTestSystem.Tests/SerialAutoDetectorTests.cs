@@ -370,6 +370,74 @@ public class SerialAutoDetectorTests
         Assert.NotEmpty(fake.OpenCalls);
     }
 
+    [Fact]
+    public async Task DetectAll_CorrectsWrongConfiguredPortsWithinBudget()
+    {
+        // 真机 HIL 复现：218A 与变频电源被配错端口（都指向 COM1），其余三台配置正确。
+        // 预算内必须能纠偏到 COM6 的 218A 与 COM3 的变频电源。旧实现按「端口×波特率×从站」
+        // 深度扫描，预算先在 COM2/COM1/COM5 上耗尽，COM6 上的 218A 永远轮不到。
+        var statusResponse = Pa63000AcPowerSource.BuildFrame(
+            0x01, Pa63000AcPowerSource.CommandRead, Pa63000AcPowerSource.OpOutputStatus, 0x01010000);
+        var freqResponse = Pa63000AcPowerSource.BuildFrame(
+            0x01, Pa63000AcPowerSource.CommandRead, Pa63000AcPowerSource.OpFreq, 500);
+        var fake = new FakeProbeChannel(
+            (port, baud, stopBits, request) =>
+            {
+                if (port == "COM2" && baud == 9600 && stopBits == StopBits.One)
+                {
+                    if (request[0] == 0x01 && request[1] == 0x01) return BuildIoResponse(0x01, 0x00);
+                    if (request[0] == 0x02 && request[1] == 0x03) return BuildElectricResponse(0x02, 0f, 0f, 0f, 0f);
+                }
+                if (port == "COM5" && baud == 9600 && request[0] == 0x01 && request[1] == 0x04)
+                    return Crc16Helper.HexToBytes("0104040ED8010078C7"); // Vraw=3800, Iraw=256
+                if (port == "COM3" && baud == 9600 && stopBits == StopBits.One
+                    && request.Length == 8 && request[1] == Pa63000AcPowerSource.CommandRead)
+                {
+                    return request[2] switch
+                    {
+                        Pa63000AcPowerSource.OpOutputStatus => statusResponse,
+                        Pa63000AcPowerSource.OpFreq => freqResponse,
+                        _ => null
+                    };
+                }
+                return null;
+            },
+            (port, baud, stopBits, command) =>
+                port == "COM6" && baud == 9600 && stopBits == StopBits.Two && command == "PRESsure? 1"
+                    ? "0.000,KPA\r\n"
+                    : null,
+            probeDelayMs: 20);
+        var detector = new SerialDeviceDetector(
+            () => new[] { "COM1", "COM2", "COM3", "COM4", "COM5", "COM6" }, () => fake);
+        var preferred = new Dictionary<DeviceKind, SerialConnectionParams>
+        {
+            [DeviceKind.Io] = new("COM2", 9600, SlaveAddress: 1),
+            [DeviceKind.Electric] = new("COM2", 9600, SlaveAddress: 2),
+            [DeviceKind.Pressure] = new("COM1", 9600, StopBits: StopBits.Two),
+            [DeviceKind.PowerSupply] = new("COM5", 9600),
+            [DeviceKind.AcPowerSource] = new("COM1", 9600)
+        };
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var hits = await detector.DetectAllAsync(
+            preferred,
+            includeTempHumi: false,
+            includePowerSupply: true,
+            includeAcPowerSource: true,
+            ct: default,
+            scanBudget: TimeSpan.FromMilliseconds(1500));
+        watch.Stop();
+
+        Assert.Equal(5, hits.Count);
+        Assert.Contains(hits, h => h.Device == DeviceKind.Pressure && h.Parameters.PortName == "COM6");
+        Assert.Contains(hits, h => h.Device == DeviceKind.AcPowerSource && h.Parameters.PortName == "COM3");
+        Assert.Contains(hits, h => h.Device == DeviceKind.Io && h.Parameters.PortName == "COM2");
+        Assert.Contains(hits, h => h.Device == DeviceKind.Electric && h.Parameters.SlaveAddress == 2);
+        Assert.Contains(hits, h => h.Device == DeviceKind.PowerSupply && h.Parameters.PortName == "COM5");
+        Assert.True(watch.ElapsedMilliseconds < 1400,
+            $"detection took {watch.ElapsedMilliseconds} ms; preferred sweep should stay well inside the 1.5 s budget");
+    }
+
     private static byte[] BuildIoResponse(byte slave, byte coils, byte[]? badCrc = null)
     {
         var frame = Crc16Helper.AppendModbusCrc(new[] { slave, (byte)0x01, (byte)0x01, coils });
